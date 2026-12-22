@@ -15,6 +15,7 @@ The dev server listens on this machine only. To try it on a phone on the same ne
 `npm run dev -- --host`.
 
     npm run build        # typecheck, then a static site in dist/
+    npm run build:claude # the same site in dist-claude/, packed so a Claude artifact can host it
     npm run preview      # serve dist/ locally
     npm test             # unit tests: collision, camera, yaw helpers, sign layout, crowd fading, resolution
     npm run test:browser # builds and drives the game in headless Chrome (CHROME=/path if not /usr/bin/google-chrome)

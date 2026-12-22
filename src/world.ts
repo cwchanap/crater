@@ -105,6 +105,14 @@ async function download(url: string, onFraction: (f: number) => void): Promise<A
   return new Blob(chunks).arrayBuffer();
 }
 
+// the Claude build stores each model as base64 in a one-item JSON array, see scripts/pack-claude.mjs
+const PACKED = import.meta.env.MODE === 'claude';
+
+function unpack(buffer: ArrayBuffer): ArrayBuffer {
+  const [text] = JSON.parse(new TextDecoder().decode(buffer)) as [string];
+  return Uint8Array.from(atob(text), (c) => c.charCodeAt(0)).buffer;
+}
+
 export async function loadWorld(base: string, onProgress: (fraction: number) => void): Promise<World> {
   const names = Object.keys(FILES) as FileName[];
   const weightSum = names.reduce((s, n) => s + FILES[n], 0);
@@ -117,7 +125,9 @@ export async function loadWorld(base: string, onProgress: (fraction: number) => 
 
   const get = async <T>(name: FileName, parse: (buffer: ArrayBuffer) => Promise<T> | T): Promise<T> => {
     try {
-      return await parse(await download(base + name, (f) => report(name, f)));
+      const packed = PACKED && name.endsWith('.glb');
+      const file = await download(base + name + (packed ? '.json' : ''), (f) => report(name, f));
+      return await parse(packed ? unpack(file) : file);
     } catch (error) {
       throw new LoadError(name, error);
     }
