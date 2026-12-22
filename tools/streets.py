@@ -1,0 +1,337 @@
+"""Roads, ground layers, lane markings and the elevated rail deck, all from OpenStreetMap (via Overture)."""
+from collections import defaultdict
+from dataclasses import dataclass
+
+import numpy as np
+import shapely
+from shapely.ops import substring
+
+from common import bounds_box, lines, overture, polygons, primary_name
+
+DECK_TOP, DECK_UNDER = 6.0, 4.8
+
+# half carriageway width in metres by road class: (one-way, two-way)
+HALF_WIDTH = {
+    "motorway": (6.0, 8.0), "trunk": (6.0, 8.0), "primary": (5.8, 8.0), "secondary": (5.0, 7.0),
+    "tertiary": (4.0, 5.5), "unclassified": (2.8, 3.2), "residential": (2.8, 3.0),
+    "living_street": (2.5, 2.5), "service": (2.0, 2.0),
+}
+MAJOR = ("motorway", "trunk", "primary", "secondary", "tertiary")
+PATH_HALF = {"pedestrian": 3.0, "path": 1.2}
+# Gaps narrower than twice this between lines of a major road (dual carriageways) become road.
+CARRIAGEWAY_GAP = 7.0
+# Station area whose floor under the deck is a concourse: (min_x, min_z, max_x, max_z)
+CONCOURSE = (-130.0, -270.0, 90.0, 230.0)
+
+
+@dataclass
+class Road:
+    line: object
+    cls: str
+    half: float
+    oneway: bool
+    name: str | None
+    name_en: str | None
+    connectors: list
+
+
+def at_grade(row: dict) -> list:
+    """The parts of a segment on the surface: not in a tunnel, indoors, below ground or far overhead."""
+    geom = row["geom"]
+    rail = row["subtype"] == "rail"
+    # expressway viaducts and the upper floors of the bus terminal would otherwise be painted on the ground
+    overhead = 2 if row["class"] in ("motorway", "service") else 99
+    cuts = []
+    for flag in (row.get("road_flags") or []) + (row.get("rail_flags") or []):
+        values = flag["values"]
+        hidden = "is_indoor" in values or ("is_tunnel" in values and not (rail and "is_covered" in values))
+        if hidden:
+            cuts.append(tuple(flag["between"] or (0.0, 1.0)))
+    cuts += [tuple(r["between"] or (0.0, 1.0)) for r in row.get("level_rules") or []
+             if r["value"] < 0 or r["value"] >= overhead]
+    keep, start = [], 0.0
+    for a, b in sorted(cuts):
+        if a > start:
+            keep.append((start, a))
+        start = max(start, b)
+    if start < 1.0:
+        keep.append((start, 1.0))
+    parts = [geom if (a, b) == (0.0, 1.0) else substring(geom, a, b, normalized=True) for a, b in keep]
+    return [p for p in parts if p.geom_type == "LineString" and p.length > 1.0]
+
+
+def segments(subtype: str, classes=None) -> list[tuple[dict, object]]:
+    """(row, surface line) pairs of one segment subtype."""
+    out = []
+    for row in overture("segment"):
+        if row["subtype"] == subtype and row["geom"].geom_type == "LineString" and (classes is None or row["class"] in classes):
+            out += [(row, line) for line in at_grade(row)]
+    return out
+
+
+def vehicle_roads() -> list[Road]:
+    roads = []
+    for row, line in segments("road", HALF_WIDTH):
+        oneway = any(a["access_type"] == "denied" and (a["when"] or {}).get("heading") == "backward"
+                     and not (a["when"] or {}).get("mode") for a in row["access_restrictions"] or [])
+        half = HALF_WIDTH[row["class"]][0 if oneway else 1]
+        if row["subclass"] == "link":
+            half = 3.0
+        if row["subclass"] == "alley":
+            half = 1.5
+        name_en = dict((row.get("names") or {}).get("common") or []).get("en")
+        roads.append(Road(line, row["class"], half, oneway, primary_name(row), name_en,
+                          [c["connector_id"] for c in row["connectors"] or []]))
+    return roads
+
+
+def road_area(roads: list[Road]):
+    """Union of the buffered centrelines, with the gaps inside dual carriageways filled."""
+    major = shapely.union_all([r.line.buffer(r.half, quad_segs=3) for r in roads if r.cls in MAJOR])
+    major = major.buffer(CARRIAGEWAY_GAP, quad_segs=3).buffer(-CARRIAGEWAY_GAP, quad_segs=3)
+    minor = shapely.union_all([r.line.buffer(r.half, quad_segs=3) for r in roads if r.cls not in MAJOR])
+    return shapely.union(major, minor).intersection(bounds_box()).simplify(0.25)
+
+
+def rail_lines() -> list:
+    return [line for _, line in segments("rail", ("standard_gauge", "narrow_gauge", "light_rail"))]
+
+
+def deck_area(rails: list):
+    """The elevated slab that carries every surface railway."""
+    slab = shapely.union_all([line.buffer(4.5, quad_segs=3) for line in rails])
+    slab = slab.buffer(8, quad_segs=3).buffer(-8, quad_segs=3).intersection(bounds_box()).simplify(0.8)
+    return shapely.union_all(polygons(slab, 250))
+
+
+def _park_area():
+    green = [r["geom"] for r in overture("land_use") if r["class"] in ("park", "garden", "grass", "playground", "flowerbed")]
+    green += [r["geom"] for r in overture("land") if r["class"] in ("forest", "scrub", "shrubbery")]
+    return shapely.union_all([g for g in shapely.make_valid(np.array(green, dtype=object)) if g.area > 1])
+
+
+def _water_area():
+    wet = [r["geom"] for r in overture("water") if r["class"] in ("pond", "water", "river", "swimming_pool")]
+    return shapely.union_all(polygons(shapely.union_all(shapely.make_valid(np.array(wet, dtype=object))), 4))
+
+
+def ground_layers(road, deck, buildings, passage) -> dict:
+    """Non-overlapping ground polygons per material name; `buildings` is the union of ground footprints."""
+    box = bounds_box()
+    park = _park_area().intersection(box)
+    water = _water_area().intersection(box)
+    road = road.difference(buildings.buffer(0.15, join_style="mitre"))
+    walkways = [line.buffer(PATH_HALF[row["class"]], quad_segs=2) for row, line in segments("road", PATH_HALF)]
+    walkways += [line.buffer(1.3, quad_segs=2) for row, line in segments("road", ("footway", "steps"))
+                 if line.intersects(park)]
+    walkways += [r["geom"] for r in overture("land_use")
+                 if r["class"] in ("pedestrian", "plaza") and r["geom"].geom_type.endswith("Polygon")]
+    concourse = shapely.union(deck.intersection(shapely.box(*CONCOURSE)), passage).difference(road)
+    path = shapely.union_all(walkways).intersection(box).difference(road).difference(concourse)
+    water = water.difference(road).difference(path).difference(concourse)
+    park = park.difference(road).difference(path).difference(water).difference(concourse)
+    sidewalk = box.difference(shapely.union_all([road, path, park, water, concourse]))
+    return {"road": road, "path": path, "park": park, "water": water, "concourse": concourse, "sidewalk": sidewalk}
+
+
+def _junctions(roads: list[Road]) -> list[tuple[float, float, float]]:
+    """(x, z, radius) of places where three or more carriageway arms meet."""
+    arms = defaultdict(list)
+    for road in roads:
+        if road.cls == "service":
+            continue
+        for cid in road.connectors:
+            arms[cid].append(road)
+    points = {}
+    for row, _ in segments("road", HALF_WIDTH):
+        for c in row["connectors"] or []:
+            if c["connector_id"] not in points:
+                points[c["connector_id"]] = (row["geom"].interpolate(c["at"], normalized=True), row["geom"].length)
+    out = []
+    for cid, members in arms.items():
+        if cid not in points:
+            continue
+        p = points[cid][0]
+        count = 0
+        for road in members:
+            end = min(p.distance(shapely.Point(road.line.coords[0])), p.distance(shapely.Point(road.line.coords[-1])))
+            count += 1 if end < 1.0 else 2
+        if count >= 3:
+            out.append((p.x, p.y, max(r.half for r in members) + 2.0))
+    return out
+
+
+def _quad(center, along, length: float, width: float) -> list:
+    """Rectangle of `length` along the unit vector `along`, as four [x, z] corners."""
+    c, u = np.asarray(center), np.asarray(along)
+    v = np.array((-u[1], u[0]))
+    a, b = u * length / 2, v * width / 2
+    return np.round([c - a - b, c - a + b, c + a + b, c + a - b], 2).tolist()
+
+
+def _direction(line, s: float):
+    a, b = line.interpolate(max(s - 0.5, 0)), line.interpolate(min(s + 0.5, line.length))
+    d = np.array((b.x - a.x, b.y - a.y))
+    return d / (np.linalg.norm(d) or 1.0)
+
+
+def _lane_lines(road: Road) -> list[tuple[float, bool]]:
+    """(offset from the centreline, dashed) for each painted line of a major road."""
+    edge = road.half - 0.35
+    if road.oneway:
+        lanes = max(1, round(road.half * 2 / 3.4))
+        inner = [(-road.half + road.half * 2 * i / lanes, True) for i in range(1, lanes)]
+    else:
+        inner = [(0.0, False)]
+        if road.half >= 6:
+            inner += [(road.half / 2, True), (-road.half / 2, True)]
+    return inner + [(edge, False), (-edge, False)]
+
+
+def _paint(road: Road) -> list:
+    quads = []
+    for offset, dashed in _lane_lines(road):
+        for line in lines(road.line.offset_curve(offset) if offset else road.line):
+            if dashed:
+                for s in np.arange(1.0, line.length - 3.0, 9.0):
+                    mid = line.interpolate(s + 1.5)
+                    quads.append(_quad((mid.x, mid.y), _direction(line, s + 1.5), 3.0, 0.15))
+            else:
+                for s in np.arange(0.0, line.length, 8.0):
+                    a, b = line.interpolate(s), line.interpolate(min(s + 8.0, line.length))
+                    d = np.array((b.x - a.x, b.y - a.y))
+                    length = np.linalg.norm(d)
+                    if length > 0.5:
+                        quads.append(_quad(((a.x + b.x) / 2, (a.y + b.y) / 2), d / length, length, 0.15))
+    return quads
+
+
+def _crossed(quad: list, major: list[Road], tree) -> bool:
+    """True where the paint lies on another carriageway running in a clearly different direction."""
+    centre = shapely.Point(np.mean(quad, axis=0))
+    along = np.subtract(quad[3], quad[0])
+    along /= np.linalg.norm(along) or 1.0
+    for i in tree.query(centre, predicate="dwithin", distance=8.5):
+        road = major[i]
+        if road.line.distance(centre) < road.half + 0.5:
+            if abs(float(along @ _direction(road.line, road.line.project(centre)))) < 0.9:
+                return True
+    return False
+
+
+def _sparse(quads: list, gap: float) -> list:
+    """Drop quads whose centre nearly repeats an earlier one (crossings mapped twice)."""
+    cells = defaultdict(list)
+    out = []
+    for quad in quads:
+        x, z = np.mean(quad, axis=0)
+        i, j = int(x // 2), int(z // 2)
+        if any(np.hypot(x - a, z - b) < gap for di in (-1, 0, 1) for dj in (-1, 0, 1) for a, b in cells[i + di, j + dj]):
+            continue
+        cells[i, j].append((x, z))
+        out.append(quad)
+    return out
+
+
+def _crossing_lines(roads: list[Road], tree) -> list:
+    """Mapped crosswalks, plus a line across the road for each crossing point that has none."""
+    walks = [line for row, line in segments("road", ("footway",)) if row["subclass"] == "crosswalk"]
+    mapped = shapely.union_all(walks)
+    for row in overture("infrastructure"):
+        if row["class"] not in ("crossing", "pedestrian_crossing") or mapped.distance(row["geom"]) < 7:
+            continue
+        p = row["geom"].centroid
+        road = roads[tree.nearest(p)]
+        if road.line.distance(p) > road.half + 1:
+            continue
+        s = road.line.project(p)
+        u = _direction(road.line, s)
+        c = road.line.interpolate(s)
+        n = np.array((-u[1], u[0])) * road.half
+        walks.append(shapely.LineString([(c.x - n[0], c.y - n[1]), (c.x + n[0], c.y + n[1])]))
+    return walks
+
+
+def markings(roads: list[Road], road_poly) -> list:
+    """Painted quads: lane lines away from junctions, zebra stripes and stop lines."""
+    major = [r for r in roads if r.cls in MAJOR]
+    paint = [q for r in major for q in _paint(r)]
+    centres = shapely.points([np.mean(q, axis=0) for q in paint])
+    junctions = shapely.union_all([shapely.Point(x, z).buffer(rad, quad_segs=3) for x, z, rad in _junctions(roads)])
+    tree = shapely.STRtree([r.line for r in roads])
+    crossings = _crossing_lines(roads, tree)
+    zebra_zone = shapely.union_all([c.buffer(3.0, cap_style="flat") for c in crossings])
+    shapely.prepare(junctions)
+    shapely.prepare(zebra_zone)
+    drop = shapely.contains(junctions, centres) | shapely.contains(zebra_zone, centres)
+    major_tree = shapely.STRtree([r.line for r in major])
+    paint = [q for q, d in zip(paint, drop) if not d and not _crossed(q, major, major_tree)]
+
+    stripes = []
+    for walk in crossings:
+        for s in np.arange(0.6, walk.length - 0.4, 0.95):
+            p = walk.interpolate(s)
+            road = roads[tree.nearest(p)]
+            if road.line.distance(p) > road.half + 2 or road.cls == "service":
+                continue
+            stripes.append(_quad((p.x, p.y), _direction(road.line, road.line.project(p)), 3.6, 0.45))
+        mid = walk.interpolate(0.5, normalized=True)
+        road = roads[tree.nearest(mid)]
+        if road.cls not in MAJOR or road.line.distance(mid) > road.half + 1:
+            continue
+        s = road.line.project(mid)
+        u = _direction(road.line, s)
+        c = road.line.interpolate(s)
+        for heading in (u,) if road.oneway else (u, -u):
+            left = np.array((heading[1], -heading[0]))
+            lo = -road.half + 0.4 if road.oneway else 0.15
+            centre = np.array((c.x, c.y)) - heading * 3.6 + left * (lo + road.half - 0.4) / 2
+            stripes.append(_quad(centre, left, road.half - 0.4 - lo, 0.4))
+    paint += _sparse(stripes, 0.75)
+    shapely.prepare(road_poly)
+    inside = shapely.contains(road_poly, shapely.points([np.mean(q, axis=0) for q in paint]))
+    return [q for q, ok in zip(paint, inside) if ok]
+
+
+def columns(deck, road, buildings, keep_clear) -> list:
+    """(x, z) of the pillars under the deck, away from streets, footways, buildings and `keep_clear`."""
+    feet = shapely.union_all([line for _, line in segments("road", ("footway", "pedestrian", "path", "steps"))])
+    x0, z0, x1, z1 = deck.bounds
+    xs, zs = np.meshgrid(np.arange(x0 + 2, x1, 11.0), np.arange(z0 + 2, z1, 11.0))
+    pts = shapely.points(xs.ravel(), zs.ravel())
+    core = deck.buffer(-1.2)
+    shapely.prepare(core)
+    pts = pts[shapely.contains(core, pts)]
+    for avoid, gap in ((road, 1.2), (feet, 2.0), (buildings, 1.5), (keep_clear, 1.0)):
+        shapely.prepare(avoid)
+        pts = pts[~shapely.dwithin(avoid, pts, gap)]
+    return [[round(p.x, 2), round(p.y, 2)] for p in pts]
+
+
+def tracks(rails: list, deck) -> list:
+    """Track centrelines on top of the deck, as [x, z] point lists."""
+    on_deck = [part for line in rails for part in lines(line.intersection(deck.buffer(-1.0)))]
+    return [np.round(p.simplify(0.3).coords, 2).tolist() for p in on_deck if p.length > 4]
+
+
+def street_names(roads: list[Road]) -> list:
+    """Named streets as polylines for the game's "where am I" label."""
+    named = defaultdict(list)
+    english = {}
+    walkable = [(primary_name(row), None, line) for row, line in segments("road", ("pedestrian", "footway"))]
+    for name, name_en, line in [(r.name, r.name_en, r.line) for r in roads] + walkable:
+        if name and "駅" not in name:
+            named[name].append(line)
+            if name_en:
+                english[name] = name_en
+    out = []
+    for name in sorted(named):
+        merged = shapely.line_merge(shapely.union_all(named[name])).intersection(bounds_box())
+        for part in lines(merged):
+            if part.length > 15:
+                entry = {"name": name}
+                if name in english:
+                    entry["nameEn"] = english[name]
+                entry["points"] = np.round(part.simplify(1.5).coords, 1).ravel().tolist()
+                out.append(entry)
+    return out

@@ -1,0 +1,213 @@
+"""Shop signs: confident public-facing places snapped to the nearest street-facing wall."""
+import re
+import math
+from collections import defaultdict
+
+import numpy as np
+import shapely
+
+from common import overture, primary_name, rng
+
+MAX_SIGNS = 3500
+MIN_CONFIDENCE = 0.75
+SNAP = 15.0
+
+PUBLIC = {
+    "restaurant", "bar", "casual_eatery", "cafe", "coffee_shop", "fast_food_restaurant", "non_alcoholic_beverage_venue",
+    "smoothie_juice_bar", "food_court", "food_and_drink", "brewery", "food_and_beverage_store", "convenience_store",
+    "fashion_and_apparel_store", "shopping", "electronics_store", "sporting_goods_store", "shopping_mall",
+    "hardware_home_and_garden_store", "books_music_and_video_store", "arts_crafts_and_hobby_store",
+    "second_hand_store", "flowers_and_gifts_store", "specialty_store", "department_store", "warehouse_club_store",
+    "discount_store", "toys_and_games_store", "office_supply_store", "musical_instrument_and_pro_audio_store",
+    "personal_care_and_beauty_store", "pharmacy_and_drug_store", "superstore",
+    "music_venue", "arcade", "gaming_venue", "movie_theater", "hotel", "lodging", "bank_or_credit_union",
+}
+# Adult, medical, legal and religious businesses that hide in the categories above.
+BLOCKED = re.compile(
+    r"ソープ|ヘルス(?!ケア)|風俗|デリヘル|キャバ|ホストクラブ|ガールズ|熟女|ピンサロ|性感|出会い|案内所|求人|高収入|"
+    r"エステ|クリニック|医院|歯科|法律|事務所|会計|税理|神社|教会|寺院|アダルト|大人の|"
+    r"soap ?land|host club|girls|adult|clinic|law office", re.IGNORECASE)
+LEGAL = re.compile(r"株式会社|有限会社|合同会社|[(（]株[)）]|[(（]有[)）]|\bCo\.,? ?Ltd\.?|\bInc\.", re.IGNORECASE)
+PLACE_WORDS = "新宿|歌舞伎町|西新宿|東新宿|代々木|大久保|御苑|靖国通り"
+
+# Where signs crowd the walls: (min_x, min_z, max_x, max_z), weight
+HOT = [
+    ((-20, -700, 330, -395), 3.0),  # Kabukicho
+    ((330, -520, 430, -385), 3.5),  # Golden Gai
+    ((200, -300, 720, 60), 2.5),  # Shinjuku 3-chome
+    ((60, -330, 320, -40), 2.5),  # east exit and Shinjuku-dori
+    ((-300, -120, -120, 160), 3.0),  # west exit camera shops
+    ((-105, -400, -60, -285), 4.0),  # Omoide Yokocho
+]
+
+
+def clean_name(name: str) -> str | None:
+    """A short sign text: no legal form, branch suffix or description."""
+    name = LEGAL.sub("", name)
+    name = re.sub(r"[(（\[【<＜][^)）\]】>＞]*[)）\]】>＞]?", "", name)
+    name = re.split(r"\s*[|｜/／~〜]\s*|\s+[-‐–—]\s*", name.strip())[0]
+    tokens = name.split()
+    while len(tokens) > 1 and re.search(rf"(店|{PLACE_WORDS}|口|丁目)$", tokens[-1]):
+        tokens.pop()
+    name = " ".join(tokens)
+    trimmed = re.sub(rf"({PLACE_WORDS})[^\s]{{0,10}}(本店|支店|店)$", "", name).strip()
+    if len(trimmed) >= 2:
+        name = trimmed
+    while len(name) > 14 and len(name.split()) > 1:
+        name = " ".join(name.split()[:-1])
+    if len(name) > 14 and "・" in name:
+        name = name.split("・")[0]
+    name = name.strip(" -・,、。")
+    return name if 2 <= len(name) <= 16 else None
+
+
+def _weight(x: float, z: float) -> float:
+    return max((w for (a, b, c, d), w in HOT if a <= x <= c and b <= z <= d), default=1.0)
+
+
+def facades(solids: list[dict], ground, street_lines: list) -> list[dict]:
+    """Ground-floor wall edges that face a street: start, unit direction, outward normal, length, height."""
+    edges = []
+    for solid in solids:
+        if not solid["collide"] or solid["y1"] < 3.5:
+            continue
+        ring = np.asarray(shapely.orient_polygons(solid["geom"], exterior_cw=True).exterior.coords)
+        for a, b in zip(ring[:-1], ring[1:]):
+            length = float(np.hypot(*(b - a)))
+            if length < 2.0:
+                continue
+            u = (b - a) / length
+            edges.append({"a": a, "u": u, "n": np.array((-u[1], u[0])), "len": length, "top": solid["y1"]})
+    mids = np.array([e["a"] + e["u"] * e["len"] / 2 for e in edges])
+    normals = np.array([e["n"] for e in edges])
+    shapely.prepare(ground)
+    open_ = ~shapely.contains(ground, shapely.points(mids + normals * 1.2))
+    open_ &= ~shapely.contains(ground, shapely.points(mids + normals * 2.8))
+    tree = shapely.STRtree(street_lines)
+    near = np.zeros(len(edges), bool)
+    hits, _ = tree.query_nearest(shapely.points(mids + normals * 2.8), max_distance=16.0, all_matches=False)
+    near[hits] = True
+    return [e for e, ok in zip(edges, open_ & near) if ok]
+
+
+class _Board:
+    """Rejects signs that would intersect one already hung."""
+
+    def __init__(self):
+        self.cells = defaultdict(list)
+
+    def add(self, shape, lo: float, hi: float) -> bool:
+        x0, z0, x1, z1 = shape.bounds
+        keys = [(i, j) for i in range(int(x0 // 12), int(x1 // 12) + 1) for j in range(int(z0 // 12), int(z1 // 12) + 1)]
+        for key in keys:
+            for other, other_lo, other_hi in self.cells[key]:
+                if lo < other_hi and other_lo < hi and shape.intersects(other):
+                    return False
+        for key in keys:
+            self.cells[key].append((shape, lo, hi))
+        return True
+
+
+def _candidates() -> list[tuple[float, str, object, float]]:
+    """(priority, text, point, weight) of places that may get a sign."""
+    out = []
+    for row in overture("place"):
+        category = row["basic_category"]
+        name = primary_name(row) or ""
+        pachinko = category == "casino" and re.search("パチンコ|スロット|マルハン|エスパス", name)
+        if row["confidence"] < MIN_CONFIDENCE or not (category in PUBLIC or pachinko) or BLOCKED.search(name):
+            continue
+        text = clean_name(name)
+        if not text:
+            continue
+        p = row["geom"].centroid
+        weight = _weight(p.x, p.y)
+        g = rng("sign-priority", row["id"])
+        out.append((-math.log(1.0 - g.random()) / weight, row["id"], text, p, weight))
+    out.sort(key=lambda c: (c[0], c[1]))
+    return out
+
+
+def _hang(edge: dict, s: float, blade: bool, hot: bool, g, ground, board: _Board) -> dict | None:
+    top = min(edge["top"] - 0.2, 34.0)
+    a, u, n, length = edge["a"], edge["u"], edge["n"], edge["len"]
+    if blade:
+        w = round(g.uniform(1.0, 1.55), 2)
+        h = min(round(g.uniform(3.0, 9.0 if hot else 6.0), 1), top - 2.8)
+        if h < 2.4 or length < 1.4:
+            return None
+        offsets = [0.0, -1.6, 1.6, -3.2, 3.2, -4.8, 4.8]
+        levels = [2.8 + g.random() * max(top - 2.8 - h, 0.0) * f for f in (0.3, 0.7, 1.0, 0.0)]
+        for level in levels:
+            for off in offsets:
+                along = min(max(s + off, 0.45), length - 0.45)
+                wall = a + u * along
+                tip = wall + n * (w + 0.45)
+                if ground.intersects(shapely.Point(tip)):
+                    continue
+                centre = wall + n * (w / 2 + 0.12)
+                plan = shapely.LineString([wall + n * 0.05, wall + n * (w + 0.15)]).buffer(0.3, cap_style="flat")
+                if board.add(plan, level, level + h):
+                    return _record(centre, level + h / 2, n, w, h, 1)
+        return None
+    w = round(min(g.uniform(3.0, 9.0 if hot else 7.0), length - 0.3), 2)
+    if w < 1.8:
+        return None
+    h = round(min(g.uniform(0.8, 1.7), w / 2.2), 2)
+    floors = [y for y in (3.3, 6.7, 10.1, 13.5, 16.9, 20.3) if y + h / 2 <= top]
+    if not floors:
+        return None
+    start = g.randrange(min(len(floors), 3))
+    for y in floors[start:] + floors[:start]:
+        for off in (0.0, -w * 0.6, w * 0.6, -w * 1.1, w * 1.1):
+            along = min(max(s + off, w / 2 + 0.1), length - w / 2 - 0.1)
+            centre = a + u * along + n * 0.18
+            front = [shapely.Point(centre + u * k * w / 2 + n * 0.25) for k in (-1, 0, 1)]
+            if any(ground.intersects(p) for p in front):
+                continue  # another building abuts this stretch of wall
+            plan = shapely.LineString([centre - u * w / 2, centre + u * w / 2]).buffer(0.2, cap_style="flat")
+            if board.add(plan, y - h / 2, y + h / 2):
+                return _record(centre, y, n, w, h, 0)
+    return None
+
+
+def _record(centre, y: float, n, w: float, h: float, vertical: int) -> dict:
+    return {"x": round(float(centre[0]), 2), "y": round(float(y), 2), "z": round(float(centre[1]), 2),
+            "nx": round(float(n[0]), 3), "nz": round(float(n[1]), 3), "w": w, "h": round(h, 2), "v": vertical}
+
+
+def station_board(edges: list[dict], near=(62.0, -112.0)) -> dict:
+    """The name board over the East Exit, on the nearest long wall facing east."""
+    wide = [e for e in edges if e["n"][0] > 0.8 and e["len"] > 12 and e["top"] > 12]
+    edge = min(wide, key=lambda e: np.linalg.norm(e["a"] + e["u"] * e["len"] / 2 - near))
+    centre = edge["a"] + edge["u"] * edge["len"] / 2 + edge["n"] * 0.3
+    return {"t": "新宿駅 東口", **_record(centre, 9.0, edge["n"], min(14.0, edge["len"] - 1), 2.2, 0), "c": 7}
+
+
+def build_signs(edges: list[dict], ground, fixed: list[dict]) -> list[dict]:
+    """The `fixed` signs, then shop signs in priority order until the cap; deterministic for the same data."""
+    walls = [shapely.LineString([e["a"], e["a"] + e["u"] * e["len"]]) for e in edges]
+    tree = shapely.STRtree(walls)
+    shapely.prepare(ground)
+    board, seen, signs = _Board(), defaultdict(list), list(fixed)
+    for s in fixed:
+        centre, n = np.array((s["x"], s["z"])), np.array((s["nx"], s["nz"]))
+        side = np.array((-n[1], n[0])) * s["w"] / 2
+        board.add(shapely.LineString([centre - side, centre + side]).buffer(0.6), s["y"] - s["h"] / 2, s["y"] + s["h"] / 2)
+    for _, key, text, point, weight in _candidates():
+        if len(signs) >= MAX_SIGNS:
+            break
+        if any(math.hypot(point.x - x, point.y - z) < 18 for x, z in seen[text]):
+            continue
+        near = sorted(tree.query(point, predicate="dwithin", distance=SNAP), key=lambda i: walls[i].distance(point))
+        g = rng("sign", key)
+        hot = weight > 1
+        blade = g.random() < (0.62 if hot else 0.35)
+        for i in near[:6]:
+            s = walls[i].project(point)
+            sign = _hang(edges[i], s, blade, hot, g, ground, board) or _hang(edges[i], s, not blade, hot, g, ground, board)
+            if sign:
+                seen[text].append((point.x, point.y))
+                signs.append({"t": text, **sign, "c": g.randrange(8)})
+                break
+    return signs

@@ -1,0 +1,277 @@
+/** 2.5D collision against building footprints: circle movement and camera rays. */
+import { forwardFromYaw } from './math';
+
+export interface Point {
+  x: number;
+  z: number;
+}
+
+export interface Bounds {
+  minX: number;
+  maxX: number;
+  minZ: number;
+  maxZ: number;
+}
+
+interface Footprint {
+  height: number;
+  /** x0, z0, x1, z1, ... */
+  pts: number[];
+  minX: number;
+  maxX: number;
+  minZ: number;
+  maxZ: number;
+  /** Stamp of the last query that visited it, so a footprint spanning many cells is tested once. */
+  seen: number;
+}
+
+const EPS = 1e-4;
+
+function contains(p: Footprint, x: number, z: number): boolean {
+  if (x < p.minX || x > p.maxX || z < p.minZ || z > p.maxZ) return false;
+  const pts = p.pts;
+  let inside = false;
+  for (let i = 0, j = pts.length - 2; i < pts.length; j = i, i += 2) {
+    const zi = pts[i + 1];
+    const zj = pts[j + 1];
+    if (zi > z !== zj > z && x < ((pts[j] - pts[i]) * (z - zi)) / (zj - zi) + pts[i]) inside = !inside;
+  }
+  return inside;
+}
+
+/** Closest point of the footprint outline to (x, z), with the normal of that edge for degenerate cases. */
+function closestOnOutline(p: Footprint, x: number, z: number): { x: number; z: number; d: number; ex: number; ez: number } {
+  const pts = p.pts;
+  let best = Infinity;
+  let bx = 0;
+  let bz = 0;
+  let ex = 0;
+  let ez = 0;
+  for (let i = 0, j = pts.length - 2; i < pts.length; j = i, i += 2) {
+    const ax = pts[j];
+    const az = pts[j + 1];
+    const dx = pts[i] - ax;
+    const dz = pts[i + 1] - az;
+    const len2 = dx * dx + dz * dz;
+    let t = len2 > 0 ? ((x - ax) * dx + (z - az) * dz) / len2 : 0;
+    t = t < 0 ? 0 : t > 1 ? 1 : t;
+    const cx = ax + dx * t;
+    const cz = az + dz * t;
+    const d = (x - cx) * (x - cx) + (z - cz) * (z - cz);
+    if (d < best) {
+      best = d;
+      bx = cx;
+      bz = cz;
+      ex = dx;
+      ez = dz;
+    }
+  }
+  return { x: bx, z: bz, d: Math.sqrt(best), ex, ez };
+}
+
+export class CollisionWorld {
+  private readonly cells = new Map<number, Footprint[]>();
+  private stamp = 0;
+  private readonly found: Footprint[] = [];
+
+  constructor(
+    polygons: readonly (readonly number[])[],
+    readonly bounds: Bounds,
+    private readonly cell = 16,
+  ) {
+    for (const [height, ...pts] of polygons) {
+      if (pts.length < 6) continue;
+      const xs = pts.filter((_, i) => i % 2 === 0);
+      const zs = pts.filter((_, i) => i % 2 === 1);
+      const f: Footprint = {
+        height,
+        pts,
+        minX: Math.min(...xs),
+        maxX: Math.max(...xs),
+        minZ: Math.min(...zs),
+        maxZ: Math.max(...zs),
+        seen: 0,
+      };
+      for (let i = Math.floor(f.minX / cell); i <= Math.floor(f.maxX / cell); i++) {
+        for (let j = Math.floor(f.minZ / cell); j <= Math.floor(f.maxZ / cell); j++) {
+          const key = this.key(i, j);
+          const list = this.cells.get(key);
+          if (list) list.push(f);
+          else this.cells.set(key, [f]);
+        }
+      }
+    }
+  }
+
+  private key(i: number, j: number): number {
+    return (i + 4096) * 8192 + (j + 4096);
+  }
+
+  /** Footprints whose cells overlap the rectangle. The returned array is reused by the next call. */
+  private near(minX: number, minZ: number, maxX: number, maxZ: number): Footprint[] {
+    const c = this.cell;
+    this.stamp++;
+    this.found.length = 0;
+    for (let i = Math.floor(minX / c); i <= Math.floor(maxX / c); i++) {
+      for (let j = Math.floor(minZ / c); j <= Math.floor(maxZ / c); j++) {
+        for (const f of this.cells.get(this.key(i, j)) ?? []) {
+          if (f.seen === this.stamp) continue;
+          f.seen = this.stamp;
+          this.found.push(f);
+        }
+      }
+    }
+    return this.found;
+  }
+
+  isInside(x: number, z: number): boolean {
+    return this.near(x, z, x, z).some((f) => contains(f, x, z));
+  }
+
+  /** True when a circle of radius r at (x, z) touches no footprint. */
+  isClear(x: number, z: number, r: number): boolean {
+    return this.near(x - r, z - r, x + r, z + r).every(
+      (f) => !contains(f, x, z) && closestOnOutline(f, x, z).d >= r - EPS,
+    );
+  }
+
+  private clampToBounds(p: Point, r: number): void {
+    const b = this.bounds;
+    p.x = Math.min(Math.max(p.x, b.minX + r), b.maxX - r);
+    p.z = Math.min(Math.max(p.z, b.minZ + r), b.maxZ - r);
+  }
+
+  /** Pushes a circle out of footprints. Returns false if it could not be freed. */
+  private resolve(p: Point, r: number): boolean {
+    for (let iteration = 0; iteration < 8; iteration++) {
+      let moved = false;
+      this.clampToBounds(p, r);
+      for (const f of this.near(p.x - r, p.z - r, p.x + r, p.z + r)) {
+        const inside = contains(f, p.x, p.z);
+        const c = closestOnOutline(f, p.x, p.z);
+        if (!inside && c.d >= r - EPS) continue;
+        // direction from the wall towards where the circle centre should be
+        let nx = inside ? c.x - p.x : p.x - c.x;
+        let nz = inside ? c.z - p.z : p.z - c.z;
+        let len = Math.hypot(nx, nz);
+        if (len < 1e-6) {
+          nx = -c.ez;
+          nz = c.ex;
+          len = Math.hypot(nx, nz) || 1;
+          if (contains(f, c.x + (nx / len) * 0.01, c.z + (nz / len) * 0.01)) {
+            nx = -nx;
+            nz = -nz;
+          }
+        }
+        p.x = c.x + (nx / len) * r;
+        p.z = c.z + (nz / len) * r;
+        moved = true;
+      }
+      if (!moved) return true;
+    }
+    return false;
+  }
+
+  /**
+   * Moves a circle by (dx, dz), sliding along walls. Substeps are at most half the radius, so the
+   * centre can never cross a wall however long the frame was.
+   */
+  move(from: Point, dx: number, dz: number, r: number): Point {
+    const steps = Math.max(1, Math.ceil(Math.hypot(dx, dz) / (r * 0.5)));
+    let at = { x: from.x, z: from.z };
+    for (let i = 0; i < steps; i++) {
+      const next = { x: at.x + dx / steps, z: at.z + dz / steps };
+      if (this.resolve(next, r)) at = next;
+      else if (!this.isClear(at.x, at.z, r)) at = this.findFree(at.x, at.z, r);
+      else break;
+    }
+    return at;
+  }
+
+  /** Nearest usable spot: the point itself, pushed out if needed, otherwise a widening ring search. */
+  findFree(x: number, z: number, r: number): Point {
+    const p = { x, z };
+    if (this.resolve(p, r)) return p;
+    for (let ring = 1; ring <= 200; ring++) {
+      const radius = ring * 1.5;
+      const n = Math.ceil((Math.PI * 2 * radius) / 1.5);
+      for (let k = 0; k < n; k++) {
+        const a = (k / n) * Math.PI * 2;
+        const q = { x: x + Math.cos(a) * radius, z: z + Math.sin(a) * radius };
+        this.clampToBounds(q, r);
+        if (this.isClear(q.x, q.z, r)) return q;
+      }
+    }
+    return p;
+  }
+
+  /**
+   * Where to stand so that a camera trailing `room` metres behind is not squashed against a wall:
+   * the point itself, or a short walk forward from it.
+   */
+  withRoomBehind(x: number, z: number, yaw: number, room: number, r: number): Point {
+    const [fx, fz] = forwardFromYaw(yaw);
+    const short = room * (1 - this.raycast(x, 1.6, z, x - fx * room, 1.9, z - fz * room));
+    return short > 0 ? this.move({ x, z }, fx * short, fz * short, r) : { x, z };
+  }
+
+  /**
+   * Fraction (0..1) of the segment a->b that is unobstructed. Footprints are prisms of their height,
+   * so a ray may pass over a low building but not through its roof or walls.
+   */
+  raycast(ax: number, ay: number, az: number, bx: number, by: number, bz: number): number {
+    const dx = bx - ax;
+    const dy = by - ay;
+    const dz = bz - az;
+    let best = 1;
+    const candidates = this.near(Math.min(ax, bx), Math.min(az, bz), Math.max(ax, bx), Math.max(az, bz));
+    for (const f of candidates) {
+      if (f.height <= Math.min(ay, by)) continue;
+      const pts = f.pts;
+      for (let i = 0, j = pts.length - 2; i < pts.length; j = i, i += 2) {
+        const ex = pts[i] - pts[j];
+        const ez = pts[i + 1] - pts[j + 1];
+        const det = dx * ez - dz * ex;
+        if (Math.abs(det) < 1e-9) continue;
+        const t = ((pts[j] - ax) * ez - (pts[j + 1] - az) * ex) / det;
+        const s = ((pts[j] - ax) * dz - (pts[j + 1] - az) * dx) / det;
+        if (t >= 0 && t < best && s >= 0 && s <= 1 && ay + dy * t < f.height) best = t;
+      }
+      if (dy < 0 && ay > f.height) {
+        const roof = (f.height - ay) / dy;
+        if (roof >= 0 && roof < best && contains(f, ax + dx * roof, az + dz * roof)) best = roof;
+      }
+    }
+    return best;
+  }
+}
+
+/** Which ground cells lie under a horizontal structure (the rail deck), rasterised from its triangles. */
+export class CoverMask {
+  private readonly cells = new Set<number>();
+
+  constructor(private readonly cell = 1.5) {}
+
+  private key(i: number, j: number): number {
+    return (i + 4096) * 8192 + (j + 4096);
+  }
+
+  addTriangle(ax: number, az: number, bx: number, bz: number, cx: number, cz: number): void {
+    const area = (bx - ax) * (cz - az) - (cx - ax) * (bz - az);
+    if (Math.abs(area) < 1e-6) return;
+    const c = this.cell;
+    for (let i = Math.floor(Math.min(ax, bx, cx) / c); i <= Math.floor(Math.max(ax, bx, cx) / c); i++) {
+      for (let j = Math.floor(Math.min(az, bz, cz) / c); j <= Math.floor(Math.max(az, bz, cz) / c); j++) {
+        const x = (i + 0.5) * c;
+        const z = (j + 0.5) * c;
+        const u = ((bx - x) * (cz - z) - (cx - x) * (bz - z)) / area;
+        const v = ((cx - x) * (az - z) - (ax - x) * (cz - z)) / area;
+        if (u >= 0 && v >= 0 && u + v <= 1) this.cells.add(this.key(i, j));
+      }
+    }
+  }
+
+  covers(x: number, z: number): boolean {
+    return this.cells.has(this.key(Math.floor(x / this.cell), Math.floor(z / this.cell)));
+  }
+}

@@ -1,0 +1,34 @@
+export const clamp = (v: number, lo: number, hi: number): number => (v < lo ? lo : v > hi ? hi : v);
+
+const lerp = (a: number, b: number, t: number): number => a + (b - a) * t;
+
+/** Frame-rate independent exponential approach of `current` towards `target`. */
+export const damp = (current: number, target: number, rate: number, dt: number): number =>
+  lerp(current, target, 1 - Math.exp(-rate * dt));
+
+/** Yaw 0 looks along -Z (north); positive yaw turns towards -X (west). */
+export const forwardFromYaw = (yaw: number): [x: number, z: number] => [-Math.sin(yaw), -Math.cos(yaw)];
+
+export const rightFromYaw = (yaw: number): [x: number, z: number] => [Math.cos(yaw), -Math.sin(yaw)];
+
+export const yawFromDirection = (x: number, z: number): number => Math.atan2(-x, -z);
+
+/** Shortest signed rotation taking `from` to `to`, in (-PI, PI]. */
+export const angleDelta = (from: number, to: number): number => {
+  const d = (to - from) % (Math.PI * 2);
+  if (d > Math.PI) return d - Math.PI * 2;
+  if (d <= -Math.PI) return d + Math.PI * 2;
+  return d;
+};
+
+/** Small deterministic PRNG so crowds and decoration are repeatable. */
+export const mulberry32 = (seed: number): (() => number) => {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+};

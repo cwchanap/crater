@@ -1,0 +1,309 @@
+import { ACESFilmicToneMapping, PCFShadowMap, Scene, Vector3, WebGLRenderer } from 'three';
+import { CameraRig } from './camera';
+import { CollisionWorld } from './collision';
+import { Crowd } from './crowd';
+import { element, Hud, type Pose } from './hud';
+import { Input, type Action } from './input';
+import { angleDelta, clamp, forwardFromYaw } from './math';
+import { Player, PLAYER_RADIUS } from './player';
+import { Post } from './post';
+import { createBeacons, Props } from './props';
+import { AdaptiveResolution } from './quality';
+import { buildCity } from './scene';
+import { createSharedUniforms } from './shading';
+import { Signs } from './signs';
+import { Sky, type TimeOfDay } from './sky';
+import { loadWorld, type Landmark } from './world';
+
+declare global {
+  interface Window {
+    __crater: CraterDebug;
+  }
+}
+
+/** Hooks for automated testing. */
+interface CraterDebug {
+  ready: Promise<void>;
+  setPose(x: number, z: number, yaw: number, pitch?: number, distance?: number): void;
+  setTime(time: TimeOfDay): void;
+  step(dt: number): void;
+  renderOnce(): void;
+  stats(): Record<string, unknown>;
+  stop(): void;
+  start(): void;
+}
+
+const title = element('title');
+const status = element('status');
+
+function showProgress(fraction: number): void {
+  const percent = Math.round(fraction * 100);
+  element('progress').setAttribute('aria-valuenow', String(percent));
+  element('progress-fill').style.width = `${percent}%`;
+}
+
+function fail(message: string, retry: boolean): void {
+  status.textContent = message;
+  element('start').hidden = true;
+  const button = element('retry');
+  button.hidden = !retry;
+  button.addEventListener('click', () => location.reload());
+  title.classList.remove('leaving', 'ready');
+}
+
+function createRenderer(canvas: HTMLCanvasElement): WebGLRenderer {
+  const renderer = new WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', stencil: false });
+  renderer.toneMapping = ACESFilmicToneMapping;
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = PCFShadowMap;
+  renderer.info.autoReset = false;
+  return renderer;
+}
+
+async function boot(): Promise<CraterDebug> {
+  const canvas = element<HTMLCanvasElement>('view');
+  let renderer: WebGLRenderer;
+  try {
+    renderer = createRenderer(canvas);
+  } catch (error) {
+    fail('This walk needs WebGL 2, which this browser or device does not offer.\nTry a current Chrome, Safari, Firefox or Edge with hardware acceleration on.', false);
+    throw error;
+  }
+
+  const world = await loadWorld('./world/', showProgress).catch((error: unknown) => {
+    fail(`The city could not be loaded.\n${error instanceof Error ? error.message : String(error)}`, true);
+    throw error;
+  });
+  status.textContent = 'Building the streets…';
+
+  const phone = window.matchMedia('(pointer: coarse)').matches;
+  if (phone) document.body.classList.add('touch');
+  const { data } = world;
+  const uniforms = createSharedUniforms(world.glow, data.bounds);
+  const scene = new Scene();
+  const collision = new CollisionWorld(world.polygons, data.bounds);
+  const city = buildCity(world.city, data.bounds, uniforms);
+  const sky = new Sky(scene, uniforms, phone ? 1024 : 2048);
+  const player = new Player(world.character, uniforms);
+  const props = new Props(world.props, data.props, uniforms);
+  const crowd = new Crowd(world.props, data.walks, collision, uniforms, phone ? 110 : 260);
+  const rig = new CameraRig();
+
+  const first = data.landmarks[0];
+  const [startX, startZ, startYaw] = first ? first.spawn : [0, 0, 0];
+  const signs = new Signs(
+    data.signs,
+    uniforms,
+    { pageSize: phone ? 1024 : 2048, maxPages: 12, anisotropy: Math.min(8, renderer.capabilities.getMaxAnisotropy()) },
+    startX,
+    startZ,
+  );
+  scene.add(city.group, sky.group, player.object, props.group, crowd.group, signs.group, createBeacons(world.polygons, uniforms));
+
+  const post = new Post(renderer, phone ? 2 : 4);
+  const resolution = new AdaptiveResolution(Math.min(window.devicePixelRatio, phone ? 1.5 : 2), phone ? 30 : 55);
+  const resize = (): void => {
+    const width = canvas.clientWidth || window.innerWidth;
+    const height = canvas.clientHeight || window.innerHeight;
+    renderer.setPixelRatio(resolution.ratio);
+    renderer.setSize(width, height, false);
+    post.setSize(Math.round(width * resolution.ratio), Math.round(height * resolution.ratio));
+    rig.resize(width, height);
+  };
+  window.addEventListener('resize', resize);
+  resize();
+
+  let started = false;
+  let movedOnce = false;
+  let elapsed = 0;
+
+  const pose = (): Pose => ({ x: player.position.x, z: player.position.z, heading: rig.yaw, facing: rig.firstPerson ? rig.yaw : player.yaw });
+
+  const teleport = (x: number, z: number, yaw: number): void => {
+    player.teleport(x, z, yaw, collision);
+    rig.yaw = yaw;
+    rig.snap();
+    crowd.reset();
+  };
+  const travel = (landmark: Landmark): void => {
+    const [x, z, yaw] = landmark.spawn;
+    const at = collision.withRoomBehind(x, z, yaw, 4.5, PLAYER_RADIUS);
+    teleport(at.x, at.z, yaw);
+    // tall places are best met looking up
+    rig.pitch = clamp(Math.atan2(landmark.height * 0.45, Math.hypot(landmark.x - landmark.spawn[0], landmark.z - landmark.spawn[1]) + 10), -0.06, 0.6);
+  };
+  const hud = new Hud(data, world.minimap, travel);
+
+  const setTime = (time: TimeOfDay, instant = false): void => {
+    sky.set(time, instant);
+    hud.setTime(time);
+  };
+
+  const onAction = (action: Action): void => {
+    if (action === 'view') {
+      rig.firstPerson = !rig.firstPerson;
+      rig.snap();
+    } else if (action === 'time') {
+      setTime(sky.time === 'night' ? 'day' : 'night');
+    } else {
+      input.release();
+      if (document.pointerLockElement) document.exitPointerLock();
+      hud.togglePlaces(pose());
+    }
+  };
+  const input = new Input(canvas, element('stick'), onAction, () => document.body.classList.add('touch'));
+
+  // after a mouse or finger press the keyboard goes back to walking; keyboard users keep their focus
+  document.addEventListener('click', (e) => {
+    if (e.detail > 0 && !hud.placesOpen && e.target instanceof Element && e.target.closest('button')) canvas.focus({ preventScroll: true });
+  });
+  element('btn-places').addEventListener('click', () => onAction('map'));
+  element('minimap-button').addEventListener('click', () => onAction('map'));
+  element('btn-time').addEventListener('click', () => onAction('time'));
+  element('btn-view').addEventListener('click', () => onAction('view'));
+  element('btn-jump').addEventListener('click', () => input.jump());
+  element('btn-run').addEventListener('click', (e) => {
+    input.runLatched = !input.runLatched;
+    (e.currentTarget as HTMLElement).setAttribute('aria-pressed', String(input.runLatched));
+  });
+
+  const simulate = (dt: number): void => {
+    elapsed += dt;
+    uniforms.uTime.value = elapsed;
+    const [dyaw, dpitch] = input.takeLook();
+    rig.look(dyaw, dpitch);
+    rig.zoom(input.takeZoom());
+
+    const movement = input.movement();
+    const jump = input.takeJump();
+    player.update(dt, { ...movement, jump }, rig.yaw, rig.firstPerson, collision);
+    if (player.speed > 0.5) {
+      if (!movedOnce) hud.dismissHint();
+      movedOnce = true;
+      // walking sideways or forward gently brings the camera round behind, as long as the mouse is idle
+      if (document.body.classList.contains('touch') && dyaw === 0 && movement.y > -0.3) {
+        rig.yaw += angleDelta(rig.yaw, player.yaw) * Math.min(1, dt * 0.7);
+      }
+    }
+    rig.update(dt, player.position, collision, city.deck);
+    player.object.visible = !rig.hidesPlayer;
+    sky.update(dt, player.position.x, player.position.z);
+    props.update(player.position.x, player.position.z);
+
+    const [fx, fz] = forwardFromYaw(rig.yaw);
+    const camera = rig.camera;
+    const halfFov = Math.atan(Math.tan((camera.fov * Math.PI) / 360) * camera.aspect);
+    crowd.update(
+      dt,
+      { x: camera.position.x, z: camera.position.z, fx, fz, cosHalf: Math.cos(halfFov + 0.25) },
+      player.position,
+      !rig.firstPerson,
+    );
+  };
+
+  const render = (): void => {
+    renderer.info.reset();
+    post.render(scene, rig.camera, 0.55 * uniforms.uNight.value);
+  };
+
+  let frame = 0;
+  let last = performance.now();
+  const loop = (now: number): void => {
+    frame = requestAnimationFrame(loop);
+    const dt = Math.min((now - last) / 1000, 0.1);
+    last = now;
+    input.enabled = started && !hud.placesOpen;
+    simulate(dt);
+    signs.update(started ? 3 : 14, player.position.x, player.position.z);
+    render();
+    hud.update(now, pose());
+    if (resolution.sample(dt)) resize();
+  };
+
+  const enter = (): void => {
+    if (started) return;
+    started = true;
+    input.enabled = true;
+    title.classList.add('leaving');
+    element('hud').hidden = false;
+    canvas.focus({ preventScroll: true });
+  };
+
+  setTime('night', true);
+  if (first) travel(first);
+  else teleport(startX, startZ, startYaw);
+  simulate(0);
+  // compile shaders behind the title screen rather than on the first step
+  await renderer.compileAsync(scene, rig.camera);
+
+  showProgress(1);
+  status.textContent = '';
+  title.classList.add('ready');
+  const start = element('start');
+  start.hidden = false;
+  start.addEventListener('click', enter);
+  start.focus();
+  frame = requestAnimationFrame(loop);
+
+  canvas.addEventListener('webglcontextlost', () => {
+    cancelAnimationFrame(frame);
+    fail('The graphics context was lost, usually because the device ran short of memory.', true);
+  });
+
+  return {
+    ready: Promise.resolve(),
+    setPose(x, z, yaw, pitch = -0.06, distance = 5.5) {
+      enter();
+      title.hidden = true;
+      rig.pitch = pitch;
+      rig.distance = distance;
+      teleport(x, z, yaw);
+      simulate(0);
+      hud.refresh(pose());
+    },
+    setTime(time) {
+      setTime(time, true);
+      simulate(0);
+    },
+    step(dt) {
+      input.enabled = started && !hud.placesOpen;
+      for (let left = dt; left > 1e-6; left -= 1 / 60) simulate(Math.min(left, 1 / 60));
+      signs.update(40, player.position.x, player.position.z);
+      hud.refresh(pose());
+    },
+    renderOnce() {
+      render();
+    },
+    stats() {
+      return {
+        calls: renderer.info.render.calls,
+        triangles: renderer.info.render.triangles,
+        textures: renderer.info.memory.textures,
+        geometries: renderer.info.memory.geometries,
+        programs: renderer.info.programs?.length ?? 0,
+        pixelRatio: resolution.ratio,
+        signsDone: signs.done,
+        signCount: signs.total,
+        time: sky.time,
+        player: { x: player.position.x, y: player.position.y, z: player.position.z, yaw: player.yaw, speed: player.speed },
+        camera: new Vector3().copy(rig.camera.position).toArray(),
+        firstPerson: rig.firstPerson,
+      };
+    },
+    stop() {
+      cancelAnimationFrame(frame);
+    },
+    start() {
+      cancelAnimationFrame(frame);
+      last = performance.now();
+      frame = requestAnimationFrame(loop);
+    },
+  };
+}
+
+// The hook exists from the start so tests can await `ready`; the rest is filled in once loaded.
+const hook = {} as CraterDebug;
+window.__crater = hook;
+hook.ready = boot().then((debug) => {
+  Object.assign(hook, debug, { ready: hook.ready });
+});

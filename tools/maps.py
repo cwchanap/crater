@@ -1,0 +1,99 @@
+"""The two top-down images: the night light map (glow.png) and the minimap."""
+import io
+
+import numpy as np
+import shapely
+from PIL import Image, ImageDraw
+
+from area import BOUNDS
+from common import polygons, rng
+
+WIDTH = 1024
+SIGN_COLORS = [(255, 70, 92), (255, 148, 40), (255, 222, 86), (96, 255, 148),
+               (70, 214, 255), (96, 130, 255), (214, 92, 255), (255, 244, 232)]
+
+
+def _size(scale: int = 1) -> tuple[int, int, float]:
+    x0, z0, x1, z1 = BOUNDS
+    px = WIDTH * scale / (x1 - x0)
+    return WIDTH * scale, round((z1 - z0) * px), px
+
+
+def _png(image: Image.Image) -> bytes:
+    out = io.BytesIO()
+    image.save(out, "PNG", optimize=True)
+    return out.getvalue()
+
+
+def glow(lamps: list, signs: list, edges: list, concourse, in_nightlife) -> bytes:
+    """Additive soft lights from lamps, signs, shopfronts and the concourse, tone mapped to 8 bits."""
+    width, height, px = _size()
+    light = np.zeros((height, width, 3), np.float32)
+
+    def splat(x, z, color, strength, radius):
+        cx, cz = (x - BOUNDS[0]) * px, (z - BOUNDS[1]) * px
+        sigma = radius * px
+        reach = int(sigma * 2.2) + 1
+        i0, i1 = max(int(cx) - reach, 0), min(int(cx) + reach + 1, width)
+        j0, j1 = max(int(cz) - reach, 0), min(int(cz) + reach + 1, height)
+        if i0 >= i1 or j0 >= j1:
+            return
+        gx = np.exp(-((np.arange(i0, i1) + 0.5 - cx) / sigma) ** 2)
+        gz = np.exp(-((np.arange(j0, j1) + 0.5 - cz) / sigma) ** 2)
+        light[j0:j1, i0:i1] += np.outer(gz, gx)[..., None] * (np.asarray(color, np.float32) / 255 * strength)
+
+    for x, z in zip(lamps[0::3], lamps[1::3]):
+        splat(x, z, (255, 176, 96), 0.42, 11.0)
+    for s in signs:
+        splat(s["x"] + s["nx"] * 2.0, s["z"] + s["nz"] * 2.0, SIGN_COLORS[s["c"]], 0.08 + 0.008 * s["w"] * s["h"], 9.0)
+    g = rng("shopfronts")
+    for e in edges:
+        for along in np.arange(min(3.0, e["len"] / 2), e["len"], 6.0):
+            p = e["a"] + e["u"] * along + e["n"] * 2.0
+            if in_nightlife(*p):
+                color = g.choice([(255, 180, 100), (255, 208, 150), (255, 90, 130), (255, 90, 130), (90, 180, 255), (190, 110, 255)])
+                splat(p[0], p[1], color, 0.13, 7.0)
+            else:
+                splat(p[0], p[1], (255, 200, 140), 0.05, 7.0)
+    shapely.prepare(concourse)
+    for x, z in np.stack(np.meshgrid(np.arange(-130, 90, 9.0), np.arange(-270, 230, 9.0)), -1).reshape(-1, 2):
+        if concourse.contains(shapely.Point(x, z)):
+            splat(x, z, (210, 224, 255), 0.11, 9.0)
+    # a broad wash, so whole districts read as bright and not only the sources
+    broad = [Image.fromarray(light[..., k]).resize((width // 10, height // 10), Image.BOX)
+             .resize((width, height), Image.BICUBIC) for k in range(3)]
+    light += 0.4 * np.maximum(np.stack([np.asarray(b) for b in broad], -1), 0.0)
+    mapped = 1.0 - np.exp(-light * 1.1)
+    return _png(Image.fromarray((mapped * 255).astype(np.uint8), "RGB"))
+
+
+def minimap(layers: dict, deck, solids: list) -> bytes:
+    """North-up dark map without text, drawn at double size and scaled down."""
+    width, height, px = _size(2)
+    image = Image.new("RGB", (width, height), (30, 34, 46))
+    draw = ImageDraw.Draw(image)
+
+    def fill(geom, color):
+        for poly in polygons(geom, 2.0):
+            to_px = lambda ring: [((x - BOUNDS[0]) * px, (z - BOUNDS[1]) * px) for x, z in ring.coords]
+            if poly.interiors:
+                mask = Image.new("L", image.size, 0)
+                md = ImageDraw.Draw(mask)
+                md.polygon(to_px(poly.exterior), fill=255)
+                for hole in poly.interiors:
+                    md.polygon(to_px(hole), fill=0)
+                image.paste(color, (0, 0), mask)
+            else:
+                draw.polygon(to_px(poly.exterior), fill=color)
+
+    fill(layers["park"], (30, 66, 46))
+    fill(layers["water"], (34, 66, 108))
+    fill(layers["path"], (58, 58, 66))
+    for poly in polygons(layers["road"], 2.0):
+        fill(poly, (92, 100, 120))
+    fill(deck, (84, 72, 62))
+    for solid in solids:
+        if solid["collide"]:
+            fill(solid["geom"], (58, 68, 96) if solid["y1"] < 60 else (102, 120, 164))
+    return _png(image.resize((width // 2, height // 2), Image.LANCZOS))
+

@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#05071a" />
+    <title>新宿 Shinjuku · a walk</title>
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23f6f4ee'/%3E%3Crect y='20' width='32' height='6' fill='%238fc31f'/%3E%3C/svg%3E" />
+    <link rel="stylesheet" href="./src/style.css" />
+  </head>
+  <body>
+    <canvas id="view" tabindex="0" aria-label="3D view of Shinjuku. Drag to look around, W A S D to walk."></canvas>
+
+    <div id="hud" hidden>
+      <section id="plate" aria-label="Where you are">
+        <div class="board">
+          <span class="badge" aria-hidden="true">SJ<b id="area-number">01</b></span>
+          <p class="names"><span id="area-ja" lang="ja">新宿</span><span id="area-en">Shinjuku</span></p>
+        </div>
+        <p id="street" hidden><span id="street-ja" lang="ja"></span><span id="street-en"></span></p>
+      </section>
+
+      <div id="corner">
+        <button id="minimap-button" type="button" aria-label="Open map and places"><canvas id="minimap"></canvas></button>
+      </div>
+
+      <nav id="tools" aria-label="Options">
+        <button id="btn-places" type="button"><span lang="ja">行き先</span><small>Places</small></button>
+        <button id="btn-time" type="button"><span id="time-ja" lang="ja">昼</span><small id="time-en">Day</small></button>
+        <button id="btn-view" type="button"><span lang="ja">視点</span><small>View</small></button>
+      </nav>
+
+      <div id="hint">
+        <p class="keys">
+          <span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> walk</span><span><kbd>Shift</kbd> run</span><span><kbd>Space</kbd> hop</span>
+          <span>drag or click to look</span><span><kbd>V</kbd> view</span><span><kbd>N</kbd> day / night</span><span><kbd>M</kbd> places</span>
+        </p>
+        <p class="fingers">Left thumb walks (push far to run). Right thumb looks.</p>
+      </div>
+
+      <p id="credit">© OpenStreetMap contributors · PLATEAU (MLIT)</p>
+
+      <div id="pad">
+        <button id="btn-run" type="button" aria-pressed="false"><span lang="ja">走る</span><small>Run</small></button>
+        <button id="btn-jump" type="button"><span lang="ja">跳ぶ</span><small>Jump</small></button>
+      </div>
+      <div id="stick" hidden aria-hidden="true"><i></i></div>
+    </div>
+
+    <dialog id="places" aria-labelledby="places-title">
+      <div class="sheet">
+        <header>
+          <h2 id="places-title"><span lang="ja">行き先</span> Places</h2>
+          <button id="places-close" type="button" aria-label="Close">✕</button>
+        </header>
+        <div class="body">
+          <canvas id="overview" role="img" aria-label="Map of the walkable area"></canvas>
+          <ol id="place-list"></ol>
+        </div>
+        <footer id="attribution"></footer>
+      </div>
+    </dialog>
+
+    <main id="title">
+      <div class="sign">
+        <p class="kana" lang="ja">しんじゅく</p>
+        <h1><span lang="ja">新宿</span></h1>
+        <p class="latin">Shinjuku</p>
+        <div class="line" id="progress" role="progressbar" aria-label="Loading the city" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i id="progress-fill"></i><b>SJ</b></div>
+        <p class="neighbours" aria-hidden="true"><span lang="ja">← 西新宿</span><span lang="ja">歌舞伎町 →</span></p>
+      </div>
+      <p id="status" role="status">Loading the city…</p>
+      <button id="start" type="button" hidden><span lang="ja">街へ出る</span><small>Start walking</small></button>
+      <button id="retry" type="button" hidden>Try again</button>
+      <p class="about">A night walk through Shinjuku, built from open map data.</p>
+    </main>
+
+    <noscript><p class="noscript">This walk needs JavaScript and WebGL.</p></noscript>
+    <script type="module" src="./src/main.ts"></script>
+  </body>
+</html>

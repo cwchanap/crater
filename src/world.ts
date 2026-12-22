@@ -1,0 +1,149 @@
+/** Loads everything under public/world/ (the contract with the asset pipeline). */
+import { LinearFilter, SRGBColorSpace, Texture, type Group, type Object3D } from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+import type { Bounds } from './collision';
+
+export interface Landmark {
+  id: string;
+  name: string;
+  nameJa: string;
+  x: number;
+  z: number;
+  /** x, z, yaw */
+  spawn: [number, number, number];
+  height: number;
+}
+
+export interface Street {
+  name: string;
+  nameEn?: string;
+  points: number[];
+}
+
+export interface Area {
+  name: string;
+  nameJa: string;
+  x: number;
+  z: number;
+  r: number;
+}
+
+export interface Sign {
+  t: string;
+  x: number;
+  y: number;
+  z: number;
+  nx: number;
+  nz: number;
+  w: number;
+  h: number;
+  v: 0 | 1;
+  c: number;
+}
+
+export interface WorldData {
+  bounds: Bounds;
+  attribution: string[];
+  landmarks: Landmark[];
+  streets: Street[];
+  areas: Area[];
+  signs: Sign[];
+  props: Record<'tree' | 'lamp' | 'vending' | 'signal', number[]>;
+  walks: number[][];
+}
+
+export interface World {
+  data: WorldData;
+  polygons: number[][];
+  city: Group;
+  props: Object3D;
+  character: Object3D;
+  glow: Texture;
+  minimap: ImageBitmap;
+}
+
+// rough share of the download, so the bar moves evenly before sizes are known
+const FILES = {
+  'world.json': 4,
+  'city.glb': 70,
+  'collision.json': 8,
+  'props.glb': 3,
+  'character.glb': 1,
+  'glow.png': 6,
+  'minimap.png': 3,
+} as const;
+
+type FileName = keyof typeof FILES;
+
+class LoadError extends Error {
+  constructor(file: string, cause: unknown) {
+    super(`${file}: ${cause instanceof Error ? cause.message : String(cause)}`);
+  }
+}
+
+async function download(url: string, onFraction: (f: number) => void): Promise<ArrayBuffer> {
+  const response = await fetch(url);
+  if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  const total = Number(response.headers.get('content-length')) || 0;
+  if (!response.body || !total) {
+    const buffer = await response.arrayBuffer();
+    onFraction(1);
+    return buffer;
+  }
+  const reader = response.body.getReader();
+  const chunks: Uint8Array<ArrayBuffer>[] = [];
+  let received = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    chunks.push(value);
+    received += value.byteLength;
+    onFraction(Math.min(1, received / total));
+  }
+  onFraction(1);
+  return new Blob(chunks).arrayBuffer();
+}
+
+export async function loadWorld(base: string, onProgress: (fraction: number) => void): Promise<World> {
+  const names = Object.keys(FILES) as FileName[];
+  const weightSum = names.reduce((s, n) => s + FILES[n], 0);
+  const done = new Map<FileName, number>();
+  const report = (name: FileName, f: number): void => {
+    done.set(name, f);
+    // keep the last few percent for parsing
+    onProgress((names.reduce((s, n) => s + FILES[n] * (done.get(n) ?? 0), 0) / weightSum) * 0.92);
+  };
+
+  const get = async <T>(name: FileName, parse: (buffer: ArrayBuffer) => Promise<T> | T): Promise<T> => {
+    try {
+      return await parse(await download(base + name, (f) => report(name, f)));
+    } catch (error) {
+      throw new LoadError(name, error);
+    }
+  };
+
+  const json = <T>(buffer: ArrayBuffer): T => JSON.parse(new TextDecoder().decode(buffer)) as T;
+  const image = (buffer: ArrayBuffer): Promise<ImageBitmap> => createImageBitmap(new Blob([buffer], { type: 'image/png' }));
+  const gltf = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+  const model = async (buffer: ArrayBuffer): Promise<Group> => (await gltf.parseAsync(buffer, base)).scene;
+
+  const [data, city, collision, props, character, glowImage, minimap] = await Promise.all([
+    get('world.json', json<WorldData>),
+    get('city.glb', model),
+    get('collision.json', json<{ polygons: number[][] }>),
+    get('props.glb', model),
+    get('character.glb', model),
+    get('glow.png', image),
+    get('minimap.png', image),
+  ]);
+
+  const glow = new Texture(glowImage);
+  glow.colorSpace = SRGBColorSpace;
+  glow.flipY = false;
+  glow.generateMipmaps = false;
+  glow.minFilter = LinearFilter;
+  glow.needsUpdate = true;
+
+  return { data, polygons: collision.polygons, city, props, character, glow, minimap };
+}

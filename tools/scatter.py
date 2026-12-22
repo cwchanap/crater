@@ -1,0 +1,183 @@
+"""Street furniture positions: trees, lamps, vending machines and traffic signals."""
+import math
+
+import numpy as np
+import shapely
+
+from common import bounds_box, overture, rng
+from streets import MAJOR, Road
+
+MAX_TREES = 3900
+MAX_LAMPS = 2400
+EXTRA_VENDING = 220
+CELL = 16.0  # must be at least the largest spacing asked for
+
+
+class Spots:
+    """Accepts positions that are clear of obstacles and not crowding an earlier one."""
+
+    def __init__(self, obstacles):
+        self.obstacles = obstacles
+        shapely.prepare(obstacles)
+        self.inside = bounds_box(-2.0)
+        shapely.prepare(self.inside)
+        self.cells: dict = {}
+
+    def take(self, x: float, z: float, clearance: float, spacing: float) -> bool:
+        p = shapely.Point(x, z)
+        if not self.inside.contains(p) or shapely.dwithin(self.obstacles, p, clearance):
+            return False
+        i, j = int(x // CELL), int(z // CELL)
+        for di in (-1, 0, 1):
+            for dj in (-1, 0, 1):
+                if any(math.hypot(x - a, z - b) < spacing for a, b in self.cells.get((i + di, j + dj), ())):
+                    return False
+        self.cells.setdefault((i, j), []).append((x, z))
+        return True
+
+
+def _along(line, step: float, start: float):
+    """(point, unit direction) every `step` metres."""
+    for s in np.arange(start, line.length, step):
+        p, a, b = line.interpolate(s), line.interpolate(max(s - 0.5, 0)), line.interpolate(min(s + 0.5, line.length))
+        d = np.array((b.x - a.x, b.y - a.y))
+        yield np.array((p.x, p.y)), d / (np.linalg.norm(d) or 1.0)
+
+
+def _left(u):
+    """Unit vector to the left of heading `u`, seen from above."""
+    return np.array((u[1], -u[0]))
+
+
+def trees(obstacles, roads: list[Road], walk_surface, park, paths) -> list[float]:
+    """Mapped trees first, then avenue rows, then a jittered grid through the parks."""
+    spots = Spots(obstacles)
+    blocked_surface = walk_surface
+    shapely.prepare(blocked_surface)
+    out = []
+
+    def add(x, z, spacing, scale):
+        if len(out) < MAX_TREES and not blocked_surface.intersects(shapely.Point(x, z)) and spots.take(x, z, 0.8, spacing):
+            out.append((round(float(x), 1), round(float(z), 1), round(scale, 2)))
+
+    for row in overture("land"):
+        if row["class"] == "tree" and row["geom"].geom_type == "Point":
+            p = row["geom"]
+            add(p.x, p.y, 2.5, rng("tree", row["id"]).uniform(0.85, 1.2))
+    g = rng("avenue-trees")
+    for road in roads:
+        if road.cls not in MAJOR:
+            continue
+        for side in ((1,) if road.oneway else (1, -1)):
+            for p, u in _along(road.line, 14.0, 6.0):
+                q = p + _left(u) * side * (road.half + 1.3)
+                add(q[0], q[1], 9.0, g.uniform(0.75, 1.0))
+    cells = []
+    shapely.prepare(park)
+    spacing = 7.5
+    xs, zs = np.meshgrid(np.arange(*park.bounds[0::2], spacing), np.arange(*park.bounds[1::2], spacing))
+    g = rng("park-trees")
+    jitter = np.array([[g.uniform(-2.8, 2.8), g.uniform(-2.8, 2.8)] for _ in range(xs.size)])
+    pts = np.column_stack((xs.ravel(), zs.ravel())) + jitter
+    cells = pts[shapely.contains(park, shapely.points(pts))]
+    shapely.prepare(paths)
+    cells = cells[~shapely.dwithin(paths, shapely.points(cells), 1.6)]
+    order = list(range(len(cells)))
+    g.shuffle(order)
+    for i in order:
+        add(cells[i][0], cells[i][1], 4.5, g.uniform(0.7, 1.35))
+    return [v for tree in out for v in tree]
+
+
+def lamps(obstacles, roads: list[Road], road_surface) -> list[float]:
+    """Mapped lamps, then more at regular intervals along the kerbs (avenues first), facing the carriageway."""
+    spots = Spots(obstacles)
+    shapely.prepare(road_surface)
+    out = []
+    kerbs = shapely.STRtree([r.line for r in roads])
+    for row in overture("infrastructure"):
+        if row["class"] != "street_lamp":
+            continue
+        p = row["geom"].centroid
+        if road_surface.intersects(p) or not spots.take(p.x, p.y, 0.35, 3.0):
+            continue
+        line = roads[kerbs.nearest(p)].line
+        foot = line.interpolate(line.project(p))
+        out.append((round(p.x, 1), round(p.y, 1), round(math.atan2(foot.x - p.x, foot.y - p.y), 2)))
+    order = sorted(roads, key=lambda r: (r.cls not in MAJOR, r.cls == "service", -r.line.length))
+    for road in order:
+        if road.cls == "service":
+            continue
+        major = road.cls in MAJOR
+        sides = (1, -1) if major and not road.oneway else (1,)
+        for side in sides:
+            for n, (p, u) in enumerate(_along(road.line, 30.0 if major else 27.0, 9.0)):
+                facing = side if major else (1 if n % 2 else -1)
+                offset = road.half + 0.6
+                q = p + _left(u) * facing * offset
+                if len(out) >= MAX_LAMPS or road_surface.intersects(shapely.Point(q)):
+                    continue
+                if spots.take(q[0], q[1], 0.35, 16.0):
+                    towards = -_left(u) * facing
+                    out.append((round(float(q[0]), 1), round(float(q[1]), 1), round(math.atan2(*towards), 2)))
+    return [v for lamp in out for v in lamp]
+
+
+def vending(obstacles, edges: list[dict], road_surface) -> list[float]:
+    """Mapped machines turned away from the nearest wall, plus a sprinkle along street-facing walls."""
+    spots = Spots(obstacles)
+    shapely.prepare(road_surface)
+    out = []
+
+    def add(edge, s):
+        q = edge["a"] + edge["u"] * s + edge["n"] * 0.45
+        if not road_surface.intersects(shapely.Point(q)) and spots.take(q[0], q[1], 0.3, 1.3):
+            out.append((round(float(q[0]), 1), round(float(q[1]), 1), round(math.atan2(*edge["n"]), 2)))
+
+    walls = [shapely.LineString([e["a"], e["a"] + e["u"] * e["len"]]) for e in edges]
+    tree = shapely.STRtree(walls)
+    for row in overture("infrastructure"):
+        if row["class"] == "vending_machine":
+            p = row["geom"].centroid
+            i = tree.nearest(p)
+            if walls[i].distance(p) < 12:
+                add(edges[i], min(max(walls[i].project(p), 0.6), edges[i]["len"] - 0.6))
+    g = rng("vending")
+    order = [e for e in edges if e["len"] > 4]
+    g.shuffle(order)
+    mapped = len(out)
+    for edge in order:
+        if len(out) >= mapped + EXTRA_VENDING:
+            break
+        s = g.uniform(0.9, edge["len"] - 0.9)
+        add(edge, s)
+    return [v for machine in out for v in machine]
+
+
+def signals(obstacles, roads: list[Road], road_surface) -> list[float]:
+    """Poles on the left kerb beside each mapped signal, facing the traffic they stop."""
+    spots = Spots(obstacles)
+    shapely.prepare(road_surface)
+    major = [r for r in roads if r.cls != "service"]
+    tree = shapely.STRtree([r.line for r in major])
+    out = []
+    rows = sorted((r for r in overture("infrastructure") if r["class"] == "traffic_signals"), key=lambda r: r["id"])
+    for row in rows:
+        p = row["geom"].centroid
+        near = tree.query(p, predicate="dwithin", distance=14.0)
+        if not len(near):
+            continue
+        road = major[min(near, key=lambda i: (major[i].cls not in MAJOR, major[i].line.distance(p)))]
+        s = road.line.project(p)
+        a, b = road.line.interpolate(max(s - 1, 0)), road.line.interpolate(min(s + 1, road.line.length))
+        u = np.array((b.x - a.x, b.y - a.y))
+        u /= np.linalg.norm(u) or 1.0
+        c = road.line.interpolate(s)
+        for extra in (0.7, 2.0, 4.0, 7.0, 10.0):
+            q = np.array((c.x, c.y)) + _left(u) * (road.half + extra)
+            if road_surface.intersects(shapely.Point(q)):
+                continue
+            if spots.take(q[0], q[1], 0.35, 9.0):
+                out.append((round(float(q[0]), 1), round(float(q[1]), 1), round(math.atan2(-u[0], -u[1]), 2)))
+            break
+    return [v for signal in out for v in signal]

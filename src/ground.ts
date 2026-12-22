@@ -1,0 +1,162 @@
+/** Ground and infrastructure materials, one per node name in city.glb, detailed from world position. */
+import { Color, MeshLambertMaterial } from 'three';
+import { patchMaterial, type SharedUniforms } from './shading';
+
+export const SURFACES = [
+  'road',
+  'sidewalk',
+  'marking',
+  'path',
+  'park',
+  'water',
+  'rail_deck',
+  'rail_track',
+  'concourse',
+] as const;
+
+export type Surface = (typeof SURFACES)[number];
+
+const COLORS: Record<Surface, number> = {
+  road: 0x494b50,
+  sidewalk: 0x77736d,
+  marking: 0xd8d6cc,
+  path: 0x8d8578,
+  park: 0x3d5a34,
+  water: 0x1c3340,
+  rail_deck: 0x6f6b66,
+  rail_track: 0x463c35,
+  concourse: 0xa8a296,
+};
+
+const FRAGMENT_PARS = /* glsl */ `
+uniform vec3 uSkyZenith;
+uniform vec3 uSkyHorizon;
+vec3 surfaceEmit = vec3(0.0);
+
+float detail(float scale, float footprint) {
+  return 1.0 - smoothstep(0.35 * scale, 1.1 * scale, footprint);
+}
+float grain(vec2 p, float scale, float footprint) {
+  return mix(0.5, vnoise(p / scale), detail(scale, footprint));
+}
+/* Coverage of the joints of a paving grid. */
+float joints(vec2 p, vec2 size, float width, vec2 fw) {
+  return 1.0 - (1.0 - train(p.x, size.x, 0.0, width, fw.x)) * (1.0 - train(p.y, size.y, 0.0, width, fw.y));
+}
+/* Wet asphalt: lights smear towards the viewer. Cheap stand-in for a reflection pass. */
+vec3 wetStreaks(vec2 p, float footprint) {
+  vec3 toEye = cameraPosition - vWorld;
+  vec2 away = -toEye.xz / max(length(toEye.xz), 1e-3);
+  float grazing = pow(1.0 - clamp(toEye.y / length(toEye), 0.0, 1.0), 3.0);
+  vec2 across = vec2(away.y, -away.x);
+  float wobble = (vnoise(p * 0.45) - 0.5) * 1.4;
+  vec3 sum = vec3(0.0);
+  for (int i = 0; i < 4; i++) {
+    float d = 3.0 + float(i * i) * 2.6;
+    // only the brighter sources leave a visible reflection
+    vec3 s = max(glowAt(p + away * d + across * wobble) - 0.1, 0.0);
+    sum = max(sum, s * (0.3 + s) * (1.0 - float(i) * 0.14));
+  }
+  float puddle = smoothstep(0.42, 0.72, vnoise(p * 0.19) * 0.75 + vnoise(p * 0.9) * 0.25);
+  float ripple = 0.75 + 0.5 * grain(p, 0.45, footprint);
+  return sum * grazing * (0.15 + puddle) * ripple;
+}
+`;
+
+/** Each snippet may change diffuseColor.rgb and add to surfaceEmit. `p` is world xz in metres. */
+const DETAIL: Record<Surface, string> = {
+  road: /* glsl */ `
+    float patches = hash21(floor(p / vec2(7.0, 4.5)));
+    diffuseColor.rgb *= 0.78 + 0.3 * grain(p, 0.07, foot) + 0.2 * grain(p, 1.7, foot) + 0.14 * patches * detail(5.0, foot);
+    surfaceEmit += wetStreaks(p, foot) * 1.7 * uNight;
+  `,
+  sidewalk: /* glsl */ `
+    vec2 slab = vec2(0.45);
+    float tone = mix(0.5, hash21(floor(p / slab)), detail(0.45, foot));
+    float zone = hash21(floor(p / 9.0));
+    diffuseColor.rgb *= 0.84 + 0.26 * tone + 0.12 * (grain(p, 3.0, foot) - 0.5);
+    diffuseColor.rgb *= mix(vec3(1.0), zone < 0.3 ? vec3(1.12, 0.96, 0.86) : vec3(0.95, 0.98, 1.03), detail(6.0, foot));
+    diffuseColor.rgb *= 1.0 - 0.4 * joints(p, slab, 0.014, fw);
+    surfaceEmit += wetStreaks(p, foot) * 0.75 * uNight;
+  `,
+  marking: /* glsl */ `
+    diffuseColor.rgb *= 0.66 + 0.3 * grain(p, 0.35, foot) + 0.2 * grain(p, 0.06, foot);
+    surfaceEmit += wetStreaks(p, foot) * 0.9 * uNight;
+  `,
+  path: /* glsl */ `
+    vec2 brick = vec2(0.4, 0.2);
+    vec2 q = vec2(p.x + 0.2 * mod(floor(p.y / brick.y), 2.0), p.y);
+    diffuseColor.rgb *= 0.85 + 0.3 * mix(0.5, hash21(floor(q / brick)), detail(0.25, foot));
+    diffuseColor.rgb *= 1.0 - 0.35 * joints(q, brick, 0.012, fw);
+    surfaceEmit += wetStreaks(p, foot) * 0.5 * uNight;
+  `,
+  park: /* glsl */ `
+    float clumps = grain(p, 4.0, foot);
+    diffuseColor.rgb *= 0.55 + 0.45 * clumps + 0.35 * grain(p, 0.45, foot) + 0.3 * grain(p, 0.09, foot);
+    diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.5, 1.05, 0.7), smoothstep(0.62, 0.8, grain(p, 11.0, foot)));
+  `,
+  water: /* glsl */ `
+    vec2 drift = vec2(uTime * 0.25, uTime * 0.17);
+    vec2 bump = vec2(vnoise(p * 0.8 + drift), vnoise(p * 0.8 - drift + 9.0)) - 0.5;
+    bump *= detail(1.2, foot);
+    vec3 view = normalize(vWorld - cameraPosition);
+    vec3 mirrored = reflect(view, normalize(vec3(bump.x * 0.35, 1.0, bump.y * 0.35)));
+    float fresnel = 0.05 + 0.95 * pow(1.0 - clamp(-view.y, 0.0, 1.0), 4.0);
+    surfaceEmit += mix(uSkyHorizon, uSkyZenith, smoothstep(0.0, 0.6, mirrored.y)) * fresnel;
+    surfaceEmit += wetStreaks(p + bump * 3.0, foot) * 2.0 * uNight;
+  `,
+  rail_deck: /* glsl */ `
+    vec3 facing = normalize(cross(dFdx(vWorld), dFdy(vWorld)));
+    if (facing.y < -0.5) {
+      // the ceiling of the underpass: fluorescent battens between concrete beams
+      vec2 cellSize = vec2(4.5, 6.0);
+      float batten = train(p.x, cellSize.x, 1.6, 2.9, fw.x) * train(p.y, cellSize.y, 2.8, 3.1, fw.y);
+      float beam = train(p.y, cellSize.y, 0.0, 0.7, fw.y);
+      diffuseColor.rgb *= 0.8 - 0.35 * beam;
+      surfaceEmit += vec3(1.0, 0.95, 0.84) * (batten * mix(1.2, 3.2, uNight) + 0.05 * (1.0 - beam));
+    } else if (facing.y < 0.5) {
+      float along = p.x + p.y;
+      diffuseColor.rgb *= 0.85 + 0.25 * grain(vec2(along, vWorld.y), 0.5, foot) - 0.3 * span(vWorld.y, 4.8, 5.05, fwidth(vWorld.y));
+      diffuseColor.rgb *= 1.0 - 0.25 * train(along, 3.0, 0.0, 0.06, fwidth(along));
+      // the line colour band along the girder
+      float band = span(vWorld.y, 5.35, 5.55, fwidth(vWorld.y));
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.25, 0.42, 0.05), band);
+      surfaceEmit += diffuseColor.rgb * 0.25 * uNight;
+    } else {
+      diffuseColor.rgb *= 0.75 + 0.4 * grain(p, 1.3, foot) + 0.2 * grain(p, 0.1, foot);
+    }
+  `,
+  rail_track: /* glsl */ `
+    diffuseColor.rgb *= 0.45 + 0.8 * grain(p, 0.09, foot) + 0.3 * grain(p, 1.1, foot);
+  `,
+  concourse: /* glsl */ `
+    vec2 tile = vec2(0.9);
+    diffuseColor.rgb *= 0.9 + 0.16 * mix(0.5, hash21(floor(p / tile)), detail(0.9, foot));
+    diffuseColor.rgb *= 1.0 - 0.35 * joints(p, tile, 0.016, fw);
+    vec2 toLamp = (fract(p / vec2(4.5, 6.0)) - 0.5) * vec2(4.5, 6.0);
+    float pool = mix(0.35, exp(-dot(toLamp, toLamp) / 3.0), detail(5.0, foot));
+    surfaceEmit += diffuseColor.rgb * vec3(1.0, 0.93, 0.8) * (0.18 + 0.75 * pool) * mix(0.35, 1.0, uNight);
+  `,
+};
+
+export function createGroundMaterial(surface: Surface, uniforms: SharedUniforms): MeshLambertMaterial {
+  const material = new MeshLambertMaterial({ color: new Color(COLORS[surface]) });
+  patchMaterial(material, uniforms, {
+    key: `ground-${surface}`,
+    fragmentPars: FRAGMENT_PARS,
+    after: {
+      color_fragment: /* glsl */ `
+        {
+          vec2 p = vWorld.xz;
+          vec2 fw = max(fwidth(p), vec2(1e-3));
+          float foot = max(fw.x, fw.y);
+          ${DETAIL[surface]}
+          // pools of coloured light from lamps, signs and shopfronts
+          surfaceEmit += (diffuseColor.rgb * 2.6 + 0.004) * glowAt(p) * uNight;
+        }
+      `,
+      emissivemap_fragment: 'totalEmissiveRadiance += surfaceEmit;',
+    },
+  });
+  return material;
+}
