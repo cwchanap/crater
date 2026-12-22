@@ -16,7 +16,10 @@ from streets import GRID, STREET_NAME
 
 GROUND_LAYERS = ["sidewalk", "road", "path", "park", "water", "concourse"]
 GROUND_NODES = GROUND_LAYERS + ["marking", "rail_deck", "rail_track"]
-PROP_NODES = ["tree_a", "tree_b", "lamp", "vending", "signal", "person_a", "person_b", "person_c", "person_d"]
+# triangle budgets: props are instanced by the thousand, and most trees are drawn as their `_far` stand-ins
+PROP_TRIANGLES = {"tree_a": 700, "tree_a_far": 120, "tree_b": 700, "tree_b_far": 120, "lamp": 300, "vending": 700,
+                  "signal": 600}
+PROP_NODES = sorted([*PROP_TRIANGLES, "person_a", "person_b", "person_c", "person_d"])
 CHARACTER_NODES = ["body", "head", "arm_l", "arm_r", "leg_l", "leg_r"]
 MAX_CITY_BYTES, MAX_CITY_TRIANGLES = 8_500_000, 1_200_000
 failures: list[str] = []
@@ -121,6 +124,11 @@ def check_models() -> None:
         check(all("COLOR_0" in p["attributes"] for n in info["nodes"] for p in n["primitives"]), f"{name} is vertex-coloured")
     nodes = {n["name"]: n for n in inspect("props.glb")["nodes"]}
     check_people({name: n for name, n in nodes.items() if name.startswith("person_")})
+    triangles = {name: int(sum(p["triangles"] for p in nodes[name]["primitives"])) for name in PROP_TRIANGLES}
+    check(all(triangles[name] <= budget for name, budget in PROP_TRIANGLES.items()), f"prop triangles {triangles}")
+    flags = {key.split(",")[0] for p in nodes["vending"]["primitives"] if p["material"] == "paint"
+             for key in p.get("tags", {})}
+    check(flags == {"0", "1"}, "the vending machine's shell is flagged apart for tinting")
     lows = [min(p["attributes"]["POSITION"]["min"][1] for p in n["primitives"]) for n in nodes.values()]
     check(max(abs(v) for v in lows) < 0.05, "prop origins are at their base")
     glowing = sorted({p["material"] for n in nodes.values() for p in n["primitives"] if p["material"].startswith("glow_")})
