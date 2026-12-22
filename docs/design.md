@@ -76,12 +76,16 @@ Rules:
   The layers are cut from one drawing on a 1/16 m grid, so neighbours share their edges and every point inside the
   bounds has ground under it. Triangle budget for the file ~1.2 M, size budget ~8 MB.
 - `props.glb` — small instanced models modelled in Blender, one node each, origin at the base, facing +Z, vertex-coloured
-  with plain materials; emissive parts use a material whose name starts with `glow_`: `tree_a`, `tree_b`, `lamp`,
-  `vending`, `signal`, `person_a` .. `person_d`. Pedestrians carry `TEXCOORD_0` = (limb, clothing), whole numbers: limb 0
-  torso and head, 1 `arm_l`, 2 `arm_r`, 3 `leg_l`, 4 `leg_r`; clothing 0 keep the vertex colour, 1 top, 2 trousers or
-  skirt. Clothing 1 on a leg is a long coat's skirt, which follows that leg only part of the way. The game swings arms about y = 1.39 and legs about 0.9,
-  and folds the legs at the knee (0.48). They are an office worker (`person_a`, dressed in one dark cloth), someone in
-  a down jacket and cap, a woman with a tote and someone in a long coat and scarf; at most 900 triangles each.
+  with plain materials; emissive parts use a material whose name starts with `glow_`: `tree_a` (zelkova), `tree_b`
+  (ginkgo), `lamp`, `vending`, `signal`, `person_a` .. `person_d`. A node `<name>_far` is a light stand-in of the same
+  silhouette and colour: the game draws the full model only within 55 m of the player (the trees have one). On
+  `vending`, `TEXCOORD_0.x` = 1 marks vertices that keep their colour; the rest, its white shell, takes a colour per
+  machine (trees get a slight tint of their own). Pedestrians carry `TEXCOORD_0` = (limb, clothing), whole numbers:
+  limb 0 torso and head, 1 `arm_l`, 2 `arm_r`, 3 `leg_l`, 4 `leg_r`; clothing 0 keep the vertex colour, 1 top,
+  2 trousers or skirt. Clothing 1 on a leg is a long coat's skirt, which follows that leg only part of the way. The
+  game swings arms about y = 1.39 and legs about 0.9, and folds the legs at the knee (0.48). They are an office worker
+  (`person_a`, dressed in one dark cloth), someone in a down jacket and cap, a woman with a tote and someone in a long
+  coat and scarf; at most 900 triangles each.
 - `character.glb` — the player, low-poly stylised person ~1.7 m tall, separate named nodes with pivots at the joints for
   code animation: `body`, `head`, `arm_l`, `arm_r`, `leg_l`, `leg_r`. Arm and leg pivots at the same heights as the
   pedestrians'; the game folds them at the elbow (y = 1.125) and knee (0.48), so the mesh has rings there. At most
