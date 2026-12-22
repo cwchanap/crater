@@ -1,6 +1,7 @@
 // Meshopt-compress city.glb. Usage: node compress.mjs in.glb out.glb
 //
-// Only positions of the building chunks, normals and colours are quantised. UVs stay float32 (metres up to hundreds
+// The building chunks lose their normals: the game shades them flat. Only their positions, the other normals and the
+// colours are quantised. UVs stay float32 (metres up to hundreds
 // and style + seed must survive exactly), and ground positions stay float32 so the 2 cm layering survives.
 import { NodeIO } from '@gltf-transform/core';
 import { ALL_EXTENSIONS, EXTMeshoptCompression, KHRMeshQuantization } from '@gltf-transform/extensions';
@@ -13,6 +14,8 @@ const io = new NodeIO()
   .registerExtensions(ALL_EXTENSIONS)
   .registerDependencies({ 'meshopt.encoder': MeshoptEncoder, 'meshopt.decoder': MeshoptDecoder });
 const document = await io.read(input);
+const chunks = document.getRoot().listNodes().filter((node) => node.getName().startsWith('buildings_'));
+for (const node of chunks) for (const primitive of node.getMesh().listPrimitives()) primitive.setAttribute('NORMAL', null);
 
 await document.transform(
   reorder({ encoder: MeshoptEncoder, target: 'size' }),
@@ -20,8 +23,7 @@ await document.transform(
 );
 
 // 14-bit positions per chunk (~2 cm over 300 m), stored in normalised int16 with the offset and scale on the node
-for (const node of document.getRoot().listNodes()) {
-  if (!node.getName().startsWith('buildings_')) continue;
+for (const node of chunks) {
   for (const primitive of node.getMesh().listPrimitives()) {
     const position = primitive.getAttribute('POSITION');
     const min = position.getMin([]);

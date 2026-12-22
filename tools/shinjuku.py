@@ -111,6 +111,8 @@ CONCOURSE = (-130.0, -270.0, 90.0, 230.0)
 
 # Words that only say where a branch is, dropped from shop names.
 PLACE_WORDS = "新宿|歌舞伎町|西新宿|東新宿|代々木|大久保|御苑|靖国通り"
+# Mapped as shops but a private person and an office, which no general pattern tells from one.
+NOT_SIGNS = ("蓬田", "Canadian Solar")
 # Where signs crowd the walls: (box, weight)
 HOT = [
     ((-20, -700, 330, -395), 3.0),  # Kabukicho

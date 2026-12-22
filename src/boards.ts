@@ -19,8 +19,6 @@ export const WORDS_GLSL = /* glsl */ `
 #define EATERY_WORDS ${EATERY.length}.0
 #define ALL_WORDS ${WORDS.length}.0
 uniform sampler2D uWords;
-/* -1 on walls whose u runs right to left, so that lettering reads the same way on every wall. */
-float reading = 1.0;
 
 /*
  * Coverage of a word at p, metres from the lower left corner of its box, which is h tall and 4h wide.
@@ -29,7 +27,6 @@ float reading = 1.0;
 float word(vec2 p, float h, vec2 fw, float index) {
   vec2 q = p / vec2(h * 4.0, h);
   float inside = step(0.0, q.x) * step(q.x, 1.0) * step(0.0, q.y) * step(q.y, 1.0);
-  if (reading < 0.0) q.x = 1.0 - q.x;
   vec2 cells = vec2(2.0, ${ROWS}.0);
   vec2 at = (vec2(mod(index, 2.0), cells.y - 1.0 - floor(index / 2.0)) + q) / cells;
   vec2 size = fw / (vec2(h * 4.0, h) * cells);

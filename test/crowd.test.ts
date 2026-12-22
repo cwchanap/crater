@@ -22,8 +22,11 @@ describe('which pedestrians are drawn', () => {
     for (const [x, z] of [[2, 2], [0.8, 0], [0, -0.7], [0, -20], [3, 6]]) expect(visibility(x, z, lens, player)).toBe(1);
   });
 
-  it('still clears the lens when it sits on the player, as in first person', () => {
-    expect(visibility(0, -1.5, player, player)).toBe(0);
-    expect(visibility(0, -4, player, player)).toBe(1);
+  it('in first person, where the lens is the eyes, only hides those about to fill the screen', () => {
+    for (const [x, z] of [[0, -1], [0, -1.5], [1, 0], [0, 1.2]]) expect(visibility(x, z, player, player, true)).toBe(1);
+    expect(visibility(0, -0.5, player, player, true)).toBe(0);
+    const edge = visibility(0, -0.75, player, player, true);
+    expect(edge).toBeGreaterThan(0);
+    expect(edge).toBeLessThan(1);
   });
 });

@@ -28,6 +28,12 @@ const COLORS: Record<Surface, number> = {
   concourse: 0xa8a296,
 };
 
+/**
+ * The ground layers are at most a few cm apart, below depth precision far away, so these are also drawn nearer by a
+ * polygon offset of so many steps. Pavement goes over paint, as a stripe can run a little under its edge.
+ */
+const NEARER: Partial<Record<Surface, number>> = { marking: 1, sidewalk: 2, path: 2, park: 2, water: 2, concourse: 2, rail_track: 3 };
+
 const FRAGMENT_PARS = /* glsl */ `
 uniform vec3 uSkyZenith;
 uniform vec3 uSkyHorizon;
@@ -141,6 +147,10 @@ const DETAIL: Record<Surface, string> = {
 
 export function createGroundMaterial(surface: Surface, uniforms: SharedUniforms): MeshLambertMaterial {
   const material = new MeshLambertMaterial({ color: new Color(COLORS[surface]) });
+  const steps = NEARER[surface] ?? 0;
+  material.polygonOffset = steps > 0;
+  material.polygonOffsetFactor = -steps;
+  material.polygonOffsetUnits = -4 * steps;
   patchMaterial(material, uniforms, {
     key: `ground-${surface}`,
     fragmentPars: FRAGMENT_PARS,

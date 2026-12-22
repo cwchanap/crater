@@ -7,7 +7,7 @@ import numpy as np
 import shapely
 
 from common import overture, primary_name, rng
-from shinjuku import HOT, PLACE_WORDS, SIGN_STREETS, SIGN_STREETS_BOX, STATION_BOARD
+from shinjuku import HOT, NOT_SIGNS, PLACE_WORDS, SIGN_STREETS, SIGN_STREETS_BOX, STATION_BOARD
 
 MAX_SIGNS = 4500
 # A wall this close to one of the sign streets, and turned towards it, gets a stack of blades.
@@ -25,11 +25,27 @@ PUBLIC = {
     "personal_care_and_beauty_store", "pharmacy_and_drug_store", "superstore",
     "music_venue", "arcade", "gaming_venue", "movie_theater", "hotel", "lodging", "bank_or_credit_union",
 }
-# Adult, medical, legal and religious businesses that hide in the categories above.
-BLOCKED = re.compile(
-    r"ソープ|ヘルス(?!ケア)|風俗|デリヘル|キャバ|ホストクラブ|ガールズ|熟女|ピンサロ|性感|出会い|案内所|求人|高収入|"
-    r"エステ|クリニック|医院|歯科|法律|事務所|会計|税理|神社|教会|寺院|アダルト|大人の|"
-    r"soap ?land|host club|girls|adult|clinic|law office", re.IGNORECASE)
+# What has no place on a shop sign although it hides in the categories above: adult, medical, legal and religious
+# businesses, offices, and things that are no business at all. Applied to the mapped name and to the sign's text.
+BLOCKED = re.compile("|".join((
+    # adult
+    r"ソープ|ヘルス(?!ケア)|風俗|デリヘル|キャバ|ホストクラブ|ガールズ|女の子|女学園|可愛い女|熟女|ピンサロ|性感|手コキ|宝島24",
+    r"出会い|案内所|情報館|レンタルルーム|角海老|求人|高収入|アダルト|大人の|soap ?land|host club|girl['’]?s|adult",
+    r"bitch|pussy|fetish|cruising|(?<![a-z])(?:SM|JK)(?![a-z])",
+    # medical (pharmacies stay, also one "selling what a hospital would"), legal and religious
+    r"エステ|クリニック|医院|病院(?![内の])|眼科|歯科|[内外]科|皮膚科|鍼灸|整体|整骨|接骨|療法|法律|clinic|law office",
+    r"神社|教会|寺院",
+    # offices and companies (不動産ヴィラ... is a hotel chain)
+    r"事務所|会計|税理|本社|支社|(?<!信用)組合(?!せ)|営業所|営業部|総務|経理部|受付|不動産(?!ヴィラ)|住建|建築|設計|研究所|コンサル",
+    r"設備|工業|商工|産業|商事|商会|貿易|コーポレーション|協会|親[交和]会|クリーン(?:センター|サプライ)|オフィス$|キャリア",
+    # public halls, smoking corners, ticket stands, stops, addresses
+    r"区立|区民|喫煙所|[前口]売り?場|のりば|交差点|\d+-\d+-\d+|^\S{2,3}[都道府県]\S{1,5}[市区町村郡]$",
+    # a street, a branch without its shop, a record number
+    rf"^(?:{PLACE_WORDS})(?:駅前|本|支)?店$|^新宿通り$|^[A-Z]{{2}}\d{{6,}}$",
+    # a whole building, unlike a shop's name followed by the building it is in
+    rf"^(?!.*[^西東\s]\s*(?:{PLACE_WORDS})).*ビル(?:ディング)?$",
+    *NOT_SIGNS,
+)), re.IGNORECASE)
 LEGAL = re.compile(r"株式会社|有限会社|合同会社|[(（]株[)）]|[(（]有[)）]|\bCo\.,? ?Ltd\.?|\bInc\.", re.IGNORECASE)
 def clean_name(name: str) -> str | None:
     """A short sign text: no legal form, branch suffix or description."""
@@ -109,7 +125,7 @@ def _candidates() -> list[tuple[float, str, object, float]]:
         if row["confidence"] < MIN_CONFIDENCE or not (category in PUBLIC or pachinko) or BLOCKED.search(name):
             continue
         text = clean_name(name)
-        if not text:
+        if not text or BLOCKED.search(text):
             continue
         p = row["geom"].centroid
         weight = _weight(p.x, p.y)

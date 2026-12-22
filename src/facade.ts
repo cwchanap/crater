@@ -498,12 +498,8 @@ vec3 facadeEmit = vec3(0.0);
   float fh = max(vStyle.y, 2.4);
   vec2 uv = vWallUv;
   vec2 fw = max(fwidth(uv), vec2(1e-3));
-  // wall-space view ray; the sign of the tangent follows the direction u grows in
-  vec3 along = normalize(vec3(-wn.z, 0.0, wn.x) + vec3(1e-5, 0.0, 0.0));
-  float grows = dot(dFdx(vWorld), along) * dFdx(uv.x) + dot(dFdy(vWorld), along) * dFdy(uv.x);
-  if (grows < 0.0) along = -along;
-  // the viewer's right, facing this wall, is (wn.z, 0, -wn.x)
-  reading = along.x * wn.z - along.z * wn.x < 0.0 ? -1.0 : 1.0;
+  // wall-space view ray; u grows to the right of someone facing the wall
+  vec3 along = normalize(vec3(wn.z, 0.0, -wn.x) + vec3(1e-5, 0.0, 0.0));
   vec3 ray = vec3(dot(toFragment, along), toFragment.y, dot(toFragment, wn));
   float near = 1.0 - smoothstep(0.035, 0.12, max(fw.x, fw.y));
   vec3 tint = diffuseColor.rgb;
@@ -592,7 +588,6 @@ export function prepareBuildingGeometry(geometry: BufferGeometry): void {
   geometry.setAttribute('aStyle', geometry.getAttribute('uv1'));
   geometry.deleteAttribute('uv');
   geometry.deleteAttribute('uv1');
-  geometry.deleteAttribute('normal');
 }
 
 export function createBuildingMaterial(uniforms: SharedUniforms, words: Texture): MeshStandardMaterial {

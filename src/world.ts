@@ -110,7 +110,11 @@ const PACKED = import.meta.env.MODE === 'claude';
 
 function unpack(buffer: ArrayBuffer): ArrayBuffer {
   const [text] = JSON.parse(new TextDecoder().decode(buffer)) as [string];
-  return Uint8Array.from(atob(text), (c) => c.charCodeAt(0)).buffer;
+  const binary = atob(text);
+  // a plain loop: Uint8Array.from with a callback takes several times as long on megabytes
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+  return bytes.buffer;
 }
 
 export async function loadWorld(base: string, onProgress: (fraction: number) => void): Promise<World> {

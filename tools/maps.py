@@ -7,10 +7,12 @@ from PIL import Image, ImageDraw
 
 from area import BOUNDS
 from common import polygons, rng
+from shinjuku import CONCOURSE
 
 WIDTH = 1024
+# the light each colour of the game's sign palette (src/signs.ts) casts
 SIGN_COLORS = [(255, 70, 92), (255, 148, 40), (255, 222, 86), (96, 255, 148),
-               (70, 214, 255), (96, 130, 255), (214, 92, 255), (255, 244, 232)]
+               (70, 214, 255), (96, 130, 255), (255, 72, 170), (255, 244, 232)]
 
 
 def _size(scale: int = 1) -> tuple[int, int, float]:
@@ -56,7 +58,8 @@ def glow(lamps: list, signs: list, edges: list, concourse, in_nightlife) -> byte
             else:
                 splat(p[0], p[1], (255, 200, 140), 0.05, 7.0)
     shapely.prepare(concourse)
-    for x, z in np.stack(np.meshgrid(np.arange(-130, 90, 9.0), np.arange(-270, 230, 9.0)), -1).reshape(-1, 2):
+    x0, z0, x1, z1 = CONCOURSE
+    for x, z in np.stack(np.meshgrid(np.arange(x0, x1, 9.0), np.arange(z0, z1, 9.0)), -1).reshape(-1, 2):
         if concourse.contains(shapely.Point(x, z)):
             splat(x, z, (210, 224, 255), 0.11, 9.0)
     # a broad wash, so whole districts read as bright and not only the sources

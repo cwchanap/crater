@@ -10,7 +10,8 @@ from PIL import Image
 
 from area import BOUNDS, OUT, ROOT
 from grid import WalkGrid
-from shinjuku import OPEN_LINES, WALKABLE
+from places import BLOCKED
+from shinjuku import LANDMARKS, OPEN_LINES, WALKABLE
 from streets import GRID, STREET_NAME
 
 GROUND_LAYERS = ["sidewalk", "road", "path", "park", "water", "concourse"]
@@ -77,8 +78,8 @@ def check_city() -> None:
 
     prims = [p for n in chunks for p in n["primitives"]]
     check(all(p["material"] == "building" for p in prims), "chunks use the material 'building'")
-    wanted = {"POSITION", "NORMAL", "TEXCOORD_0", "TEXCOORD_1", "COLOR_0"}
-    check(all(wanted <= set(p["attributes"]) for p in prims), "chunks carry uv0, uv1 and colour")
+    wanted = {"POSITION", "TEXCOORD_0", "TEXCOORD_1", "COLOR_0"}
+    check(all(set(p["attributes"]) == wanted for p in prims), "chunks carry uv0, uv1 and colour, and no normals")
     if failures:
         return
     float32 = 5126
@@ -176,6 +177,8 @@ def check_world() -> None:
     signs = world["signs"]
     check(2000 <= len(signs) <= 4600, f"{len(signs)} signs ({sum(s['v'] for s in signs)} blades)")
     check(all(s["t"] and len(s["t"]) <= 16 and s["c"] in range(8) and s["v"] in (0, 1) for s in signs), "sign fields")
+    unfit = sorted({s["t"] for s in signs if BLOCKED.search(s["t"])})
+    check(not unfit, f"{len(unfit)} sign names that should be blocked {unfit[:5]}")
     check(all(abs(math.hypot(s["nx"], s["nz"]) - 1) < 0.01 and 2 < s["y"] < 40 for s in signs), "sign normals and heights")
     # no board may run through a building; footprints are shrunk by the simplification tolerance of collision.json
     cores = shapely.buffer(obstacles, -0.4)
@@ -191,7 +194,7 @@ def check_world() -> None:
 
     grid = WalkGrid(obstacles)
     marks = world["landmarks"]
-    check(marks[0]["id"] == "kabukicho_gate" and len(marks) >= 10, f"{len(marks)} landmarks, gate first")
+    check(marks[0]["id"] == LANDMARKS[0][0] and len(marks) >= 10, f"{len(marks)} landmarks, the default first")
     home = grid.component(*marks[0]["spawn"][:2])
     check(home == grid.main, "default spawn is on the main walkable area")
     for mark in marks:

@@ -14,7 +14,7 @@ ATTRIBUTION = [
     "Shop names: Overture Maps Places (CDLA-Permissive 2.0)",
 ]
 
-def ichibangai_gate(road_surface, buildings) -> dict:
+def ichibangai_gate(buildings) -> dict:
     """Where the Ichibangai arch stands: the street mouth on the north side of Yasukuni-dori."""
     street = [r["geom"] for r in overture("segment") if primary_name(r) == GATE["street"]]
     cut = shapely.LineString(GATE["cut"])

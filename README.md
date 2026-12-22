@@ -17,9 +17,9 @@ The dev server listens on this machine only. To try it on a phone on the same ne
     npm run build        # typecheck, then a static site in dist/
     npm run build:claude # the same site in dist-claude/, packed so a Claude artifact can host it
     npm run preview      # serve dist/ locally
-    npm test             # unit tests: collision, camera, yaw helpers, sign layout, crowd fading, resolution
+    npm test             # unit tests: collision, camera, yaw helpers, sign layout, crowd walking and fading, resolution
     npm run test:browser # builds and drives the game in headless Chrome (CHROME=/path if not /usr/bin/google-chrome)
-    npm run bench        # frame rate at every landmark on this computer (after npm run build)
+    npm run bench        # frame rate and hitches at every landmark on this computer (after npm run build)
 
 `dist/` uses relative URLs, so it can be hosted from any folder. It has to be served over HTTP; opening
 `index.html` from disk does not work.
@@ -52,7 +52,7 @@ Source data is downloaded into `data/` when missing.
 - `tools/` the data and Blender pipeline.
 - `test/` unit tests and the browser smoke test.
 
-`window.__crater` is a small hook for automated testing (`setPose`, `setTime`, `step`, `renderOnce`, `stats`,
+`window.__crater` is a small hook for automated testing (`setPose`, `setTime`, `step`, `renderOnce`, `holdResolution`, `stats`,
 `stop`, `start`).
 
 ## Data and credits

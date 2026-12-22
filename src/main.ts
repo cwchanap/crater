@@ -29,6 +29,8 @@ interface CraterDebug {
   setTime(time: TimeOfDay): void;
   step(dt: number): void;
   renderOnce(): void;
+  /** Stop adapting the resolution and draw at this pixel ratio, or the screen's own if that is lower. */
+  holdResolution(ratio: number): void;
   stats(): Record<string, unknown>;
   stop(): void;
   start(): void;
@@ -61,6 +63,19 @@ function onPress(button: HTMLElement, act: (button: HTMLElement) => void): void 
   button.addEventListener('click', (e) => {
     if (e.detail === 0) act(button);
   });
+}
+
+/** Draws every object once, in view or not, so that nothing is left to hand to the GPU later. */
+function drawEverything(scene: Scene, draw: () => void): void {
+  const restore: (() => void)[] = [];
+  scene.traverse((node) => {
+    const { visible, frustumCulled } = node;
+    node.visible = true;
+    node.frustumCulled = false;
+    restore.push(() => Object.assign(node, { visible, frustumCulled }));
+  });
+  draw();
+  for (const undo of restore) undo();
 }
 
 function createRenderer(canvas: HTMLCanvasElement): WebGLRenderer {
@@ -117,6 +132,7 @@ async function boot(): Promise<CraterDebug> {
   // a 2x screen has four times the pixels of a 1x one: start at 1.5, and let a fast desktop climb
   const dpr = window.devicePixelRatio;
   const resolution = new AdaptiveResolution(Math.min(dpr, phone ? 1.5 : 2), phone ? 30 : 55, Math.min(dpr, 1.5));
+  let adapting = true;
   const resize = (): void => {
     const width = canvas.clientWidth || window.innerWidth;
     const height = canvas.clientHeight || window.innerHeight;
@@ -214,7 +230,7 @@ async function boot(): Promise<CraterDebug> {
       dt,
       { x: camera.position.x, z: camera.position.z, fx, fz, cosHalf: Math.cos(halfFov + 0.25) },
       player.position,
-      !rig.firstPerson,
+      rig.firstPerson,
     );
   };
 
@@ -232,10 +248,10 @@ async function boot(): Promise<CraterDebug> {
     input.enabled = started && !hud.placesOpen;
     simulate(dt);
     signs.update(started ? 3 : 14, player.position.x, player.position.z);
+    // loading and sign building would read as a slow device. Resizing clears the canvas, so it comes before drawing
+    if (adapting && started && signs.done && resolution.sample(dt)) resize();
     render();
     hud.update(now, pose());
-    // loading and sign building would read as a slow device
-    if (started && signs.done && resolution.sample(dt)) resize();
   };
 
   const enter = (): void => {
@@ -260,6 +276,11 @@ async function boot(): Promise<CraterDebug> {
   }
   // compile shaders behind the title screen rather than on the first step
   await post.compile(scene, rig.camera);
+  // then draw it all once, by day: geometry is otherwise uploaded when it first comes into view, and the shadow
+  // shaders are only built at the first switch to day, each a hitch in mid-walk
+  sky.set('day', true);
+  drawEverything(scene, render);
+  sky.set('night', true);
 
   showProgress(1);
   status.textContent = '';
@@ -298,6 +319,11 @@ async function boot(): Promise<CraterDebug> {
     },
     renderOnce() {
       render();
+    },
+    holdResolution(ratio) {
+      adapting = false;
+      resolution.ratio = Math.min(ratio, window.devicePixelRatio);
+      resize();
     },
     stats() {
       return {

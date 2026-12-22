@@ -20,8 +20,9 @@ Moving to another district takes more than the bounding box:
   Ichibangai gate, station name board, shrine and Gyoen gate placement, building overrides (podium heights, clamps,
   colours), nightlife boxes and bar alleys, the station passage and concourse, sign hot spots and streets with stacked
   signs, and the places `check_world.py` walks to.
-- The hand-built models (`landmarks.py`, `shrine.py`, `monuments.py`) and the calls to them in `prepare.py` and
-  `build_world.py` are Shinjuku's: remove or replace them.
+- The hand-built models (`landmarks.py`, `shrine.py`, `monuments.py`), the calls to them in `prepare.py` and
+  `build_world.py`, the shrine hall that `buildings.py` swaps for one and the gate placement in `guide.py` (an arch
+  facing north up its street, with the first spawn across the avenue) are Shinjuku's: remove or replace them.
 - Delete `data/raw`, so the downloads are made again for the new box, and re-run `tools/build.sh`.
 
 Coordinates everywhere after `prepare.py`: metres, +X east, +Y up, -Z north, origin at Shinjuku Station
@@ -54,7 +55,8 @@ Rules:
 - In the bar alleys (Golden Gai, Omoide Yokocho) low buildings are style 5, small mixed-use, at their measured height.
 - Hanazono Shrine's main hall is not extruded: an original shrine model stands on its footprint.
 - Signs: only confident places (>= 0.75) of public-facing kinds: food, drink, shops, karaoke, arcades, cinemas, hotels,
-  convenience stores, banks. Never people, clinics, lawyers/accountants, religious or adult businesses.
+  convenience stores, banks. Never people, clinics, lawyers/accountants, religious or adult businesses,
+  offices, or things that are not shops (bare building names, smoking areas, ticket stands).
 - Buildings facing Kabukicho's main streets carry blade signs stacked from 4 m to near the roof. No sign may pass
   into a building, and the same name does not repeat within 18 m. About 4,500 signs in all.
 - Street labels use real street names only: mapped ways named after taxi ranks, station exits, bridges or passages
@@ -66,11 +68,13 @@ Rules:
   `building`. Attributes: `TEXCOORD_0` = (metres along the wall, metres above ground), `COLOR_0` = facade tint,
   `TEXCOORD_1` = (style + seed, floor height in m) where style is an int and seed is in [0, 0.99).
   Styles: 0 roof, 1 glass office, 2 concrete/tile office, 3 apartments, 4 shop/entertainment, 5 house/small mixed,
-  6 plain (no windows: decks, plant rooms, monuments).
+  6 plain (no windows: decks, plant rooms, monuments). No normals: the chunks are shaded flat.
   Ground and infrastructure nodes, one per material name: `sidewalk`, `road`, `marking`, `path`, `park`, `water`,
-  `rail_deck`, `rail_track`, `concourse` (floor under the station part of the deck). Ground layers are separated in height by a
-  few cm so nothing z-fights. The layers are cut from one drawing on a 1/16 m grid, so neighbours share their edges
-  and every point inside the bounds has ground under it. Triangle budget for the file ~1.2 M, size budget ~8 MB.
+  `rail_deck`, `rail_track`, `concourse` (floor under the station part of the deck). The ground is nearly level: road at
+  y = 0, paint 15 mm above it, everything beside the road 20 mm up behind its kerb; the rails stand 16 cm above the
+  deck. The depth buffer cannot tell such layers apart far away, so the game also gives them fixed polygon offsets.
+  The layers are cut from one drawing on a 1/16 m grid, so neighbours share their edges and every point inside the
+  bounds has ground under it. Triangle budget for the file ~1.2 M, size budget ~8 MB.
 - `props.glb` — small instanced models modelled in Blender, one node each, origin at the base, facing +Z, vertex-coloured
   with plain materials; emissive parts use a material whose name starts with `glow_`: `tree_a`, `tree_b`, `lamp`,
   `vending`, `signal`, `person_a` .. `person_d`. Pedestrians carry `TEXCOORD_0` = (limb, clothing), whole numbers: limb 0
@@ -102,7 +106,7 @@ Rules:
 
 One small module per concern, plain classes/functions, `main.ts` wires them: `world` (load), `scene` (model and
 materials), `facade` and `ground` (their shaders), `shading` (shared uniforms), `signs` (with `signLayout`), `boards`,
-`props`, `player`, `camera`, `collision`, `crowd`, `sky` (day/night), `post` (bloom), `quality`, `input`
+`props`, `player`, `camera`, `collision`, `crowd` (draws the `walkers`), `sky` (day/night), `post` (bloom), `quality`, `input`
 (keyboard/mouse + touch), `hud`, `math`.
 
 - Third-person by default, first-person toggle. Walk, run, hop. Slides along walls. Camera never ends up inside a building.

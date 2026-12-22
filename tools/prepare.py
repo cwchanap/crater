@@ -93,7 +93,7 @@ def main() -> None:
     ground = streets.partition(layers, TILE)
     log("ground layers")
     paint = streets.markings(roads, layers["road"])
-    gate = guide.ichibangai_gate(layers["road"], footprint)
+    gate = guide.ichibangai_gate(footprint)
     gate_blocks = monuments.gate_posts(gate, 0.6)
     keep_clear = shapely.union_all([PASSAGE, *gate_blocks])
     pillars = streets.columns(deck, layers["road"], footprint, keep_clear)

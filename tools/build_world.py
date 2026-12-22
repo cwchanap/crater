@@ -19,11 +19,9 @@ from streets import DECK_TOP, DECK_UNDER
 PARAPET_HEIGHT = 0.9
 ROOFS = [(96, 98, 102), (118, 116, 112), (84, 90, 88), (134, 128, 120), (104, 100, 104), (90, 112, 98)]
 
-# ground layers: height (m) and colour; they do not overlap in plan, only paint lies on top of road
-GROUND = {
-    "road": (0.0, (52, 54, 60)), "sidewalk": (0.02, (128, 124, 118)), "path": (0.02, (156, 144, 128)),
-    "park": (0.02, (78, 104, 62)), "water": (0.02, (56, 92, 120)), "concourse": (0.02, (172, 166, 154)),
-}
+# ground layers and their heights (m); they do not overlap in plan, only paint lies on top of road. The game gives
+# them their colours by material name, as it does the paint, deck and rails.
+GROUND = {"road": 0.0, "sidewalk": 0.02, "path": 0.02, "park": 0.02, "water": 0.02, "concourse": 0.02}
 MARKING_Y = 0.015
 
 
@@ -172,19 +170,19 @@ def build_ground(city: dict) -> None:
     meshes = {name: Mesh() for name in GROUND}
     for name, polys in city["layers"].items():
         for rings in polys:
-            meshes[name].flat([on_grid(r) for r in rings], GROUND[name][0])
+            meshes[name].flat([on_grid(r) for r in rings], GROUND[name])
     # kerbs close the 2 cm step between the road and everything beside it
     for ring in map(on_grid, city["kerbs"]):
         for i, a in enumerate(ring):
             b = ring[(i + 1) % len(ring)]
             if not on_border(a, b):
-                meshes["sidewalk"].wall(b, a, GROUND["road"][0], GROUND["sidewalk"][0])
+                meshes["sidewalk"].wall(b, a, GROUND["road"], GROUND["sidewalk"])
     for name, mesh in meshes.items():
-        mesh.object(name, material(name, rgb=GROUND[name][1]))
+        mesh.object(name, material(name))
     paint = Mesh()
     for quad in city["markings"]:
         paint.face([(x, MARKING_Y, z) for x, z in on_grid(quad)])
-    paint.object("marking", material("marking", rgb=(216, 216, 208)))
+    paint.object("marking", material("marking"))
 
 
 def build_rail(city: dict) -> None:
@@ -222,8 +220,8 @@ def build_rail(city: dict) -> None:
                 for edge, p, q in ((lo, b, a), (hi, a, b)):
                     track.face([(p[0] + edge[0], DECK_TOP, p[1] + edge[1]), (q[0] + edge[0], DECK_TOP, q[1] + edge[1]),
                                 (q[0] + edge[0], y, q[1] + edge[1]), (p[0] + edge[0], y, p[1] + edge[1])])
-    deck.object("rail_deck", material("rail_deck", rgb=(124, 120, 112)))
-    track.object("rail_track", material("rail_track", rgb=(96, 76, 62)))
+    deck.object("rail_deck", material("rail_deck"))
+    track.object("rail_track", material("rail_track"))
 
 
 def main() -> None:

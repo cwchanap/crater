@@ -1,6 +1,5 @@
-/** Turns the loaded city model into the scene: materials per node, layering, and the deck footprint. */
+/** Turns the loaded city model into the scene: materials per node and the deck footprint. */
 import {
-  Box3,
   BufferGeometry,
   Group,
   Mesh,
@@ -44,7 +43,6 @@ export function buildCity(source: Group, bounds: Bounds, uniforms: SharedUniform
   const ceiling = new CoverMask();
   const building = createBuildingMaterial(uniforms, words);
   const materials = new Map<Surface, Material>();
-  const ground: { mesh: Mesh; height: number }[] = [];
   const meshes: Mesh[] = [];
   source.updateMatrixWorld(true);
   source.traverse((node) => {
@@ -67,18 +65,7 @@ export function buildCity(source: Group, bounds: Bounds, uniforms: SharedUniform
       mesh.receiveShadow = true;
       mesh.castShadow = surface === 'rail_deck';
       if (surface === 'rail_deck') addCover(ceiling, mesh);
-      else ground.push({ mesh, height: new Box3().setFromObject(mesh).max.y });
     }
-  }
-
-  // Layers are only a few cm apart, below depth precision a kilometre away: order them explicitly too.
-  const heights = [...new Set(ground.map((g) => Math.round(g.height * 100)))].sort((a, b) => a - b);
-  for (const { mesh, height } of ground) {
-    const rank = heights.indexOf(Math.round(height * 100));
-    const material = mesh.material as Material;
-    material.polygonOffset = rank > 0;
-    material.polygonOffsetFactor = -rank;
-    material.polygonOffsetUnits = -4 * rank;
   }
 
   for (const mesh of meshes) {
