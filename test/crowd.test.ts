@@ -1,9 +1,20 @@
 import { describe, expect, it } from 'vitest';
-import { visibility } from '../src/crowd';
+import { outfit, visibility } from '../src/crowd';
+import { mulberry32 } from '../src/math';
 
 // the camera 5.5 m behind (south of) a player at the origin
 const lens = { x: 0, z: 5.5 };
 const player = { x: 0, z: 0 };
+
+describe('what pedestrians wear', () => {
+  it('puts the office worker in one dark cloth and leaves the others to mix', () => {
+    const random = mulberry32(1);
+    const suits = Array.from({ length: 40 }, () => outfit('person_a', random));
+    expect(suits.every(([top, trousers]) => top === trousers && (top >> 16) < 0x60)).toBe(true);
+    const others = Array.from({ length: 40 }, () => outfit('person_b', random));
+    expect(others.some(([top, trousers]) => top !== trousers)).toBe(true);
+  });
+});
 
 describe('which pedestrians are drawn', () => {
   it('hides anyone close to the camera, on either side of it', () => {

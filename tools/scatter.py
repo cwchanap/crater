@@ -8,6 +8,10 @@ from common import bounds_box, overture, rng
 from streets import MAJOR, Road
 
 MAX_TREES = 3900
+# the crown of the wider tree of models.py at scale 1: its radius, and the heights it starts and ends at
+CROWN, CROWN_LOW, CROWN_TOP = 2.3, 3.5, 8.6
+# how far a crown may brush into a wall (never into a sign), and the smallest tree worth planting
+BRUSH, SMALLEST = 0.4, 0.55
 MAX_LAMPS = 2400
 EXTRA_VENDING = 220
 CELL = 16.0  # must be at least the largest spacing asked for
@@ -49,16 +53,28 @@ def _left(u):
     return np.array((u[1], -u[0]))
 
 
-def trees(obstacles, roads: list[Road], walk_surface, park, paths) -> list[float]:
-    """Mapped trees first, then avenue rows, then a jittered grid through the parks."""
+def trees(obstacles, roads: list[Road], walk_surface, park, paths, walls: list, signs: list) -> list[float]:
+    """Mapped trees first, then avenue rows, then a jittered grid through the parks.
+
+    `walls` (decks included) and `signs` are what a crown has to fit beside, as (geometry, bottom, top). A tree with
+    little room is planted smaller."""
     spots = Spots(obstacles)
     blocked_surface = walk_surface
     shapely.prepare(blocked_surface)
+    overhead = [(*wall, BRUSH) for wall in walls] + [(*sign, 0.0) for sign in signs]
+    nearby = shapely.STRtree([geom for geom, *_ in overhead])
     out = []
 
     def add(x, z, spacing, scale):
-        if len(out) < MAX_TREES and not blocked_surface.intersects(shapely.Point(x, z)) and spots.take(x, z, 0.8, spacing):
-            out.append((round(float(x), 1), round(float(z), 1), round(scale, 2)))
+        p = shapely.Point(x, z)
+        if len(out) >= MAX_TREES or blocked_surface.intersects(p):
+            return
+        for i in nearby.query(p, predicate="dwithin", distance=CROWN * scale):
+            geom, lo, hi, give = overhead[i]
+            if lo < CROWN_TOP * scale and hi > CROWN_LOW * SMALLEST:
+                scale = min(scale, (geom.distance(p) + give) / CROWN)
+        if scale >= SMALLEST and spots.take(x, z, 0.8, spacing):
+            out.append((round(float(x), 1), round(float(z), 1), round(float(scale), 2)))
 
     for row in overture("land"):
         if row["class"] == "tree" and row["geom"].geom_type == "Point":

@@ -21,8 +21,8 @@ Moving to another district takes more than the bounding box:
   colours), nightlife boxes and bar alleys, the station passage and concourse, sign hot spots and streets with stacked
   signs, and the places `check_world.py` walks to.
 - The hand-built models (`landmarks.py`, `shrine.py`, `monuments.py`), the calls to them in `prepare.py` and
-  `build_world.py`, the shrine hall that `buildings.py` swaps for one and the gate placement in `guide.py` (an arch
-  facing north up its street, with the first spawn across the avenue) are Shinjuku's: remove or replace them.
+  `build_world.py`, the shrine hall that `buildings.py` swaps for one and the gate placement in `guide.py` (a sign
+  gantry facing north up its street, with the first spawn across the avenue) are Shinjuku's: remove or replace them.
 - Delete `data/raw`, so the downloads are made again for the new box, and re-run `tools/build.sh`.
 
 Coordinates everywhere after `prepare.py`: metres, +X east, +Y up, -Z north, origin at Shinjuku Station
@@ -61,6 +61,13 @@ Rules:
   into a building, and the same name does not repeat within 18 m. About 4,500 signs in all.
 - Street labels use real street names only: mapped ways named after taxi ranks, station exits, bridges or passages
   are left out.
+- Relief (`tools/relief.py`) gives the painted walls depth: canopies, awnings and tiled eaves, balconies, fascias,
+  copings, posts, AC units, lanterns, rooftop billboards. It follows the measures of `src/facade.ts`, mostly near where
+  people walk. A face that carries the wall's pattern has the `TEXCOORD_0` of the wall behind it (just below 0 where it
+  turns a corner). Collision ignores relief, so below 2.6 m nothing stands out more than 0.12 m; it keeps clear of
+  neighbouring buildings, lamp poles, tree trunks and signs (the deeper it is, the wider the gap beside a sign), and no
+  face looks down where the camera would take it for a low ceiling. Tree crowns are sized down to fit beside walls and
+  signs (`tools/scatter.py`).
 
 ## Contract: `public/world/`
 
@@ -68,7 +75,10 @@ Rules:
   `building`. Attributes: `TEXCOORD_0` = (metres along the wall, metres above ground), `COLOR_0` = facade tint,
   `TEXCOORD_1` = (style + seed, floor height in m) where style is an int and seed is in [0, 0.99).
   Styles: 0 roof, 1 glass office, 2 concrete/tile office, 3 apartments, 4 shop/entertainment, 5 house/small mixed,
-  6 plain (no windows: decks, plant rooms, monuments). No normals: the chunks are shaded flat.
+  6 plain (no windows: decks, plant rooms, monuments), 7 lit trim (bulbs, lanterns, billboard panels: glows in its
+  vertex colour, and `TEXCOORD_0.x` is the glow strength instead of a distance). No normals: the chunks are shaded
+  flat, and corners that share every attribute are welded. A face that looks down is drawn as a soffit with
+  downlights, except in style 0, which stays matte.
   Ground and infrastructure nodes, one per material name: `sidewalk`, `road`, `marking`, `path`, `park`, `water`,
   `rail_deck`, `rail_track`, `concourse` (floor under the station part of the deck). The ground is nearly level: road at
   y = 0, paint 15 mm above it, everything beside the road 20 mm up behind its kerb; the rails stand 16 cm above the
@@ -76,11 +86,20 @@ Rules:
   The layers are cut from one drawing on a 1/16 m grid, so neighbours share their edges and every point inside the
   bounds has ground under it. Triangle budget for the file ~1.2 M, size budget ~8 MB.
 - `props.glb` — small instanced models modelled in Blender, one node each, origin at the base, facing +Z, vertex-coloured
-  with plain materials; emissive parts use a material whose name starts with `glow_`: `tree_a`, `tree_b`, `lamp`,
-  `vending`, `signal`, `person_a` .. `person_d`. Pedestrians carry `TEXCOORD_0` = (limb, clothing), whole numbers: limb 0
-  torso and head, 1 `arm_l`, 2 `arm_r`, 3 `leg_l`, 4 `leg_r`; clothing 0 keep the vertex colour, 1 top, 2 trousers.
+  with plain materials; emissive parts use a material whose name starts with `glow_`: `tree_a` (zelkova), `tree_b`
+  (ginkgo), `lamp`, `vending`, `signal`, `person_a` .. `person_d`. A node `<name>_far` is a light stand-in of the same
+  silhouette and colour: the game draws the full model only within 55 m of the player (the trees have one). On
+  `vending`, `TEXCOORD_0.x` = 1 marks vertices that keep their colour; the rest, its white shell, takes a colour per
+  machine (trees get a slight tint of their own). Pedestrians carry `TEXCOORD_0` = (limb, clothing), whole numbers:
+  limb 0 torso and head, 1 `arm_l`, 2 `arm_r`, 3 `leg_l`, 4 `leg_r`; clothing 0 keep the vertex colour, 1 top,
+  2 trousers or skirt. Clothing 1 on a leg is a long coat's skirt, which follows that leg only part of the way. The
+  game swings arms about y = 1.39 and legs about 0.9, and folds the legs at the knee (0.48). They are an office worker
+  (`person_a`, dressed in one dark cloth), someone in a down jacket and cap, a woman with a tote and someone in a long
+  coat and scarf; at most 900 triangles each.
 - `character.glb` — the player, low-poly stylised person ~1.7 m tall, separate named nodes with pivots at the joints for
-  code animation: `body`, `head`, `arm_l`, `arm_r`, `leg_l`, `leg_r`.
+  code animation: `body`, `head`, `arm_l`, `arm_r`, `leg_l`, `leg_r`. Arm and leg pivots at the same heights as the
+  pedestrians'; the game folds them at the elbow (y = 1.125) and knee (0.48), so the mesh has rings there. At most
+  3,000 triangles.
 - `collision.json` — `{ polygons: [[height, x0, z0, x1, z1, ...], ...] }` solid footprints from the ground (metres, 1 decimal).
   Includes deck columns, gate posts and, at height 0.1, pond water (paths and bridges across it are cut out). Outer
   rings only. Nothing the player should walk under.
@@ -110,6 +129,8 @@ materials), `facade` and `ground` (their shaders), `shading` (shared uniforms), 
 (keyboard/mouse + touch), `hud`, `math`.
 
 - Third-person by default, first-person toggle. Walk, run, hop. Slides along walls. Camera never ends up inside a building.
+  Within about 1.2 m of a wall, tilting down brings it closer instead of higher, so it stays near 3.1 m, under the
+  canopies, awnings and eaves (which collision.json does not know).
 - Night is the default mood; day is a toggle. Night: lit windows, shopfront glow at street level, neon signs, glow map, bloom.
 - Light crowd of instanced pedestrians on the walk lines.
 - HUD: area/street name (Japanese + English), round minimap with heading, landmark fast-travel menu, controls hint, attribution.

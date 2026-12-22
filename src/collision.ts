@@ -135,6 +135,16 @@ export class CollisionWorld {
     );
   }
 
+  /** Distance from (x, z) to the nearest wall, at most `reach`. Posts, pillars and kerbs are not walls. */
+  wallDistance(x: number, z: number, reach: number): number {
+    let best = reach;
+    for (const f of this.near(x - reach, z - reach, x + reach, z + reach)) {
+      if (f.height < 3.5 || Math.max(f.maxX - f.minX, f.maxZ - f.minZ) < 2) continue;
+      best = Math.min(best, closestOnOutline(f, x, z).d);
+    }
+    return best;
+  }
+
   private clampToBounds(p: Point, r: number): void {
     const b = this.bounds;
     p.x = Math.min(Math.max(p.x, b.minX + r), b.maxX - r);

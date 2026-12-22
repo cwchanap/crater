@@ -15,7 +15,7 @@ ATTRIBUTION = [
 ]
 
 def ichibangai_gate(buildings) -> dict:
-    """Where the Ichibangai arch stands: the street mouth on the north side of Yasukuni-dori."""
+    """Where the Ichibangai gate stands, at the street mouth on the north side of Yasukuni-dori, and its name board."""
     street = [r["geom"] for r in overture("segment") if primary_name(r) == GATE["street"]]
     cut = shapely.LineString(GATE["cut"])
     hits = [p for line in street for p in shapely.get_parts(line.intersection(cut)) if p.geom_type == "Point"]
@@ -35,9 +35,10 @@ def ichibangai_gate(buildings) -> dict:
         hit = ray.intersection(buildings)
         reach.append(10.0 if hit.is_empty else hit.distance(shapely.Point(centre)))
     centre = centre + side * (reach[0] - reach[1]) / 2
+    width = round(float(min(max(sum(reach) - 0.8, 7.0), 13.0)), 2)
     return {"x": round(float(centre[0]), 2), "z": round(float(centre[1]), 2),
-            "ux": round(float(u[0]), 4), "uz": round(float(u[1]), 4),
-            "width": round(float(min(max(sum(reach) - 0.8, 7.0), 13.0)), 2)}
+            "ux": round(float(u[0]), 4), "uz": round(float(u[1]), 4), "width": width,
+            "board": {"y": 7.1, "w": round(width * 0.75, 2), "h": 1.5}}
 
 
 def _across_the_road(gate: dict, road_surface) -> tuple[float, float]:

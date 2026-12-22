@@ -16,7 +16,8 @@ import shapely
 from area import BBOX, BOUNDS, ORIGIN, PLATEAU_WARDS, RAW
 
 # facade styles, as written into TEXCOORD_1 (see docs/design.md)
-ROOF, GLASS, OFFICE, APARTMENT, SHOP, HOUSE, PLAIN = range(7)
+# LIT is "lit trim": it glows in its own colour at night, TEXCOORD_0.x saying how strongly
+ROOF, GLASS, OFFICE, APARTMENT, SHOP, HOUSE, PLAIN, LIT = range(8)
 
 _M_PER_LON = 111_320 * math.cos(math.radians(ORIGIN[1]))
 _M_PER_LAT = 110_950

@@ -1,7 +1,7 @@
 /** The walking character: movement against collision, hopping, and code-driven animation. */
-import { Group, Mesh, MeshLambertMaterial, Object3D, Vector3 } from 'three';
+import { Group, Mesh, MeshLambertMaterial, Object3D, Vector3, type BufferGeometry } from 'three';
 import type { CollisionWorld } from './collision';
-import { angleDelta, damp, forwardFromYaw, rightFromYaw, yawFromDirection } from './math';
+import { angleDelta, clamp, damp, forwardFromYaw, rightFromYaw, yawFromDirection } from './math';
 import { patchMaterial, type SharedUniforms } from './shading';
 
 export const PLAYER_RADIUS = 0.35;
@@ -9,6 +9,9 @@ const WALK_SPEED = 3.5;
 const RUN_SPEED = 8;
 const HOP_SPEED = 3.9;
 const GRAVITY = 13;
+/** Knee and elbow, as heights below the hip and shoulder joints of character.glb. */
+const KNEE = -0.42;
+const ELBOW = -0.265;
 
 export interface MoveIntent {
   /** -1 (left) .. 1 (right) */
@@ -17,6 +20,40 @@ export interface MoveIntent {
   y: number;
   run: boolean;
   jump: boolean;
+}
+
+/**
+ * Folds a limb below `joint` (a height relative to the mesh's origin): the knee or elbow that the model has no
+ * node for. Positive angles swing the lower part backwards.
+ */
+export function hinge(geometry: BufferGeometry, joint: number): (angle: number) => void {
+  const attributes = [geometry.getAttribute('position'), geometry.getAttribute('normal')];
+  // y and z of every vertex and normal as modelled, to bend from
+  const rest = attributes.map((a) =>
+    Float32Array.from({ length: a.count * 2 }, (_, i) => (i % 2 ? a.getZ(i >> 1) : a.getY(i >> 1))),
+  );
+  // how much each vertex follows: all of it below the joint, none above, blended across it
+  const weight = Float32Array.from({ length: attributes[0].count }, (_, i) =>
+    clamp((joint + 0.05 - attributes[0].getY(i)) / 0.1, 0, 1),
+  );
+  let bent = 0;
+  return (angle) => {
+    if (Math.abs(angle - bent) < 0.002) return;
+    bent = angle;
+    attributes.forEach((attribute, k) => {
+      // positions turn about the joint, normals only turn
+      const pivot = k ? 0 : joint;
+      for (let i = 0; i < attribute.count; i++) {
+        const cos = Math.cos(angle * weight[i]);
+        const sin = Math.sin(angle * weight[i]);
+        const y = rest[k][i * 2] - pivot;
+        const z = rest[k][i * 2 + 1];
+        attribute.setY(i, pivot + y * cos - z * sin);
+        attribute.setZ(i, y * sin + z * cos);
+      }
+      attribute.needsUpdate = true;
+    });
+  };
 }
 
 export class Player {
@@ -33,6 +70,7 @@ export class Player {
   private idle = 0;
   private readonly parts: Record<'body' | 'head' | 'arm_l' | 'arm_r' | 'leg_l' | 'leg_r', Object3D>;
   private readonly rig = new Group();
+  private readonly folds: Record<'arm_l' | 'arm_r' | 'leg_l' | 'leg_r', (angle: number) => void>;
 
   constructor(model: Object3D, uniforms: SharedUniforms) {
     const material = new MeshLambertMaterial({ vertexColors: true });
@@ -62,6 +100,13 @@ export class Player {
       arm_r: part('arm_r'),
       leg_l: part('leg_l'),
       leg_r: part('leg_r'),
+    };
+    const fold = (name: string, joint: number) => hinge((part(name) as Mesh).geometry, joint);
+    this.folds = {
+      arm_l: fold('arm_l', ELBOW),
+      arm_r: fold('arm_r', ELBOW),
+      leg_l: fold('leg_l', KNEE),
+      leg_r: fold('leg_r', KNEE),
     };
     this.rig.add(model);
     this.object.add(this.rig);
@@ -130,8 +175,10 @@ export class Player {
     const air = Math.min(1, this.position.y / 0.3);
     const breathe = Math.sin(this.idle * 1.8) * 0.025 * (1 - moving);
     const { body, head, arm_l, arm_r, leg_l, leg_r } = this.parts;
-    leg_l.rotation.x = swing * (1 - air) - air * 0.55;
-    leg_r.rotation.x = -swing * (1 - air) + air * 0.2;
+    // hips reach further forwards than back
+    const hip = (s: number): number => (s > 0 ? s * 0.7 : s);
+    leg_l.rotation.x = hip(swing) * (1 - air) - air * 0.55;
+    leg_r.rotation.x = hip(-swing) * (1 - air) + air * 0.2;
     arm_l.rotation.x = -swing * 0.85 - running * 0.25 - air * 0.9 + breathe;
     arm_r.rotation.x = swing * 0.85 - running * 0.25 - air * 0.9 - breathe;
     arm_l.rotation.z = 0.05 + air * 0.35;
@@ -140,6 +187,15 @@ export class Player {
     head.rotation.x = breathe * 0.6 - running * 0.08;
     this.rig.rotation.x = running * 0.14;
     this.rig.position.y = Math.abs(Math.cos(this.phase)) * (0.035 + running * 0.05) * moving + breathe * 0.2;
+
+    // a knee folds while its leg swings forwards; elbows bend up as the pace picks up
+    const knee = (lift: number): number => Math.max(0, lift) * moving * (0.9 + running * 0.6) + running * 0.15;
+    const forwards = Math.cos(this.phase);
+    this.folds.leg_l(knee(-forwards) * (1 - air) + air * 0.9);
+    this.folds.leg_r(knee(forwards) * (1 - air) + air * 0.35);
+    const elbow = (ahead: number): number => -(moving * (0.12 + Math.max(0, ahead) * 0.2) + running * 0.7 + air * 0.4);
+    this.folds.arm_l(elbow(Math.sin(this.phase)));
+    this.folds.arm_r(elbow(-Math.sin(this.phase)));
   }
 
   private sync(): void {

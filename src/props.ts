@@ -6,6 +6,7 @@ import {
   Euler,
   Group,
   InstancedMesh,
+  Material,
   Matrix4,
   Mesh,
   MeshBasicMaterial,
@@ -60,7 +61,7 @@ export function flattenModel(node: Object3D): ModelParts {
     geometry.setAttribute('position', new BufferAttribute(position, 3));
     geometry.setAttribute('normal', new BufferAttribute(normal, 3));
     geometry.setAttribute('color', new BufferAttribute(color, 3));
-    // only the people have uv: per-vertex limb and clothing ids for the crowd
+    // per-vertex ids: limb and clothing on the people, the tint mask on the vending machine
     const uv = source.getAttribute('uv');
     if (uv) geometry.setAttribute('uv', uv.clone());
     const index = source.index;
@@ -76,9 +77,19 @@ interface Placement {
   z: number;
   yaw: number;
   scale: number;
+  /** Multiplies the model's colours, except where TEXCOORD_0.x is 1. */
+  tint: Color;
 }
 
 const CHUNK = 220;
+/** m: within this of the player, a model that has a lighter `<name>_far` node is drawn in full. */
+export const NEAR = 55;
+/** m the player moves before the near set is looked at again. */
+const REFRESH = 4;
+const HIDDEN = new Matrix4().makeScale(0, 0, 0);
+const WHITE = new Color(1, 1, 1);
+/** Vending machine shells: mostly red and white, some blue. */
+const SHELLS = [0xc4282c, 0xc4282c, 0xe2e4e6, 0xe2e4e6, 0x1f58ac].map((hex) => new Color(hex));
 
 interface Chunk {
   x: number;
@@ -87,53 +98,118 @@ interface Chunk {
   meshes: InstancedMesh[];
 }
 
+/** One placement of a model with a far node: its stand-in in a chunk, and the mesh that draws it in full. */
+interface Swap {
+  x: number;
+  z: number;
+  matrix: Matrix4;
+  tint: Color;
+  far: InstancedMesh;
+  slot: number;
+  full: InstancedMesh;
+  near: boolean;
+}
+
+/** Glowing parts: how bright their own colour is drawn by day and by night (above 1 they bloom). */
+function glowMaterial(uniforms: SharedUniforms, day: number, night: number): MeshBasicMaterial {
+  const material = new MeshBasicMaterial({ vertexColors: true });
+  patchMaterial(material, uniforms, {
+    key: `prop-glow-${day}-${night}`,
+    after: { color_fragment: `diffuseColor.rgb *= mix(${day.toFixed(2)}, ${night.toFixed(2)}, uNight);` },
+  });
+  return material;
+}
+
 export class Props {
   readonly group = new Group();
   private readonly chunks: Chunk[] = [];
+  private readonly swaps: Swap[] = [];
+  private readonly closeups: InstancedMesh[] = [];
+  private readonly seenFrom = { x: Infinity, z: Infinity };
 
   constructor(models: Object3D, data: WorldData['props'], uniforms: SharedUniforms) {
     const lit = new MeshLambertMaterial({ vertexColors: true });
     patchMaterial(lit, uniforms, {
       key: 'prop',
+      // uv.x is props.glb's flag for colours an instance's tint must leave alone
+      vertex: /* glsl */ `
+        #ifdef USE_INSTANCING_COLOR
+          if (uv.x > 0.5) vColor.rgb = color.rgb;
+        #endif
+      `,
       after: {
         emissivemap_fragment: /* glsl */ `
           totalEmissiveRadiance += diffuseColor.rgb * lifted(glowAt(vWorld.xz) * 2.6 * exp(-max(vWorld.y, 0.0) / 9.0) + 0.04, 1.0) * uNight;
         `,
       },
     });
-    const glow = new MeshBasicMaterial({ vertexColors: true });
-    patchMaterial(glow, uniforms, {
-      key: 'prop-glow',
-      after: { color_fragment: 'diffuseColor.rgb *= mix(0.55, 3.2, uNight);' },
-    });
+    // lamps and signals bloom at night; the drinks behind a vending window have to stay readable
+    const bright = glowMaterial(uniforms, 0.55, 3.2);
+    const signal = glowMaterial(uniforms, 0.85, 2.2);
+    const shelves = glowMaterial(uniforms, 0.75, 1.45);
 
     const trees: Record<string, Placement[]> = { tree_a: [], tree_b: [] };
     const random = mulberry32(11);
+    const shade = mulberry32(12);
     for (let i = 0; i + 2 < data.tree.length; i += 3) {
-      trees[random() < 0.6 ? 'tree_a' : 'tree_b'].push({ x: data.tree[i], z: data.tree[i + 1], scale: data.tree[i + 2], yaw: random() * Math.PI * 2 });
+      const kind = random() < 0.6 ? 'tree_a' : 'tree_b';
+      // no two quite the same green: lighter or darker, towards yellow or towards blue
+      const light = 0.88 + shade() * 0.24;
+      const warm = shade() - 0.5;
+      const tint = new Color(light * (1 + 0.16 * warm), light, light * (1 - 0.12 * warm));
+      const [x, z, scale] = data.tree.slice(i, i + 3);
+      trees[kind].push({ x, z, scale, yaw: random() * Math.PI * 2, tint });
     }
     // the pipeline writes prop yaw as a rotation of the +Z-facing model
-    const oriented = (flat: number[]): Placement[] => {
+    const oriented = (flat: number[], tint: () => Color = () => WHITE): Placement[] => {
       const list: Placement[] = [];
-      for (let i = 0; i + 2 < flat.length; i += 3) list.push({ x: flat[i], z: flat[i + 1], yaw: flat[i + 2], scale: 1 });
+      for (let i = 0; i + 2 < flat.length; i += 3) {
+        list.push({ x: flat[i], z: flat[i + 1], yaw: flat[i + 2], scale: 1, tint: tint() });
+      }
       return list;
     };
 
-    const kinds: [string, Placement[], number][] = [
-      ['tree_a', trees.tree_a, 420],
-      ['tree_b', trees.tree_b, 420],
-      ['lamp', oriented(data.lamp), 420],
-      ['vending', oriented(data.vending), 220],
-      ['signal', oriented(data.signal), 320],
+    const shell = (): Color => SHELLS[Math.floor(shade() * SHELLS.length)];
+
+    const kinds: [string, Placement[], number, MeshBasicMaterial][] = [
+      ['tree_a', trees.tree_a, 420, bright],
+      ['tree_b', trees.tree_b, 420, bright],
+      ['lamp', oriented(data.lamp), 420, bright],
+      ['vending', oriented(data.vending, shell), 220, shelves],
+      ['signal', oriented(data.signal), 320, signal],
     ];
 
-    const matrix = new Matrix4();
     const rotation = new Quaternion();
     const euler = new Euler();
-    for (const [name, placements, range] of kinds) {
+    const compose = (p: Placement): Matrix4 => {
+      rotation.setFromEuler(euler.set(0, p.yaw, 0));
+      return new Matrix4().compose(new Vector3(p.x, 0, p.z), rotation, new Vector3(p.scale, p.scale, p.scale));
+    };
+    const instanced = (geometry: BufferGeometry, material: Material, count: number): InstancedMesh => {
+      const mesh = new InstancedMesh(geometry, material, count);
+      mesh.castShadow = material === lit;
+      mesh.receiveShadow = material === lit;
+      // every lit prop has instance colours, so one shader serves them all
+      if (material === lit) mesh.setColorAt(0, WHITE);
+      this.group.add(mesh);
+      return mesh;
+    };
+
+    for (const [name, placements, range, glow] of kinds) {
       const node = models.getObjectByName(name);
       if (!node || !placements.length) continue;
-      const parts = flattenModel(node);
+      const stand = models.getObjectByName(`${name}_far`);
+      const parts = flattenModel(stand ?? node);
+      // only the lit parts have a full version: nothing with a far node glows
+      const detail = stand && flattenModel(node).lit;
+      const full = detail ? instanced(detail, lit, placements.length) : null;
+      if (full) {
+        full.count = 0;
+        // it surrounds the player, so there is nothing to cull
+        full.frustumCulled = false;
+        this.closeups.push(full);
+      }
+
       const cells = new Map<string, Placement[]>();
       for (const p of placements) {
         const key = `${Math.floor(p.x / CHUNK)},${Math.floor(p.z / CHUNK)}`;
@@ -149,17 +225,17 @@ export class Props {
           [parts.glow, glow],
         ] as const) {
           if (!geometry) continue;
-          const mesh = new InstancedMesh(geometry, material, list.length);
-          list.forEach((p, k) => {
-            rotation.setFromEuler(euler.set(0, p.yaw, 0));
-            matrix.compose(new Vector3(p.x, 0, p.z), rotation, new Vector3(p.scale, p.scale, p.scale));
-            mesh.setMatrixAt(k, matrix);
+          const mesh = instanced(geometry, material, list.length);
+          list.forEach((p, slot) => {
+            const matrix = compose(p);
+            mesh.setMatrixAt(slot, matrix);
+            if (material === lit) {
+              mesh.setColorAt(slot, p.tint);
+              if (full) this.swaps.push({ x: p.x, z: p.z, matrix, tint: p.tint, far: mesh, slot, full, near: false });
+            }
           });
           mesh.computeBoundingSphere();
-          mesh.castShadow = material === lit;
-          mesh.receiveShadow = material === lit;
           meshes.push(mesh);
-          this.group.add(mesh);
         }
         this.chunks.push({ x: (i + 0.5) * CHUNK, z: (j + 0.5) * CHUNK, range, meshes });
       }
@@ -170,6 +246,31 @@ export class Props {
     for (const chunk of this.chunks) {
       const visible = Math.hypot(chunk.x - x, chunk.z - z) < chunk.range;
       for (const mesh of chunk.meshes) mesh.visible = visible;
+    }
+    if (Math.hypot(this.seenFrom.x - x, this.seenFrom.z - z) < REFRESH) return;
+    this.seenFrom.x = x;
+    this.seenFrom.z = z;
+    this.swap(x, z);
+  }
+
+  /** Draws what is within NEAR of (x, z) in full, scaling its stand-in away meanwhile. */
+  private swap(x: number, z: number): void {
+    for (const mesh of this.closeups) mesh.count = 0;
+    for (const s of this.swaps) {
+      const near = Math.hypot(s.x - x, s.z - z) < NEAR;
+      if (near) {
+        s.full.setMatrixAt(s.full.count, s.matrix);
+        s.full.setColorAt(s.full.count++, s.tint);
+      }
+      if (near !== s.near) {
+        s.near = near;
+        s.far.setMatrixAt(s.slot, near ? HIDDEN : s.matrix);
+        s.far.instanceMatrix.needsUpdate = true;
+      }
+    }
+    for (const mesh of this.closeups) {
+      mesh.instanceMatrix.needsUpdate = true;
+      mesh.instanceColor!.needsUpdate = true;
     }
   }
 }

@@ -147,6 +147,16 @@ class _Solids:
                    for i in self.tree.query(plan, predicate="intersects"))
 
 
+def sign_plans(signs: list[dict]) -> list[tuple]:
+    """Where the signs hang, as (ground line, bottom, top)."""
+    out = []
+    for s in signs:
+        c, n = np.array((s["x"], s["z"])), np.array((s["nx"], s["nz"]))
+        half = (n if s["v"] else np.array((-n[1], n[0]))) * s["w"] / 2
+        out.append((shapely.LineString([c - half, c + half]), s["y"] - s["h"] / 2, s["y"] + s["h"] / 2))
+    return out
+
+
 def _blade(wall, n, w: float, h: float, level: float, solids: _Solids, board: _Board) -> dict | None:
     """A vertical sign standing out from the wall at `wall`, its lower edge at `level`, if there is room."""
     body = shapely.LineString([wall + n * 0.12, wall + n * (w + 0.45)]).buffer(0.1, cap_style="flat")
