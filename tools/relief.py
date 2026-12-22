@@ -359,8 +359,8 @@ def _bar_front(mesh: Mesh, town: Town, wall: Wall, key: str, tint, facade, paint
 
 def _house_street(mesh: Mesh, town: Town, walls: list, key: str, alley: bool, busy: bool, tint, facade, g) -> None:
     """A tiled lean-to eave (small houses elsewhere may have a thin flat one) over the eatery front."""
-    # shallow in the alleys, where a deeper eave hides the blade signs further along
-    depth = 0.3 if alley else g.choice((0.5, 0.625, 0.75))
+    # only a ledge in the alleys: a deeper eave hides the blade signs further along
+    depth = THIN if alley else g.choice((0.5, 0.625, 0.75))
     colour = linear(g.choice(TILES))
     matte = skin(ROOF, key)
     if alley:
@@ -375,15 +375,15 @@ def _house_street(mesh: Mesh, town: Town, walls: list, key: str, alley: bool, bu
     if not alley:
         return
     for wall, s0, s1 in pieces:
-        if g.random() > 0.5:
+        if wall.walk >= 8 or g.random() > 0.5:
             continue
         # a lantern a few metres short of a sign on its side of the alley hangs across the lettering
         signed = town.signs.spans(wall, 0.0, 0.5, 3.0, 5.0, 5.0)
-        # at the timber posts, between the name boards; the cap touches the underside of the eave
+        # on the timber posts of _bar_front, between the name boards
         for a, b in wall.painted(3.6, -0.11, 0.11):
             s = (a + b) / 2
             if s0 + 0.2 < s < s1 - 0.2 and not any(lo < s < hi for lo, hi in signed):
-                lantern(mesh, wall.at(s, depth - 0.05), 3.3, key)
+                lantern(mesh, wall.at(s, 0.22), 3.3, key)
 
 
 def _small_things(mesh: Mesh, town: Town, walls: list, key: str, style: int, top: float, floor: float, g) -> None:
