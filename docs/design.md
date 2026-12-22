@@ -65,7 +65,9 @@ Rules:
   copings, posts, AC units, lanterns, rooftop billboards. It follows the measures of `src/facade.ts`, mostly near where
   people walk. A face that carries the wall's pattern has the `TEXCOORD_0` of the wall behind it (just below 0 where it
   turns a corner). Collision ignores relief, so below 2.6 m nothing stands out more than 0.12 m; it keeps clear of
-  neighbouring buildings and signs, and no face looks down where the camera would take it for a low ceiling.
+  neighbouring buildings, lamp poles, tree trunks and signs (the deeper it is, the wider the gap beside a sign), and no
+  face looks down where the camera would take it for a low ceiling. Tree crowns are sized down to fit beside walls and
+  signs (`tools/scatter.py`).
 
 ## Contract: `public/world/`
 
@@ -127,6 +129,8 @@ materials), `facade` and `ground` (their shaders), `shading` (shared uniforms), 
 (keyboard/mouse + touch), `hud`, `math`.
 
 - Third-person by default, first-person toggle. Walk, run, hop. Slides along walls. Camera never ends up inside a building.
+  Within about 1.2 m of a wall, tilting down brings it closer instead of higher, so it stays near 3.1 m, under the
+  canopies, awnings and eaves (which collision.json does not know).
 - Night is the default mood; day is a toggle. Night: lit windows, shopfront glow at street level, neon signs, glow map, bloom.
 - Light crowd of instanced pedestrians on the walk lines.
 - HUD: area/street name (Japanese + English), round minimap with heading, landmark fast-travel menu, controls hint, attribution.

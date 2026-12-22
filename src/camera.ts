@@ -10,6 +10,15 @@ const MAX_DISTANCE = 18;
 /** Stay this far in front of whatever blocked the view. */
 const SKIN = 0.3;
 const LOW_CEILING = 4.45;
+/**
+ * collision.json knows nothing of the canopies, awnings and eaves of tools/relief.py: beside a wall the camera stays
+ * below this height, so that they do not come between it and the player.
+ */
+const UNDER_EAVES = 3.1;
+/** The player is beside a wall up to BESIDE from it and in the open from CLEAR, with a blend between. */
+const BESIDE = 1.2;
+const CLEAR = 1.8;
+const PIVOT_HEIGHT = 1.6;
 const LOWEST = 0.55;
 const EYE_HEIGHT = 1.62;
 
@@ -22,6 +31,8 @@ export class CameraRig {
   /** Distance after pulling in for obstructions. */
   private reach = 5.5;
   private lift = 0;
+  /** 0 in the open to 1 beside a wall, eased; null takes the next value as it is. */
+  private beside: number | null = null;
 
   look(dyaw: number, dpitch: number): void {
     this.yaw += dyaw;
@@ -36,6 +47,7 @@ export class CameraRig {
   snap(): void {
     this.reach = this.distance;
     this.lift = 0;
+    this.beside = null;
   }
 
   resize(width: number, height: number): void {
@@ -63,7 +75,7 @@ export class CameraRig {
     }
 
     const [rx, rz] = rightFromYaw(this.yaw);
-    const eye = new Vector3(player.x, 1.6 + this.lift, player.z);
+    const eye = new Vector3(player.x, PIVOT_HEIGHT + this.lift, player.z);
     const shoulder = 0.55 * clamp((11 - this.distance) / 7, 0, 1);
     // the shoulder offset gives way first, so the pivot keeps its margin from a wall on that side
     const probe = shoulder + SKIN;
@@ -81,15 +93,21 @@ export class CameraRig {
     for (const offset of [-SKIN, 0, SKIN]) {
       free = Math.min(free, collision.raycast(pivot.x, pivot.y, pivot.z, to.x + rx * offset, to.y, to.z + rz * offset));
     }
-    const allowed = free >= 1 ? wanted : Math.max(0.35, free * wanted - SKIN);
+    // beside a wall, looking down brings the camera closer instead of lifting it over what hangs there
+    const near = clamp((CLEAR - collision.wallDistance(player.x, player.z, CLEAR)) / (CLEAR - BESIDE), 0, 1);
+    this.beside = this.beside === null ? near : damp(this.beside, near, 3, dt);
+    const rise = Math.sin(-this.pitch);
+    const under = rise > 0 ? Math.max(MIN_DISTANCE, (UNDER_EAVES - PIVOT_HEIGHT) / rise) : Infinity;
+    const capped = wanted - Math.max(wanted - under, 0) * this.beside;
+    const allowed = Math.min(capped, free >= 1 ? wanted : Math.max(0.35, free * wanted - SKIN));
     // pull in at once so nothing ever clips, ease back out gently
     this.reach = allowed < this.reach ? allowed : damp(this.reach, allowed, 5, dt);
 
     const position = pivot.clone().addScaledVector(back, this.reach);
     position.y = Math.max(position.y, LOWEST);
     let pitch = this.pitch;
-    const under = [player, to, position].some((p) => ceiling.covers(p.x, p.z));
-    if (under && position.y > LOW_CEILING) {
+    const covered = [player, to, position].some((p) => ceiling.covers(p.x, p.z));
+    if (covered && position.y > LOW_CEILING) {
       position.y = LOW_CEILING;
       pitch = Math.atan2(pivot.y - position.y, Math.hypot(position.x - pivot.x, position.z - pivot.z));
     }

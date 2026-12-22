@@ -61,7 +61,7 @@ export function flattenModel(node: Object3D): ModelParts {
     geometry.setAttribute('position', new BufferAttribute(position, 3));
     geometry.setAttribute('normal', new BufferAttribute(normal, 3));
     geometry.setAttribute('color', new BufferAttribute(color, 3));
-    // only the people have uv: per-vertex limb and clothing ids for the crowd
+    // per-vertex ids: limb and clothing on the people, the tint mask on the vending machine
     const uv = source.getAttribute('uv');
     if (uv) geometry.setAttribute('uv', uv.clone());
     const index = source.index;
@@ -270,7 +270,7 @@ export class Props {
     }
     for (const mesh of this.closeups) {
       mesh.instanceMatrix.needsUpdate = true;
-      if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+      mesh.instanceColor!.needsUpdate = true;
     }
   }
 }

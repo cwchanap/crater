@@ -507,7 +507,6 @@ vec3 facadeEmit = vec3(0.0);
 
   if (style > 6.5) {
     // lit trim: bulbs, lanterns and lightbox edges glow in their own colour, as strongly as uv0.x says
-    diffuseColor.rgb = tint;
     roughnessFactor = 0.6;
     metalnessFactor = 0.0;
     facadeEmit += tint * (vWallUv.x * mix(0.12, 1.0, uNight) + vec3(0.07, 0.065, 0.13) * uNight);

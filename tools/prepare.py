@@ -138,7 +138,8 @@ def main() -> None:
                                                              for w in walk_lines]))
     surfaces = shapely.union_all([layers["road"], layers["water"], layers["path"], PASSAGE])
     props = {
-        "tree": scatter.trees(shapely.union(obstacle_union, deck), roads, surfaces, park, paths),
+        "tree": scatter.trees(shapely.union(obstacle_union, deck), roads, surfaces, park, paths,
+                              in_the_way, places.sign_plans(signs)),
         "lamp": scatter.lamps(obstacle_union, roads, layers["road"]),
         "vending": scatter.vending(obstacle_union, edges, layers["road"]),
         "signal": scatter.signals(obstacle_union, roads, layers["road"]),

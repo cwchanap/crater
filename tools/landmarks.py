@@ -1,11 +1,8 @@
 """Hand-modelled landmarks, built into the building chunks with the same UV and colour conventions."""
 import numpy as np
 
-from common import GLASS, OFFICE, PLAIN, ROOF, rng
+from common import GLASS, LIT, OFFICE, PLAIN, ROOF, rng
 from meshes import Mesh, linear
-
-# facade style 7, "lit trim": glows in its own colour at night, TEXCOORD_0.x saying how strongly
-LIT = 7
 
 
 def uv1(style: int, key: str, floor: float) -> tuple[float, float]:

@@ -9,13 +9,15 @@ import math
 import numpy as np
 import shapely
 
-from common import APARTMENT, GLASS, HOUSE, OFFICE, PLAIN, ROOF, SHOP, rng
-from landmarks import LIT, snap, uv1
+from common import APARTMENT, GLASS, HOUSE, LIT, OFFICE, PLAIN, ROOF, SHOP, rng
+from landmarks import snap, uv1
 from meshes import Mesh, linear
 from shinjuku import BAR_ALLEYS, HOT, NIGHTLIFE
 from streets import DECK_TOP, DECK_UNDER
 
 THIN = 0.12
+# a thin detail stands this far off its backing: compress.mjs rounds positions to steps of up to 2 cm
+PROUD = 0.035
 # the camera takes a face that looks down between these heights for a low ceiling (addCover in src/scene.ts)
 CEILING = (3.96, 5.54)
 
@@ -82,9 +84,10 @@ class _Layer:
                    for i in self.tree.query(plan, predicate="intersects"))
 
     def spans(self, wall: Wall, near: float, far: float, y0: float, y1: float, margin: float) -> list:
-        """The stretches of a wall that something stands in front of, between `near` and `far` out from it."""
-        end = wall.length
-        strip = shapely.Polygon([wall.at(0, near), wall.at(end, near), wall.at(end, far), wall.at(0, far)])
+        """The stretches of a wall that something stands in front of, between `near` and `far` out from it, or that are
+        within `margin` of one: that may stand just past an end."""
+        start, end = -margin, wall.length + margin
+        strip = shapely.Polygon([wall.at(start, near), wall.at(end, near), wall.at(end, far), wall.at(start, far)])
         out = []
         for i in self.tree.query(strip, predicate="intersects"):
             lo, hi = self.heights[i]
@@ -116,6 +119,10 @@ class Town:
         solids += [(shapely.Polygon(d["r"][0], d["r"][1:]), DECK_UNDER, DECK_TOP + 1.1) for d in city["deck"]]
         self.solids = _Layer(solids)
         self.signs = _Layer([(_sign_plan(s), s["y"] - s["h"] / 2, s["y"] + s["h"] / 2) for s in world["signs"]])
+        props = {kind: np.reshape(world["props"][kind], (-1, 3)) for kind in ("lamp", "tree")}
+        poles = [(shapely.Point(x, z).buffer(0.15), 0.0, 6.5) for x, z, _ in props["lamp"]]
+        poles += [(shapely.Point(x, z).buffer(0.2 * scale), 0.0, 4.0 * scale) for x, z, scale in props["tree"]]
+        self.poles = _Layer(poles)
         lines = world["walks"] + [s["points"] for s in world["streets"]]
         self.walks = shapely.STRtree([shapely.LineString(np.reshape(w, (-1, 2))) for w in lines])
         self.alleys = shapely.union_all(BAR_ALLEYS)
@@ -134,7 +141,9 @@ class Town:
         # a neighbour or the far side of an alley stays well clear of anything that stands out far enough to notice
         reach = out * 2 + 0.3 if out > THIN else out + 0.05
         blocked = self.solids.spans(wall, 0.03, reach, y0, y1, 0.05)
-        blocked += self.signs.spans(wall, 0.0, out + 0.01, y0, y1, 0.08)
+        # the deeper the relief, the more of a sign it hides from a viewer off to the side
+        blocked += self.signs.spans(wall, 0.0, out + 0.01, y0, y1, max(0.08, out))
+        blocked += self.poles.spans(wall, 0.0, out + 0.01, y0, y1, 0.05)
         free, s = [], 0.0
         for lo, hi in sorted(blocked):
             if lo > s:
@@ -217,7 +226,7 @@ def _mitre(town: Town, before: Wall, after: Wall, y0: float, y1: float, out: flo
     way = (before.n + after.n) / (1 + d)
     corner = after.a
     wedge = shapely.Polygon([corner, corner + before.n * out, corner + way * out, corner + after.n * out])
-    taken = wedge.area > 1e-4 and (town.signs.touches(wedge, y0, y1) or town.solids.touches(wedge, y0, y1))
+    taken = wedge.area > 1e-4 and any(layer.touches(wedge, y0, y1) for layer in (town.signs, town.solids, town.poles))
     return None if taken else way
 
 
@@ -289,14 +298,15 @@ def _shop_street(mesh: Mesh, town: Town, walls: list, key: str, seed: float, bus
     kind = g.choice(("flat", "flat", "awning", "awning", "lit"))
     if kind == "awning":
         colour = linear(g.choice(AWNINGS))
-        profile = [(0, 3.625), (depth, 3.25), (depth, 3.5625), (0, 4.0)]
+        # the lip stays above the shop names that facade.ts paints up to 3.625
+        profile = [(0, 3.875), (depth, 3.6875), (depth, 3.9375), (0, 4.3125)]
         pieces = band(mesh, town, walls, 7 if busy else 3, profile, colour, skin(PLAIN, key), skin(LIT, key, 0.16))
         if g.random() < 0.5:  # a striped valance
             cream = linear((240, 232, 210))
             for wall, s0, s1 in pieces:
                 for s in np.arange(s0 + 0.15, s1 - 0.5, 0.8):
-                    out = [wall.at(s, depth + 0.012), wall.at(s + 0.4, depth + 0.012)]
-                    _face(mesh, wall, [(out[0], 3.25), (out[1], 3.25), (out[1], 3.5625), (out[0], 3.5625)], cream,
+                    out = [wall.at(s, depth + PROUD), wall.at(s + 0.4, depth + PROUD)]
+                    _face(mesh, wall, [(out[0], 3.6875), (out[1], 3.6875), (out[1], 3.9375), (out[0], 3.9375)], cream,
                           skin(PLAIN, key))
     else:
         colour = linear(g.choice(CANOPIES))
@@ -305,7 +315,7 @@ def _shop_street(mesh: Mesh, town: Town, walls: list, key: str, seed: float, bus
         if kind == "lit":
             glow = linear(g.choice(((255, 226, 180), (255, 150, 110), (150, 210, 255))))
             for wall, s0, s1 in pieces:
-                a, b = wall.at(s0 + 0.1, depth + 0.012), wall.at(s1 - 0.1, depth + 0.012)
+                a, b = wall.at(s0 + 0.1, depth + PROUD), wall.at(s1 - 0.1, depth + PROUD)
                 _face(mesh, wall, [(a, 3.8125), (b, 3.8125), (b, 3.9375), (a, 3.9375)], glow, skin(LIT, key, 0.9))
     if not busy:
         return
@@ -349,7 +359,8 @@ def _bar_front(mesh: Mesh, town: Town, wall: Wall, key: str, tint, facade, paint
 
 def _house_street(mesh: Mesh, town: Town, walls: list, key: str, alley: bool, busy: bool, tint, facade, g) -> None:
     """A tiled lean-to eave (small houses elsewhere may have a thin flat one) over the eatery front."""
-    depth = 0.5 if alley else g.choice((0.5, 0.625, 0.75))
+    # shallow in the alleys, where a deeper eave hides the blade signs further along
+    depth = 0.3 if alley else g.choice((0.5, 0.625, 0.75))
     colour = linear(g.choice(TILES))
     matte = skin(ROOF, key)
     if alley:
@@ -364,10 +375,15 @@ def _house_street(mesh: Mesh, town: Town, walls: list, key: str, alley: bool, bu
     if not alley:
         return
     for wall, s0, s1 in pieces:
-        if s1 - s0 < 1.0 or g.random() > 0.35:
+        if g.random() > 0.5:
             continue
-        for s in np.arange(s0 + 0.35, s1 - 0.25, g.choice((0.8, 1.2, 1.8))):
-            lantern(mesh, wall.at(s, depth - 0.15), 3.22, key)
+        # a lantern a few metres short of a sign on its side of the alley hangs across the lettering
+        signed = town.signs.spans(wall, 0.0, 0.5, 3.0, 5.0, 5.0)
+        # at the timber posts, between the name boards; the cap touches the underside of the eave
+        for a, b in wall.painted(3.6, -0.11, 0.11):
+            s = (a + b) / 2
+            if s0 + 0.2 < s < s1 - 0.2 and not any(lo < s < hi for lo, hi in signed):
+                lantern(mesh, wall.at(s, depth - 0.05), 3.3, key)
 
 
 def _small_things(mesh: Mesh, town: Town, walls: list, key: str, style: int, top: float, floor: float, g) -> None:
@@ -387,7 +403,7 @@ def _small_things(mesh: Mesh, town: Town, walls: list, key: str, style: int, top
                     post(mesh, wall, s0, s1, 0.09, 0.0, snap(top), dark, plain)
         for _ in range(g.randint(0, 1) if levels else 0):
             y, s = g.choice(levels), g.uniform(0.2, wall.length - 1.0)
-            if not town.fits(wall, s, s + 0.8, y - 0.125, y + 0.5, 0.3):
+            if not town.fits(wall, s, s + 0.8, y - 0.125, y + 0.5, 0.28 + PROUD):
                 continue
             block(mesh, wall, s, s + 0.8, 0.28, y, y + 0.5, white, plain, matte)
             for at, turn in ((s + 0.1, 1), (s + 0.7, -1)):
@@ -395,7 +411,8 @@ def _small_things(mesh: Mesh, town: Town, walls: list, key: str, style: int, top
                     tri = [(wall.at(at), y - 0.25), (wall.at(at, 0.26), y), (wall.at(at), y)]
                     _face(mesh, wall, tri[::way], dark, plain)
             angles = np.arange(8) * np.pi / 4
-            fan = [(wall.at(s + 0.5 + 0.18 * np.cos(t), 0.29), y + 0.25 + 0.18 * float(np.sin(t))) for t in angles]
+            fan = [(wall.at(s + 0.5 + 0.18 * np.cos(t), 0.28 + PROUD), y + 0.25 + 0.18 * float(np.sin(t)))
+                   for t in angles]
             _face(mesh, wall, fan, dark, plain)
 
 
@@ -416,8 +433,9 @@ def _rooftop_edge(mesh: Mesh, walls: list, rec: dict, g) -> None:
         parts = g.randint(2, 3)
         for i in range(parts):
             a, b = s0 + 0.15 + (width - 0.3) * i / parts, s0 + 0.15 + (width - 0.3) * (i + 1) / parts
-            face = [(wall.at(a, -0.29), y + 0.875), (wall.at(b, -0.29), y + 0.875), (wall.at(b, -0.29), y + 2.625),
-                    (wall.at(a, -0.29), y + 2.625)]
+            out = -0.3 + PROUD
+            face = [(wall.at(a, out), y + 0.875), (wall.at(b, out), y + 0.875), (wall.at(b, out), y + 2.625),
+                    (wall.at(a, out), y + 2.625)]
             _face(mesh, wall, face, linear(g.choice(BILLBOARD)), skin(LIT, key, 0.55))
     elif not rec["i"] and rec["y1"] > 5 and g.random() < 0.2:
         for wall in street:

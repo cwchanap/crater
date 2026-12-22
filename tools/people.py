@@ -13,6 +13,7 @@ from models import paint
 LIMBS = {"body": 0, "head": 0, "arm_l": 1, "arm_r": 2, "leg_l": 3, "leg_r": 4}
 # joint heights and offsets: crowd.ts swings the pedestrians' limbs about the same heights
 HIP, SHOULDER, NECK = 0.9, 1.39, 1.45
+SKIRT_HEM = .70
 ARM_X, LEG_X = 0.212, 0.086
 JOINTS = {"body": (0.0, HIP, 0.0), "head": (0.0, NECK, 0.0), "arm_l": (ARM_X, SHOULDER, 0.0),
           "arm_r": (-ARM_X, SHOULDER, 0.0), "leg_l": (LEG_X, HIP, 0.0), "leg_r": (-LEG_X, HIP, 0.0)}
@@ -151,14 +152,16 @@ def _shoe(mesh: Mesh, d: Detail, upper, sole, heel=None, width: float = 1.0) -> 
 def _leg(d: Detail, cloth, lining=None, slim: float = 1.0, hem: float = .108) -> Mesh:
     """Left trouser leg with a little knee, down to its hem; `lining` colours what a skirt or coat hides."""
     mesh = Mesh(colors=True)
+    # where a skirt takes over, the colour changes right at its hem
+    thigh = (.74, .072, .075, .076, 0) if lining is None else (SKIRT_HEM, .069, .072, .072, 0)
     rows = [(hem, .058, .058, .058, 0), (hem + .045, .052, .052, .055, 0), (.34, .056, .053, .063, -.003),
             (.43, .058, .060, .056, .002), (.48, .059, .062, .058, .005), (.53, .061, .064, .060, .002),
-            (.74, .072, .075, .076, 0), (HIP, .076, .080, .084, 0), (.945, .064, .066, .070, 0),
+            thigh, (HIP, .076, .080, .084, 0), (.945, .064, .066, .070, 0),
             (.972, .042, .044, .046, 0)]
     # the crowd keeps the three rows at the knee, where crowd.ts bends the leg
     rows = _rows(d, rows, (0, 3, 4, 5, 6, 7, 9) if lining else (0, 3, 4, 5, 7, 9))
     rings = [_ring(d.leg, y, rx * slim, front * slim, back * slim, x=LEG_X, z=z) for y, rx, front, back, z in rows]
-    color = cloth if lining is None else lambda i, j: lining if rows[i][0] >= .74 else cloth
+    color = cloth if lining is None else lambda i, j: lining if rows[i][0] >= SKIRT_HEM else cloth
     _loft(mesh, rings + [[(LEG_X, .988, 0)]], color)
     return mesh
 
@@ -364,9 +367,10 @@ def _down_jacket() -> tuple[dict[str, Mesh], tuple, tuple]:
     skin, hair, cap = linear((232, 190, 160)), linear((58, 40, 30)), linear((38, 56, 52))
     body = parts["body"]
     _pelvis(body, d, jeans)
-    torso = _body(body, d.torso, [(.885, .166, .110, .112), (.945, .198, .138, .140), (1.045, .166, .112, .114),
-                                  (1.115, .202, .142, .140), (1.19, .174, .116, .116), (1.275, .216, .146, .142),
-                                  (1.37, .216, .130, .132), (1.445, .140, .092, .102),
+    # the quilting shows front and back: ridges out at the sides would spike through the arms
+    torso = _body(body, d.torso, [(.885, .166, .110, .112), (.945, .194, .138, .140), (1.045, .176, .112, .114),
+                                  (1.115, .182, .142, .140), (1.19, .178, .116, .116), (1.275, .186, .146, .142),
+                                  (1.37, .190, .130, .132), (1.445, .140, .092, .102),
                                   (1.468, .080, .068, .076)], jacket)
     _strip(body, torso, [(y, -.006, .006) for y in (.945, 1.045, 1.115, 1.19, 1.275, 1.37, 1.445)],
            linear((120, 122, 128)), .006)
@@ -404,7 +408,7 @@ def _woman() -> tuple[dict[str, Mesh], tuple, tuple]:
     skin, hair, tights = linear((236, 194, 168)), linear((62, 38, 28)), linear((62, 48, 50))
     canvas, leather = linear((216, 200, 166)), linear((62, 42, 36))
     body = parts["body"]
-    _body(body, d.torso, [(.655, .196, .186, .192), (.80, .172, .140, .150), (.93, .150, .106, .122),
+    _body(body, d.torso, [(SKIRT_HEM, .200, .204, .208), (.80, .172, .140, .150), (.93, .150, .106, .122),
                           (1.02, .116, .082, .084)], skirt, square=2.0)
     torso = _body(body, d.torso, [(.965, .140, .100, .102), (1.06, .126, .086, .088), (1.17, .146, .106, .098),
                                   (1.27, .166, .118, .102), (1.36, .186, .096, .100), (1.42, .156, .078, .090),
@@ -462,9 +466,9 @@ def _long_coat() -> tuple[dict[str, Mesh], tuple, tuple]:
     _shoe(leg, d, boot, linear((36, 28, 24)))
     shaft = [_ring(d.leg, y, r, r * 1.05, x=LEG_X, z=z) for y, r, z in ((.095, .052, -.012), (.19, .056, -.004))]
     _loft(leg, shaft, boot, bottom=False)
-    # half a coat round each leg, flat where the two meet
+    # half a coat round each leg, flat where the two meet: too close to see a slit, too far apart to be welded
     half = np.radians((0, 50, 90, 130, 180))
-    tails = [[(max(x, .001), y, z) for x, y, z in _ring(half, y, rx, depth, square=2.8)]
+    tails = [[(max(x, .0002), y, z) for x, y, z in _ring(half, y, rx, depth, square=2.8)]
              for y, rx, depth in ((.55, .204, .142), (.93, .167, .115), (.985, .140, .095))]
     _loft(leg, tails, coat)
     _limbs(parts, _arm(d, coat, coat, skin, thick=1.14, inset=-.004), leg)

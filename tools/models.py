@@ -15,25 +15,6 @@ def _glow(name: str, rgb):
     return material(f"glow_{name}", rgb=rgb, emissive=rgb)
 
 
-def blob(mesh: Mesh, center, radius, color, rows: int = 5, sides: int = 8) -> None:
-    """Low-poly ellipsoid with radii `radius` = (x, y, z)."""
-    center, radius = np.array(center, float), np.array(radius, float)
-    grid = []
-    for i in range(rows + 1):
-        phi = np.pi * i / rows
-        grid.append([tuple(center + radius * (np.sin(phi) * np.cos(t), -np.cos(phi), -np.sin(phi) * np.sin(t)))
-                     for t in np.linspace(0, 2 * np.pi, sides, endpoint=False)])
-    for i in range(rows):
-        for j in range(sides):
-            k = (j + 1) % sides
-            quad = [grid[i][j], grid[i][k], grid[i + 1][k], grid[i + 1][j]]
-            if i == 0:
-                quad = [grid[i][j], grid[i + 1][k], grid[i + 1][j]]
-            elif i == rows - 1:
-                quad = [grid[i][j], grid[i][k], grid[i + 1][j]]
-            mesh.face(quad, color)
-
-
 def _join(name: str, *objects) -> None:
     """Join objects into a single named node."""
     if len(objects) > 1:
@@ -46,7 +27,7 @@ def _join(name: str, *objects) -> None:
     objects[0].data.name = name
 
 
-def _loft(mesh: Mesh, base, top, color, caps=(True, True)) -> None:
+def _bridge(mesh: Mesh, base, top, color, caps=(True, True)) -> None:
     """The sides and end faces between two rings of equal length, both counter-clockwise seen from the `top` end."""
     for i in range(len(base)):
         j = (i + 1) % len(base)
@@ -73,7 +54,7 @@ def _sweep(mesh: Mesh, points, radii, color, sides: int = 6, caps=(False, True))
         ring = point + radius * (np.cos(turn) * side + np.sin(turn) * np.cross(tangent, side))
         rings.append(list(map(tuple, ring)))
     for i, (lower, upper) in enumerate(zip(rings, rings[1:])):
-        _loft(mesh, lower, upper, color, (caps[0] and i == 0, caps[1] and i == len(rings) - 2))
+        _bridge(mesh, lower, upper, color, (caps[0] and i == 0, caps[1] and i == len(rings) - 2))
 
 
 def _unit(v):
@@ -217,9 +198,9 @@ def _lamp() -> None:
     def ring(y: float, scale: float = 1.0):
         return [(x * scale, y, 1.42 + (z - 1.42) * scale) for x, z in outline]
 
-    _loft(m, ring(6.235), ring(6.29), dark, (True, False))
-    _loft(m, ring(6.29), ring(6.345, 0.72), steel, (False, True))
-    _loft(light, ring(6.205, 0.6), ring(6.236, 0.72), linear((255, 214, 150)), (True, False))
+    _bridge(m, ring(6.235), ring(6.29), dark, (True, False))
+    _bridge(m, ring(6.29), ring(6.345, 0.72), steel, (False, True))
+    _bridge(light, ring(6.205, 0.6), ring(6.236, 0.72), linear((255, 214, 150)), (True, False))
     _join("lamp", m.object("lamp", paint(), smooth=50), light.object("lamp", _glow("lamp", (255, 206, 138))))
 
 
@@ -306,7 +287,7 @@ def _vending() -> None:
     low, high = outline(foot), outline(top - bevel)
     for i in range(1, 8):
         shell.face([low[i], low[(i + 1) % 8], high[(i + 1) % 8], high[i]], white)
-    _loft(shell, high, outline(top, bevel), white, (False, True))
+    _bridge(shell, high, outline(top, bevel), white, (False, True))
     shell.face(low[::-1], shade)
     for x0, x1, y0, y1 in ((-face, -0.49, foot, top - bevel), (0.49, face, foot, top - bevel),
                            (-0.49, 0.49, foot, 0.15), (-0.49, -0.38, 0.15, 0.36), (0.38, 0.49, 0.15, 0.36),
@@ -420,8 +401,8 @@ def _signal() -> None:
         return [(x, y, z) for x, y in ((x0 + c, y0), (x1 - c, y0), (x1, y0 + c), (x1, y1 - c), (x1 - c, y1),
                                        (x0 + c, y1), (x0, y1 - c), (x0, y0 + c))]
 
-    _loft(m, housing(-0.08), housing(0.09), case, (False, True))
-    _loft(m, housing(-0.13, 0.05), housing(-0.08), back, (True, False))
+    _bridge(m, housing(-0.08), housing(0.09), case, (False, True))
+    _bridge(m, housing(-0.13, 0.05), housing(-0.08), back, (True, False))
     for x, rgb in ((2.81, None), (3.2, (96, 76, 34)), (3.59, (96, 36, 34))):
         _polygon(m, (x, 5.35), _disc(0.168), 0.096, dark)
         _polygon(lit(GO) if rgb is None else m, (x, 5.35), _disc(0.14), 0.102,
@@ -440,7 +421,7 @@ def _signal() -> None:
             m.face([inner[3], outer[3], outer[2], inner[2]], back)
         # the lamp housings show on the back
         rim = [(x + u, 5.35 + v, -0.13) for u, v in _disc(0.15, 8)]
-        _loft(m, [(x + u * 0.7, 5.35 + v * 0.7, -0.165) for u, v in _disc(0.15, 8)], rim, case, (True, False))
+        _bridge(m, [(x + u * 0.7, 5.35 + v * 0.7, -0.165) for u, v in _disc(0.15, 8)], rim, case, (True, False))
 
     # pedestrian head: red standing figure over green walking one, held off the pole by two brackets
     for y in (2.52, 2.96):
