@@ -1,9 +1,10 @@
 /**
  * The `building` material: every facade is generated in the shader from wall metres (uv0),
- * style + seed + floor height (uv1) and the vertex tint. No textures, filtered analytically so
- * distant towers fade to their average instead of shimmering.
+ * style + seed + floor height (uv1) and the vertex tint. The only texture is the atlas of words on
+ * boards; the rest is filtered analytically so distant towers fade to their average instead of shimmering.
  */
-import { MeshStandardMaterial, type BufferGeometry } from 'three';
+import { MeshStandardMaterial, type BufferGeometry, type Texture } from 'three';
+import { WORDS_GLSL } from './boards';
 import { patchMaterial, type SharedUniforms } from './shading';
 
 const VERTEX_PARS = /* glsl */ `
@@ -19,6 +20,7 @@ vStyle = aStyle;
 `;
 
 const FRAGMENT_PARS = /* glsl */ `
+${WORDS_GLSL}
 uniform vec3 uSkyZenith;
 uniform vec3 uSkyHorizon;
 varying vec2 vWallUv;
@@ -52,25 +54,6 @@ float litCell(vec2 cell, float prob, vec2 size, vec2 fw) {
   float coarse = clamp(prob * (0.4 + 1.2 * hash21(floor(cell / vec2(3.0, 4.0)) + 7.3)), 0.0, 1.0);
   float mean = mix(coarse, prob, smoothstep(0.35, 1.0, texels / 3.0));
   return mix(on, mean, smoothstep(0.4, 1.1, texels));
-}
-
-/* Strokes in character-sized cells, so painted boards read as writing and average out far away. */
-float glyphs(vec2 p, vec2 cell, vec2 fw, float id) {
-  vec2 c = floor(p / cell);
-  vec2 q = p / cell - c;
-  vec2 w = fw / cell;
-  float h = hash21(c + id);
-  float body = span(q.x, 0.1, 0.9, w.x) * span(q.y, 0.1, 0.9, w.y);
-  float strokes = span(q.y, 0.74, 0.86, w.y) * step(0.2, h);
-  strokes = max(strokes, span(q.y, 0.44, 0.56, w.y) * step(0.35, fract(h * 7.0)));
-  strokes = max(strokes, span(q.y, 0.13, 0.25, w.y) * step(0.45, fract(h * 13.0)));
-  strokes = max(strokes, span(q.x, 0.44, 0.57, w.x) * step(0.3, fract(h * 19.0)));
-  strokes = max(strokes, span(q.x, 0.16, 0.28, w.x) * step(0.55, fract(h * 29.0)) * step(q.y, 0.66));
-  strokes = max(strokes, span(q.x, 0.73, 0.85, w.x) * step(0.55, fract(h * 37.0)));
-  // boxed radicals, which is what tells kanji from bar codes
-  float box = span(q.x, 0.5, 0.88, w.x) * span(q.y, 0.16, 0.6, w.y) * (1.0 - span(q.x, 0.62, 0.76, w.x) * span(q.y, 0.29, 0.47, w.y));
-  strokes = max(strokes, box * step(0.55, fract(h * 43.0)));
-  return mix(strokes * body, 0.3, smoothstep(0.12, 0.45, max(w.x, w.y)));
 }
 
 /*
@@ -153,10 +136,7 @@ Facade eatery(vec2 uv, vec2 fw, float seed, vec3 tint, vec3 ray, float near) {
 
   // wooden name board above
   float board = span(uv.y, 2.95, 3.55, fw.y) * span(ux, 0.3, width - 0.3, fw.x);
-  float named = 0.22 * floor(4.0 + 6.0 * fract(r * 29.0));
-  float nameX = ux - 0.5 * (width - named);
-  float words = board * span(uv.y, 3.13, 3.37, fw.y) * span(nameX, 0.0, named, fw.x)
-    * glyphs(vec2(nameX, uv.y - 3.13), vec2(0.22, 0.24), fw, unit + seed * 61.0);
+  float words = board * word(vec2(ux - (width * 0.5 - 0.96), uv.y - 3.01), 0.48, fw, floor(fract(r * 29.0) * EATERY_WORDS));
   vec3 plank = fract(r * 3.0) < 0.5 ? vec3(0.55, 0.42, 0.22) : vec3(0.05, 0.025, 0.012);
   vec3 face = mix(plank, plank.r > 0.3 ? vec3(0.02) : vec3(0.8, 0.65, 0.35), words);
   f.albedo = mix(f.albedo, face, board);
@@ -227,12 +207,9 @@ Facade shopfront(vec2 uv, vec2 fw, float seed, vec3 tint, vec3 ray, float near) 
     f.glass *= 1.0 - cloth * noren;
   }
 
-  // signboard: a lit box with a row of letter-like marks
+  // signboard: a lit box naming the trade
   vec3 boardTone = mix(signTone(hash21(vec2(unit, seed * 13.0))), vec3(0.45, 0.33, 0.25), far);
-  float named = 0.22 * floor(width * (1.6 + 1.6 * r2));
-  float nameX = ux - 0.5 * (width - named);
-  float letters = span(nameX, 0.0, named, fw.x)
-    * span(uv.y, 3.22, 3.46, fw.y) * glyphs(vec2(nameX, uv.y - 3.22), vec2(0.22, 0.24), fw, unit + seed * 67.0);
+  float letters = word(vec2(ux - (width * 0.5 - 1.1), uv.y - 3.075), 0.55, fw, floor(hash21(vec2(unit, seed * 67.0)) * ALL_WORDS));
   float bright = dot(boardTone, vec3(0.3, 0.6, 0.1));
   vec3 ink = bright > 0.35 ? vec3(0.03) : vec3(0.9);
   vec3 boardColor = mix(boardTone, ink, letters * (1.0 - far));
@@ -436,25 +413,22 @@ Facade shopFloors(vec2 uv, vec2 fw, float seed, float fh, vec3 tint, vec3 ray, f
     float face = train(uv.x, panel, 0.08, panel - 0.08, fw.x) * train(y, fh, 0.3, fh - 0.2, fw.y);
     vec3 tone = signTone(hash21(vec2(cell, floorId + seed * 17.0)));
     tone = mix(tone, vec3(0.5, 0.36, 0.3), smoothstep(0.35, 1.0, fw.x / panel));
-    // a picture beside small copy reads as a poster; oversized invented characters read as a mistake
+    // bold blocks of colour over one everyday word
     float px = uv.x - cell * panel;
     float py = fy - 0.3;
     float height = fh - 0.5;
     float pick = hash21(vec2(cell + 3.0, floorId) + seed * 5.0);
-    float side = pick < 0.5 ? 0.3 : 0.7;
-    float radius = height * (0.22 + 0.14 * fract(pick * 7.0));
-    vec2 from = vec2(px - panel * side, py - height * 0.5);
-    // either a round product shot or a slanted band of colour
-    float shape = fract(pick * 13.0) < 0.6 ? length(from) : abs(from.x + from.y * 0.6);
-    float picture = 1.0 - smoothstep(radius - fw.x, radius + fw.x, shape);
-    float tx = px - (side < 0.5 ? panel * 0.52 : 0.28);
-    float copy = span(tx, 0.0, panel * 0.48 - 0.3, fw.x) * (1.0 - smoothstep(0.05, 0.2, fw.x))
-      * (span(py, height * 0.52, height * 0.52 + 0.34, fw.y)
-          * glyphs(vec2(tx, py - height * 0.52), vec2(0.3, 0.34), fw, cell + floorId * 7.0)
-        + span(py, height * 0.26, height * 0.26 + 0.17, fw.y)
-          * glyphs(vec2(tx, py - height * 0.26), vec2(0.15, 0.17), fw, cell * 3.0 + floorId));
+    float radius = height * (0.24 + 0.16 * fract(pick * 7.0));
+    vec2 from = vec2(px - panel * (0.25 + 0.5 * fract(pick * 3.0)), py - height * 0.66);
+    // either a big disc or broad slanted stripes, in a second colour
+    float shape = fract(pick * 13.0) < 0.55 ? length(from) - radius
+      : (abs(fract((from.x + from.y) / (radius * 2.6)) - 0.5) - 0.25) * radius * 2.6;
+    vec3 second = fract(pick * 5.0) < 0.6 ? tone.brg : vec3(0.85, 0.8, 0.68);
+    vec3 art = mix(tone, second, 1.0 - smoothstep(-fw.x, fw.x, shape));
+    float lettering = min((panel - 0.4) * 0.25, height * 0.32);
     vec3 ink = dot(tone, vec3(0.3, 0.6, 0.1)) > 0.35 ? vec3(0.04) : vec3(0.85);
-    vec3 art = mix(mix(tone, mix(tone.brg, ink, 0.3), picture), ink, copy);
+    art = mix(art, tone, span(py, 0.0, lettering * 1.3, fw.y));
+    art = mix(art, ink, word(vec2(px - panel * 0.5 + lettering * 2.0, py - lettering * 0.15), lettering, fw, floor(fract(pick * 31.0) * ALL_WORDS)));
     float on = step(0.3, hash21(vec2(cell * 3.0, floorId) + seed));
     f.albedo = mix(tint * 0.6, art * 0.55, face);
     f.light = art * face * mix(on, 0.7, farRows) * 0.34;
@@ -528,6 +502,8 @@ vec3 facadeEmit = vec3(0.0);
   vec3 along = normalize(vec3(-wn.z, 0.0, wn.x) + vec3(1e-5, 0.0, 0.0));
   float grows = dot(dFdx(vWorld), along) * dFdx(uv.x) + dot(dFdy(vWorld), along) * dFdy(uv.x);
   if (grows < 0.0) along = -along;
+  // the viewer's right, facing this wall, is (wn.z, 0, -wn.x)
+  reading = along.x * wn.z - along.z * wn.x < 0.0 ? -1.0 : 1.0;
   vec3 ray = vec3(dot(toFragment, along), toFragment.y, dot(toFragment, wn));
   float near = 1.0 - smoothstep(0.035, 0.12, max(fw.x, fw.y));
   vec3 tint = diffuseColor.rgb;
@@ -594,7 +570,10 @@ vec3 facadeEmit = vec3(0.0);
     float spark = step(0.86, hash21(floor(vec2(azimuth * 6.0, bounced.y * 55.0)))) * near;
     vec3 across = mix(sky * 0.28, vec3(0.5, 0.33, 0.18) * 0.4, spark * uNight);
     vec3 mirrored = mix(across, sky * (1.0 + 0.6 * (1.0 - uNight)), open);
-    facadeEmit += mirrored * f.glass * f.shine * (0.22 + 0.78 * fresnel);
+    // at street level or at arm's length those dark blocks read as shadows of nothing: all but lose them
+    float crisp = smoothstep(3.5, 12.0, uv.y) * smoothstep(6.0, 30.0, distance(vWorld, cameraPosition));
+    mirrored = mix(sky * 0.75, mirrored, 0.12 + 0.88 * crisp);
+    facadeEmit += mirrored * f.glass * f.shine * (0.22 + 0.78 * fresnel) * (0.7 + 0.3 * crisp);
 
     facadeEmit += f.light * mix(0.1, 1.55, uNight);
     // the city's own skyglow, so unlit walls never crush to black
@@ -616,9 +595,9 @@ export function prepareBuildingGeometry(geometry: BufferGeometry): void {
   geometry.deleteAttribute('normal');
 }
 
-export function createBuildingMaterial(uniforms: SharedUniforms): MeshStandardMaterial {
+export function createBuildingMaterial(uniforms: SharedUniforms, words: Texture): MeshStandardMaterial {
   const material = new MeshStandardMaterial({ vertexColors: true, flatShading: true });
-  patchMaterial(material, uniforms, {
+  patchMaterial(material, { ...uniforms, uWords: { value: words } }, {
     key: 'building',
     vertexPars: VERTEX_PARS,
     vertex: VERTEX,

@@ -16,7 +16,7 @@ The dev server listens on this machine only. To try it on a phone on the same ne
 
     npm run build        # typecheck, then a static site in dist/
     npm run preview      # serve dist/ locally
-    npm test             # unit tests: collision, camera ray, yaw helpers, sign layout
+    npm test             # unit tests: collision, camera, yaw helpers, sign layout, crowd fading, resolution
     npm run test:browser # builds and drives the game in headless Chrome (CHROME=/path if not /usr/bin/google-chrome)
 
 `dist/` uses relative URLs, so it can be hosted from any folder. It has to be served over HTTP; opening
@@ -60,4 +60,5 @@ Source data is downloaded into `data/` when missing.
 - Shop names: Overture Maps Places (CDLA-Permissive 2.0).
 
 The same lines are shown in the game's Places panel, from `world.json`. Facades, painted boards and street
-furniture are procedural or modelled for this project; lettering on the painted boards is invented.
+furniture are procedural or modelled for this project; the painted boards carry everyday words (居酒屋, 喫茶,
+薬 …), no names or brands.

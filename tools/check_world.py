@@ -10,8 +10,11 @@ from PIL import Image
 
 from area import BOUNDS, OUT, ROOT
 from grid import WalkGrid
+from shinjuku import OPEN_LINES, WALKABLE
+from streets import GRID, STREET_NAME
 
-GROUND_NODES = ["sidewalk", "road", "marking", "path", "park", "water", "rail_deck", "rail_track", "concourse"]
+GROUND_LAYERS = ["sidewalk", "road", "path", "park", "water", "concourse"]
+GROUND_NODES = GROUND_LAYERS + ["marking", "rail_deck", "rail_track"]
 PROP_NODES = ["tree_a", "tree_b", "lamp", "vending", "signal", "person_a", "person_b", "person_c", "person_d"]
 CHARACTER_NODES = ["body", "head", "arm_l", "arm_r", "leg_l", "leg_r"]
 MAX_CITY_BYTES, MAX_CITY_TRIANGLES = 8_500_000, 1_200_000
@@ -30,6 +33,33 @@ def inspect(name: str) -> dict:
     return json.loads(out)
 
 
+def read_collision() -> tuple[list, np.ndarray]:
+    """collision.json as heights and polygons."""
+    rows = json.loads((OUT / "collision.json").read_text())["polygons"]
+    return rows, np.array([shapely.Polygon(np.reshape(p[1:], (-1, 2))) for p in rows], dtype=object)
+
+
+def check_ground(nodes: dict) -> None:
+    """Every point inside the bounds has a ground layer under it, and pond water cannot be walked on."""
+    layers = {n: shapely.polygons(np.reshape(nodes[n]["primitives"][0]["plan"], (-1, 3, 2))) for n in GROUND_LAYERS}
+    triangles = np.concatenate(list(layers.values()))
+    tree = shapely.STRtree(triangles)
+    x0, z0, x1, z1 = BOUNDS
+    bare = 0.0
+    for x in np.arange(x0, x1, 100.0):
+        for z in np.arange(z0, z1, 100.0):
+            tile = shapely.box(x, z, min(x + 100.0, x1), min(z + 100.0, z1))
+            near = triangles[tree.query(tile, predicate="intersects")]
+            # a much finer grid than the vertices: rounding on theirs would open slivers that are not in the mesh
+            bare += tile.difference(shapely.union_all(near, grid_size=GRID / 16)).area
+    check(bare < 1.0, f"{bare:.2f} m2 of the area inside the bounds has no ground under it")
+    blocked = shapely.union_all(read_collision()[1]).buffer(0.45)
+    shapely.prepare(blocked)
+    water = layers["water"][shapely.area(layers["water"]) > 0.5]
+    open_water = int((~shapely.contains(blocked, shapely.centroid(water))).sum())
+    check(len(water) > 0 and open_water == 0, f"{len(water)} pond triangles, {open_water} of them walkable")
+
+
 def check_city() -> None:
     size = (OUT / "city.glb").stat().st_size
     check(size <= MAX_CITY_BYTES, f"city.glb is {size / 1e6:.2f} MB")
@@ -43,6 +73,7 @@ def check_city() -> None:
     check(len(chunks) > 30 and len(chunks) + len(GROUND_NODES) == len(nodes), f"{len(chunks)} building chunks")
     triangles = sum(p["triangles"] for n in info["nodes"] for p in n["primitives"])
     check(triangles <= MAX_CITY_TRIANGLES, f"{int(triangles)} triangles")
+    check_ground(nodes)
 
     prims = [p for n in chunks for p in n["primitives"]]
     check(all(p["material"] == "building" for p in prims), "chunks use the material 'building'")
@@ -88,12 +119,25 @@ def check_models() -> None:
         check(sorted(nodes) == sorted(wanted), f"{name} has nodes {sorted(nodes)}")
         check(all("COLOR_0" in p["attributes"] for n in info["nodes"] for p in n["primitives"]), f"{name} is vertex-coloured")
     nodes = {n["name"]: n for n in inspect("props.glb")["nodes"]}
+    check_people({name: n for name, n in nodes.items() if name.startswith("person_")})
     lows = [min(p["attributes"]["POSITION"]["min"][1] for p in n["primitives"]) for n in nodes.values()]
     check(max(abs(v) for v in lows) < 0.05, "prop origins are at their base")
     glowing = sorted({p["material"] for n in nodes.values() for p in n["primitives"] if p["material"].startswith("glow_")})
     check(len(glowing) >= 3, f"glow materials {glowing}")
     joints = {n["name"]: n["translation"][1] for n in inspect("character.glb")["nodes"]}
     check(joints["head"] > joints["body"] >= joints["leg_l"] > 0.5 and joints["arm_l"] > 1.2, "character joints are pivots")
+
+
+def check_people(people: dict) -> None:
+    """TEXCOORD_0 = (limb, clothing) exactly: limb 0 body, 1 arm_l (+x), 2 arm_r, 3 leg_l, 4 leg_r."""
+    allowed = {f"{limb},{cloth}" for limb, cloths in enumerate(("012", "01", "01", "02", "02")) for cloth in cloths}
+    tags = [p.get("tags", {}) for n in people.values() for p in n["primitives"]]
+    check(all(t and set(t) <= allowed for t in tags), "pedestrians are tagged with whole (limb, clothing) values")
+    check(all({k[0] for k in t} == set("01234") and {"0,1", "1,1", "2,1", "3,2", "4,2"} <= set(t) for t in tags),
+          "every pedestrian has all limbs, a top and trousers")
+    sides = {"1": 1, "2": -1, "3": 1, "4": -1}
+    check(all(min(sides[k[0]] * x for x in span) > 0 for t in tags for k, span in t.items() if k[0] in sides),
+          "left limbs are on +x, right limbs on -x")
 
 
 def check_images() -> None:
@@ -106,13 +150,12 @@ def check_images() -> None:
 
 def check_world() -> None:
     world = json.loads((OUT / "world.json").read_text())
-    collision = json.loads((OUT / "collision.json").read_text())["polygons"]
+    collision, obstacles = read_collision()
     x0, z0, x1, z1 = BOUNDS
     check(world["bounds"] == {"minX": x0, "maxX": x1, "minZ": z0, "maxZ": z1}, "bounds match area.py")
     keys = {"bounds", "attribution", "landmarks", "streets", "areas", "signs", "props", "walks"}
     check(set(world) == keys and len(world["attribution"]) >= 2, "world.json has the contract's keys")
 
-    obstacles = [shapely.Polygon(np.reshape(p[1:], (-1, 2))) for p in collision]
     check(all(len(p) >= 7 and len(p) % 2 == 1 and p[0] > 0 for p in collision), f"{len(collision)} collision polygons")
     check(all(o.is_valid and o.area > 0.05 for o in obstacles), "collision polygons are valid rings")
     union = shapely.union_all(obstacles)
@@ -131,14 +174,20 @@ def check_world() -> None:
     check(len(world["props"]["tree"]) // 3 < 4000 and len(world["props"]["lamp"]) // 3 < 2500, "tree and lamp caps")
 
     signs = world["signs"]
-    check(2000 <= len(signs) <= 3600, f"{len(signs)} signs ({sum(s['v'] for s in signs)} blades)")
+    check(2000 <= len(signs) <= 4600, f"{len(signs)} signs ({sum(s['v'] for s in signs)} blades)")
     check(all(s["t"] and len(s["t"]) <= 16 and s["c"] in range(8) and s["v"] in (0, 1) for s in signs), "sign fields")
     check(all(abs(math.hypot(s["nx"], s["nz"]) - 1) < 0.01 and 2 < s["y"] < 40 for s in signs), "sign normals and heights")
-    # a flat sign's back, and a blade's outer end, must be where a person could see them
-    faces = [(s["x"] + s["nx"] * (s["w"] / 2 if s["v"] else 0.1), s["z"] + s["nz"] * (s["w"] / 2 if s["v"] else 0.1))
-             for s in signs]
-    buried = blocked(faces)
-    check(buried <= len(signs) * 0.01, f"{buried} signs buried in a building")
+    # no board may run through a building; footprints are shrunk by the simplification tolerance of collision.json
+    cores = shapely.buffer(obstacles, -0.4)
+    tree = shapely.STRtree(cores)
+
+    def buried(s) -> bool:
+        across = np.array((s["nx"], s["nz"]) if s["v"] else (-s["nz"], s["nx"])) * s["w"] / 2
+        board = shapely.LineString([(s["x"], s["z"]) - across, (s["x"], s["z"]) + across])
+        return any(s["y"] - s["h"] / 2 < collision[i][0] for i in tree.query(board, predicate="intersects"))
+
+    inside = sum(map(buried, signs))
+    check(inside == 0, f"{inside} signs run through a building")
 
     grid = WalkGrid(obstacles)
     marks = world["landmarks"]
@@ -151,12 +200,14 @@ def check_world() -> None:
         clear = blocked([(x, z)]) == 0
         facing = (-math.sin(yaw) * (mark["x"] - x) - math.cos(yaw) * (mark["z"] - z)) / math.hypot(mark["x"] - x, mark["z"] - z)
         check(reach and clear and facing > 0.95, f"spawn '{mark['id']}' reachable, clear and facing its landmark")
-    for label, start, end in (("station passage", (-138, -141), (88, -141)),):
+    for label, start, end in OPEN_LINES:
         line = shapely.LineString([start, end])
         check(not union.intersects(line.buffer(3)), f"{label} is open in a straight line")
-    for label, point in (("Ogado west", (-90, -400)), ("Ogado east", (30, -390)), ("south of the deck", (-60, 140))):
-        check(grid.component(*grid.nearest_main(*point)) == home and
-              math.dist(grid.nearest_main(*point), point) < 8, f"{label} is walkable")
+    for label, point in WALKABLE:
+        nearest = grid.nearest_main(*point)
+        check(grid.component(*nearest) == home and math.dist(nearest, point) < 8, f"{label} is walkable")
+    odd = [s["name"] for s in world["streets"] if ";" in s["name"] or not STREET_NAME.search(s["name"])]
+    check(not odd, f"street names are names of streets {odd[:5]}")
     check(len(world["streets"]) > 20 and len(world["areas"]) >= 8, f"{len(world['streets'])} street lines")
 
 

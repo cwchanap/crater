@@ -19,7 +19,7 @@ import { patchMaterial, type SharedUniforms } from './shading';
 import { layoutHorizontal, layoutVertical, type Measure } from './signLayout';
 import type { Sign } from './world';
 
-const FONT = '"Hiragino Sans","Hiragino Kaku Gothic ProN","Yu Gothic","Noto Sans JP","Noto Sans CJK JP",IPAGothic,sans-serif';
+export const FONT = '"Hiragino Sans","Hiragino Kaku Gothic ProN","Yu Gothic","Noto Sans JP","Noto Sans CJK JP",IPAGothic,sans-serif';
 
 const PALETTE = [0xe8342a, 0xff7a14, 0xffc60a, 0x12a45c, 0x0ea5c6, 0x2a55d4, 0xdd2f86, 0xf1ede2];
 
@@ -95,11 +95,13 @@ function pack(entries: Entry[], size: number, gap: number): { placed: Entry[]; r
   return { placed, rest };
 }
 
-interface Page {
-  entries: Entry[];
-  /** Centre of its boards, to draw the pages near the player first. */
-  x: number;
-  z: number;
+type Page = Entry[];
+
+/** Metres from (x, z) to the closest board drawn from this page. */
+function nearestBoard(page: Page, x: number, z: number): number {
+  let best = Infinity;
+  for (const entry of page) for (const { sign } of entry.boards) best = Math.min(best, Math.hypot(sign.x - x, sign.z - z));
+  return best;
 }
 
 export interface SignOptions {
@@ -138,6 +140,12 @@ export class Signs {
     return !this.current && this.pending.length === 0;
   }
 
+  /** True while a board within `radius` metres of (x, z) has still to be put up. */
+  pendingWithin(x: number, z: number, radius: number): boolean {
+    const pages = this.current ? [this.current.page, ...this.pending] : this.pending;
+    return pages.some((page) => nearestBoard(page, x, z) < radius);
+  }
+
   private plan(signs: readonly Sign[], focusX: number, focusZ: number): void {
     if (signs.length === 0) return;
     const { pageSize, maxPages } = this.options;
@@ -174,12 +182,7 @@ export class Signs {
         const { placed, rest } = pack(queue.slice(0, count), pageSize, GAP);
         if (!placed.length) break;
         queue = [...rest, ...queue.slice(count)];
-        const boards = placed.flatMap((e) => e.boards);
-        pages.push({
-          entries: placed,
-          x: boards.reduce((s, b) => s + b.sign.x, 0) / boards.length,
-          z: boards.reduce((s, b) => s + b.sign.z, 0) / boards.length,
-        });
+        pages.push(placed);
       }
       if (pages.length <= maxPages || density < 16) {
         this.pending.push(...pages);
@@ -235,13 +238,13 @@ export class Signs {
     while (performance.now() - start < budgetMs) {
       if (!this.current) {
         if (!this.pending.length) return;
-        this.pending.sort((a, b) => Math.hypot(a.x - x, a.z - z) - Math.hypot(b.x - x, b.z - z));
+        this.pending.sort((a, b) => nearestBoard(a, x, z) - nearestBoard(b, x, z));
         this.ctx.fillStyle = '#000';
         this.ctx.fillRect(0, 0, this.options.pageSize, this.options.pageSize);
         this.current = { page: this.pending.shift() as Page, next: 0 };
       }
       const job = this.current;
-      if (job.next < job.page.entries.length) this.draw(job.page.entries[job.next++]);
+      if (job.next < job.page.length) this.draw(job.page[job.next++]);
       else {
         this.publish(job.page);
         this.current = null;
@@ -308,7 +311,7 @@ export class Signs {
     const index: number[] = [];
     const edge = new Color(0x26272d);
 
-    for (const entry of page.entries) {
+    for (const entry of page) {
       const u0 = entry.x / size;
       const v0 = entry.y / size;
       const u1 = (entry.x + entry.w) / size;

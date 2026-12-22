@@ -1,10 +1,8 @@
 """Hand-modelled landmarks, built into the building chunks with the same UV and colour conventions."""
 import numpy as np
 
-from common import rng
+from common import GLASS, OFFICE, PLAIN, ROOF, rng
 from meshes import Mesh, linear
-
-GLASS, OFFICE, PLAIN = 1, 2, 6
 
 
 def uv1(style: int, key: str, floor: float) -> tuple[float, float]:
@@ -71,7 +69,7 @@ def docomo(mesh: Mesh, spec: dict) -> None:
         u = 0.0
         for i, p0 in enumerate(ring):
             u = mesh.wall(p0, ring[(i + 1) % len(ring)], snap(base), snap(top), stone, u, facade)
-        mesh.flat(step["r"], snap(top), roof, uv1(0, "docomo", 4.0))
+        mesh.flat(step["r"], snap(top), roof, uv1(ROOF, "docomo", 4.0))
         base = top
     for facing in ((0.0, -1.0), (-1.0, 0.0)):
         _clock(mesh, spec["steps"][1], np.array(facing), 165.0)
@@ -79,7 +77,7 @@ def docomo(mesh: Mesh, spec: dict) -> None:
     cx, cz = ring.mean(axis=0)
     metal, plain = linear((188, 190, 196)), uv1(PLAIN, "spire", 4.0)
     mesh.tube((cx, base, cz), (cx, base + 10, cz), 2.0, 1.0, 8, metal, plain)
-    mesh.tube((cx, base + 10, cz), (cx, 272.0, cz), 0.7, 0.12, 6, metal, plain)
+    mesh.tube((cx, base + 10, cz), (cx, spec["height"], cz), 0.7, 0.12, 6, metal, plain)
     for y in (base + 6, base + 14, base + 22):
         mesh.tube((cx, y, cz), (cx, y + 0.5, cz), 1.7, 1.7, 10, linear((200, 70, 60)), plain)
 
@@ -179,6 +177,33 @@ def torii(mesh: Mesh, spec: dict) -> None:
     mesh.box(at(0, 3.84), (0.3, 0.72, 0.2), red, yaw, plain)
     mesh.box(at(0, 4.56), (spec["width"] + 1.3, 0.28, 0.42), red, yaw, plain, bottom=True)
     mesh.box(at(0, 4.84), (spec["width"] + 1.6, 0.18, 0.5), black, yaw, plain, bottom=True)
+
+
+def stone_gate(mesh: Mesh, spec: dict) -> None:
+    """Granite gate posts, open iron leaves and low fence stubs."""
+    stone, cap, iron = linear((156, 152, 144)), linear((180, 176, 168)), linear((44, 48, 50))
+    plain = uv1(PLAIN, "stone_gate", 4.0)
+    yaw = float(np.arctan2(spec["ux"], spec["uz"]))
+    for x, z, height, size in spec["posts"]:
+        mesh.box((x, 0.0, z), (size + 0.2, 0.3, size + 0.2), stone, yaw, plain)
+        mesh.box((x, 0.3, z), (size, height - 0.55, size), stone, yaw, plain)
+        mesh.box((x, height - 0.25, z), (size + 0.24, 0.25, size + 0.24), cap, yaw, plain, bottom=True)
+    for line, height in [(line, 2.2) for line in spec["leaves"]] + [(line, 1.4) for line in spec["fences"]]:
+        for a, b in zip(line[:-1], line[1:]):
+            railing(mesh, a, b, 0.0, height, 0.28, 0.05, iron, plain)
+
+
+def railing(mesh: Mesh, a, b, base: float, height: float, pitch: float, thick: float, color, plain) -> None:
+    """Upright bars from `a` to `b` in plan, held by two rails."""
+    a, b = np.asarray(a, float), np.asarray(b, float)
+    length = float(np.linalg.norm(b - a))
+    for d in np.linspace(0, length, max(int(length / pitch), 1) + 1):
+        x, z = a + (b - a) * d / length
+        mesh.box((x, base, z), (thick, height, thick), color, 0.0, plain)
+    x, z = (a + b) / 2
+    yaw = float(np.arctan2(b[0] - a[0], b[1] - a[1]))
+    for y in (base + height * 0.18, base + height * 0.86):
+        mesh.box((x, y, z), (thick, thick * 1.4, length), color, yaw, plain, bottom=True)
 
 
 def crown(mesh: Mesh, ring: list, top: float) -> None:

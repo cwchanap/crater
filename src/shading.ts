@@ -32,10 +32,17 @@ uniform sampler2D uGlow;
 uniform vec4 uGlowRect;
 varying vec3 vWorld;
 
+/* City haze and moonlight: the least any street-level surface is lit at night, so nothing goes black. */
+const vec3 NIGHT_FILL = vec3(0.27, 0.27, 0.46);
+
 vec3 glowAt(vec2 xz) {
   vec3 g = texture2D(uGlow, (xz - uGlowRect.xy) * uGlowRect.zw).rgb;
   // soft knee: the densest blocks would otherwise light their alleys like midday
   return g / (1.0 + 1.2 * max(max(g.r, max(g.g, g.b)) - 0.2, 0.0));
+}
+/* Lamp light with the night fill under it, which gives way as the lamps grow so bright streets stay as they are. */
+vec3 lifted(vec3 lamps, float fill) {
+  return lamps + NIGHT_FILL * fill * max(1.0 - max(lamps.r, max(lamps.g, lamps.b)), 0.0);
 }
 float hash11(float p) {
   p = fract(p * 0.1031);

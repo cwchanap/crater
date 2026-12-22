@@ -105,7 +105,8 @@ export class Sky {
     });
     this.dome = new Mesh(new SphereGeometry(100, 32, 16), material);
     this.dome.frustumCulled = false;
-    this.dome.renderOrder = -1;
+    // after the opaque city, so only the pixels that still show sky are shaded
+    this.dome.renderOrder = 1;
 
     this.sun.castShadow = true;
     this.sun.shadow.mapSize.set(shadowSize, shadowSize);

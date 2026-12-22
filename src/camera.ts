@@ -9,7 +9,7 @@ const MIN_DISTANCE = 2;
 const MAX_DISTANCE = 18;
 /** Stay this far in front of whatever blocked the view. */
 const SKIN = 0.3;
-const UNDER_DECK_CEILING = 4.45;
+const LOW_CEILING = 4.45;
 const LOWEST = 0.55;
 const EYE_HEIGHT = 1.62;
 
@@ -51,7 +51,7 @@ export class CameraRig {
     return this.firstPerson || this.reach < 0.85;
   }
 
-  update(dt: number, player: Vector3, collision: CollisionWorld, deck: CoverMask): void {
+  update(dt: number, player: Vector3, collision: CollisionWorld, ceiling: CoverMask): void {
     // follow hops only half way, so the view does not bounce
     this.lift = damp(this.lift, player.y * 0.55, 14, dt);
     const [fx, fz] = forwardFromYaw(this.yaw);
@@ -77,7 +77,6 @@ export class CameraRig {
     const to = pivot.clone().addScaledVector(back, wanted);
     // looking up keeps the camera above the pavement and lets the character sink out of frame
     to.y = Math.max(to.y, LOWEST);
-    const under = deck.covers(player.x, player.z) || deck.covers(to.x, to.z);
     let free = 1;
     for (const offset of [-SKIN, 0, SKIN]) {
       free = Math.min(free, collision.raycast(pivot.x, pivot.y, pivot.z, to.x + rx * offset, to.y, to.z + rz * offset));
@@ -89,8 +88,9 @@ export class CameraRig {
     const position = pivot.clone().addScaledVector(back, this.reach);
     position.y = Math.max(position.y, LOWEST);
     let pitch = this.pitch;
-    if (under && position.y > UNDER_DECK_CEILING) {
-      position.y = UNDER_DECK_CEILING;
+    const under = [player, to, position].some((p) => ceiling.covers(p.x, p.z));
+    if (under && position.y > LOW_CEILING) {
+      position.y = LOW_CEILING;
       pitch = Math.atan2(pivot.y - position.y, Math.hypot(position.x - pivot.x, position.z - pivot.z));
     }
     this.camera.position.copy(position);

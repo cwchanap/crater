@@ -113,6 +113,15 @@ export class Post {
     }
   }
 
+  /** Compiles the scene's shaders for the HDR target, which takes other variants than the screen does. */
+  compile(scene: Scene, camera: PerspectiveCamera): Promise<unknown> {
+    this.renderer.setRenderTarget(this.scene);
+    // three reads the bound target during the call, not when the promise settles
+    const compiled = this.renderer.compileAsync(scene, camera);
+    this.renderer.setRenderTarget(null);
+    return compiled;
+  }
+
   private draw(material: ShaderMaterial, target: WebGLRenderTarget | null): void {
     this.quad.material = material;
     this.renderer.setRenderTarget(target);

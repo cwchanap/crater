@@ -8,13 +8,14 @@ import shapely
 
 import landmarks
 from area import BOUNDS, CHUNK, OUT, WORK
-from common import rng
+from common import PLAIN, ROOF, rng
 from landmarks import snap, uv1
 from meshes import Mesh, export_glb, linear, material, reset_scene
 from models import build_character, build_props
+from shinjuku import CROWNED, MASTED
+from shrine import shrine
 from streets import DECK_TOP, DECK_UNDER
 
-ROOF, PLAIN = 0, 6
 PARAPET_HEIGHT = 0.9
 ROOFS = [(96, 98, 102), (118, 116, 112), (84, 90, 88), (134, 128, 120), (104, 100, 104), (90, 112, 98)]
 
@@ -140,15 +141,17 @@ def build_chunks(city: dict) -> None:
         centre = np.mean(rec["r"][0], axis=0)
         mesh = chunk(*centre)
         building(mesh, rec)
-        if rec["name"] == "東急歌舞伎町タワー" and rec["y1"] > 200:
+        if rec["name"] == CROWNED and rec["y1"] > 200:
             landmarks.crown(mesh, rec["r"][0], rec["y1"] + PARAPET_HEIGHT * bool(rec["i"]))
-        if rec["name"] == "東京都庁舎 第一本庁舎" and rec["y1"] > 240:
+        if rec["name"] == MASTED and rec["y1"] > 240:
             landmarks.tocho_mast(mesh, float(centre[0]), float(centre[1]), rec["y1"])
     landmarks.cocoon(chunk(city["cocoon"]["x"], city["cocoon"]["z"]), city["cocoon"])
     spire = city["docomo"]["steps"][-1]["r"][0]
     landmarks.docomo(chunk(*np.mean(spire, axis=0)), city["docomo"])
     landmarks.ichibangai_gate(chunk(city["gate"]["x"], city["gate"]["z"]), city["gate"])
     landmarks.torii(chunk(city["torii"]["x"], city["torii"]["z"]), city["torii"])
+    shrine(chunk(city["shrine"]["x"], city["shrine"]["z"]), city["shrine"])
+    landmarks.stone_gate(chunk(city["gyoen_gate"]["posts"][0][0], city["gyoen_gate"]["posts"][0][1]), city["gyoen_gate"])
     mat = material("building", vertex_colored=True, roughness=0.75)
     for (i, j), mesh in sorted(chunks.items()):
         mesh.object(f"buildings_{i}_{j}", mat)

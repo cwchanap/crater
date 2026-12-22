@@ -15,6 +15,9 @@ import shapely
 
 from area import BBOX, BOUNDS, ORIGIN, PLATEAU_WARDS, RAW
 
+# facade styles, as written into TEXCOORD_1 (see docs/design.md)
+ROOF, GLASS, OFFICE, APARTMENT, SHOP, HOUSE, PLAIN = range(7)
+
 _M_PER_LON = 111_320 * math.cos(math.radians(ORIGIN[1]))
 _M_PER_LAT = 110_950
 

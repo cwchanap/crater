@@ -5,6 +5,8 @@ from meshes import Mesh, export_glb, linear, material, reset_scene
 
 SKIN = (222, 178, 148)
 HAIR = (38, 30, 28)
+# first half of a pedestrian's TEXCOORD_0: which limb a vertex swings with
+LIMBS = {"body": 0, "head": 0, "arm_l": 1, "arm_r": 2, "leg_l": 3, "leg_r": 4}
 
 
 def _paint():
@@ -152,11 +154,14 @@ def build_props(path) -> None:
         "person_d": dict(top=(98, 112, 96), legs=(150, 134, 110)),
     }
     for name, look in crowd.items():
-        whole = Mesh(colors=True)
-        for mesh, _ in _figure(**look).values():
+        whole = Mesh(uvs=True, colors=True)
+        # second half: 1 = top, 2 = trousers or skirt, so the game can dress each pedestrian; 0 = keep the colour
+        clothing = {linear(look["top"]): 1, linear(look["legs"]): 2}
+        for part, (mesh, _) in _figure(**look).items():
             whole.pos += mesh.pos
             whole.sizes += mesh.sizes
             whole.col += mesh.col
+            whole.uv0 += [(LIMBS[part], clothing.get(colour, 0)) for colour in mesh.col]
         whole.object(name, _paint())
     export_glb(path)
 

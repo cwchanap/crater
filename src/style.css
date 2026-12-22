@@ -214,7 +214,7 @@ small {
   bottom: 44px;
   transform: translateX(-50%);
   width: max-content;
-  max-width: min(640px, calc(100vw - 420px));
+  max-width: calc(100vw - 390px);
   background: rgb(11 14 26 / 0.82);
   border-top: 3px solid var(--exit);
   padding: 8px 14px;

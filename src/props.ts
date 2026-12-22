@@ -60,6 +60,9 @@ export function flattenModel(node: Object3D): ModelParts {
     geometry.setAttribute('position', new BufferAttribute(position, 3));
     geometry.setAttribute('normal', new BufferAttribute(normal, 3));
     geometry.setAttribute('color', new BufferAttribute(color, 3));
+    // only the people have uv: per-vertex limb and clothing ids for the crowd
+    const uv = source.getAttribute('uv');
+    if (uv) geometry.setAttribute('uv', uv.clone());
     const index = source.index;
     geometry.setIndex(index ? Array.from(index.array) : Array.from({ length: count }, (_, i) => i));
     geometry.applyMatrix4(new Matrix4().multiplyMatrices(toNode, child.matrixWorld));
@@ -94,7 +97,7 @@ export class Props {
       key: 'prop',
       after: {
         emissivemap_fragment: /* glsl */ `
-          totalEmissiveRadiance += diffuseColor.rgb * (glowAt(vWorld.xz) * 2.6 * exp(-max(vWorld.y, 0.0) / 9.0) + 0.04) * uNight;
+          totalEmissiveRadiance += diffuseColor.rgb * lifted(glowAt(vWorld.xz) * 2.6 * exp(-max(vWorld.y, 0.0) / 9.0) + 0.04, 1.0) * uNight;
         `,
       },
     });

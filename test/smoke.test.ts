@@ -179,6 +179,16 @@ describe.runIf(process.env.SMOKE)('the built game in a browser', () => {
     expect(await places.isVisible()).toBe(true);
     await page.keyboard.press('KeyM');
     expect(await places.isVisible()).toBe(false);
+
+    // opened with the mouse and closed with Esc, focus must not go back to the button
+    await page.locator('#btn-places').click();
+    await page.keyboard.press('Escape');
+    await expect.poll(() => page.evaluate(() => document.activeElement?.id)).toBe('view');
+    await page.keyboard.press('Space');
+    await step(0.25);
+    expect(await places.isVisible()).toBe(false);
+    expect((await stats()).player.y).toBeGreaterThan(0.3);
+    await step(1);
   });
 
   it('orbits on mouse drag and zooms on the wheel', async () => {
@@ -232,6 +242,25 @@ describe.runIf(process.env.SMOKE)('the built game in a browser', () => {
     const looked = await read();
     expect(Math.hypot(looked.camera[0] - still.camera[0], looked.camera[2] - still.camera[2])).toBeGreaterThan(0.5);
     expect(Math.hypot(looked.player.x - still.player.x, looked.player.z - still.player.z)).toBeLessThan(0.05);
+
+    // Jump and Run work for a second finger while the first holds the stick
+    const press = async (id: string): Promise<void> => {
+      const box = await phone.locator(id).boundingBox();
+      if (!box) throw new Error(`${id} is not shown`);
+      const stick = { x: 80, y: 550, id: 1 };
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ ...stick, y: 600 }] });
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [stick] });
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [stick, { x: box.x + box.width / 2, y: box.y + box.height / 2, id: 2 }] });
+    };
+    await press('#btn-jump');
+    await phone.evaluate(() => window.__crater.step(0.25));
+    expect((await read()).player.y).toBeGreaterThan(0.3);
+    await touch('touchEnd');
+    await advance();
+    await advance();
+    await press('#btn-run');
+    expect(await phone.getAttribute('#btn-run', 'aria-pressed')).toBe('true');
+    await touch('touchEnd');
     await phone.close();
   });
 

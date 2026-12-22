@@ -1,4 +1,5 @@
 import { ACESFilmicToneMapping, PCFShadowMap, Scene, Vector3, WebGLRenderer } from 'three';
+import { createWordAtlas } from './boards';
 import { CameraRig } from './camera';
 import { CollisionWorld } from './collision';
 import { Crowd } from './crowd';
@@ -51,6 +52,17 @@ function fail(message: string, retry: boolean): void {
   title.classList.remove('leaving', 'ready');
 }
 
+/** Acts as the finger lands: a second finger is sent no click while the first one holds the stick. */
+function onPress(button: HTMLElement, act: (button: HTMLElement) => void): void {
+  button.addEventListener('pointerdown', (e) => {
+    if (e.button === 0) act(button);
+  });
+  // a click with no pointer behind it is Enter or Space on the focused button
+  button.addEventListener('click', (e) => {
+    if (e.detail === 0) act(button);
+  });
+}
+
 function createRenderer(canvas: HTMLCanvasElement): WebGLRenderer {
   const renderer = new WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', stencil: false });
   renderer.toneMapping = ACESFilmicToneMapping;
@@ -82,7 +94,8 @@ async function boot(): Promise<CraterDebug> {
   const uniforms = createSharedUniforms(world.glow, data.bounds);
   const scene = new Scene();
   const collision = new CollisionWorld(world.polygons, data.bounds);
-  const city = buildCity(world.city, data.bounds, uniforms);
+  const anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+  const city = buildCity(world.city, data.bounds, uniforms, createWordAtlas(anisotropy));
   const sky = new Sky(scene, uniforms, phone ? 1024 : 2048);
   const player = new Player(world.character, uniforms);
   const props = new Props(world.props, data.props, uniforms);
@@ -94,14 +107,16 @@ async function boot(): Promise<CraterDebug> {
   const signs = new Signs(
     data.signs,
     uniforms,
-    { pageSize: phone ? 1024 : 2048, maxPages: 12, anisotropy: Math.min(8, renderer.capabilities.getMaxAnisotropy()) },
+    { pageSize: phone ? 1024 : 2048, maxPages: 12, anisotropy },
     startX,
     startZ,
   );
   scene.add(city.group, sky.group, player.object, props.group, crowd.group, signs.group, createBeacons(world.polygons, uniforms));
 
   const post = new Post(renderer, phone ? 2 : 4);
-  const resolution = new AdaptiveResolution(Math.min(window.devicePixelRatio, phone ? 1.5 : 2), phone ? 30 : 55);
+  // a 2x screen has four times the pixels of a 1x one: start at 1.5, and let a fast desktop climb
+  const dpr = window.devicePixelRatio;
+  const resolution = new AdaptiveResolution(Math.min(dpr, phone ? 1.5 : 2), phone ? 30 : 55, Math.min(dpr, 1.5));
   const resize = (): void => {
     const width = canvas.clientWidth || window.innerWidth;
     const height = canvas.clientHeight || window.innerHeight;
@@ -161,10 +176,12 @@ async function boot(): Promise<CraterDebug> {
   element('minimap-button').addEventListener('click', () => onAction('map'));
   element('btn-time').addEventListener('click', () => onAction('time'));
   element('btn-view').addEventListener('click', () => onAction('view'));
-  element('btn-jump').addEventListener('click', () => input.jump());
-  element('btn-run').addEventListener('click', (e) => {
+  // the dialog hands focus back to the button that opened it, where Space would open it again
+  element('places').addEventListener('close', () => canvas.focus({ preventScroll: true }));
+  onPress(element('btn-jump'), () => input.jump());
+  onPress(element('btn-run'), (button) => {
     input.runLatched = !input.runLatched;
-    (e.currentTarget as HTMLElement).setAttribute('aria-pressed', String(input.runLatched));
+    button.setAttribute('aria-pressed', String(input.runLatched));
   });
 
   const simulate = (dt: number): void => {
@@ -185,7 +202,7 @@ async function boot(): Promise<CraterDebug> {
         rig.yaw += angleDelta(rig.yaw, player.yaw) * Math.min(1, dt * 0.7);
       }
     }
-    rig.update(dt, player.position, collision, city.deck);
+    rig.update(dt, player.position, collision, city.ceiling);
     player.object.visible = !rig.hidesPlayer;
     sky.update(dt, player.position.x, player.position.z);
     props.update(player.position.x, player.position.z);
@@ -217,7 +234,8 @@ async function boot(): Promise<CraterDebug> {
     signs.update(started ? 3 : 14, player.position.x, player.position.z);
     render();
     hud.update(now, pose());
-    if (resolution.sample(dt)) resize();
+    // loading and sign building would read as a slow device
+    if (started && signs.done && resolution.sample(dt)) resize();
   };
 
   const enter = (): void => {
@@ -233,8 +251,15 @@ async function boot(): Promise<CraterDebug> {
   if (first) travel(first);
   else teleport(startX, startZ, startYaw);
   simulate(0);
+  // letter the boards around the start now, so the first view is complete
+  const { x, z } = player.position;
+  while (signs.pendingWithin(x, z, 200)) {
+    // in big bites: a background tab is only given a timer once a second
+    signs.update(120, x, z);
+    await new Promise((resolve) => setTimeout(resolve));
+  }
   // compile shaders behind the title screen rather than on the first step
-  await renderer.compileAsync(scene, rig.camera);
+  await post.compile(scene, rig.camera);
 
   showProgress(1);
   status.textContent = '';

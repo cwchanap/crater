@@ -7,11 +7,22 @@ no state library, no plugin system.
 
 ## Shape
 
-    data/raw (downloaded)  ->  tools/prepare.py (shapely)  ->  data/work/*.json
+    data/raw (downloaded)  ->  tools/prepare.py (shapely)  ->  data/work/city.json
                            ->  tools/build_world.py (Blender bpy)  ->  public/world/*   ->  src/ (Three.js, TypeScript, Vite)
 
 `public/world/` is the only contract between the pipeline and the game. The game knows nothing about OSM or PLATEAU.
-Moving to another district means editing `tools/area.py` and re-running the pipeline.
+`tools/build.sh` runs the whole pipeline and `tools/check_world.py` at the end of it.
+
+Moving to another district takes more than the bounding box:
+
+- `tools/area.py`: bounding box, origin, play bounds, PLATEAU wards and a current Overture release.
+- `tools/shinjuku.py`: everything else particular to the place: area names, landmarks and their spawn points, the
+  Ichibangai gate, station name board, shrine and Gyoen gate placement, building overrides (podium heights, clamps,
+  colours), nightlife boxes and bar alleys, the station passage and concourse, sign hot spots and streets with stacked
+  signs, and the places `check_world.py` walks to.
+- The hand-built models (`landmarks.py`, `shrine.py`, `monuments.py`) and the calls to them in `prepare.py` and
+  `build_world.py` are Shinjuku's: remove or replace them.
+- Delete `data/raw`, so the downloads are made again for the new box, and re-run `tools/build.sh`.
 
 Coordinates everywhere after `prepare.py`: metres, +X east, +Y up, -Z north, origin at Shinjuku Station
 (`ORIGIN` in `tools/area.py`). Play bounds about x -1130..860, z -1000..665.
@@ -29,14 +40,25 @@ passes under it too. Subways are ignored.
 | OpenStreetMap, via Overture Maps 2026-12-16 | roads, rail, landmark building parts, trees, lamps, crossings, vending machines, signals, parks | ODbL |
 | Overture Places | shop names on signs | CDLA-Permissive 2.0 |
 
+Overture deletes a release after 60 days, so `tools/fetch_overture.py` keeps only what the pipeline reads (the
+bounding box plus a small margin, and the columns it uses) and those layer files, `data/raw/*.parquet`, about 2.4 MB,
+are committed. A file that exists is not fetched again. The PLATEAU GeoPackages are too big for git and are downloaded
+by `tools/fetch_plateau.py`.
+
 Rules:
 - Buildings come from PLATEAU. For Overture buildings that have height-bearing parts and are landmarks/towers
   (about 60 m and up), use the Overture parts and drop the PLATEAU footprints they cover (>50%), because PLATEAU LOD1
   extrudes a whole podium to tower height (e.g. Busta/JR Miraina Tower at 64,-170 north-up is 18,000 m2 at 134 m, and
   Sumitomo Building's atrium). Keep a small, commented override table for footprints that are still wrong.
 - PLATEAU footprints mostly over the rail deck (platform roofs, station halls) sit ON the deck, no collision below.
+- In the bar alleys (Golden Gai, Omoide Yokocho) low buildings are style 5, small mixed-use, at their measured height.
+- Hanazono Shrine's main hall is not extruded: an original shrine model stands on its footprint.
 - Signs: only confident places (>= 0.75) of public-facing kinds: food, drink, shops, karaoke, arcades, cinemas, hotels,
   convenience stores, banks. Never people, clinics, lawyers/accountants, religious or adult businesses.
+- Buildings facing Kabukicho's main streets carry blade signs stacked from 4 m to near the roof. No sign may pass
+  into a building, and the same name does not repeat within 18 m. About 4,500 signs in all.
+- Street labels use real street names only: mapped ways named after taxi ranks, station exits, bridges or passages
+  are left out.
 
 ## Contract: `public/world/`
 
@@ -47,14 +69,17 @@ Rules:
   6 plain (no windows: decks, plant rooms, monuments).
   Ground and infrastructure nodes, one per material name: `sidewalk`, `road`, `marking`, `path`, `park`, `water`,
   `rail_deck`, `rail_track`, `concourse` (floor under the station part of the deck). Ground layers are separated in height by a
-  few cm so nothing z-fights. Triangle budget for the file ~1.2 M, size budget ~8 MB.
+  few cm so nothing z-fights. The layers are cut from one drawing on a 1/16 m grid, so neighbours share their edges
+  and every point inside the bounds has ground under it. Triangle budget for the file ~1.2 M, size budget ~8 MB.
 - `props.glb` — small instanced models modelled in Blender, one node each, origin at the base, facing +Z, vertex-coloured
   with plain materials; emissive parts use a material whose name starts with `glow_`: `tree_a`, `tree_b`, `lamp`,
-  `vending`, `signal`, `person_*` see below.
+  `vending`, `signal`, `person_a` .. `person_d`. Pedestrians carry `TEXCOORD_0` = (limb, clothing), whole numbers: limb 0
+  torso and head, 1 `arm_l`, 2 `arm_r`, 3 `leg_l`, 4 `leg_r`; clothing 0 keep the vertex colour, 1 top, 2 trousers.
 - `character.glb` — the player, low-poly stylised person ~1.7 m tall, separate named nodes with pivots at the joints for
   code animation: `body`, `head`, `arm_l`, `arm_r`, `leg_l`, `leg_r`.
 - `collision.json` — `{ polygons: [[height, x0, z0, x1, z1, ...], ...] }` solid footprints from the ground (metres, 1 decimal).
-  Includes a few bridge/deck piers if modelled. Nothing the player should walk under.
+  Includes deck columns, gate posts and, at height 0.1, pond water (paths and bridges across it are cut out). Outer
+  rings only. Nothing the player should walk under.
 - `glow.png` — 1024 px wide top-down night light map covering the bounds: warm street lamps, coloured light spilled from signs and
   shopfronts, brightest in Kabukicho / Shinjuku-dori / the west exit camera shops. The game samples it by world xz to light ground, lower walls
   and characters at night. This replaces hundreds of real lights.
@@ -75,8 +100,10 @@ Rules:
 
 ## Game (`src/`)
 
-One small module per concern, plain classes/functions, `main.ts` wires them: `world` (load), `materials` (facade shader),
-`signs`, `props`, `player`, `camera`, `collision`, `crowd`, `sky` (day/night), `input` (keyboard/mouse + touch), `hud`.
+One small module per concern, plain classes/functions, `main.ts` wires them: `world` (load), `scene` (model and
+materials), `facade` and `ground` (their shaders), `shading` (shared uniforms), `signs` (with `signLayout`), `boards`,
+`props`, `player`, `camera`, `collision`, `crowd`, `sky` (day/night), `post` (bloom), `quality`, `input`
+(keyboard/mouse + touch), `hud`, `math`.
 
 - Third-person by default, first-person toggle. Walk, run, hop. Slides along walls. Camera never ends up inside a building.
 - Night is the default mood; day is a toggle. Night: lit windows, shopfront glow at street level, neon signs, glow map, bloom.

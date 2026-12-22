@@ -149,6 +149,8 @@ class Mesh:
         me.shade_flat()
         if self.has_uvs:
             for layer_name, data in (("UVMap", self.uv0), ("UVData", self.uv1)):
+                if not data:
+                    continue
                 uv = np.asarray(data, dtype=np.float32).copy()
                 uv[:, 1] = 1.0 - uv[:, 1]
                 layer = me.uv_layers.new(name=layer_name, do_init=False)

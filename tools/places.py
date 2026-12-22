@@ -7,8 +7,11 @@ import numpy as np
 import shapely
 
 from common import overture, primary_name, rng
+from shinjuku import HOT, PLACE_WORDS, SIGN_STREETS, SIGN_STREETS_BOX, STATION_BOARD
 
-MAX_SIGNS = 3500
+MAX_SIGNS = 4500
+# A wall this close to one of the sign streets, and turned towards it, gets a stack of blades.
+STACK_REACH = 14.0
 MIN_CONFIDENCE = 0.75
 SNAP = 15.0
 
@@ -28,19 +31,6 @@ BLOCKED = re.compile(
     r"エステ|クリニック|医院|歯科|法律|事務所|会計|税理|神社|教会|寺院|アダルト|大人の|"
     r"soap ?land|host club|girls|adult|clinic|law office", re.IGNORECASE)
 LEGAL = re.compile(r"株式会社|有限会社|合同会社|[(（]株[)）]|[(（]有[)）]|\bCo\.,? ?Ltd\.?|\bInc\.", re.IGNORECASE)
-PLACE_WORDS = "新宿|歌舞伎町|西新宿|東新宿|代々木|大久保|御苑|靖国通り"
-
-# Where signs crowd the walls: (min_x, min_z, max_x, max_z), weight
-HOT = [
-    ((-20, -700, 330, -395), 3.0),  # Kabukicho
-    ((330, -520, 430, -385), 3.5),  # Golden Gai
-    ((200, -300, 720, 60), 2.5),  # Shinjuku 3-chome
-    ((60, -330, 320, -40), 2.5),  # east exit and Shinjuku-dori
-    ((-300, -120, -120, 160), 3.0),  # west exit camera shops
-    ((-105, -400, -60, -285), 4.0),  # Omoide Yokocho
-]
-
-
 def clean_name(name: str) -> str | None:
     """A short sign text: no legal form, branch suffix or description."""
     name = LEGAL.sub("", name)
@@ -77,7 +67,8 @@ def facades(solids: list[dict], ground, street_lines: list) -> list[dict]:
             if length < 2.0:
                 continue
             u = (b - a) / length
-            edges.append({"a": a, "u": u, "n": np.array((-u[1], u[0])), "len": length, "top": solid["y1"]})
+            edges.append({"a": a, "u": u, "n": np.array((-u[1], u[0])), "len": length, "top": solid["y1"],
+                          "foot": solid["geom"], "building": solid["key"].split("/")[0]})
     mids = np.array([e["a"] + e["u"] * e["len"] / 2 for e in edges])
     normals = np.array([e["n"] for e in edges])
     shapely.prepare(ground)
@@ -128,7 +119,28 @@ def _candidates() -> list[tuple[float, str, object, float]]:
     return out
 
 
-def _hang(edge: dict, s: float, blade: bool, hot: bool, g, ground, board: _Board) -> dict | None:
+class _Solids:
+    """Everything a sign must not stick into, given as (polygon, bottom, top)."""
+
+    def __init__(self, solids: list[tuple]):
+        self.spans = [(lo, hi) for _, lo, hi in solids]
+        self.tree = shapely.STRtree([geom for geom, _, _ in solids])
+
+    def hit(self, plan, lo: float, hi: float) -> bool:
+        return any(self.spans[i][0] < hi and lo < self.spans[i][1]
+                   for i in self.tree.query(plan, predicate="intersects"))
+
+
+def _blade(wall, n, w: float, h: float, level: float, solids: _Solids, board: _Board) -> dict | None:
+    """A vertical sign standing out from the wall at `wall`, its lower edge at `level`, if there is room."""
+    body = shapely.LineString([wall + n * 0.12, wall + n * (w + 0.45)]).buffer(0.1, cap_style="flat")
+    plan = shapely.LineString([wall + n * 0.05, wall + n * (w + 0.15)]).buffer(0.3, cap_style="flat")
+    if solids.hit(body, level, level + h) or not board.add(plan, level, level + h):
+        return None
+    return _record(wall + n * (w / 2 + 0.12), level + h / 2, n, w, h, 1)
+
+
+def _hang(edge: dict, s: float, blade: bool, hot: bool, g, solids: _Solids, board: _Board) -> dict | None:
     top = min(edge["top"] - 0.2, 34.0)
     a, u, n, length = edge["a"], edge["u"], edge["n"], edge["len"]
     if blade:
@@ -141,14 +153,9 @@ def _hang(edge: dict, s: float, blade: bool, hot: bool, g, ground, board: _Board
         for level in levels:
             for off in offsets:
                 along = min(max(s + off, 0.45), length - 0.45)
-                wall = a + u * along
-                tip = wall + n * (w + 0.45)
-                if ground.intersects(shapely.Point(tip)):
-                    continue
-                centre = wall + n * (w / 2 + 0.12)
-                plan = shapely.LineString([wall + n * 0.05, wall + n * (w + 0.15)]).buffer(0.3, cap_style="flat")
-                if board.add(plan, level, level + h):
-                    return _record(centre, level + h / 2, n, w, h, 1)
+                sign = _blade(a + u * along, n, w, h, level, solids, board)
+                if sign:
+                    return sign
         return None
     w = round(min(g.uniform(3.0, 9.0 if hot else 7.0), length - 0.3), 2)
     if w < 1.8:
@@ -162,13 +169,76 @@ def _hang(edge: dict, s: float, blade: bool, hot: bool, g, ground, board: _Board
         for off in (0.0, -w * 0.6, w * 0.6, -w * 1.1, w * 1.1):
             along = min(max(s + off, w / 2 + 0.1), length - w / 2 - 0.1)
             centre = a + u * along + n * 0.18
-            front = [shapely.Point(centre + u * k * w / 2 + n * 0.25) for k in (-1, 0, 1)]
-            if any(ground.intersects(p) for p in front):
+            plan = shapely.LineString([centre - u * w / 2, centre + u * w / 2])
+            if solids.hit(plan.buffer(0.1, cap_style="flat"), y - h / 2, y + h / 2):
                 continue  # another building abuts this stretch of wall
-            plan = shapely.LineString([centre - u * w / 2, centre + u * w / 2]).buffer(0.2, cap_style="flat")
-            if board.add(plan, y - h / 2, y + h / 2):
+            if board.add(plan.buffer(0.2, cap_style="flat"), y - h / 2, y + h / 2):
                 return _record(centre, y, n, w, h, 0)
     return None
+
+
+def _street_walls(edges: list[dict]) -> dict[str, list[dict]]:
+    """Walls facing one of the sign streets, longest first, by building."""
+    x0, z0, x1, z1 = SIGN_STREETS_BOX
+    street = shapely.union_all([r["geom"] for r in overture("segment") if primary_name(r) in SIGN_STREETS])
+    shapely.prepare(street)
+    out = defaultdict(list)
+    for e in sorted(edges, key=lambda e: -e["len"]):
+        mid = e["a"] + e["u"] * e["len"] / 2
+        if not (x0 <= mid[0] <= x1 and z0 <= mid[1] <= z1) or e["top"] < 9.0 or e["len"] < 1.4:
+            continue
+        front = shapely.Point(mid + e["n"] * 0.5)
+        if street.distance(front) > STACK_REACH:
+            continue
+        towards = np.asarray(shapely.shortest_line(front, street).coords[-1]) - mid
+        if towards @ e["n"] > 0.5 * np.linalg.norm(towards):
+            out[e["building"]].append(e)
+    return out
+
+
+def _column(edge: dict, s: float, names: list, g, solids: _Solids, board: _Board, seen: dict) -> list[dict]:
+    """Blade signs one above another, from about 4 m to near the roof."""
+    signs, y, top = [], 4.0, min(edge["top"] - 0.2, 34.0)
+    wall = edge["a"] + edge["u"] * s
+    waiting = list(names)
+    while waiting and y + 2.0 <= top:
+        _, _, text, point, _ = waiting.pop(0)
+        if any(math.hypot(point.x - x, point.y - z) < 18 for x, z in seen[text]):
+            continue
+        h = round(min(max(0.62 * len(text) + 0.4, 2.0), 4.0, top - y), 2)
+        sign = _blade(wall, edge["n"], round(g.uniform(1.0, 1.3), 2), h, y, solids, board)
+        if sign:
+            seen[text].append((point.x, point.y))
+            signs.append({"t": text, **sign, "c": g.randrange(8)})
+            y += h + 0.15
+        else:
+            waiting.insert(0, (None, None, text, point, None))
+            y += 1.0  # something in the way at this height
+    return signs
+
+
+def _stacks(edges: list[dict], places: list, solids: _Solids, board: _Board, seen: dict) -> tuple[list, int, int]:
+    """Signs stacked on the buildings along the sign streets, and how many of those buildings got any."""
+    where = shapely.STRtree([c[3] for c in places])
+    buildings = _street_walls(edges)
+    signs, stacked = [], 0
+    for building, walls in sorted(buildings.items()):
+        foot = walls[0]["foot"]
+        # shops mapped inside the building first, then its neighbours
+        near = sorted((places[i] for i in where.query(foot, predicate="dwithin", distance=30.0)),
+                      key=lambda c: (foot.distance(c[3]) > 3.0, c[0]))
+        g = rng("stack", building)
+        columns = 0
+        wanted = 2 if sum(e["len"] for e in walls) > 14 else 1
+        for edge in walls:
+            for s in (edge["len"] - 0.6, 0.6, edge["len"] / 2):
+                column = _column(edge, s, near, g, solids, board, seen) if columns < wanted else []
+                signs += column
+                columns += bool(column)
+                if column:
+                    break
+        stacked += columns > 0
+    return signs, stacked, len(buildings)
 
 
 def _record(centre, y: float, n, w: float, h: float, vertical: int) -> dict:
@@ -176,25 +246,32 @@ def _record(centre, y: float, n, w: float, h: float, vertical: int) -> dict:
             "nx": round(float(n[0]), 3), "nz": round(float(n[1]), 3), "w": w, "h": round(h, 2), "v": vertical}
 
 
-def station_board(edges: list[dict], near=(62.0, -112.0)) -> dict:
+def station_board(edges: list[dict]) -> dict:
     """The name board over the East Exit, on the nearest long wall facing east."""
     wide = [e for e in edges if e["n"][0] > 0.8 and e["len"] > 12 and e["top"] > 12]
+    near = STATION_BOARD["near"]
     edge = min(wide, key=lambda e: np.linalg.norm(e["a"] + e["u"] * e["len"] / 2 - near))
     centre = edge["a"] + edge["u"] * edge["len"] / 2 + edge["n"] * 0.3
-    return {"t": "新宿駅 東口", **_record(centre, 9.0, edge["n"], min(14.0, edge["len"] - 1), 2.2, 0), "c": 7}
+    return {"t": STATION_BOARD["text"], **_record(centre, 9.0, edge["n"], min(14.0, edge["len"] - 1), 2.2, 0), "c": 7}
 
 
-def build_signs(edges: list[dict], ground, fixed: list[dict]) -> list[dict]:
-    """The `fixed` signs, then shop signs in priority order until the cap; deterministic for the same data."""
+def build_signs(edges: list[dict], solids: list[tuple], fixed: list[dict]) -> tuple[list[dict], int, int]:
+    """The `fixed` signs, the stacks, then shop signs in priority order until the cap; deterministic for the same data.
+
+    `solids` are (polygon, bottom, top). Also returns (buildings with a stack, buildings facing a sign street).
+    """
     walls = [shapely.LineString([e["a"], e["a"] + e["u"] * e["len"]]) for e in edges]
     tree = shapely.STRtree(walls)
-    shapely.prepare(ground)
+    solid = _Solids(solids)
     board, seen, signs = _Board(), defaultdict(list), list(fixed)
     for s in fixed:
         centre, n = np.array((s["x"], s["z"])), np.array((s["nx"], s["nz"]))
         side = np.array((-n[1], n[0])) * s["w"] / 2
         board.add(shapely.LineString([centre - side, centre + side]).buffer(0.6), s["y"] - s["h"] / 2, s["y"] + s["h"] / 2)
-    for _, key, text, point, weight in _candidates():
+    places = _candidates()
+    stacks, stacked, facing = _stacks(edges, places, solid, board, seen)
+    signs += stacks
+    for _, key, text, point, weight in places:
         if len(signs) >= MAX_SIGNS:
             break
         if any(math.hypot(point.x - x, point.y - z) < 18 for x, z in seen[text]):
@@ -205,9 +282,9 @@ def build_signs(edges: list[dict], ground, fixed: list[dict]) -> list[dict]:
         blade = g.random() < (0.62 if hot else 0.35)
         for i in near[:6]:
             s = walls[i].project(point)
-            sign = _hang(edges[i], s, blade, hot, g, ground, board) or _hang(edges[i], s, not blade, hot, g, ground, board)
+            sign = _hang(edges[i], s, blade, hot, g, solid, board) or _hang(edges[i], s, not blade, hot, g, solid, board)
             if sign:
                 seen[text].append((point.x, point.y))
                 signs.append({"t": text, **sign, "c": g.randrange(8)})
                 break
-    return signs
+    return signs, stacked, facing

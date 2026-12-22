@@ -1,23 +1,38 @@
-"""Download the OpenStreetMap-derived Overture layers for the play area into data/raw/*.parquet."""
-import sys
+"""Download the OpenStreetMap-derived Overture layers for the play area into data/raw/*.parquet.
+
+Overture deletes a release after 60 days, so these files are kept in git: clipped to the area and cut down to the
+columns the pipeline reads. A layer that is already there is skipped; delete its file to fetch it again.
+"""
+import os
 from concurrent.futures import ThreadPoolExecutor
+from urllib.parse import urlparse
 
 import pyarrow as pa
+import pyarrow.compute as pc
 import pyarrow.fs as fs
 import pyarrow.parquet as pq
+import shapely
 
-from area import OVERTURE_RELEASE, BBOX, RAW
+from area import BBOX, OVERTURE_RELEASE, RAW
 
 BUCKET = "overturemaps-us-west-2/release"
-LAYERS = [
-    ("buildings", "building"), ("buildings", "building_part"), ("transportation", "segment"),
-    ("places", "place"), ("base", "infrastructure"), ("base", "land"), ("base", "land_use"), ("base", "water"),
-]
+# degrees (about 200 m) kept around BBOX when clipping
+MARGIN = 0.002
+# (theme, type): the columns the pipeline reads, besides the geometry
+LAYERS = {
+    ("buildings", "building"): ["id", "names", "height"],
+    ("buildings", "building_part"): ["building_id", "height", "min_height"],
+    ("transportation", "segment"): ["subtype", "class", "subclass", "names", "connectors", "road_flags", "rail_flags",
+                                    "level_rules", "access_restrictions"],
+    ("places", "place"): ["id", "names", "basic_category", "confidence"],
+    ("base", "infrastructure"): ["id", "class"],
+    ("base", "land"): ["id", "class"],
+    ("base", "land_use"): ["class"],
+    ("base", "water"): ["class"],
+}
 
 
 def s3():
-    import os
-    from urllib.parse import urlparse
     kw = {}
     proxy = os.environ.get("HTTPS_PROXY")
     if proxy:
@@ -36,7 +51,7 @@ def overlaps(group, cols):
     return xmin.min < east and xmax.max > west and ymin.min < north and ymax.max > south
 
 
-def read_file(store, path):
+def read_file(store, path, columns):
     west, south, east, north = BBOX
     f = pq.ParquetFile(store.open_input_file(path), pre_buffer=True)
     meta = f.metadata
@@ -44,29 +59,61 @@ def read_file(store, path):
     groups = [i for i in range(meta.num_row_groups) if overlaps(meta.row_group(i), cols)]
     if not groups:
         return None
-    t = f.read_row_groups(groups)
-    b = t.column("bbox").combine_chunks().flatten()
-    b = {name: b[i] for i, name in enumerate(t.schema.field("bbox").type.names)} if isinstance(b, list) else b
-    import pyarrow.compute as pc
-    mask = pc.and_(pc.and_(pc.less(b["xmin"], east), pc.greater(b["xmax"], west)),
-                   pc.and_(pc.less(b["ymin"], north), pc.greater(b["ymax"], south)))
-    return t.filter(mask)
+    t = f.read_row_groups(groups, columns=[*columns, "geometry", "bbox"])
+    box = lambda name: pc.struct_field(t.column("bbox"), name)
+    mask = pc.and_(pc.and_(pc.less(box("xmin"), east), pc.greater(box("xmax"), west)),
+                   pc.and_(pc.less(box("ymin"), north), pc.greater(box("ymax"), south)))
+    return t.filter(mask).drop_columns("bbox")
+
+
+def slim_names(table, kind):
+    """Only the names in use: the primary one, and for streets also the other languages."""
+    names = table.column("names").combine_chunks()
+    fields = ["primary", "common"] if kind == "segment" else ["primary"]
+    slim = pa.StructArray.from_arrays([names.field(f) for f in fields], fields, mask=names.is_null())
+    return table.set_column(table.schema.get_field_index("names"), "names", slim)
+
+
+def clip(table):
+    """Cut geometries that reach far outside the area (the land and water polygons are enormous)."""
+    west, south, east, north = BBOX
+    window = shapely.box(west - MARGIN, south - MARGIN, east + MARGIN, north + MARGIN)
+    blobs = table.column("geometry").to_pylist()
+    geoms = shapely.from_wkb(blobs)
+    keep = [True] * len(blobs)
+    for i in (~shapely.covered_by(geoms, window)).nonzero()[0]:
+        cut = shapely.intersection(shapely.make_valid(geoms[i]), window)
+        # an intersection can leave stray lines and points where an outline only touches the window
+        parts = [p for p in shapely.get_parts(shapely.get_parts(cut))
+                 if shapely.get_dimensions(p) == shapely.get_dimensions(geoms[i])]
+        keep[i] = bool(parts)
+        if parts:
+            blobs[i] = shapely.to_wkb(shapely.union_all(parts))
+    column = pa.array(blobs, table.schema.field("geometry").type)
+    return table.set_column(table.schema.get_field_index("geometry"), "geometry", column).filter(pa.array(keep))
 
 
 def main():
-    only = set(sys.argv[1:])
     store = s3()
     RAW.mkdir(parents=True, exist_ok=True)
-    for theme, kind in LAYERS:
-        if only and kind not in only:
+    for (theme, kind), columns in LAYERS.items():
+        target = RAW / f"{kind}.parquet"
+        if target.exists():
             continue
         base = f"{BUCKET}/{OVERTURE_RELEASE}/theme={theme}/type={kind}"
         files = [i.path for i in store.get_file_info(fs.FileSelector(base)) if i.path.endswith(".parquet")]
         with ThreadPoolExecutor(24) as pool:
-            tables = [t for t in pool.map(lambda p: read_file(store, p), files) if t is not None and t.num_rows]
+            tables = [t for t in pool.map(lambda p: read_file(store, p, columns), files) if t is not None and t.num_rows]
         table = pa.concat_tables(tables)
-        pq.write_table(table, RAW / f"{kind}.parquet", compression="zstd")
-        print(f"{kind}: {table.num_rows} rows from {len(files)} files", flush=True)
+        if "names" in columns:
+            table = slim_names(table, kind)
+        # streets are not clipped: their flags and junctions are positions along the whole line
+        if kind != "segment":
+            table = clip(table)
+        partial = target.with_suffix(".part")
+        pq.write_table(table.replace_schema_metadata(None), partial, compression="zstd", compression_level=19)
+        os.replace(partial, target)
+        print(f"{kind}: {table.num_rows} rows from {len(files)} files, {target.stat().st_size / 1e3:.0f} kB", flush=True)
 
 
 if __name__ == "__main__":

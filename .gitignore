@@ -1,5 +1,8 @@
 node_modules/
 dist/
-/data/
+# of the downloads only the big PLATEAU GeoPackages stay out; the trimmed Overture layers are committed
+/data/raw/*.gpkg
+/data/raw/*.part
+/data/work/
 __pycache__/
 *.pyc

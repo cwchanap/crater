@@ -152,7 +152,8 @@ export function createGroundMaterial(surface: Surface, uniforms: SharedUniforms)
           float foot = max(fw.x, fw.y);
           ${DETAIL[surface]}
           // pools of coloured light from lamps, signs and shopfronts
-          surfaceEmit += (diffuseColor.rgb * 2.6 + 0.004) * glowAt(p) * uNight;
+          vec3 lamps = glowAt(p);
+          surfaceEmit += (diffuseColor.rgb * lifted(lamps * 2.6, 1.0) + 0.004 * lamps) * uNight;
         }
       `,
       emissivemap_fragment: 'totalEmissiveRadiance += surfaceEmit;',

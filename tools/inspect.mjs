@@ -3,6 +3,8 @@ import { NodeIO } from '@gltf-transform/core';
 import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
 import { MeshoptDecoder } from 'meshoptimizer';
 
+const GROUND_LAYERS = new Set(['sidewalk', 'road', 'path', 'park', 'water', 'concourse']);
+
 await MeshoptDecoder.ready;
 const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'meshopt.decoder': MeshoptDecoder });
 const document = await io.read(process.argv[2]);
@@ -41,6 +43,7 @@ const nodes = document.getRoot().listNodes().map((node) => {
     const position = primitive.getAttribute('POSITION');
     const uv = primitive.getAttribute('TEXCOORD_0');
     const volume = [0, 0, 0];
+    const plan = []; // x, z of the corners of every upward triangle of a ground layer
     let downward = 0;
     let wallVError = 0;
     const world = (i) => {
@@ -57,6 +60,7 @@ const nodes = document.getRoot().listNodes().map((node) => {
       const length = Math.hypot(...area);
       if (length < 1e-6) continue;
       if (area[1] / length < -0.9) downward++;
+      if (area[1] / length > 0.9 && GROUND_LAYERS.has(info.material)) plan.push(a[0], a[2], b[0], b[2], c[0], c[2]);
       if (uv && Math.abs(area[1] / length) < 0.05) {
         for (const [i, point] of [[ids[0], a], [ids[1], b], [ids[2], c]]) {
           wallVError = Math.max(wallVError, Math.abs(uv.getElement(i, [])[1] - point[1]));
@@ -64,8 +68,20 @@ const nodes = document.getRoot().listNodes().map((node) => {
       }
     }
     Object.assign(info, { volume, downward, wallVError });
+    if (plan.length) info.plan = plan;
     // every distinct integer part of TEXCOORD_1.x (the facade style) and the largest fraction (the seed)
     const data = primitive.getAttribute('TEXCOORD_1');
+    // models without it use TEXCOORD_0 as exact tags: each distinct "u,v" and the x range of its vertices
+    if (uv && !data) {
+      info.tags = {};
+      for (let i = 0; i < uv.getCount(); i++) {
+        const key = uv.getElement(i, []).join(',');
+        const [x] = world(i);
+        const range = (info.tags[key] ??= [x, x]);
+        range[0] = Math.min(range[0], x);
+        range[1] = Math.max(range[1], x);
+      }
+    }
     if (data) {
       const styles = new Set();
       let seed = 0;

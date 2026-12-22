@@ -1,4 +1,5 @@
 """Roads, ground layers, lane markings and the elevated rail deck, all from OpenStreetMap (via Overture)."""
+import re
 from collections import defaultdict
 from dataclasses import dataclass
 
@@ -6,7 +7,9 @@ import numpy as np
 import shapely
 from shapely.ops import substring
 
+from area import BOUNDS
 from common import bounds_box, lines, overture, polygons, primary_name
+from shinjuku import CONCOURSE
 
 DECK_TOP, DECK_UNDER = 6.0, 4.8
 
@@ -20,8 +23,12 @@ MAJOR = ("motorway", "trunk", "primary", "secondary", "tertiary")
 PATH_HALF = {"pedestrian": 3.0, "path": 1.2}
 # Gaps narrower than twice this between lines of a major road (dual carriageways) become road.
 CARRIAGEWAY_GAP = 7.0
-# Station area whose floor under the deck is a concourse: (min_x, min_z, max_x, max_z)
-CONCOURSE = (-130.0, -270.0, 90.0, 230.0)
+# Endings of real street names; mapped ways are also named after taxi ranks, station exits, bridges and passages.
+STREET_NAME = re.compile(r"(通り|街道|横丁|小路|番街|ロード|ストリート|(?<!地下)道|線|の路| Avenue| Street)$")
+# Ground vertices lie on this grid (m): exact in float32, and small once compressed.
+GRID = 1 / 16
+# Which layer wins where two claim the same face of the cut-up ground.
+LAYER_ORDER = ("road", "concourse", "path", "water", "park")
 
 
 @dataclass
@@ -69,6 +76,18 @@ def segments(subtype: str, classes=None) -> list[tuple[dict, object]]:
     return out
 
 
+def street_name(row: dict) -> tuple[str | None, str | None]:
+    """(Japanese, English) name of a segment, or (None, None) if it is not named like a street."""
+    common = dict((row.get("names") or {}).get("common") or [])
+    name, english = primary_name(row) or "", common.get("en")
+    if name.isascii() and "ja" in common:
+        name, english = common["ja"], english or name
+    note = re.search(r"[(（](.*)[)）]", name)
+    if note:  # "official name(nickname通り)", or a remark about one stretch
+        name = note[1] if note[1].endswith("通り") else name[:note.start()]
+    return (name, english) if ";" not in name and STREET_NAME.search(name) else (None, None)
+
+
 def vehicle_roads() -> list[Road]:
     roads = []
     for row, line in segments("road", HALF_WIDTH):
@@ -79,8 +98,7 @@ def vehicle_roads() -> list[Road]:
             half = 3.0
         if row["subclass"] == "alley":
             half = 1.5
-        name_en = dict((row.get("names") or {}).get("common") or []).get("en")
-        roads.append(Road(line, row["class"], half, oneway, primary_name(row), name_en,
+        roads.append(Road(line, row["class"], half, oneway, *street_name(row),
                           [c["connector_id"] for c in row["connectors"] or []]))
     return roads
 
@@ -132,6 +150,26 @@ def ground_layers(road, deck, buildings, passage) -> dict:
     park = park.difference(road).difference(path).difference(water).difference(concourse)
     sidewalk = box.difference(shapely.union_all([road, path, park, water, concourse]))
     return {"road": road, "path": path, "park": park, "water": water, "concourse": concourse, "sidewalk": sidewalk}
+
+
+def partition(layers: dict, tile: float) -> dict:
+    """The ground layers re-cut into polygons that share every edge and vertex, so no crack can show between them.
+
+    All boundaries and the `tile` lines (tiles are kind to triangulation and culling) are noded together on the
+    vertex grid; each face of that drawing then goes to one layer.
+    """
+    x0, z0, x1, z1 = BOUNDS
+    cuts = [shapely.LineString([(x, z0), (x, z1)]) for x in np.arange(x0 + tile, x1, tile)]
+    cuts += [shapely.LineString([(x0, z), (x1, z)]) for z in np.arange(z0 + tile, z1, tile)]
+    edges = [part.boundary for geom in layers.values() for part in polygons(geom)]  # a layer may be a mixed collection
+    noded = shapely.union_all(edges + cuts, grid_size=GRID)
+    faces = shapely.get_parts(shapely.polygonize(shapely.get_parts(noded)))
+    inside = shapely.point_on_surface(faces)
+    owner = np.full(len(faces), "sidewalk", dtype=object)
+    for name in reversed(LAYER_ORDER):
+        shapely.prepare(layers[name])
+        owner[shapely.contains(layers[name], inside)] = name
+    return {name: faces[owner == name].tolist() for name in layers}
 
 
 def _junctions(roads: list[Road]) -> list[tuple[float, float, float]]:
@@ -318,9 +356,9 @@ def street_names(roads: list[Road]) -> list:
     """Named streets as polylines for the game's "where am I" label."""
     named = defaultdict(list)
     english = {}
-    walkable = [(primary_name(row), None, line) for row, line in segments("road", ("pedestrian", "footway"))]
+    walkable = [(*street_name(row), line) for row, line in segments("road", ("pedestrian", "footway"))]
     for name, name_en, line in [(r.name, r.name_en, r.line) for r in roads] + walkable:
-        if name and "駅" not in name:
+        if name:
             named[name].append(line)
             if name_en:
                 english[name] = name_en

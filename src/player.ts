@@ -40,7 +40,7 @@ export class Player {
       key: 'character',
       after: {
         emissivemap_fragment: /* glsl */ `
-          totalEmissiveRadiance += diffuseColor.rgb * (glowAt(vWorld.xz) * 2.4 + 0.16) * uNight;
+          totalEmissiveRadiance += diffuseColor.rgb * lifted(glowAt(vWorld.xz) * 2.4 + 0.16, 1.4) * uNight;
         `,
       },
     });

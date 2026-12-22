@@ -5,33 +5,15 @@ A solid is a dict: geom (Polygon), y0, y1, style, tint (sRGB), floor (m), name, 
 import numpy as np
 import shapely
 
-from common import overture, plateau, polygons, primary_name, rng
+from common import APARTMENT, GLASS, HOUSE, OFFICE, PLAIN, SHOP, overture, plateau, polygons, primary_name, rng
+from shinjuku import (BAR_ALLEYS, EXTRA_TOWERS, HAND_MODELLED, KNOWN_LOOK, NIGHTLIFE, PASSAGE, PASSAGE_HEADROOM,
+                      PLATEAU_CLAMP, PODIUM, REPAINT, SHRINE)
 from streets import DECK_TOP
-
-ROOF, GLASS, OFFICE, APARTMENT, SHOP, HOUSE, PLAIN = range(7)
 
 # Overture buildings with parts at least this tall (m) replace the PLATEAU footprints under them.
 TOWER = 55.0
-# Body height (m) of an outline around its parts, where the recorded height would extrude a podium to tower height.
-PODIUM = {
-    "京王プラザホテル": 30.0,
-    "新宿東宝ビル": 40.0,
-    "東急歌舞伎町タワー": 38.0,
-    "セントラルパークタワー・ラ・トゥール新宿": 20.0,
-    "プラティーヌ新宿新都心": 20.0,
-    "新宿ピカデリー": 47.0,
-}
-# Modelled by hand in landmarks.py, so no solids are made for them.
-HAND_MODELLED = {"モード学園コクーンタワー": "cocoon", "ドコモ代々木タワー": "docomo"}
-# PLATEAU LOD1 footprints that are still too tall: (point inside, corrected height).
-PLATEAU_CLAMP = [((64.0, 170.0), 26.0)]  # Busta Shinjuku terminal, extruded to the height of the tower beside it
-# Towers that have no parts but stand on a clamped footprint.
-EXTRA_TOWERS = ("JR新宿ミライナタワー",)
-# Low buildings around a point get their own look: (point, radius, style, tint). Hanazono Shrine is vermilion.
-REPAINT = [((423.0, -400.0), 22.0, PLAIN, (168, 82, 62))]
-# The free passage under the station: ground floors are cut away here.
-PASSAGE = shapely.box(-140.0, -151.0, 90.0, -131.0)
-PASSAGE_HEADROOM = 5.0
+# In the bar alleys everything up to this height (m) is a small mixed-use house, not a lit-up shop block.
+BAR_HEIGHT = 11.5
 
 FLOOR_HEIGHT = {GLASS: 4.0, OFFICE: 3.6, APARTMENT: 3.0, SHOP: 3.4, HOUSE: 2.8, PLAIN: 4.0}
 TINTS = {
@@ -41,25 +23,6 @@ TINTS = {
     SHOP: [(172, 162, 152), (204, 196, 182), (132, 126, 122), (154, 112, 94), (220, 216, 212), (108, 110, 120), (186, 150, 130)],
     HOUSE: [(188, 178, 162), (162, 152, 142), (208, 202, 192), (124, 112, 106)],
 }
-# Towers people know by colour: name -> (style, tint)
-KNOWN_LOOK = {
-    "東京都庁舎 第一本庁舎": (OFFICE, (172, 166, 156)),
-    "東京都庁舎 第二本庁舎": (OFFICE, (172, 166, 156)),
-    "新宿住友ビルディング": (OFFICE, (152, 134, 122)),
-    "新宿三井ビル": (GLASS, (70, 74, 84)),
-    "新宿センタービル": (OFFICE, (206, 204, 198)),
-    "新宿野村ビル": (OFFICE, (202, 200, 194)),
-    "損保ジャパン本社ビル": (OFFICE, (226, 224, 216)),
-    "新宿パークタワー": (GLASS, (158, 156, 154)),
-    "京王プラザホテル": (APARTMENT, (208, 198, 182)),
-    "東急歌舞伎町タワー": (GLASS, (172, 198, 220)),
-    "JR新宿ミライナタワー": (GLASS, (140, 162, 182)),
-    "伊勢丹 新宿店本館": (OFFICE, (188, 178, 160)),
-}
-# Districts where small commercial buildings are full of shops: (min_x, min_z, max_x, max_z)
-NIGHTLIFE = [(-40, -700, 440, -395), (130, -330, 720, 60), (-290, -110, -130, 140), (-100, -400, -60, -280)]
-
-
 def in_nightlife(x: float, z: float) -> bool:
     return any(a <= x <= c and b <= z <= d for a, b, c, d in NIGHTLIFE)
 
@@ -99,6 +62,7 @@ def _solid(geom, y0, y1, key, usage=None, name=None, look=None, floor=None, coll
 
 
 def _plateau_solids() -> list[dict]:
+    alleys = shapely.union_all(BAR_ALLEYS)
     out = []
     for row in plateau():
         for i, geom in enumerate(polygons(row["geom"], 9.0)):
@@ -109,12 +73,12 @@ def _plateau_solids() -> list[dict]:
             floor = None
             if row["storeys"] > 1 and 2.6 <= height / row["storeys"] <= 5.0:
                 floor = round(height / row["storeys"], 2)
-            look = None
-            for point, radius, style, tint in REPAINT:
-                if height < 15 and geom.distance(shapely.Point(point)) < radius:
-                    look = (style, tint)
-            solid = _solid(geom, 0, height, f"{row['id']}/{i}", row["usage"], floor=floor, look=look)
-            out.append(solid)
+            key = f"{row['id']}/{i}"
+            look = next(((style, tint) for point, radius, area, style, tint in REPAINT
+                         if geom.area < area and geom.distance(shapely.Point(point)) < radius), None)
+            if height <= BAR_HEIGHT and alleys.contains(geom.representative_point()):
+                look = (HOUSE, rng("bar", key).choice(TINTS[HOUSE]))
+            out.append(_solid(geom, 0, height, key, row["usage"], floor=floor, look=look))
     return out
 
 
@@ -162,6 +126,9 @@ def load_solids() -> tuple[list[dict], dict]:
     footprints = shapely.STRtree([s["geom"] for s in solids])
     dropped, clipped = set(), {}
     towers, hand = [], {}
+    for i in footprints.query(shapely.Point(SHRINE["x"], SHRINE["z"]), predicate="intersects"):
+        dropped.add(int(i))
+        hand["shrine"] = {"outline": solids[i]["geom"]}
     for building in overture("building"):
         name = primary_name(building)
         own = parts.get(building["id"], [])

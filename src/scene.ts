@@ -8,19 +8,21 @@ import {
   PlaneGeometry,
   Vector3,
   type Material,
+  type Texture,
 } from 'three';
 import { CoverMask, type Bounds } from './collision';
 import { createBuildingMaterial, prepareBuildingGeometry } from './facade';
 import { createGroundMaterial, SURFACES, type Surface } from './ground';
-import type { SharedUniforms } from './shading';
+import { patchMaterial, type SharedUniforms } from './shading';
 
 export interface City {
   group: Group;
-  /** Ground under the rail deck, where the camera has to stay low. */
-  deck: CoverMask;
+  /** Ground under the rail deck and overhanging buildings, where the camera has to stay low. */
+  ceiling: CoverMask;
 }
 
-function addCover(mask: CoverMask, mesh: Mesh): void {
+/** Marks the ground under whatever hangs low over it: the rail deck, and building bases above passages. */
+export function addCover(mask: CoverMask, mesh: Mesh): void {
   const geometry = mesh.geometry as BufferGeometry;
   const position = geometry.getAttribute('position');
   const index = geometry.index;
@@ -31,15 +33,16 @@ function addCover(mask: CoverMask, mesh: Mesh): void {
       corners[k].fromBufferAttribute(position, index ? index.getX(i + k) : i + k).applyMatrix4(mesh.matrixWorld);
     }
     const [a, b, c] = corners;
-    // the underside of the deck, not the piers or whatever stands on top
-    if (a.y > 4 && a.y < 5.5 && b.y < 5.5 && c.y < 5.5) mask.addTriangle(a.x, a.z, b.x, b.z, c.x, c.z);
+    if (Math.min(a.y, b.y, c.y) < 4 || Math.max(a.y, b.y, c.y) > 5.5) continue;
+    // only faces looking down: low roofs and piers are not ceilings
+    if ((b.x - a.x) * (c.z - a.z) > (c.x - a.x) * (b.z - a.z)) mask.addTriangle(a.x, a.z, b.x, b.z, c.x, c.z);
   }
 }
 
-export function buildCity(source: Group, bounds: Bounds, uniforms: SharedUniforms): City {
+export function buildCity(source: Group, bounds: Bounds, uniforms: SharedUniforms, words: Texture): City {
   const group = new Group();
-  const deck = new CoverMask();
-  const building = createBuildingMaterial(uniforms);
+  const ceiling = new CoverMask();
+  const building = createBuildingMaterial(uniforms, words);
   const materials = new Map<Surface, Material>();
   const ground: { mesh: Mesh; height: number }[] = [];
   const meshes: Mesh[] = [];
@@ -54,6 +57,7 @@ export function buildCity(source: Group, bounds: Bounds, uniforms: SharedUniform
       prepareBuildingGeometry(mesh.geometry);
       mesh.material = building;
       mesh.castShadow = mesh.receiveShadow = true;
+      addCover(ceiling, mesh);
     } else {
       const surface = SURFACES.find((s) => s === name);
       if (!surface) throw new Error(`city.glb: unknown material "${name}"`);
@@ -62,7 +66,7 @@ export function buildCity(source: Group, bounds: Bounds, uniforms: SharedUniform
       mesh.material = material;
       mesh.receiveShadow = true;
       mesh.castShadow = surface === 'rail_deck';
-      if (surface === 'rail_deck') addCover(deck, mesh);
+      if (surface === 'rail_deck') addCover(ceiling, mesh);
       else ground.push({ mesh, height: new Box3().setFromObject(mesh).max.y });
     }
   }
@@ -86,11 +90,17 @@ export function buildCity(source: Group, bounds: Bounds, uniforms: SharedUniform
 
   // bare earth out to the haze, so the edge of the data is never a cliff into the sky
   const margin = 2500;
+  const soil = new MeshLambertMaterial({ color: 0x23252a, polygonOffset: true, polygonOffsetFactor: 4, polygonOffsetUnits: 16 });
+  patchMaterial(soil, uniforms, {
+    key: 'earth',
+    after: { emissivemap_fragment: 'totalEmissiveRadiance += diffuseColor.rgb * NIGHT_FILL * uNight;' },
+  });
+  // subdivided because two kilometre-sized triangles lose enough depth precision near the camera to show through the paving
   const earth = new Mesh(
-    new PlaneGeometry(bounds.maxX - bounds.minX + margin * 2, bounds.maxZ - bounds.minZ + margin * 2).rotateX(-Math.PI / 2),
-    new MeshLambertMaterial({ color: 0x23252a, polygonOffset: true, polygonOffsetFactor: 4, polygonOffsetUnits: 16 }),
+    new PlaneGeometry(bounds.maxX - bounds.minX + margin * 2, bounds.maxZ - bounds.minZ + margin * 2, 100, 100).rotateX(-Math.PI / 2),
+    soil,
   );
   earth.position.set((bounds.minX + bounds.maxX) / 2, -0.08, (bounds.minZ + bounds.maxZ) / 2);
   group.add(earth);
-  return { group, deck };
+  return { group, ceiling };
 }

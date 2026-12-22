@@ -67,8 +67,8 @@ def glow(lamps: list, signs: list, edges: list, concourse, in_nightlife) -> byte
     return _png(Image.fromarray((mapped * 255).astype(np.uint8), "RGB"))
 
 
-def minimap(layers: dict, deck, solids: list) -> bytes:
-    """North-up dark map without text, drawn at double size and scaled down."""
+def minimap(layers: dict, deck, footprints: list) -> bytes:
+    """North-up dark map without text, drawn at double size and scaled down. `footprints`: (polygon, height)."""
     width, height, px = _size(2)
     image = Image.new("RGB", (width, height), (30, 34, 46))
     draw = ImageDraw.Draw(image)
@@ -92,8 +92,7 @@ def minimap(layers: dict, deck, solids: list) -> bytes:
     for poly in polygons(layers["road"], 2.0):
         fill(poly, (92, 100, 120))
     fill(deck, (84, 72, 62))
-    for solid in solids:
-        if solid["collide"]:
-            fill(solid["geom"], (58, 68, 96) if solid["y1"] < 60 else (102, 120, 164))
+    for geom, top in footprints:
+        fill(geom, (58, 68, 96) if top < 60 else (102, 120, 164))
     return _png(image.resize((width // 2, height // 2), Image.LANCZOS))
 

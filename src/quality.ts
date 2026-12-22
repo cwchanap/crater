@@ -5,13 +5,17 @@ export class AdaptiveResolution {
   private frames = 0;
   private good = 0;
   private ceiling: number;
+  private readonly min: number;
 
+  /** Starts at `initial` and only goes towards `max` once frames have proved fast enough. */
   constructor(
     max: number,
     private readonly targetFps: number,
-    private readonly min = Math.min(0.6, max),
+    initial = max,
   ) {
-    this.ratio = this.ceiling = max;
+    this.ratio = initial;
+    this.ceiling = max;
+    this.min = Math.min(0.6, initial);
   }
 
   /** Feed each frame time; returns true when the ratio changed. */

@@ -5,7 +5,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 PYTHON="${PYTHON:-python3}"
 
-[ -f data/raw/segment.parquet ] || "$PYTHON" tools/fetch_overture.py
+"$PYTHON" tools/fetch_overture.py
 "$PYTHON" tools/fetch_plateau.py
 [ -d tools/node_modules ] || npm --prefix tools install --no-audit --no-fund
 
