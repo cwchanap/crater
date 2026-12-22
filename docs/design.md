@@ -21,8 +21,8 @@ Moving to another district takes more than the bounding box:
   colours), nightlife boxes and bar alleys, the station passage and concourse, sign hot spots and streets with stacked
   signs, and the places `check_world.py` walks to.
 - The hand-built models (`landmarks.py`, `shrine.py`, `monuments.py`), the calls to them in `prepare.py` and
-  `build_world.py`, the shrine hall that `buildings.py` swaps for one and the gate placement in `guide.py` (an arch
-  facing north up its street, with the first spawn across the avenue) are Shinjuku's: remove or replace them.
+  `build_world.py`, the shrine hall that `buildings.py` swaps for one and the gate placement in `guide.py` (a sign
+  gantry facing north up its street, with the first spawn across the avenue) are Shinjuku's: remove or replace them.
 - Delete `data/raw`, so the downloads are made again for the new box, and re-run `tools/build.sh`.
 
 Coordinates everywhere after `prepare.py`: metres, +X east, +Y up, -Z north, origin at Shinjuku Station
@@ -61,6 +61,11 @@ Rules:
   into a building, and the same name does not repeat within 18 m. About 4,500 signs in all.
 - Street labels use real street names only: mapped ways named after taxi ranks, station exits, bridges or passages
   are left out.
+- Relief (`tools/relief.py`) gives the painted walls depth: canopies, awnings and tiled eaves, balconies, fascias,
+  copings, posts, AC units, lanterns, rooftop billboards. It follows the measures of `src/facade.ts`, mostly near where
+  people walk. A face that carries the wall's pattern has the `TEXCOORD_0` of the wall behind it (just below 0 where it
+  turns a corner). Collision ignores relief, so below 2.6 m nothing stands out more than 0.12 m; it keeps clear of
+  neighbouring buildings and signs, and no face looks down where the camera would take it for a low ceiling.
 
 ## Contract: `public/world/`
 
@@ -68,7 +73,10 @@ Rules:
   `building`. Attributes: `TEXCOORD_0` = (metres along the wall, metres above ground), `COLOR_0` = facade tint,
   `TEXCOORD_1` = (style + seed, floor height in m) where style is an int and seed is in [0, 0.99).
   Styles: 0 roof, 1 glass office, 2 concrete/tile office, 3 apartments, 4 shop/entertainment, 5 house/small mixed,
-  6 plain (no windows: decks, plant rooms, monuments). No normals: the chunks are shaded flat.
+  6 plain (no windows: decks, plant rooms, monuments), 7 lit trim (bulbs, lanterns, billboard panels: glows in its
+  vertex colour, and `TEXCOORD_0.x` is the glow strength instead of a distance). No normals: the chunks are shaded
+  flat, and corners that share every attribute are welded. A face that looks down is drawn as a soffit with
+  downlights, except in style 0, which stays matte.
   Ground and infrastructure nodes, one per material name: `sidewalk`, `road`, `marking`, `path`, `park`, `water`,
   `rail_deck`, `rail_track`, `concourse` (floor under the station part of the deck). The ground is nearly level: road at
   y = 0, paint 15 mm above it, everything beside the road 20 mm up behind its kerb; the rails stand 16 cm above the

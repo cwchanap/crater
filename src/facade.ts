@@ -2,6 +2,7 @@
  * The `building` material: every facade is generated in the shader from wall metres (uv0),
  * style + seed + floor height (uv1) and the vertex tint. The only texture is the atlas of words on
  * boards; the rest is filtered analytically so distant towers fade to their average instead of shimmering.
+ * tools/relief.py models the raised parts to the same measures: change both together.
  */
 import { MeshStandardMaterial, type BufferGeometry, type Texture } from 'three';
 import { WORDS_GLSL } from './boards';
@@ -504,8 +505,14 @@ vec3 facadeEmit = vec3(0.0);
   float near = 1.0 - smoothstep(0.035, 0.12, max(fw.x, fw.y));
   vec3 tint = diffuseColor.rgb;
 
-  if (wn.y < -0.6) {
-    // the underside of an overhang: a soffit with recessed downlights
+  if (style > 6.5) {
+    // lit trim: bulbs, lanterns and lightbox edges glow in their own colour, as strongly as uv0.x says
+    diffuseColor.rgb = tint;
+    roughnessFactor = 0.6;
+    metalnessFactor = 0.0;
+    facadeEmit += tint * (vWallUv.x * mix(0.12, 1.0, uNight) + vec3(0.07, 0.065, 0.13) * uNight);
+  } else if (wn.y < -0.6 && style > 0.5) {
+    // the underside of an overhang: a soffit with recessed downlights (style 0 leaves it unlit instead)
     vec2 soft = max(fwidth(vWorld.xz), vec2(1e-3));
     float lamp = train(vWorld.x, 4.0, 1.75, 2.25, soft.x) * train(vWorld.z, 4.0, 1.75, 2.25, soft.y);
     diffuseColor.rgb = mix(tint, vec3(0.32, 0.3, 0.27), 0.7);

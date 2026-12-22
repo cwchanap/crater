@@ -8,6 +8,7 @@ import numpy as np
 import shapely
 
 import landmarks
+import relief
 from area import BOUNDS, CHUNK, OUT, WORK
 from common import PLAIN, ROOF, rng
 from landmarks import snap, uv1
@@ -32,24 +33,13 @@ def chunk_of(x: float, z: float) -> tuple[int, int]:
 
 
 def facade_walls(mesh: Mesh, ring: list, y0: float, y1: float, tint, facade) -> None:
-    """Walls of one ring. U runs along the wall in metres and restarts at sharp corners, so windows stay whole."""
-    n = len(ring)
-    pts = np.asarray(ring)
-    edges = np.roll(pts, -1, axis=0) - pts
-    lengths = np.linalg.norm(edges, axis=1)
-    units = edges / np.maximum(lengths, 1e-6)[:, None]
-    u = 0.0
-    for i in range(n):
-        if i and units[i] @ units[i - 1] < 0.82:
-            u = 0.0
-        a, b = ring[i], ring[(i + 1) % n]
-        u1 = u + snap(float(lengths[i]))
+    """Walls of one ring. U runs along the wall in metres."""
+    for a, b, u0, u1 in relief.wall_runs(ring):
         mesh.face([(a[0], y0, a[1]), (b[0], y0, b[1]), (b[0], y1, b[1]), (a[0], y1, a[1])], tint,
-                  [(u, y0), (u1, y0), (u1, y1), (u, y1)], [facade] * 4)
-        u = u1
+                  [(u0, y0), (u1, y0), (u1, y1), (u0, y1)], [facade] * 4)
 
 
-def building(mesh: Mesh, rec: dict) -> None:
+def building(mesh: Mesh, rec: dict, town: relief.Town) -> None:
     key = rec["k"]
     y0, y1 = snap(rec["y0"]), snap(rec["y1"])
     rings, inner = rec["r"], rec["i"]
@@ -79,6 +69,7 @@ def building(mesh: Mesh, rec: dict) -> None:
     if y0 > 0:
         mesh.flat(rings, y0, linear((96, 94, 90)), uv1(PLAIN, key, 4.0), down=True)
     rooftop(mesh, rec, y1, g)
+    relief.decorate(mesh, town, rec, tint)
 
 
 def rooftop(mesh: Mesh, rec: dict, y: float, g) -> None:
@@ -133,6 +124,7 @@ def rooftop(mesh: Mesh, rec: dict, y: float, g) -> None:
 
 def build_chunks(city: dict) -> None:
     chunks: dict = {}
+    town = relief.Town(city, json.loads((OUT / "world.json").read_text()))
 
     def chunk(x: float, z: float) -> Mesh:
         return chunks.setdefault(chunk_of(x, z), Mesh(uvs=True, colors=True))
@@ -140,7 +132,7 @@ def build_chunks(city: dict) -> None:
     for rec in city["buildings"]:
         centre = np.mean(rec["r"][0], axis=0)
         mesh = chunk(*centre)
-        building(mesh, rec)
+        building(mesh, rec, town)
         if rec["name"] == CROWNED and rec["y1"] > 200:
             landmarks.crown(mesh, rec["r"][0], rec["y1"] + PARAPET_HEIGHT * bool(rec["i"]))
         if rec["name"] == MASTED and rec["y1"] > 240:
@@ -154,7 +146,8 @@ def build_chunks(city: dict) -> None:
     landmarks.stone_gate(chunk(city["gyoen_gate"]["posts"][0][0], city["gyoen_gate"]["posts"][0][1]), city["gyoen_gate"])
     mat = material("building", vertex_colored=True, roughness=0.75)
     for (i, j), mesh in sorted(chunks.items()):
-        mesh.object(f"buildings_{i}_{j}", mat)
+        # welds corners that share every attribute; compress.mjs drops the normals, so nothing else changes
+        mesh.object(f"buildings_{i}_{j}", mat, smooth=180)
 
 
 def on_grid(ring) -> list:

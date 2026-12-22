@@ -94,7 +94,7 @@ def main() -> None:
     log("ground layers")
     paint = streets.markings(roads, layers["road"])
     gate = guide.ichibangai_gate(footprint)
-    gate_blocks = monuments.gate_posts(gate, 0.6)
+    gate_blocks = monuments.gate_posts(gate, 1.0)
     keep_clear = shapely.union_all([PASSAGE, *gate_blocks])
     pillars = streets.columns(deck, layers["road"], footprint, keep_clear)
     gyoen_gate, gyoen_solids = monuments.gyoen_gate(footprint)
@@ -115,8 +115,8 @@ def main() -> None:
     street_lines = guide.street_lines(roads)
     edges = places.facades(solids, footprint, street_lines)
     gate_signs = []
-    gate_sign = {"t": GATE["sign"], "y": 6.55, "w": round(gate["width"] * 0.72, 2), "h": 1.15, "v": 0, "c": 7}
-    for k in (1, -1):  # readable from both sides of the arch
+    gate_sign = {"t": GATE["sign"], **gate["board"], "v": 0, "c": 7}
+    for k in (1, -1):  # readable from both sides of the gate
         nx, nz = -gate["ux"] * k, -gate["uz"] * k
         gate_signs.append({**gate_sign, "x": round(gate["x"] + nx * 0.36, 2), "z": round(gate["z"] + nz * 0.36, 2),
                            "nx": nx, "nz": nz})
@@ -124,6 +124,8 @@ def main() -> None:
     in_the_way = [(shapely.Polygon(s["geom"].exterior), s["y0"], s["y1"] + 0.9) for s in solids]
     in_the_way += [(g, 0.0, h) for g, h in collision[len(ground_solids):] if h > WATER_HEIGHT]
     in_the_way += [(slab, streets.DECK_UNDER, streets.DECK_TOP + 1.1) for slab in polygons(deck)]
+    # the gate's sign panel spans from post to post
+    in_the_way.append((shapely.LineString([post.centroid for post in gate_blocks]).buffer(0.6), 5.5, 11.5))
     signs, stacked, facing = places.build_signs(edges, in_the_way, gate_signs + [places.station_board(edges)])
     log(f"{len(edges)} street-facing walls, {len(signs)} signs, stacks on {stacked} of {facing} buildings "
         "along the sign streets")
