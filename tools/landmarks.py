@@ -4,6 +4,9 @@ import numpy as np
 from common import GLASS, OFFICE, PLAIN, ROOF, rng
 from meshes import Mesh, linear
 
+# facade style 7, "lit trim": glows in its own colour at night, TEXCOORD_0.x saying how strongly
+LIT = 7
+
 
 def uv1(style: int, key: str, floor: float) -> tuple[float, float]:
     """TEXCOORD_1: style plus a per-building seed in [0, 0.99), and the floor height, on a grid floats hold exactly."""
@@ -119,42 +122,106 @@ def _clock(mesh: Mesh, step: dict, facing, y: float) -> None:
 
 
 def ichibangai_gate(mesh: Mesh, gate: dict) -> None:
-    """A red arch over the mouth of Ichibangai, with a blank board for the sign."""
+    """The red sign gantry over the mouth of Ichibangai: stout posts, a framed panel behind the name board (the sign
+    system letters it, from world.json), bulbs round the edges and a peaked crest. Both faces are alike."""
     u = np.array((gate["ux"], gate["uz"]))
     side = np.array((-u[1], u[0]))
     centre = np.array((gate["x"], gate["z"]))
-    half = gate["width"] / 2
-    yaw = float(np.arctan2(-side[1], side[0]))
-    red, dark, cream = linear((206, 34, 38)), linear((70, 20, 24)), linear((246, 240, 224))
-    plain = uv1(PLAIN, "gate", 4.0)
+    half, board = gate["width"] / 2, gate["board"]
+    plain, lit = uv1(PLAIN, "gate", 4.0), uv1(LIT, "gate", 4.0)
+    red, gold, cream = linear((200, 30, 36)), linear((236, 182, 76)), linear((255, 236, 196))
+    stone, warm = linear((74, 66, 66)), linear((255, 208, 128))
 
-    def at(s: float, depth: float, y: float):
-        p = centre + side * s - u * depth
-        return (float(p[0]), y, float(p[1]))
+    def face(pts, color, gain: float = 0.0) -> None:
+        """A polygon of (s along the gate, depth towards the south, height). `gain` > 0 makes it glow at night."""
+        xz = [centre + side * s - u * depth for s, depth, _ in pts]
+        # 1.7 is mid-panel for the plain wall pattern, so no joint falls on the gate
+        mesh.face([(float(p[0]), y, float(p[1])) for p, (_, _, y) in zip(xz, pts)], color,
+                  [(gain or 1.7, y) for _, _, y in pts], [lit if gain else plain] * len(pts))
+
+    def slab(outline, depth: float, color, gain: float = 0.0) -> None:
+        """A shape drawn in (s, y), counter-clockwise seen from the south, `depth` thick either way."""
+        face([(s, depth, y) for s, y in outline], color, gain)
+        face([(s, -depth, y) for s, y in reversed(outline)], color, gain)
+        for (s0, y0), (s1, y1) in zip(outline, outline[1:] + outline[:1]):
+            face([(s0, depth, y0), (s0, -depth, y0), (s1, -depth, y1), (s1, depth, y1)], color, gain)
+
+    def rect(s0: float, s1: float, y0: float, y1: float, depth: float, color, gain: float = 0.0) -> None:
+        slab([(s0, y0), (s1, y0), (s1, y1), (s0, y1)], depth, color, gain)
+
+    def disc(s: float, y: float, r: float, depth: float, color, gain: float = 0.0) -> None:
+        slab([(s + r * np.cos(t), y + r * np.sin(t)) for t in np.linspace(0, 2 * np.pi, 16, endpoint=False)],
+             depth, color, gain)
+
+    def column(s: float, r0: float, r1: float, y0: float, y1: float, color, gain: float = 0.0) -> None:
+        """An eight-sided post or lantern, upright at s."""
+        ring = [(np.cos(t), -np.sin(t)) for t in (np.arange(8) + 0.5) * np.pi / 4]
+        low = [(s + r0 * a, r0 * d, y0) for a, d in ring]
+        high = [(s + r1 * a, r1 * d, y1) for a, d in ring]
+        for i in range(8):
+            j = (i + 1) % 8
+            face([low[i], low[j], high[j], high[i]], color, gain)
+        face(high, color, gain)
+        face(low[::-1], color, gain)
+
+    def bulbs(points, depth: float) -> None:
+        """A six-sided stud at each (s, y), on both faces."""
+        for s, y in points:
+            for k in (1, -1):
+                ring = [(s + 0.09 * np.cos(t), k * depth, y + 0.09 * np.sin(t)) for t in np.arange(6) * np.pi / 3]
+                for i in range(6):
+                    a, b = ring[i], ring[(i + 1) % 6]
+                    face([a, b, (s, k * (depth + 0.07), y)][::k], warm, 3.2)
+
+    def row(s0: float, s1: float, y: float, pitch: float = 0.4) -> list:
+        return [(s, y) for s in np.linspace(s0, s1, int(round((s1 - s0) / pitch)) + 1)]
 
     for k in (1, -1):
-        mesh.box(at(k * half, 0.0, 0.0), (0.8, 0.5, 0.8), dark, yaw, plain)
-        mesh.box(at(k * half, 0.0, 0.5), (0.5, 7.1, 0.5), red, yaw, plain)
-    mesh.box(at(0, 0, 5.6), (gate["width"], 0.3, 0.55), red, yaw, plain, bottom=True)
-    mesh.box(at(0, 0, 5.92), (gate["width"] * 0.76, 1.28, 0.6), cream, yaw, plain, bottom=True)
-    mesh.box(at(0, 0, 7.22), (gate["width"], 0.22, 0.55), red, yaw, plain, bottom=True)
-    # the arch: a curved band above the board
-    n = 16
-    s = np.linspace(-half - 0.25, half + 0.25, n + 1)
-    rise = 7.45 + 1.7 * np.sin(np.linspace(0, np.pi, n + 1))
-    for i in range(n):
-        for depth, flip in ((0.25, False), (-0.25, True)):
-            pts = [at(s[i], depth, rise[i]), at(s[i + 1], depth, rise[i + 1]),
-                   at(s[i + 1], depth, rise[i + 1] + 0.5), at(s[i], depth, rise[i] + 0.5)]
-            mesh.face(pts[::-1] if flip else pts, red, uv1=[plain] * 4)
-        mesh.face([at(s[i], 0.25, rise[i] + 0.5), at(s[i + 1], 0.25, rise[i + 1] + 0.5),
-                   at(s[i + 1], -0.25, rise[i + 1] + 0.5), at(s[i], -0.25, rise[i] + 0.5)], red, uv1=[plain] * 4)
-        mesh.face([at(s[i], -0.25, rise[i]), at(s[i + 1], -0.25, rise[i + 1]),
-                   at(s[i + 1], 0.25, rise[i + 1]), at(s[i], 0.25, rise[i])], dark, uv1=[plain] * 4)
-    lantern = linear((255, 214, 120))
-    for i in range(1, n, 2):
-        mesh.box(at((s[i] + s[i + 1]) / 2, 0, (rise[i] + rise[i + 1]) / 2 - 0.34), (0.28, 0.34, 0.28), lantern, yaw,
-                 plain, bottom=True)
+        s = k * half
+        rect(s - 0.5, s + 0.5, 0.0, 0.25, 0.5, stone)
+        rect(s - 0.46, s + 0.46, 0.25, 0.8, 0.46, stone)
+        column(s, 0.44, 0.44, 0.8, 8.5, red, 0.2)
+        for y in (0.8, 2.3, 5.2, 8.5):
+            column(s, 0.5, 0.5, y, y + 0.2, gold)
+        # a paper lantern on each post, with a gold cap
+        column(s, 0.32, 0.48, 8.7, 9.05, cream, 1.3)
+        column(s, 0.48, 0.32, 9.05, 9.55, cream, 1.3)
+        column(s, 0.52, 0.08, 9.55, 9.9, gold)
+        # gussets under the lower beam
+        inner = s - k * 0.36
+        corner = [(inner, 4.3), (inner, 5.6), (inner - k * 1.5, 5.6)]
+        slab(corner if k > 0 else corner[::-1], 0.14, red, 0.2)
+
+    rect(-half, half, 5.56, 5.95, 0.3, red, 0.25)
+    rect(-half, half, 5.95, 8.25, 0.24, red, 0.32)
+    rect(-half, half, 8.25, 8.5, 0.36, gold, 0.25)
+    # the frame behind the name board stops just short of the lettering, which hangs 0.38 m out
+    frame = board["w"] / 2 + 0.22
+    low, high = board["y"] - board["h"] / 2 - 0.2, board["y"] + board["h"] / 2 + 0.2
+    rect(-frame, frame, low, high, 0.37, gold, 0.45)
+    edge = (frame + half - 0.37) / 2
+    for k in (1, -1):
+        disc(k * edge, board["y"], 0.42, 0.3, gold, 0.3)
+        disc(k * edge, board["y"], 0.3, 0.33, cream, 1.2)
+        disc(k * edge, board["y"], 0.13, 0.36, red, 0.8)
+    bulbs(row(-half + 0.55, half - 0.55, low - 0.1) + row(-half + 0.55, half - 0.55, high + 0.1), 0.24)
+    bulbs([(s, y) for s in (-frame - 0.14, frame + 0.14) for y in np.linspace(low + 0.3, high - 0.3, 4)], 0.24)
+    bulbs(row(-half + 0.5, half - 0.5, 5.76, 0.6), 0.3)
+
+    # the peaked arch on top, edged with a gold band and more bulbs
+    wide = half - 1.2
+    s = np.linspace(-wide, wide, 21)
+    rise = 8.95 + 1.45 * (1 - np.abs(s / wide) ** 1.5)
+    slab([(-wide, 8.5), (wide, 8.5)] + list(zip(s[::-1], rise[::-1])), 0.2, red, 0.32)
+    for i in range(20):
+        slab([(s[i], rise[i] - 0.04), (s[i + 1], rise[i + 1] - 0.04), (s[i + 1], rise[i + 1] + 0.2),
+              (s[i], rise[i] + 0.2)], 0.29, gold, 0.3)
+    bulbs([(v, np.interp(v, s, rise) + 0.08) for v in np.linspace(-wide + 0.2, wide - 0.2, 24)], 0.29)
+    disc(0.0, 9.42, 0.7, 0.25, gold, 0.4)
+    disc(0.0, 9.42, 0.55, 0.28, cream, 1.2)
+    disc(0.0, 9.42, 0.25, 0.31, red, 0.9)
+    column(0.0, 0.1, 0.26, 10.55, 10.8, gold, 0.4)
+    column(0.0, 0.26, 0.02, 10.8, 11.35, gold, 0.4)
 
 
 def torii(mesh: Mesh, spec: dict) -> None:

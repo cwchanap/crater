@@ -8,8 +8,11 @@ import numpy as np
 import shapely
 from PIL import Image
 
+import relief
 from area import BOUNDS, OUT, ROOT
+from common import PLAIN
 from grid import WalkGrid
+from meshes import Mesh
 from places import BLOCKED
 from shinjuku import LANDMARKS, OPEN_LINES, WALKABLE
 from streets import GRID, STREET_NAME
@@ -94,11 +97,12 @@ def check_city() -> None:
     v0 = extent("TEXCOORD_0", 1)
     check(v0[0] >= 0 and 230 < v0[1] <= 300 and v0[1] <= height[1] + 0.1, f"uv0.y is metres above ground {v0}")
     u0 = extent("TEXCOORD_0", 0)
-    check(u0[0] >= 0 and 20 < u0[1] < 2000, f"uv0.x is metres along a wall {u0}")
+    # relief that turns a corner reaches a little before the start of its wall
+    check(u0[0] > -1.5 and 20 < u0[1] < 2000, f"uv0.x is metres along a wall {u0}")
     floor = extent("TEXCOORD_1", 1)
     check(2.4 <= floor[0] and floor[1] <= 5.1, f"uv1.y is a floor height {floor}")
     styles = sorted({s for p in prims for s in p["styles"]})
-    check(styles == list(range(7)), f"styles {styles}")
+    check(styles == list(range(8)), f"styles {styles}")
     seed = max(p["maxSeed"] for p in prims)
     check(seed < 0.99, f"largest seed {seed:.4f}")
     errors = max(p["wallVError"] for p in prims)
@@ -111,6 +115,33 @@ def check_city() -> None:
     flat = [n for n in GROUND_NODES if n != "rail_deck"]
     down = sum(nodes[n]["primitives"][0]["downward"] for n in flat)
     check(down == 0, f"{down} downward-facing triangles in the ground layers")
+
+
+def volume(mesh: Mesh) -> list:
+    """The volume inside a mesh by each axis (divergence theorem): all equal and positive if its faces look outwards."""
+    total, start = np.zeros(3), 0
+    for size in mesh.sizes:
+        p = np.asarray(mesh.pos[start:start + size])
+        start += size
+        for b, c in zip(p[1:-1], p[2:]):
+            total += np.cross(b - p[0], c - p[0]) / 2 * (p[0] + b + c) / 3
+    return total.round(4).tolist()
+
+
+def check_relief() -> None:
+    """Relief is a sliver of the city's volume, so its winding is checked apart, on closed pieces of its own."""
+    wall, paint = relief.Wall((0, 0), (4, 0), 0.0, 4.0), relief.skin(PLAIN, "check")
+    profiles = {"box": [(0, 3), (0.5, 3), (0.5, 4), (0, 4)],
+                "eave": [(0, 3.75), (0.6, 3.5), (0.6, 3.625), (0.3, 3.75), (0.3, 3.8125), (0, 4.0)]}
+    for name, profile in profiles.items():
+        mesh = Mesh()
+        relief.sweep(mesh, wall, 1.0, 3.0, profile, None, paint, closed=True)
+        x, y, z = volume(mesh)
+        check(0 < x == y == z, f"relief {name} faces outwards ({x}, {y}, {z} m3)")
+    mesh = Mesh()
+    relief.lantern(mesh, (2.0, 2.0), 3.3, "check")
+    x, y, z = volume(mesh)
+    check(0 < x == y == z, f"lantern faces outwards ({x} m3)")
 
 
 def check_models() -> None:
@@ -215,7 +246,7 @@ def check_world() -> None:
 
 
 def main() -> None:
-    for part in (check_city, check_models, check_images, check_world):
+    for part in (check_city, check_relief, check_models, check_images, check_world):
         print(part.__name__)
         part()
     sizes = {p.name: p.stat().st_size for p in sorted(OUT.iterdir()) if not p.name.startswith(".")}
