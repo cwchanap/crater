@@ -6,7 +6,7 @@ are built with Blender's Python module.
 
 ## Run it
 
-Needs [Bun](https://bun.com) (the version in `package.json`), and a browser with WebGL 2. The world files are not
+Needs [Bun](https://bun.com) 1.4 or newer, and a browser with WebGL 2. The world files are not
 in git: fetch them first, see [Assets](#assets-dvc).
 
     bun install
