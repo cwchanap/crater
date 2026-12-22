@@ -6,7 +6,8 @@ are built with Blender's Python module.
 
 ## Run it
 
-Needs Node 20.19+ or 22.12+, and a browser with WebGL 2.
+Needs Node 20.19+ or 22.12+, and a browser with WebGL 2. The world files are not in git: fetch them first, see
+[Assets](#assets-dvc).
 
     npm i
     npm run dev          # http://127.0.0.1:5173
@@ -37,6 +38,27 @@ The dev server listens on this machine only. To try it on a phone on the same ne
 | Day / night         | N                                    | Day / Night                    |
 | Places (fast travel)| M, Esc to close                      | Places, or tap the minimap     |
 
+## Assets (DVC)
+
+`public/` (the generated world) and `data/raw/` (the source data cut down to the play area) are tracked by
+[DVC](https://dvc.org): git holds `public.dvc` and `data/raw.dvc`, the files are in the
+[Crater folder on Google Drive](https://drive.google.com/drive/folders/1W3NAIf-d6dVOWgW1WIh3J-rJnImI9NzL).
+
+    alias dvc="uv run --no-project --python 3.12 --with-requirements requirements-dvc.txt dvc"
+    dvc remote modify --local gdrive_storage gdrive_client_id "$GDRIVE_CLIENT_ID"          # once per clone:
+    dvc remote modify --local gdrive_storage gdrive_client_secret "$GDRIVE_CLIENT_SECRET"  # a Desktop OAuth client
+    dvc pull
+
+After changing them, for example by rebuilding the world, push the files before the commit that points at them:
+
+    dvc add public data/raw
+    dvc push
+    git commit
+
+Without a browser, use a service account that the folder is shared with: `dvc remote modify --local gdrive_storage
+gdrive_use_service_account true`, and its key's JSON in `GDRIVE_CREDENTIALS_DATA`. `.dvc/config.local` holds these
+settings and stays out of git.
+
 ## Rebuild the world
 
 The files in `public/world/` are generated; their format is the contract in [docs/design.md](docs/design.md).
@@ -44,7 +66,7 @@ The files in `public/world/` are generated; their format is the contract in [doc
     PYTHON=/path/to/python tools/build.sh
 
 This needs Python 3.13 with `tools/requirements.txt` (which includes Blender as the `bpy` module) and Node 22.
-Source data is downloaded into `data/` when missing.
+Source data that `dvc pull` did not bring is downloaded into `data/`.
 
 ## Layout
 

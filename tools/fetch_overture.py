@@ -1,7 +1,7 @@
 """Download the OpenStreetMap-derived Overture layers for the play area into data/raw/*.parquet.
 
-Overture deletes a release after 60 days, so these files are kept in git: clipped to the area and cut down to the
-columns the pipeline reads. A layer that is already there is skipped; delete its file to fetch it again.
+Overture deletes a release after 60 days, so these files are kept with DVC: clipped to the area and cut down to
+the columns the pipeline reads. A layer that is already there is skipped; delete its file to fetch it again.
 """
 import os
 from concurrent.futures import ThreadPoolExecutor

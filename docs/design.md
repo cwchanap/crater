@@ -43,8 +43,8 @@ passes under it too. Subways are ignored.
 
 Overture deletes a release after 60 days, so `tools/fetch_overture.py` keeps only what the pipeline reads (the
 bounding box plus a small margin, and the columns it uses) and those layer files, `data/raw/*.parquet`, about 2.4 MB,
-are committed. A file that exists is not fetched again. The PLATEAU GeoPackages are too big for git and are downloaded
-by `tools/fetch_plateau.py`.
+are kept with DVC, like the finished `public/world/` (see the README). A file that exists is not fetched again. The
+PLATEAU GeoPackages stay available, so they are not stored and `tools/fetch_plateau.py` downloads them.
 
 Rules:
 - Buildings come from PLATEAU. For Overture buildings that have height-bearing parts and are landmarks/towers
