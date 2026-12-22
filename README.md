@@ -19,6 +19,7 @@ The dev server listens on this machine only. To try it on a phone on the same ne
     npm run preview      # serve dist/ locally
     npm test             # unit tests: collision, camera, yaw helpers, sign layout, crowd fading, resolution
     npm run test:browser # builds and drives the game in headless Chrome (CHROME=/path if not /usr/bin/google-chrome)
+    npm run bench        # frame rate at every landmark on this computer (after npm run build)
 
 `dist/` uses relative URLs, so it can be hosted from any folder. It has to be served over HTTP; opening
 `index.html` from disk does not work.

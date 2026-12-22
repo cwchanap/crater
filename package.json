@@ -8,6 +8,7 @@
     "build": "tsc --noEmit && vite build",
     "build:claude": "tsc --noEmit && vite build --mode claude --outDir dist-claude && node scripts/pack-claude.mjs",
     "preview": "vite preview",
+    "bench": "node scripts/bench.mjs",
     "test": "vitest run",
     "test:browser": "SMOKE=1 vitest run test/smoke.test.ts --testTimeout=180000 --hookTimeout=300000"
   },
