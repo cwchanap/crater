@@ -24,12 +24,22 @@ const VARIANTS = ['person_a', 'person_b', 'person_c', 'person_d'];
 /** Coats and tops: mostly Tokyo's blacks, navies and beiges with the odd bright one. */
 const CLOTHES = [0x17181c, 0x20263a, 0x3a3d44, 0x8d8a85, 0xd9d4c8, 0x9c8566, 0x5b2a2e, 0x2f4a3c, 0xb5352d, 0xd7a02a, 0x4d6f9b, 0xc98a9a];
 const TROUSERS = [0x1b1d23, 0x262a36, 0x3a3d44, 0x2b2726, 0x44546f, 0x6a7690, 0x8a795c];
+/** The office worker wears a suit: jacket and trousers of one dark cloth. */
+const SUITS = [0x17181c, 0x20263a, 0x2b2f38, 0x3a3d44, 0x4a4d55];
 const DRAW_RADIUS = 0.28;
 
 const smooth = (from: number, to: number, v: number): number => {
   const t = clamp((v - from) / (to - from), 0, 1);
   return t * t * (3 - 2 * t);
 };
+
+/** Colours for the top and the trousers or skirt of someone of one variant. */
+export function outfit(variant: string, random: () => number): [top: number, trousers: number] {
+  const pick = (colors: readonly number[]): number => colors[Math.floor(random() * colors.length)];
+  if (variant !== 'person_a') return [pick(CLOTHES), pick(TROUSERS)];
+  const suit = pick(SUITS);
+  return [suit, suit];
+}
 
 /**
  * How much of a pedestrian at (x, z) to draw: nothing close to the lens or on the line of sight from
@@ -99,24 +109,33 @@ export class Crowd {
     patchMaterial(material, uniforms, {
       key: 'pedestrian',
       // aRig is props.glb's (limb, clothing): limbs 1-2 are the arms and 3-4 the legs, clothing 1 is
-      // the top and 2 the trousers, 0 keeps the model's colour
+      // the top and 2 the trousers, 0 keeps the model's colour. The joint heights are tools/people.py's.
       vertexPars: /* glsl */ `
         attribute vec2 aRig;
         attribute vec3 aCloth;
         attribute vec3 aTrousers;
         attribute vec3 aGait;
         varying float vShown;
+        vec2 turn(vec2 yz, float pivot, float angle) {
+          vec2 q = vec2(yz.x - pivot, yz.y);
+          return vec2(pivot + q.x * cos(angle) - q.y * sin(angle), q.x * sin(angle) + q.y * cos(angle));
+        }
       `,
       displace: /* glsl */ `
         vShown = aGait.z;
         if (aRig.y > 0.5) vColor.rgb = aRig.y < 1.5 ? aCloth : aTrousers;
         float swing = sin(aGait.x) * aGait.y;
+        if (aRig.x > 2.5) {
+          // a knee folds while its leg swings forwards
+          float lift = max(0.0, (aRig.x < 3.5 ? -1.0 : 1.0) * cos(aGait.x));
+          float below = 1.0 - smoothstep(0.43, 0.53, transformed.y);
+          transformed.yz = turn(transformed.yz, 0.48, lift * aGait.y * 1.4 * below);
+        }
         if (aRig.x > 0.5) {
           float angle = aRig.x < 1.5 ? -0.7 * swing : aRig.x < 2.5 ? 0.7 * swing : aRig.x < 3.5 ? swing : -swing;
-          float pivot = aRig.x < 2.5 ? 1.42 : 0.9;
-          vec2 q = vec2(transformed.y - pivot, transformed.z);
-          transformed.y = pivot + q.x * cos(angle) - q.y * sin(angle);
-          transformed.z = q.x * sin(angle) + q.y * cos(angle);
+          // a top on a leg is a long coat's skirt, which the leg only pushes part of the way
+          if (aRig.x > 2.5 && aRig.y > 0.5 && aRig.y < 1.5) angle *= 0.55;
+          transformed.yz = turn(transformed.yz, aRig.x < 2.5 ? 1.39 : 0.9, angle);
         }
         transformed.y += abs(cos(aGait.x)) * 0.06 * aGait.y;
       `,
@@ -158,8 +177,9 @@ export class Crowd {
 
     const variants = this.meshes.length;
     this.walkers = new Walkers(walks, collision, variants ? count : 0, (index) => {
-      this.dress(this.cloths[index % variants], Math.floor(index / variants), CLOTHES);
-      this.dress(this.trousers[index % variants], Math.floor(index / variants), TROUSERS);
+      const [top, trousers] = outfit(present[index % variants], this.random);
+      this.dress(this.cloths[index % variants], Math.floor(index / variants), top);
+      this.dress(this.trousers[index % variants], Math.floor(index / variants), trousers);
     });
     // walker i is instance i / variants of the mesh i % variants
     this.walkers.list.forEach((_, index) => this.meshes[index % variants].count++);
@@ -172,8 +192,8 @@ export class Crowd {
     this.walkers.reset();
   }
 
-  private dress(attribute: InstancedBufferAttribute, slot: number, colors: readonly number[]): void {
-    const color = new Color(colors[Math.floor(this.random() * colors.length)]);
+  private dress(attribute: InstancedBufferAttribute, slot: number, hex: number): void {
+    const color = new Color(hex);
     attribute.setXYZ(slot, color.r, color.g, color.b);
     attribute.needsUpdate = true;
   }

@@ -18,6 +18,7 @@ GROUND_LAYERS = ["sidewalk", "road", "path", "park", "water", "concourse"]
 GROUND_NODES = GROUND_LAYERS + ["marking", "rail_deck", "rail_track"]
 PROP_NODES = ["tree_a", "tree_b", "lamp", "vending", "signal", "person_a", "person_b", "person_c", "person_d"]
 CHARACTER_NODES = ["body", "head", "arm_l", "arm_r", "leg_l", "leg_r"]
+MAX_PERSON_TRIANGLES, MAX_CHARACTER_TRIANGLES = 900, 3000
 MAX_CITY_BYTES, MAX_CITY_TRIANGLES = 8_500_000, 1_200_000
 failures: list[str] = []
 
@@ -125,13 +126,21 @@ def check_models() -> None:
     check(max(abs(v) for v in lows) < 0.05, "prop origins are at their base")
     glowing = sorted({p["material"] for n in nodes.values() for p in n["primitives"] if p["material"].startswith("glow_")})
     check(len(glowing) >= 3, f"glow materials {glowing}")
-    joints = {n["name"]: n["translation"][1] for n in inspect("character.glb")["nodes"]}
-    check(joints["head"] > joints["body"] >= joints["leg_l"] > 0.5 and joints["arm_l"] > 1.2, "character joints are pivots")
+    character = inspect("character.glb")["nodes"]
+    joints = {n["name"]: n["translation"][1] for n in character}
+    # crowd.ts swings the pedestrians' limbs about these heights
+    at = [joints[n] for n in ("arm_l", "arm_r", "leg_l", "leg_r")]
+    check(np.allclose(at, (1.39, 1.39, 0.9, 0.9)) and joints["head"] > joints["body"] > 0.8,
+          "character joints are pivots")
+    triangles = int(sum(p["triangles"] for n in character for p in n["primitives"]))
+    check(triangles <= MAX_CHARACTER_TRIANGLES, f"the character has {triangles} triangles")
 
 
 def check_people(people: dict) -> None:
     """TEXCOORD_0 = (limb, clothing) exactly: limb 0 body, 1 arm_l (+x), 2 arm_r, 3 leg_l, 4 leg_r."""
-    allowed = {f"{limb},{cloth}" for limb, cloths in enumerate(("012", "01", "01", "02", "02")) for cloth in cloths}
+    allowed = {f"{limb},{cloth}" for limb, cloths in enumerate(("012", "01", "01", "012", "012")) for cloth in cloths}
+    most = int(max(sum(p["triangles"] for p in n["primitives"]) for n in people.values()))
+    check(most <= MAX_PERSON_TRIANGLES, f"pedestrians have at most {most} triangles")
     tags = [p.get("tags", {}) for n in people.values() for p in n["primitives"]]
     check(all(t and set(t) <= allowed for t in tags), "pedestrians are tagged with whole (limb, clothing) values")
     check(all({k[0] for k in t} == set("01234") and {"0,1", "1,1", "2,1", "3,2", "4,2"} <= set(t) for t in tags),
