@@ -1,5 +1,5 @@
 /**
- * Measures the built game on this computer's graphics card: `npm run build && npm run bench`.
+ * Measures the built game on this computer's graphics card: `bun run build && bun run bench`.
  * At every landmark it stands for half a second after jumping there (`settle`: the worst frame of that, which shows
  * hitches from the jump itself), then walks, and prints the frame rate with and without the display's frame cap.
  */

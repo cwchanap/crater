@@ -1,0 +1,3 @@
+[run]
+# vite, vitest and tsc ask for `node` in their first line: run them on Bun even where Node is installed
+bun = true

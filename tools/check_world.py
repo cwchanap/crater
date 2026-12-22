@@ -36,7 +36,7 @@ def check(ok: bool, message: str) -> None:
 
 
 def inspect(name: str) -> dict:
-    out = subprocess.run(["node", str(ROOT / "tools" / "inspect.mjs"), str(OUT / name)],
+    out = subprocess.run(["bun", str(ROOT / "tools" / "inspect.mjs"), str(OUT / name)],
                          check=True, capture_output=True, text=True).stdout
     return json.loads(out)
 
