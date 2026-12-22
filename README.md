@@ -64,6 +64,7 @@ settings and stays out of git.
 The files in `public/world/` are generated; their format is the contract in [docs/design.md](docs/design.md).
 
     PYTHON=/path/to/python tools/build.sh
+    python tools/build_world.py models   # only the street props and people, in a second
 
 This needs Python 3.13 with `tools/requirements.txt` (which includes Blender as the `bpy` module) and Node 22.
 Source data that `dvc pull` did not bring is downloaded into `data/`.

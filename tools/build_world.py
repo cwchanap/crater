@@ -1,6 +1,7 @@
 """Blender (bpy) step: data/work/city.json -> data/work/city.glb (uncompressed), props.glb and character.glb."""
 import json
 import os
+import sys
 import time
 
 import numpy as np
@@ -11,7 +12,8 @@ from area import BOUNDS, CHUNK, OUT, WORK
 from common import PLAIN, ROOF, rng
 from landmarks import snap, uv1
 from meshes import Mesh, export_glb, linear, material, reset_scene
-from models import build_character, build_props
+from models import build_street_props
+from people import build_character, build_pedestrians
 from shinjuku import CROWNED, MASTED
 from shrine import shrine
 from streets import DECK_TOP, DECK_UNDER
@@ -224,6 +226,22 @@ def build_rail(city: dict) -> None:
     track.object("rail_track", material("rail_track"))
 
 
+def build_props(path) -> None:
+    """props.glb: one node per instanced model."""
+    reset_scene()
+    build_street_props()
+    build_pedestrians()
+    export_glb(path)
+
+
+def build_models() -> None:
+    """props.glb and character.glb: quick to rebuild on their own with `build_world.py models`."""
+    OUT.mkdir(parents=True, exist_ok=True)
+    for name, build in (("props", build_props), ("character", build_character)):
+        build(WORK / f"{name}.glb")
+        os.replace(WORK / f"{name}.glb", OUT / f"{name}.glb")
+
+
 def main() -> None:
     start = time.monotonic()
     log = lambda m: print(f"[build {time.monotonic() - start:5.1f}s] {m}", flush=True)
@@ -236,12 +254,9 @@ def main() -> None:
     log("ground and rail")
     export_glb(WORK / "city.glb")
     log("city exported")
-    OUT.mkdir(parents=True, exist_ok=True)
-    for name, build in (("props", build_props), ("character", build_character)):
-        build(WORK / f"{name}.glb")
-        os.replace(WORK / f"{name}.glb", OUT / f"{name}.glb")
+    build_models()
     log("props and character")
 
 
 if __name__ == "__main__":
-    main()
+    build_models() if sys.argv[1:] == ["models"] else main()

@@ -3,9 +3,11 @@
 Blender is z-up, so positions are stored as (x, -z, y); the glTF exporter turns them back. The exporter also writes
 v' = 1 - v for every UV layer, so V is stored pre-flipped and the file carries exactly the values passed in here.
 """
+import math
 from pathlib import Path
 
 import bpy
+import bmesh  # part of bpy, so it has to come after it
 import mapbox_earcut as earcut
 import numpy as np
 
@@ -133,8 +135,10 @@ class Mesh:
     def empty(self) -> bool:
         return not self.sizes
 
-    def object(self, name: str, mat, location=(0.0, 0.0, 0.0), parent=None):
-        """Create the Blender object. `location` is the node origin in game coordinates."""
+    def object(self, name: str, mat, location=(0.0, 0.0, 0.0), parent=None, smooth: float | None = None):
+        """Create the Blender object. `location` is the node origin in game coordinates.
+
+        `smooth` rounds the shading across edges that bend by less than that many degrees; without it faces are flat."""
         pos = np.asarray(self.pos, dtype=np.float64) - np.asarray(location, dtype=np.float64)
         co = np.column_stack((pos[:, 0], -pos[:, 2], pos[:, 1])).astype(np.float32)
         sizes = np.asarray(self.sizes, dtype=np.int32)
@@ -161,6 +165,14 @@ class Mesh:
             attr = me.color_attributes.new("Col", "FLOAT_COLOR", "CORNER")
             attr.data.foreach_set("color", rgba.ravel())
             me.color_attributes.active_color = attr
+        if smooth is not None:
+            weld = bmesh.new()
+            weld.from_mesh(me)
+            bmesh.ops.remove_doubles(weld, verts=weld.verts, dist=1e-4)
+            weld.to_mesh(me)
+            weld.free()
+            me.shade_smooth()
+            me.set_sharp_from_angle(angle=math.radians(smooth))
         me.materials.append(mat)
         obj = bpy.data.objects.new(name, me)
         x, y, z = location
