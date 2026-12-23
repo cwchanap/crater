@@ -14,8 +14,8 @@ import { buildCity } from './scene';
 import { createSharedUniforms } from './shading';
 import { Signs } from './signs';
 import { Sky, type TimeOfDay } from './sky';
-import { Traffic } from './traffic';
-import { carKinds, Vehicles } from './vehicles';
+import { FLEET, Traffic } from './traffic';
+import { Vehicles } from './vehicles';
 import { loadWorld, type Landmark } from './world';
 
 declare global {
@@ -119,7 +119,7 @@ async function boot(): Promise<CraterDebug> {
   const sky = new Sky(scene, uniforms, phone ? 1024 : 2048);
   const player = new Player(world.character, uniforms);
   const props = new Props(world.props, data.props, uniforms, data.traffic);
-  const traffic = new Traffic(data.traffic, phone ? 350 : 700, data.walks, carKinds(world.props));
+  const traffic = new Traffic(data.traffic, FLEET, data.walks);
   const vehicles = new Vehicles(world.props, traffic, uniforms);
   const crowd = new Crowd(world.props, data.walks, collision, uniforms, phone ? 110 : 260, traffic);
   const rig = new CameraRig();

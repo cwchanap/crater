@@ -116,7 +116,7 @@ def main() -> None:
     log(f"{len(walk_lines)} walk lines")
     network = traffic.build(roads)
     lanes = traffic.records(network)
-    log(f"{len(lanes)} lanes, {len(network.groups) // 2} junctions with lights; one-way road no car can use: "
+    log(f"{len(lanes)} lanes, {len(network.groups)} light groups; one-way road no car can use: "
         + ", ".join(f"{name or cls} {length:.0f} m" for name, cls, length in network.pruned()))
     street_lines = guide.street_lines(roads)
     edges = places.facades(solids, footprint, street_lines)

@@ -81,6 +81,8 @@ describe('at a crossroads', () => {
     const data = crossroads(150, false);
     data.lanes[exit(2)] = lane([-2, -8, -2, -16], [20], { group: 0 });
     data.lanes.push(lane([-2, -16, -2, -32], [21], { turn: 0 }), lane([-2, -32, -2, -150]));
+    // straight on is the only way it has, so that it cannot go another
+    data.lanes[approach(0)].next = [turning(0, 0)];
     data.groups = [[0, 1]];
     const traffic = new Traffic(data, 0);
     const stuck = traffic.add(exit(2), 7.5, 0);
@@ -150,6 +152,59 @@ describe('at a crossroads', () => {
     expect(car.speed).toBeLessThan(0.05);
     run(traffic, 15, 23, undefined, person);
     expect(car.lane.index).toBe(4);
+  });
+
+  it('stops at the first lights it comes to, where a link too short to stop in has them', () => {
+    const data = {
+      lanes: [
+        lane([-100, 0, 0, 0], [1]),
+        lane([0, 0, 10, 0], [2], { turn: 0 }),
+        lane([10, 0, 13, 0], [3], { group: 0 }),
+        lane([13, 0, 23, 0], [4], { turn: 0 }),
+        lane([23, 0, 200, 0]),
+      ],
+      // red to t = 26
+      groups: [[0, 1] as [number, number]],
+      signals: [],
+      crossings: [],
+    };
+    const traffic = new Traffic(data, 0);
+    const car = traffic.add(0, 50, 10);
+    run(traffic, 20);
+    expect(car.lane.index).toBe(0);
+    expect(car.speed).toBeLessThan(0.05);
+    run(traffic, 15, 20);
+    expect(car.lane.index).toBe(4);
+  });
+
+  it('goes another way after a while when the road it meant to take stays full', () => {
+    // straight on is a short road to a light that stays red to t = 26, the other way is open
+    const data = {
+      lanes: [
+        lane([-100, 0, 0, 0], [1, 2]),
+        lane([0, 0, 10, 0], [3], { turn: 0 }),
+        lane([0, 0, 10, 10], [4], { turn: 1 }),
+        lane([10, 0, 18, 0], [5], { group: 0 }),
+        lane([10, 10, 200, 10]),
+        lane([18, 0, 28, 0], [6], { turn: 0 }),
+        lane([28, 0, 200, 0]),
+      ],
+      groups: [[0, 1] as [number, number]],
+      signals: [],
+      crossings: [],
+    };
+    const traffic = new Traffic(data, 0);
+    traffic.add(3, 7.5);
+    const car = traffic.add(0, 80, 8, 1, 1);
+    run(traffic, 8);
+    expect(car.lane.index).toBe(0);
+    // the lights held at red: it has to find the other way for itself, which it chooses at random
+    let there = false;
+    for (let i = 0; i < 600 / DT; i++) {
+      traffic.update(DT, 1, AWAY);
+      there ||= car.lane.index === 4;
+    }
+    expect(there).toBe(true);
   });
 
   it('keeps moving for a quarter of an hour without two cars meeting, with and without lights', () => {
