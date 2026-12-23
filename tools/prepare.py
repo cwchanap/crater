@@ -163,7 +163,7 @@ def main() -> None:
     boards = places.sign_plans(signs)
     # a signal that faces the walker matters more than the view: only the ground right at each spawn stays clear
     ped_poles, ped_groups, ped_skipped = scatter.ped_signals(
-        shapely.union(solid, guide.view_clearance(marks, None, 1.5)), layers["road"],
+        solid, guide.view_clearance(marks, None, 1.5), layers["road"],
         {"lanes": lanes, "groups": network.groups, "crossings": crossings}, walk_lines,
         streets.crossing_lines(roads, shapely.STRtree([r.line for r in roads])), poles, boards)
     # everything else steers round their posts, and tree crowns round their heads

@@ -8,12 +8,14 @@ from collections import defaultdict
 
 import numpy as np
 import shapely
+from shapely.ops import substring
 from PIL import Image
 
 import check_station
 import relief
 from area import BOUNDS, OUT, ROOT
 from common import PLAIN
+from crosswalks import StopLines
 from grid import WalkGrid
 from meshes import Mesh
 from places import BLOCKED
@@ -430,6 +432,17 @@ def check_traffic() -> None:
     check(unlisted == 0, f"{unlisted} places where a walk meets a lane outside every listed crossing")
     check(wrong == 0, f"{wrong} places where walkers obey other lights than the cars they cross")
     check(dark == 0, f"{dark} places where a walk crosses a lit stop line without lights")
+    # the stop line right behind the cars, not just any near by, shows red while walkers have green
+    held = StopLines(lanes, lines)
+    astray = 0
+    for w, a, b, g in spans:
+        stretch = substring(shapely.LineString(np.reshape(walks[w], (-1, 2))), a, b)
+        for i in near_lanes.query(stretch, predicate="intersects") if g >= 0 else ():
+            if not lanes[i].get("turn"):
+                for p in shapely.get_coordinates(stretch.intersection(lines[i])):
+                    astray += any(k is not None and groups[k] != groups[g]
+                                  for k, _ in held.behind(int(i), lines[i].project(shapely.Point(p))))
+    check(astray == 0, f"{astray} places where cars come over a lit crossing from a stop line with other lights")
 
     sides = []
     shapes = shapely.STRtree(lines)

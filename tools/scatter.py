@@ -5,6 +5,7 @@ import numpy as np
 import shapely
 
 from common import bounds_box, lines as line_parts, overture, rng
+from crosswalks import StopLines
 from streets import MAJOR, Road
 
 MAX_TREES = 3900
@@ -278,21 +279,7 @@ def painted_crossings(paint: list, road, traffic: dict) -> list[tuple]:
     that the cars over the crosswalk come from, with None among them for cars that no light holds."""
     lanes = traffic["lanes"]
     ways = [shapely.LineString(np.reshape(lane["p"], (-1, 2))) for lane in lanes]
-    before = [[] for _ in lanes]
-    for i, lane in enumerate(lanes):
-        for j in lane["next"]:
-            before[j].append(i)
-
-    def stop_lines(i: int, t: float, reach: float = 60.0) -> list:
-        """(group, metres since its stop line) of the cars that go straight on to `t` metres along lane `i`."""
-        if "group" in lanes[i] and ways[i].length - t < 3.0:
-            return [(lanes[i]["group"], 0.0)]
-        if t >= reach or not before[i]:
-            return [(None, t)]
-        # those that turn give way to whoever is walking
-        return [(group, since + t) for k in before[i] if not lanes[k].get("turn")
-                for group, since in stop_lines(k, ways[k].length, reach - t)]
-
+    stops = StopLines(lanes, ways)
     shapely.prepare(road)
     tree = shapely.STRtree(ways)
     seen, out = [], []
@@ -319,21 +306,22 @@ def painted_crossings(paint: list, road, traffic: dict) -> list[tuple]:
                 p, q = (np.array(ways[i].interpolate(max(t + d, 0.0)).coords[0]) for d in (-0.5, 0.5))
                 v = (q - p) / (np.linalg.norm(q - p) or 1.0)
                 if abs(u @ v) < 0.87:  # across it, not along
-                    found += stop_lines(int(i), t)
+                    found += stops.behind(int(i), t)
         if any(group is not None and since < AT_STOP for group, since in found):
             out.append((a, b, {group for group, _ in found}))
     return out
 
 
-def ped_signals(obstacles, road_surface, traffic: dict, walks: list, paint: list, poles: list,
+def ped_signals(obstacles, keep_clear, road_surface, traffic: dict, walks: list, paint: list, poles: list,
                 signs: list) -> tuple[list[float], list[int], int]:
     """A pedestrian signal by both ends of every lit crossing, facing back across the road at whoever waits there:
     first where the walk lines cross, then by the painted crosswalks that have none yet.
 
-    `traffic` is that of world.json, `paint` are the centrelines of the painted crosswalks, `poles` the vehicle signals
-    and `signs` what hangs on the walls, as in `trees`. Returns the posts, the group of the cars each one's crossing
+    Nothing stands in `obstacles` or `keep_clear`, but only the former hide a signal. `traffic` is that of world.json,
+    `paint` are the centrelines of the painted crosswalks, `poles` the vehicle signals and `signs` what hangs on the
+    walls, as in `trees`. Returns the posts, the group of the cars each one's crossing
     stops, and the number of ends with no room for one."""
-    spots = Spots(obstacles)
+    spots = Spots(shapely.union(obstacles, keep_clear))
     for x, z in np.reshape(poles, (-1, 3))[:, :2]:
         spots.add(x, z)
     groups = traffic["groups"]
