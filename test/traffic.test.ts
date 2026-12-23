@@ -80,6 +80,42 @@ describe('at the lights', () => {
   });
 });
 
+describe('a car that stops for someone', () => {
+  /** When a car going north and one going east enter the crossroads, with someone in the way of the first until t = 32. */
+  function entries(z: number): { north: number; east: number; stood: number } {
+    const traffic = new Traffic(crossroads(), 0);
+    const cars = [traffic.add(approach(0), 140, 0, 1, turning(0, 0)), traffic.add(approach(1), 141.5, 0, 1, turning(1, 0))];
+    const entered = [0, 0];
+    let stood = 0;
+    for (let time = 18; time < 60; time += 0.05) {
+      if (time < 32) traffic.person(-2, z);
+      traffic.update(0.05, time, { x: 0, z: 0 });
+      cars.forEach((car, arm) => {
+        if (!entered[arm] && car.lane.index !== approach(arm)) entered[arm] = time;
+      });
+      if (time > 30 && time < 32 && cars[0].speed < 0.05) stood = cars[0].lane.index;
+    }
+    return { north: entered[0], east: entered[1], stood };
+  }
+
+  it('short of the line gives up its way when its green ends, and waits for the next', () => {
+    const { north, east, stood } = entries(8);
+    expect(stood).toBe(approach(0));
+    // east has green from t = 26, north again from t = 52
+    expect(east).toBeGreaterThan(26);
+    expect(east).toBeLessThan(29);
+    expect(north).toBeGreaterThan(52);
+    expect(north).toBeLessThan(55);
+  });
+
+  it('in the junction keeps its way, and clears it before the others go', () => {
+    const { north, east, stood } = entries(4);
+    expect(stood).toBe(turning(0, 0));
+    expect(north).toBeLessThan(23);
+    expect(east).toBeGreaterThan(32);
+  });
+});
+
 describe('at a crossroads', () => {
   it('lets only one of two crossing cars in at a time where there are no lights', () => {
     const traffic = new Traffic(crossroads(150, false), 0);

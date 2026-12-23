@@ -461,6 +461,9 @@ export class Traffic {
     d = lane.length - car.s;
     let from = lane;
     car.yielding &&= v < 1;
+    // one that was let in but has stopped for somebody short of the line, all of it, asks again once its green is over
+    const stopped = v < 0.5 && car.accel <= 0;
+    if (stopped && route[0] && car.held[0] === route[0] && this.barred(car, lane, 0, this.through(car, 0), d)) this.withdraw(car);
     for (let i = 0; i < AHEAD && d < reach; i++) {
       const next = route[i];
       if (!next) break;
@@ -521,20 +524,23 @@ export class Traffic {
   }
 
   /**
-   * Whether `car`, `d` metres from the stop line at the end of `from`, may go by the turn lanes of its route from
-   * `first` to `last`. Only the first lights it comes to count: those further in are passed already.
+   * Whether the lights keep `car`, `d` metres from the stop line at the end of `from`, from the turn lanes of its route
+   * from `first` to `last`. Only the first lights it comes to count: those further in are passed already.
    */
-  private permit(car: Car, from: Lane, first: number, last: number, d: number, dt: number): boolean {
-    const v = car.speed;
+  private barred(car: Car, from: Lane, first: number, last: number, d: number): boolean {
     let at = from;
     for (let i = first + 1; !at.group && i < last; i += 2) at = car.route[i]!;
     const light = this.state(at);
-    if (light !== GREEN) {
-      const cannotStop = light === AMBER && (v * v) / (2 * AMBER_BRAKE) > d;
-      // one who has waited at the line for the oncoming traffic clears the junction as the lights change
-      const [offset, phase] = at.group as [number, number];
-      if (!cannotStop && !(car.yielding && redFor(this.time, offset, phase) < 2.5)) return false;
-    }
+    if (light === GREEN || (light === AMBER && (car.speed * car.speed) / (2 * AMBER_BRAKE) > d)) return false;
+    // one who has waited at the line for the oncoming traffic clears the junction as the lights change
+    const [offset, phase] = at.group as [number, number];
+    return !(car.yielding && redFor(this.time, offset, phase) < 2.5);
+  }
+
+  /** Whether `car` may go by those turn lanes now, for the lights and for everyone else. */
+  private permit(car: Car, from: Lane, first: number, last: number, d: number, dt: number): boolean {
+    const v = car.speed;
+    if (this.barred(car, from, first, last, d)) return false;
     for (let i = first; i <= last; i += 2) {
       const way = car.route[i]!;
       const conflict = this.conflicts(car, i === first ? from : car.route[i - 1]!, way, d);
@@ -683,7 +689,18 @@ export class Traffic {
       d += way.length + (car.route[i + 1]?.length ?? 0);
     }
     car.waited = 0;
-    car.yielding = false;
+  }
+
+  /** Gives up every way across a junction that `car` holds, and the room spoken for beyond. */
+  private withdraw(car: Car): void {
+    for (const way of car.held) {
+      way.holders.splice(way.holders.indexOf(car), 1);
+      const exit = way.next[0];
+      if (exit) exit.queue.splice(exit.queue.indexOf(car), 1);
+      // room spoken for that the nose never got to
+      if (exit && (car.lane === way || car.route.includes(way))) exit.reserved = Math.max(0, exit.reserved - car.length - GAP);
+    }
+    car.held.length = 0;
   }
 
   private advance(car: Car, dt: number, focus: Point): void {
@@ -715,6 +732,7 @@ export class Traffic {
       for (let i = 0; i < AHEAD - 1; i++) car.route[i] = car.route[i + 1];
       car.route[AHEAD - 1] = null;
       car.lane = next;
+      car.yielding = false;
       next.cars.push(car);
       // across the junction: it takes up its own room now
       if (lane.isTurn && car.held.includes(lane)) next.reserved = Math.max(0, next.reserved - car.length - GAP);
@@ -749,14 +767,7 @@ export class Traffic {
   }
 
   private remove(car: Car): void {
-    for (const way of car.held) {
-      way.holders.splice(way.holders.indexOf(car), 1);
-      const exit = way.next[0];
-      if (exit) exit.queue.splice(exit.queue.indexOf(car), 1);
-      // room spoken for that the nose never got to
-      if (exit && (car.lane === way || car.route.includes(way))) exit.reserved = Math.max(0, exit.reserved - car.length - GAP);
-    }
-    car.held.length = 0;
+    this.withdraw(car);
     car.lane.cars.splice(car.lane.cars.indexOf(car), 1);
     car.route.fill(null);
     car.behind.fill(null);
