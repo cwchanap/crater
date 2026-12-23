@@ -1,0 +1,40 @@
+/** The generated world of e2e/fixtureWorld.ts, loaded by the real loader with the network and image decoding stubbed. */
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { vi } from 'vitest';
+import { writeFixtureWorld } from '../e2e/fixtureWorld';
+import { loadWorld, type World } from '../src/world';
+
+export const BASE = 'world/';
+
+export type Files = Map<string, Uint8Array<ArrayBuffer>>;
+
+export function fixtureFiles(): Files {
+  const dir = mkdtempSync(join(tmpdir(), 'crater-world-'));
+  try {
+    writeFixtureWorld(dir);
+    return new Map(readdirSync(dir).map((name) => [name, new Uint8Array(readFileSync(join(dir, name)))]));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+/** Stands in for the web server and the image decoder; vi.unstubAllGlobals() takes both away. */
+export function serve(files: Files, respond: (name: string, data: Uint8Array<ArrayBuffer>) => Response = (_, d) => new Response(d)): void {
+  vi.stubGlobal('fetch', async (url: string) => {
+    const name = url.slice(BASE.length);
+    const data = files.get(name);
+    return data ? respond(name, data) : new Response(null, { status: 404 });
+  });
+  vi.stubGlobal('createImageBitmap', async () => ({ width: 64, height: 64 }));
+}
+
+export async function fixtureWorld(): Promise<World> {
+  serve(fixtureFiles());
+  try {
+    return await loadWorld(BASE, () => {});
+  } finally {
+    vi.unstubAllGlobals();
+  }
+}

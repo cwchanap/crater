@@ -1,0 +1,79 @@
+import { DirectionalLight, FogExp2, HemisphereLight, Mesh, Scene, Texture } from 'three';
+import { describe, expect, it } from 'vitest';
+import { createSharedUniforms } from '../src/shading';
+import { Sky } from '../src/sky';
+
+function sky(shadowSize = 1024) {
+  const scene = new Scene();
+  const uniforms = createSharedUniforms(new Texture(), { minX: -10, maxX: 10, minZ: -10, maxZ: 10 });
+  const made = new Sky(scene, uniforms, shadowSize);
+  const child = <T>(type: new (...args: never[]) => T): T => made.group.children.find((c) => c instanceof type) as T;
+  return {
+    sky: made,
+    scene,
+    uniforms,
+    fog: scene.fog as FogExp2,
+    dome: child(Mesh),
+    hemi: child(HemisphereLight),
+    sun: child(DirectionalLight),
+  };
+}
+
+describe('the sky', () => {
+  it('starts at night: thick haze the colour of the horizon, a dim moon that casts no shadows', () => {
+    const { sky: s, uniforms, fog, sun } = sky();
+    expect([s.time, uniforms.uNight.value]).toEqual(['night', 1]);
+    expect(fog.density).toBeCloseTo(0.00125);
+    expect(fog.color.getHex()).toBe(uniforms.uSkyHorizon.value.getHex());
+    expect([sun.intensity, sun.shadow.intensity, sun.shadow.autoUpdate]).toEqual([expect.closeTo(0.3), 0, false]);
+  });
+
+  it('turns to day at once when asked to: bright sun with shadows, thinner haze, blue above', () => {
+    const { sky: s, uniforms, fog, sun, hemi } = sky();
+    const [zenith, ground] = [uniforms.uSkyZenith.value.clone(), hemi.groundColor.clone()];
+    s.set('day', true);
+    expect([s.time, uniforms.uNight.value]).toEqual(['day', 0]);
+    expect(fog.density).toBeCloseTo(0.0007);
+    expect([sun.intensity, sun.shadow.intensity, sun.shadow.autoUpdate]).toEqual([expect.closeTo(2.7), 1, true]);
+    expect(hemi.intensity).toBeCloseTo(1.9);
+    expect(uniforms.uSkyZenith.value.b).toBeGreaterThan(zenith.b);
+    expect(hemi.groundColor.getHex()).not.toBe(ground.getHex());
+  });
+
+  it('otherwise fades there and back over a second or so, and stops on arrival', () => {
+    const { sky: s, uniforms } = sky();
+    s.set('day');
+    // the choice counts at once, the light follows
+    expect([s.time, uniforms.uNight.value]).toEqual(['day', 1]);
+    s.update(0.55, 0, 0);
+    expect(uniforms.uNight.value).toBeCloseTo(0.5);
+    s.update(5, 0, 0);
+    expect(uniforms.uNight.value).toBe(0);
+    s.set('night');
+    s.update(0.275, 0, 0);
+    expect(uniforms.uNight.value).toBeCloseTo(0.25);
+    s.update(5, 0, 0);
+    expect(uniforms.uNight.value).toBe(1);
+  });
+
+  it('carries the sun along with the player in whole shadow texels, so edges do not crawl', () => {
+    const { sky: s, sun } = sky(1024);
+    const texel = 140 / 1024;
+    s.update(0, 100.05, -33.3);
+    const { x, z } = sun.target.position;
+    expect([x / texel, z / texel]).toEqual([expect.closeTo(Math.round(x / texel)), expect.closeTo(Math.round(z / texel))]);
+    expect(Math.hypot(x - 100.05, z + 33.3)).toBeLessThan(texel);
+    // and stays in the same direction from there
+    const from = sun.position.clone().sub(sun.target.position);
+    expect(from.length()).toBeCloseTo(350);
+    expect(from.y).toBeGreaterThan(200);
+  });
+
+  it('can put the dome away underground while the lights stay', () => {
+    const { sky: s, dome, hemi, sun } = sky();
+    s.show(false);
+    expect([dome.visible, hemi.visible, sun.visible, s.group.visible]).toEqual([false, true, true, true]);
+    s.show(true);
+    expect(dome.visible).toBe(true);
+  });
+});

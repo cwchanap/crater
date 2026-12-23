@@ -1,6 +1,12 @@
-import { BufferAttribute, BufferGeometry } from 'three';
+import { BoxGeometry, BufferAttribute, BufferGeometry, Group, Mesh, MeshStandardMaterial, Texture, type MeshLambertMaterial } from 'three';
 import { describe, expect, it } from 'vitest';
-import { hinge } from '../src/player';
+import { CollisionWorld } from '../src/collision';
+import { Places } from '../src/places';
+import { hinge, Player, PLAYER_RADIUS, type MoveIntent } from '../src/player';
+import { createSharedUniforms } from '../src/shading';
+import type { StationData } from '../src/world';
+import { compile } from './shader.fixture';
+import { bounds, HALL_FLOOR, station, street as stairStreet } from './station.fixture';
 
 /** A leg hanging from the hip: a vertex above the knee, one well below it, both facing forwards. */
 function leg(): BufferGeometry {
@@ -27,5 +33,167 @@ describe('knees and elbows', () => {
     bend(0);
     expect(geometry.getAttribute('position').getY(1)).toBeCloseTo(-0.8);
     expect(geometry.getAttribute('position').getZ(1)).toBeCloseTo(0);
+  });
+});
+
+/** The parts of character.glb, each a box hanging from its joint. */
+function character(): Group {
+  const part = (name: string, y: number, length: number): Mesh => {
+    const mesh = new Mesh(new BoxGeometry(0.16, length, 0.16, 1, 4, 1).translate(0, -length / 2, 0), new MeshStandardMaterial());
+    mesh.name = name;
+    mesh.position.y = y;
+    return mesh;
+  };
+  return new Group().add(
+    part('body', 1.45, 0.55),
+    part('head', 1.75, 0.25),
+    part('arm_l', 1.39, 0.55),
+    part('arm_r', 1.39, 0.55),
+    part('leg_l', 0.9, 0.9),
+    part('leg_r', 0.9, 0.9),
+  );
+}
+
+const uniforms = createSharedUniforms(new Texture(), bounds);
+const nothing: StationData = { sheets: [], holes: [], walks: [], signs: [], areas: [] };
+/** A building whose south face is the line z = -10. */
+const town = new Places(new CollisionWorld([[10, -20, -20, 20, -20, 20, -10, -20, -10]], bounds), nothing);
+const still: MoveIntent = { x: 0, y: 0, run: false, jump: false };
+const DT = 1 / 60;
+
+function walker(places = town) {
+  const model = character();
+  const player = new Player(model, uniforms);
+  player.teleport(0, 0, 0, places);
+  const run = (seconds: number, intent: Partial<MoveIntent> = {}, heading = 0, locked = false): void => {
+    for (let frame = 0; frame < seconds / DT; frame++) player.update(DT, { ...still, ...intent }, heading, locked, places);
+  };
+  const part = (name: string): Mesh => model.getObjectByName(name) as Mesh;
+  return { player, model, run, part };
+}
+
+describe('the character', () => {
+  it('needs every part of its model, and wears one material that casts shadows', () => {
+    const model = character();
+    model.remove(model.getObjectByName('head')!);
+    expect(() => new Player(model, uniforms)).toThrow('character.glb has no node "head"');
+    const { model: whole, part } = walker();
+    const meshes = whole.children as Mesh[];
+    expect(meshes.every((m) => m.castShadow && m.material === part('body').material)).toBe(true);
+  });
+
+  it('is put down clear of walls, facing as told', () => {
+    const { player } = walker();
+    player.teleport(5, -10.1, 1, town);
+    expect(player.position.z).toBeCloseTo(-10 + PLAYER_RADIUS);
+    expect([player.yaw, player.speed, player.sheet, player.ground]).toEqual([1, 0, null, 0]);
+    expect(player.object.position.equals(player.position)).toBe(true);
+    // the model looks along +Z
+    expect(player.object.rotation.y).toBeCloseTo(1 + Math.PI);
+  });
+
+  it('walks where the keys point, seen from the camera, at walking or running pace', () => {
+    const { player, run } = walker();
+    run(2, { y: 1 });
+    expect(player.speed).toBeCloseTo(3.5, 1);
+    expect(player.position.z).toBeLessThan(-5);
+    expect(player.position.x).toBeCloseTo(0);
+    // camera turned to face west: forwards is -X
+    player.teleport(0, 0, 0, town);
+    run(2, { y: 1, run: true }, Math.PI / 2);
+    expect(player.speed).toBeCloseTo(8, 1);
+    expect(player.position.x).toBeLessThan(-10);
+    // two keys at once are no faster
+    player.teleport(0, 5, 0, town);
+    run(2, { x: 1, y: -1 });
+    expect(player.speed).toBeCloseTo(3.5, 1);
+    expect(player.position.x).toBeGreaterThan(3);
+    run(1);
+    expect(player.speed).toBeLessThan(0.01);
+  });
+
+  it('turns to face the way it goes, unless its facing is the camera, as in first person', () => {
+    const { player, run } = walker();
+    run(1, { x: 1 });
+    // east
+    expect(player.yaw).toBeCloseTo(-Math.PI / 2, 2);
+    run(1, { x: 1 }, 0.4, true);
+    expect(player.yaw).toBe(0.4);
+  });
+
+  it('stops at a wall', () => {
+    const { player, run } = walker();
+    run(5, { y: 1 });
+    expect(player.position.z).toBeCloseTo(-10 + PLAYER_RADIUS, 2);
+    expect(player.speed).toBeLessThan(0.05);
+  });
+
+  it('is moved out of the way when pushed, though not into a wall', () => {
+    const { player } = walker();
+    player.push(2, -30, town);
+    expect([player.position.x, player.position.z]).toEqual([expect.closeTo(2), expect.closeTo(-10 + PLAYER_RADIUS)]);
+    expect(player.object.position.equals(player.position)).toBe(true);
+  });
+
+  it('hops once, and not again before it has landed', () => {
+    const { player, run } = walker();
+    const heights: number[] = [];
+    player.update(DT, { ...still, jump: true }, 0, false, town);
+    for (let frame = 0; frame < 60; frame++) {
+      // Space pressed again on the way up and down
+      player.update(DT, { ...still, jump: frame === 10 || frame === 25 }, 0, false, town);
+      heights.push(player.hop);
+    }
+    const top = Math.max(...heights);
+    expect(top).toBeGreaterThan(0.4);
+    expect(top).toBeLessThan(0.7);
+    expect(heights.indexOf(top)).toBeLessThan(25);
+    expect([player.hop, player.position.y]).toEqual([0, 0]);
+    run(0.2, { jump: true });
+    expect(player.position.y).toBeGreaterThan(0.3);
+  });
+
+  it('swings its legs against each other while walking and settles when it stops', () => {
+    const { run, part } = walker();
+    const legs = (): number[] => [part('leg_l').rotation.x, part('leg_r').rotation.x];
+    let widest = 0;
+    for (let i = 0; i < 40; i++) {
+      run(0.05, { y: -1 });
+      const [left, right] = legs();
+      if (Math.abs(left) > 0.1) expect(Math.sign(left)).toBe(-Math.sign(right));
+      widest = Math.max(widest, Math.abs(left - right));
+    }
+    expect(widest).toBeGreaterThan(0.6);
+    run(3);
+    for (const angle of legs()) expect(angle).toBeCloseTo(0, 2);
+  });
+
+  it('goes nowhere in a frame without time', () => {
+    const { player, run } = walker();
+    run(1, { y: 1 });
+    const at = player.position.clone();
+    player.update(0, { ...still, y: 1 }, 0, false, town);
+    expect(player.speed).toBe(0);
+    expect(player.position.distanceTo(at)).toBe(0);
+  });
+
+  it('follows the stair down into the station, where the lamps there light it instead of the sky', () => {
+    const places = new Places(stairStreet(), station);
+    const { player, run, part } = walker(places);
+    const { uniforms: lighting } = compile(part('body').material as MeshLambertMaterial);
+    expect(lighting.uRoom.value).toBe(player.room.value);
+    player.teleport(-3, 1, 0, places);
+    expect(lighting.uIndoor.value).toBe(0);
+    let last = 0;
+    for (let i = 0; i < 100; i++) {
+      // the camera looks east
+      run(0.05, { y: 1 }, -Math.PI / 2);
+      expect(last - player.ground).toBeLessThan(0.3);
+      last = player.ground;
+    }
+    expect([player.sheet, player.ground, player.position.y]).toEqual([1, HALL_FLOOR, HALL_FLOOR]);
+    expect(lighting.uIndoor.value).toBe(1);
+    player.teleport(20, 0, 0, places, 1);
+    expect([player.sheet, player.ground]).toEqual([1, HALL_FLOOR]);
   });
 });

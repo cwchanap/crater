@@ -1,6 +1,6 @@
 import { Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
-import { CameraRig } from '../src/camera';
+import { CameraRig, type Surroundings } from '../src/camera';
 import { CollisionWorld, CoverMask } from '../src/collision';
 import { Places } from '../src/places';
 import { station, street as stairStreet } from './station.fixture';
@@ -98,5 +98,109 @@ describe('camera at the head of a stair', () => {
     rig.yaw = -Math.PI / 2;
     for (let frame = 0; frame < 180; frame++) rig.update(dt, player, 0, around);
     expect(player.x - rig.camera.position.x).toBeGreaterThan(4);
+  });
+});
+
+/** Nothing in the way of the camera but what a test puts there. */
+const openAir: Surroundings = {
+  raycast: () => 1,
+  wallDistance: (_x, _z, reach) => reach,
+  floor: () => 0,
+  ceiling: () => Infinity,
+  cap: Infinity,
+  reach: 18,
+  pivot: 1.6,
+  shoulder: 0.55,
+};
+
+describe('the camera in the hands of the player', () => {
+  const settled = (rig: CameraRig, around: Surroundings = openAir, player = new Vector3()): Vector3 => {
+    for (let frame = 0; frame < 120; frame++) rig.update(dt, player, 0, around);
+    return rig.camera.position;
+  };
+
+  it('turns with the look, but never over the top or under the feet', () => {
+    const rig = new CameraRig();
+    rig.look(0.5, 10);
+    expect([rig.yaw, rig.pitch]).toEqual([0.5, 1.3]);
+    rig.look(0.25, -10);
+    expect([rig.yaw, rig.pitch]).toEqual([0.75, -1.25]);
+  });
+
+  it('zooms by a share of the distance per step, within its limits', () => {
+    const rig = new CameraRig();
+    rig.zoom(1);
+    expect(rig.distance).toBeCloseTo(5.5 * Math.exp(0.12));
+    rig.zoom(100);
+    expect(rig.distance).toBe(18);
+    rig.zoom(-100);
+    expect(rig.distance).toBe(2);
+  });
+
+  it('sees wider on a tall screen', () => {
+    const rig = new CameraRig();
+    const fov = (width: number, height: number): number => {
+      rig.resize(width, height);
+      expect(rig.camera.aspect).toBe(width / height);
+      return rig.camera.fov;
+    };
+    expect(fov(1600, 900)).toBe(60);
+    expect(fov(810, 1000)).toBeCloseTo(64 / 0.9);
+    expect(fov(400, 900)).toBe(80);
+    expect(fov(990, 1000)).toBeCloseTo(64 / Math.sqrt(0.99));
+  });
+
+  it('stands behind the player, over their right shoulder when close', () => {
+    const rig = new CameraRig();
+    const near = settled(rig).clone();
+    expect(near.z).toBeGreaterThan(5);
+    expect(near.x).toBeCloseTo((0.55 * 5.5) / 7);
+    expect(rig.hidesPlayer).toBe(false);
+    rig.distance = 12;
+    expect(settled(rig).x).toBeCloseTo(0);
+  });
+
+  it('gives up the shoulder to a wall on that side, and comes close before one behind', () => {
+    const solid = (walls: number[][]): Surroundings => {
+      const world = new CollisionWorld(walls, bounds);
+      return { ...openAir, raycast: (...ray) => world.raycast(...ray) };
+    };
+    const beside = new CameraRig();
+    expect(settled(beside, solid([[10, 0.35, -20, 5, -20, 5, 20, 0.35, 20]])).x).toBeLessThan(0.1);
+    const behind = new CameraRig();
+    const at = settled(behind, solid([[10, -20, 0.7, 20, 0.7, 20, 5, -20, 5]]));
+    expect(at.z).toBeLessThan(0.7);
+    // too close to draw the player
+    expect(behind.hidesPlayer).toBe(true);
+  });
+
+  it('looks out of the eyes of the player in first person', () => {
+    const rig = new CameraRig();
+    rig.firstPerson = true;
+    rig.yaw = Math.PI / 2;
+    rig.pitch = 0.4;
+    rig.update(dt, new Vector3(3, -4, 7), 0, openAir);
+    expect(rig.camera.position.toArray()).toEqual([expect.closeTo(2.92), expect.closeTo(-4 + 1.62), expect.closeTo(7)]);
+    expect([rig.camera.rotation.x, rig.camera.rotation.y]).toEqual([0.4, Math.PI / 2]);
+    expect(rig.hidesPlayer).toBe(true);
+  });
+
+  it('stays above the floor looking up, and lets the player sink out of frame', () => {
+    const rig = new CameraRig();
+    rig.pitch = 1;
+    const at = settled(rig);
+    expect(at.y).toBeCloseTo(0.55);
+    expect(rig.camera.rotation.x).toBe(1);
+  });
+
+  it('held under a low ceiling, tips down to keep the player in frame', () => {
+    const rig = new CameraRig();
+    rig.pitch = -0.6;
+    const at = settled(rig, { ...openAir, ceiling: () => 3, cap: 3 });
+    expect(at.y).toBeLessThanOrEqual(3 + 1e-6);
+    // flatter than the look, aimed at the player
+    expect(rig.camera.rotation.x).toBeGreaterThan(-0.6);
+    expect(rig.camera.rotation.x).toBeLessThan(0);
+    expect(rig.camera.rotation.x).toBeCloseTo(-Math.atan2(at.y - 1.6, Math.hypot(at.x - (0.55 * 5.5) / 7, at.z)));
   });
 });
