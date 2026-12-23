@@ -19,10 +19,16 @@ The dev server listens on this machine only. To try it on a phone on the same ne
     bun run build:claude # the same site in dist-claude/, packed so a Claude artifact can host it
     bun run preview      # serve dist/ locally
     bun run test         # unit tests: collision, camera, yaw helpers, sign layout, crowd walking and fading, resolution
-    bun run test:browser # builds and drives the game in headless Chrome (CHROME=/path if not /usr/bin/google-chrome)
+    bun run test:e2e     # builds the game and plays it in headless Chromium (Playwright)
+    bun run lint         # ESLint
+    bun run format       # Prettier; format:check only reports
     bun run bench        # frame rate and hitches at every landmark on this computer (after bun run build)
 
 Keep the `run`: bare `bun test` and `bun build` are Bun's own test runner and bundler, not these scripts.
+
+The end-to-end tests need a browser once, `bunx playwright install chromium` (or point `CHROME=` at your own). They
+run on `public/world` if you have fetched it and on a small generated world otherwise; `FIXTURE=1` forces the latter.
+`bun install` sets up a pre-commit hook that lints and formats what you commit, and CI checks pull requests and `main`.
 
 `dist/` uses relative URLs, so it can be hosted from any folder. It has to be served over HTTP; opening
 `index.html` from disk does not work.
@@ -75,7 +81,8 @@ Source data that `dvc pull` did not bring is downloaded into `data/`.
 
 - `src/` the game, one module per concern. `main.ts` wires them together.
 - `tools/` the data and Blender pipeline.
-- `test/` unit tests and the browser smoke test.
+- `test/` unit tests.
+- `e2e/` end-to-end tests and the generated world they fall back on.
 
 `window.__crater` is a small hook for automated testing (`setPose`, `setTime`, `step`, `renderOnce`, `holdResolution`, `stats`,
 `stop`, `start`).
