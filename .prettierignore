@@ -1,0 +1,6 @@
+public/
+data/
+dist*/
+.dvc/
+bun.lock
+*.md
