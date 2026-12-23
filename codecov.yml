@@ -1,0 +1,9 @@
+# keep the target in step with the threshold in vite.config.ts
+coverage:
+  status:
+    project:
+      default:
+        target: 90%
+    patch:
+      default:
+        target: 90%

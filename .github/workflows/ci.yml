@@ -30,13 +30,25 @@ jobs:
   test:
     name: Unit tests
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      # signs in to Codecov, instead of an upload token
+      id-token: write
     steps:
       - uses: actions/checkout@v7
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version-file: package.json
       - run: bun install --frozen-lockfile
-      - run: bun run test
+      # fails below the threshold in vite.config.ts
+      - run: bun run test:coverage
+      - uses: codecov/codecov-action@v7
+        # a run that missed the threshold is the one whose report is wanted
+        if: ${{ !cancelled() }}
+        with:
+          use_oidc: true
+          files: coverage/lcov.info
+          disable_search: true
 
   e2e:
     name: E2E tests
