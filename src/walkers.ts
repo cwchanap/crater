@@ -336,8 +336,8 @@ export class Walkers {
     }
     // nobody stays in a wall, or strays off the pavement: close in on the line, fast but not in one jump
     const walled = this.collision.isInside(x, z);
-    if (walled || (!w.road && road.onLane?.(x, z))) {
-      const off = Math.hypot(w.dx, w.dz) + Math.abs(w.side);
+    const off = Math.hypot(w.dx, w.dz) + Math.abs(w.side);
+    if (off > 0 && (walled || (!w.road && road.onLane?.(x, z)))) {
       const keep = Math.max(Math.exp(-RETREAT * dt), walled ? 0 : 1 - (HURRY * dt) / off);
       w.side *= keep;
       w.dx *= keep;
