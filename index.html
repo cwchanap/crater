@@ -5,7 +5,10 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="theme-color" content="#05071a" />
     <title>新宿 Shinjuku · a walk</title>
-    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23f6f4ee'/%3E%3Crect y='20' width='32' height='6' fill='%238fc31f'/%3E%3C/svg%3E" />
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23f6f4ee'/%3E%3Crect y='20' width='32' height='6' fill='%238fc31f'/%3E%3C/svg%3E"
+    />
     <link rel="stylesheet" href="./src/style.css" />
   </head>
   <body>
@@ -32,8 +35,9 @@
 
       <div id="hint">
         <p class="keys">
-          <span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> walk</span><span><kbd>Shift</kbd> run</span><span><kbd>Space</kbd> hop</span>
-          <span>drag or click to look</span><span><kbd>V</kbd> view</span><span><kbd>N</kbd> day / night</span><span><kbd>M</kbd> places</span>
+          <span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> walk</span><span><kbd>Shift</kbd> run</span
+          ><span><kbd>Space</kbd> hop</span> <span>drag or click to look</span><span><kbd>V</kbd> view</span
+          ><span><kbd>N</kbd> day / night</span><span><kbd>M</kbd> places</span>
         </p>
         <p class="fingers">Left thumb walks (push far to run). Right thumb looks.</p>
       </div>
@@ -66,7 +70,17 @@
         <p class="kana" lang="ja">しんじゅく</p>
         <h1><span lang="ja">新宿</span></h1>
         <p class="latin">Shinjuku</p>
-        <div class="line" id="progress" role="progressbar" aria-label="Loading the city" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i id="progress-fill"></i><b>SJ</b></div>
+        <div
+          class="line"
+          id="progress"
+          role="progressbar"
+          aria-label="Loading the city"
+          aria-valuemin="0"
+          aria-valuemax="100"
+          aria-valuenow="0"
+        >
+          <i id="progress-fill"></i><b>SJ</b>
+        </div>
         <p class="neighbours" aria-hidden="true"><span lang="ja">← 西新宿</span><span lang="ja">歌舞伎町 →</span></p>
       </div>
       <p id="status" role="status">Loading the city…</p>

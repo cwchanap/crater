@@ -93,7 +93,10 @@ async function boot(): Promise<CraterDebug> {
   try {
     renderer = createRenderer(canvas);
   } catch (error) {
-    fail('This walk needs WebGL 2, which this browser or device does not offer.\nTry a current Chrome, Safari, Firefox or Edge with hardware acceleration on.', false);
+    fail(
+      'This walk needs WebGL 2, which this browser or device does not offer.\nTry a current Chrome, Safari, Firefox or Edge with hardware acceleration on.',
+      false,
+    );
     throw error;
   }
 
@@ -119,13 +122,7 @@ async function boot(): Promise<CraterDebug> {
 
   const first = data.landmarks[0];
   const [startX, startZ, startYaw] = first ? first.spawn : [0, 0, 0];
-  const signs = new Signs(
-    data.signs,
-    uniforms,
-    { pageSize: phone ? 1024 : 2048, maxPages: 12, anisotropy },
-    startX,
-    startZ,
-  );
+  const signs = new Signs(data.signs, uniforms, { pageSize: phone ? 1024 : 2048, maxPages: 12, anisotropy }, startX, startZ);
   scene.add(city.group, sky.group, player.object, props.group, crowd.group, signs.group, createBeacons(world.polygons, uniforms));
 
   const post = new Post(renderer, phone ? 2 : 4);
@@ -148,7 +145,12 @@ async function boot(): Promise<CraterDebug> {
   let movedOnce = false;
   let elapsed = 0;
 
-  const pose = (): Pose => ({ x: player.position.x, z: player.position.z, heading: rig.yaw, facing: rig.firstPerson ? rig.yaw : player.yaw });
+  const pose = (): Pose => ({
+    x: player.position.x,
+    z: player.position.z,
+    heading: rig.yaw,
+    facing: rig.firstPerson ? rig.yaw : player.yaw,
+  });
 
   const teleport = (x: number, z: number, yaw: number): void => {
     player.teleport(x, z, yaw, collision);
@@ -161,7 +163,11 @@ async function boot(): Promise<CraterDebug> {
     const at = collision.withRoomBehind(x, z, yaw, 4.5, PLAYER_RADIUS);
     teleport(at.x, at.z, yaw);
     // tall places are best met looking up
-    rig.pitch = clamp(Math.atan2(landmark.height * 0.45, Math.hypot(landmark.x - landmark.spawn[0], landmark.z - landmark.spawn[1]) + 10), -0.06, 0.6);
+    rig.pitch = clamp(
+      Math.atan2(landmark.height * 0.45, Math.hypot(landmark.x - landmark.spawn[0], landmark.z - landmark.spawn[1]) + 10),
+      -0.06,
+      0.6,
+    );
   };
   const hud = new Hud(data, world.minimap, travel);
 

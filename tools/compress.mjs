@@ -14,7 +14,10 @@ const io = new NodeIO()
   .registerExtensions(ALL_EXTENSIONS)
   .registerDependencies({ 'meshopt.encoder': MeshoptEncoder, 'meshopt.decoder': MeshoptDecoder });
 const document = await io.read(input);
-const chunks = document.getRoot().listNodes().filter((node) => node.getName().startsWith('buildings_'));
+const chunks = document
+  .getRoot()
+  .listNodes()
+  .filter((node) => node.getName().startsWith('buildings_'));
 for (const node of chunks) for (const primitive of node.getMesh().listPrimitives()) primitive.setAttribute('NORMAL', null);
 
 await document.transform(

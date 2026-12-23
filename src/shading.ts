@@ -107,10 +107,7 @@ export function patchMaterial(material: Material, uniforms: Record<string, { val
         }
         ${patch.vertex ?? ''}`,
       );
-    let fragment = shader.fragmentShader.replace(
-      '#include <common>',
-      `#include <common>\n${COMMON_GLSL}\n${patch.fragmentPars ?? ''}`,
-    );
+    let fragment = shader.fragmentShader.replace('#include <common>', `#include <common>\n${COMMON_GLSL}\n${patch.fragmentPars ?? ''}`);
     for (const [chunk, code] of Object.entries(patch.after)) {
       fragment = fragment.replace(`#include <${chunk}>`, `#include <${chunk}>\n${code}`);
     }

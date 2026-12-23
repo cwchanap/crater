@@ -1,14 +1,4 @@
-import {
-  BoxGeometry,
-  Color,
-  InstancedMesh,
-  Matrix4,
-  Mesh,
-  MeshStandardMaterial,
-  Object3D,
-  Texture,
-  Vector3,
-} from 'three';
+import { BoxGeometry, Color, InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, Object3D, Texture, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { NEAR, Props } from '../src/props';
 import { createSharedUniforms } from '../src/shading';

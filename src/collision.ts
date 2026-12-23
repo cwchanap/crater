@@ -130,9 +130,7 @@ export class CollisionWorld {
 
   /** True when a circle of radius r at (x, z) touches no footprint. */
   isClear(x: number, z: number, r: number): boolean {
-    return this.near(x - r, z - r, x + r, z + r).every(
-      (f) => !contains(f, x, z) && closestOnOutline(f, x, z).d >= r - EPS,
-    );
+    return this.near(x - r, z - r, x + r, z + r).every((f) => !contains(f, x, z) && closestOnOutline(f, x, z).d >= r - EPS);
   }
 
   /** Distance from (x, z) to the nearest wall, at most `reach`. Posts, pillars and kerbs are not walls. */

@@ -102,8 +102,21 @@ export class Walkers {
     if (this.points.length) {
       for (let i = 0; i < count; i++) {
         this.list.push({
-          walk: null, at: 0, dir: 1, s: 0, speed: 1.2, side: 0, x: 0, z: 0, yaw: 0,
-          phase: 0, pace: 1, dx: 0, dz: 0, size: 1, stride: 1.35,
+          walk: null,
+          at: 0,
+          dir: 1,
+          s: 0,
+          speed: 1.2,
+          side: 0,
+          x: 0,
+          z: 0,
+          yaw: 0,
+          phase: 0,
+          pace: 1,
+          dx: 0,
+          dz: 0,
+          size: 1,
+          stride: 1.35,
         });
       }
     }

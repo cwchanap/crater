@@ -98,13 +98,7 @@ export class Crowd {
   private readonly blobs: InstancedMesh;
   private readonly random = mulberry32(2024);
 
-  constructor(
-    models: Object3D,
-    walks: readonly number[][],
-    collision: CollisionWorld,
-    uniforms: SharedUniforms,
-    count: number,
-  ) {
+  constructor(models: Object3D, walks: readonly number[][], collision: CollisionWorld, uniforms: SharedUniforms, count: number) {
     const material = new MeshLambertMaterial({ vertexColors: true });
     patchMaterial(material, uniforms, {
       key: 'pedestrian',

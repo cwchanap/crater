@@ -3,8 +3,7 @@ export const clamp = (v: number, lo: number, hi: number): number => (v < lo ? lo
 const lerp = (a: number, b: number, t: number): number => a + (b - a) * t;
 
 /** Frame-rate independent exponential approach of `current` towards `target`. */
-export const damp = (current: number, target: number, rate: number, dt: number): number =>
-  lerp(current, target, 1 - Math.exp(-rate * dt));
+export const damp = (current: number, target: number, rate: number, dt: number): number => lerp(current, target, 1 - Math.exp(-rate * dt));
 
 /** Yaw 0 looks along -Z (north); positive yaw turns towards -X (west). */
 export const forwardFromYaw = (yaw: number): [x: number, z: number] => [-Math.sin(yaw), -Math.cos(yaw)];

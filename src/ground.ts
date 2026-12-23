@@ -2,17 +2,7 @@
 import { Color, MeshLambertMaterial } from 'three';
 import { patchMaterial, type SharedUniforms } from './shading';
 
-export const SURFACES = [
-  'road',
-  'sidewalk',
-  'marking',
-  'path',
-  'park',
-  'water',
-  'rail_deck',
-  'rail_track',
-  'concourse',
-] as const;
+export const SURFACES = ['road', 'sidewalk', 'marking', 'path', 'park', 'water', 'rail_deck', 'rail_track', 'concourse'] as const;
 
 export type Surface = (typeof SURFACES)[number];
 
