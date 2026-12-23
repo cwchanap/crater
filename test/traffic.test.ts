@@ -80,37 +80,50 @@ describe('at the lights', () => {
   });
 });
 
-describe('a car that stops for someone', () => {
-  /** When a car going north and one going east enter the crossroads, with someone in the way of the first until t = 32. */
-  function entries(z: number): { north: number; east: number; stood: number } {
+describe('a car let into the junction, then held up by someone on foot', () => {
+  /**
+   * When a car going north, `s` m along at `speed`, and one going east enter the crossroads. Until t = `until` someone
+   * is at `z(t)` in front of the first; `lane` is where that one is at the end of it.
+   */
+  function entries(
+    from: number,
+    until: number,
+    s: number,
+    speed: number,
+    z: (time: number) => number,
+  ): Record<'north' | 'east' | 'lane', number> {
     const traffic = new Traffic(crossroads(), 0);
-    const cars = [traffic.add(approach(0), 140, 0, 1, turning(0, 0)), traffic.add(approach(1), 141.5, 0, 1, turning(1, 0))];
+    const cars = [traffic.add(approach(0), s, speed, 1, turning(0, 0)), traffic.add(approach(1), 141.5, 0, 1, turning(1, 0))];
     const entered = [0, 0];
-    let stood = 0;
-    for (let time = 18; time < 60; time += 0.05) {
-      if (time < 32) traffic.person(-2, z);
+    let on = -1;
+    for (let time = from; time < 60; time += 0.05) {
+      if (time < until) {
+        traffic.person(-2, z(time));
+        on = cars[0].lane.index;
+      }
       traffic.update(0.05, time, { x: 0, z: 0 });
       cars.forEach((car, arm) => {
         if (!entered[arm] && car.lane.index !== approach(arm)) entered[arm] = time;
       });
-      if (time > 30 && time < 32 && cars[0].speed < 0.05) stood = cars[0].lane.index;
     }
-    return { north: entered[0], east: entered[1], stood };
+    return { north: entered[0], east: entered[1], lane: on };
   }
 
-  it('short of the line gives up its way when its green ends, and waits for the next', () => {
-    const { north, east, stood } = entries(8);
-    expect(stood).toBe(approach(0));
-    // east has green from t = 26, north again from t = 52
+  // north has green until t = 20 and red from t = 23, east green from t = 26, north again from t = 52
+  it.each([
+    ['standing', entries(18, 32, 140, 0, () => 8)],
+    ['walking ahead of it', entries(19.5, 26, 107, 12, (time) => 15 - 1.5 * (time - 19.5))],
+  ])('gives up its way when its green ends: someone %s', (_, { north, east, lane: on }) => {
+    expect(on).toBe(approach(0));
     expect(east).toBeGreaterThan(26);
     expect(east).toBeLessThan(29);
     expect(north).toBeGreaterThan(52);
     expect(north).toBeLessThan(55);
   });
 
-  it('in the junction keeps its way, and clears it before the others go', () => {
-    const { north, east, stood } = entries(4);
-    expect(stood).toBe(turning(0, 0));
+  it('keeps its way once inside, and clears it before the others go', () => {
+    const { north, east, lane: on } = entries(18, 32, 140, 0, () => 4);
+    expect(on).toBe(turning(0, 0));
     expect(north).toBeLessThan(23);
     expect(east).toBeGreaterThan(32);
   });
