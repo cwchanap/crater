@@ -388,7 +388,7 @@ _WALKING = (
 
 
 def _signal() -> None:
-    """A horizontal vehicle signal on its arm (green on the driver's left) and a pedestrian head on the pole."""
+    """A horizontal vehicle signal on its arm, green on the driver's left."""
     m, lit = Mesh(colors=True), _Lit(uvs=True)
     steel, case, back = linear((138, 143, 148)), linear((104, 112, 120)), linear((82, 88, 96))
     dark = linear((22, 24, 28))
@@ -406,20 +406,20 @@ def _signal() -> None:
 
     _bridge(m, housing(-0.08), housing(0.09), case, (False, True))
     _bridge(m, housing(-0.13, 0.05), housing(-0.08), back, (True, False))
-    # every lamp and figure glows, tagged so that the game can dim those that are off: 0 green, 1 amber, 2 red,
-    # 3 the walking figure, 4 the standing one
+    # every lamp glows, tagged so that the game can dim those that are off: 0 green, 1 amber, 2 red
     for tag, (x, rgb) in enumerate(((2.81, GO), (3.2, CAUTION), (3.59, STOP))):
-        _polygon(m, (x, 5.35), _disc(0.168), 0.096, dark)
-        _polygon(lit(rgb), (x, 5.35), _disc(0.14), 0.102, tag=tag)
+        _polygon(m, (x, 5.35), _disc(0.182), 0.096, dark)
+        _polygon(lit(rgb), (x, 5.35), _disc(0.155), 0.102, tag=tag)
         # a hood over the top half, longest at the crown, thick enough to read as a brow from the front
         arc = [(np.cos(t), np.sin(t), 0.17 + 0.12 * max(np.sin(t), 0.0)) for t in np.radians(np.linspace(-10, 190, 7))]
         for (ac, as_, az), (bc, bs, bz) in zip(arc, arc[1:]):
             def lip(radius, c, s, z):
                 return (x + radius * c, 5.35 + radius * s, z)
 
-            outer = [lip(0.18, ac, as_, 0.09), lip(0.18, bc, bs, 0.09), lip(0.18, bc, bs, bz), lip(0.18, ac, as_, az)]
-            inner = [lip(0.152, ac, as_, 0.09), lip(0.152, bc, bs, 0.09), lip(0.152, bc, bs, bz),
-                     lip(0.152, ac, as_, az)]
+            outer = [lip(0.194, ac, as_, 0.09), lip(0.194, bc, bs, 0.09), lip(0.194, bc, bs, bz),
+                     lip(0.194, ac, as_, az)]
+            inner = [lip(0.166, ac, as_, 0.09), lip(0.166, bc, bs, 0.09), lip(0.166, bc, bs, bz),
+                     lip(0.166, ac, as_, az)]
             m.face(outer, back)
             m.face(inner[::-1], dark)
             m.face([inner[3], outer[3], outer[2], inner[2]], back)
@@ -427,16 +427,24 @@ def _signal() -> None:
         rim = [(x + u, 5.35 + v, -0.13) for u, v in _disc(0.15, 8)]
         _bridge(m, [(x + u * 0.7, 5.35 + v * 0.7, -0.165) for u, v in _disc(0.15, 8)], rim, case, (True, False))
 
-    # pedestrian head: red standing figure over green walking one, held off the pole by two brackets
-    for y in (2.52, 2.96):
-        m.box((0, y, 0.12), (0.12, 0.06, 0.08), back, bottom=True)
-    m.box((0, 2.4, 0.2), (0.36, 0.7, 0.12), case, bottom=True)
-    for y, figure, rgb, tag in ((2.915, _STANDING, STOP, 4), (2.585, _WALKING, GO, 3)):
-        _quad(m, -0.135, 0.135, y - 0.135, y + 0.135, 0.263, dark)
-        for part in figure:
-            _polygon(lit(rgb), (0, y), part, 0.267, tag=tag)
-        m.box((0, y + 0.14, 0.29), (0.31, 0.022, 0.075), back, bottom=True)
     _join("signal", m.object("signal", paint(), smooth=50), *lit.objects("signal"))
+
+
+def _signal_ped() -> None:
+    """A pedestrian signal on its own post: a red standing figure over a green walking one, in two square lenses."""
+    m, lit = Mesh(colors=True), _Lit(uvs=True)
+    steel, case, back = linear((138, 143, 148)), linear((104, 112, 120)), linear((82, 88, 96))
+    m.tube((0, 0, 0), (0, 0.04, 0), 0.13, 0.12, 8, back)
+    m.tube((0, 0.04, 0), (0, 2.36, 0), 0.062, 0.055, 8, steel, caps=False)
+    m.box((0, 2.36, 0), (0.44, 0.82, 0.16), case, bottom=True)
+    # the figures, tagged like the vehicle lamps: 3 walking, 4 standing, each on a lens that glows dimly with it
+    for y, figure, rgb, tag in ((2.965, _STANDING, STOP, 4), (2.575, _WALKING, GO, 3)):
+        _polygon(lit(tuple(c * 2 // 5 for c in rgb)), (0, y), [(-0.18, -0.18), (0.18, -0.18), (0.18, 0.18), (-0.18, 0.18)],
+                 0.083, tag=tag)
+        for part in figure:
+            _polygon(lit(rgb), (0, y), [(u * 1.55, v * 1.55) for u, v in part], 0.087, tag=tag)
+        m.box((0, y + 0.18, 0.12), (0.4, 0.022, 0.08), back, bottom=True)
+    _join("signal_ped", m.object("signal_ped", paint(), smooth=50), *lit.objects("signal_ped"))
 
 
 def build_street_props() -> None:
@@ -446,3 +454,4 @@ def build_street_props() -> None:
     _lamp()
     _vending()
     _signal()
+    _signal_ped()

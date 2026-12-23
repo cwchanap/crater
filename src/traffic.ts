@@ -3,7 +3,7 @@
  * people. The whole fleet moves all the time, wherever the player is. vehicles.ts draws it.
  */
 import type { Point } from './collision';
-import { AMBER, GREEN, RED, redFor, signalState, untilGreen } from './lights';
+import { AMBER, GREEN, pedState, RED, redFor, signalState, untilGreen, WALK } from './lights';
 import { clamp, mulberry32, yawFromDirection } from './math';
 import { Network, type Lane } from './network';
 import type { TrafficData } from './world';
@@ -922,8 +922,9 @@ export class Traffic {
     const group = this.crossings[crossing * 4 + 3];
     const lit = group >= 0;
     if (lit) {
+      // only on the walking figure, and only with time to get across before the cars have green
       const [offset, phase] = this.groups[group];
-      if (redFor(this.time, offset, phase) < 1 || untilGreen(this.time, offset, phase) < duration + 0.5) return false;
+      if (pedState(this.time, offset, phase) !== WALK || untilGreen(this.time, offset, phase) < duration + 0.5) return false;
     }
     // with lights, only one who can no longer stop matters; without, anyone who would get there before we are over
     const within = lit ? 0 : duration + 1.5;

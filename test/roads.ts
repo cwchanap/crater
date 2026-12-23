@@ -10,6 +10,7 @@ export function street(before = 200, after = 200, group = 0): TrafficData {
     lanes: [lane([-before, 0, 0, 0], [1], group < 0 ? {} : { group }), lane([0, 0, 16, 0], [2], { turn: 0 }), lane([16, 0, 16 + after, 0])],
     groups: [[0, 0]],
     signals: [],
+    pedSignals: [],
     crossings: [],
   };
 }
@@ -97,6 +98,7 @@ export function crossroads(length = 150, lit = true): TrafficData {
       [0, 1],
     ],
     signals: [],
+    pedSignals: [],
     crossings: [],
   };
 }

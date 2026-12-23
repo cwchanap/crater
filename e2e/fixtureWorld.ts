@@ -195,7 +195,11 @@ function props(): Buffer {
     tree('tree_b_far'),
     part('lamp', 'glow_lamp', (s) => box(s, [-0.1, -0.1, 0.1, 0.1], 0, 4, [1, 0.8, 0.5], [0, 0])),
     part('vending', 'paint', (s) => box(s, [-0.5, -0.35, 0.5, 0.35], 0, 1.8, [0.8, 0.8, 0.8], [0, 0])),
-    part('signal', 'paint', (s) => box(s, [-0.1, -0.1, 0.1, 0.1], 0, 5, GREY, [0, 0])),
+    // TEXCOORD_0.x of a signal's lamps: 0 green, 1 amber, 2 red; 3 the walking and 4 the standing figure
+    part('signal', 'glow_signal', (s) => [0, 1, 2].forEach((lamp) => box(s, [lamp - 0.15, 0, lamp + 0.15, 0.2], 5, 5.3, GREEN, [lamp, 0]))),
+    part('signal_ped', 'glow_signal', (s) =>
+      [3, 4].forEach((lamp) => box(s, [-0.2, -0.1, 0.2, 0.1], lamp - 1, lamp - 0.6, GREEN, [lamp, 0])),
+    ),
     person,
     ...KINDS.flatMap(({ name, length, width, height }) =>
       [`car_${name}`, `car_${name}_far`].map((node) =>
@@ -305,17 +309,26 @@ const world: WorldData = {
     { t: '喫茶 テスト', x: 0, y: 3.5, z: -12, nx: 0, nz: 1, w: 4, h: 0.8, v: 0, c: 0 },
     { t: 'カラオケ', x: 8, y: 6, z: -12, nx: 0, nz: 1, w: 0.9, h: 3, v: 1, c: 4 },
   ],
-  props: { tree: [-10, 14, 1, 12, 16, 1], lamp: [-7, 10, 0], vending: [10, -11.5, 0], signal: [16, 2, 0] },
+  props: {
+    tree: [-10, 14, 1, 12, 16, 1],
+    lamp: [-7, 10, 0],
+    vending: [10, -11.5, 0],
+    signal: [16, 2, 0],
+    signal_ped: [2.3, 55.5, 0, -2.3, 63.5, Math.PI],
+  },
+  // the last one crosses the street, at its lights
   walks: [
     [-28, 10, 28, 10],
     [-28, -9, 28, -9],
+    [0, 46, 0, 72],
   ],
   // along the south edge, away from where the other tests walk; traffic keeps left
   traffic: {
     lanes: [...lanes(0, 58, BOUNDS.minX), ...lanes(3, 61, BOUNDS.maxX)],
     groups: [[0, 0]],
     signals: [0],
-    crossings: [],
+    pedSignals: [0, 0],
+    crossings: [2, 10.4, 16.6, 0],
   },
 };
 

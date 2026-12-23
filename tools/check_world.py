@@ -17,8 +17,9 @@ from common import PLAIN
 from grid import WalkGrid
 from meshes import Mesh
 from places import BLOCKED
+from scatter import lit_crossings, painted_crossings
 from shinjuku import LANDMARKS, OPEN_LINES, WALKABLE
-from streets import GRID, STREET_NAME, road_area, vehicle_roads
+from streets import GRID, STREET_NAME, crossing_lines, road_area, vehicle_roads
 from roadgraph import CARS
 
 GROUND_LAYERS = ["sidewalk", "road", "path", "park", "water", "concourse"]
@@ -28,7 +29,7 @@ VEHICLES = {"car_taxi": (4.4, 1.7, 1.75), "car_sedan": (4.5, 1.75, 1.45), "car_k
             "car_van": (4.7, 1.7, 2.0), "car_truck": (6.2, 2.0, 2.9), "car_bus": (10.5, 2.45, 3.0)}
 # triangle budgets: props are instanced by the thousand, and most trees are drawn as their `_far` stand-ins
 PROP_TRIANGLES = {"tree_a": 700, "tree_a_far": 120, "tree_b": 700, "tree_b_far": 120, "lamp": 300, "vending": 700,
-                  "signal": 600, **dict.fromkeys(VEHICLES, 1400), "car_bus": 1800,
+                  "signal": 600, "signal_ped": 200, **dict.fromkeys(VEHICLES, 1400), "car_bus": 1800,
                   **{f"{name}_far": 140 for name in VEHICLES}}
 PROP_NODES = sorted([*PROP_TRIANGLES, "person_a", "person_b", "person_c", "person_d"])
 CHARACTER_NODES = ["body", "head", "arm_l", "arm_r", "leg_l", "leg_r"]
@@ -180,7 +181,7 @@ def check_models() -> None:
     glowing = sorted({p["material"] for n in nodes.values() for p in n["primitives"] if p["material"].startswith("glow_")})
     check(len(glowing) >= 3, f"glow materials {glowing}")
     check_vehicles(nodes)
-    check_signal(nodes["signal"])
+    check_signals(nodes["signal"], nodes["signal_ped"])
     character = inspect("character.glb")["nodes"]
     joints = {n["name"]: n["translation"][1] for n in character}
     # crowd.ts swings the pedestrians' limbs about these heights
@@ -244,13 +245,20 @@ def check_vehicles(nodes: dict) -> None:
     check(not wrong["indicators"], f"left indicators are on +x, right ones on -x, front and rear {wrong['indicators']}")
 
 
-def check_signal(signal: dict) -> None:
-    """Glowing parts: 0 green, 1 amber, 2 red from the driver's left, 3 and 4 the figures on the pole."""
-    spans = {key: span for p in signal["primitives"] if p["material"].startswith("glow_")
-             for key, span in p.get("tags", {}).items()}
-    check(set(spans) == {f"{tag},0" for tag in range(5)}
-          and spans["0,0"][1] < spans["1,0"][0] and spans["1,0"][1] < spans["2,0"][0]
-          and all(abs(x) < 0.2 for key in ("3,0", "4,0") for x in spans[key]), "signal lamps and figures are tagged")
+def check_signals(vehicle: dict, pedestrian: dict) -> None:
+    """Glowing parts: 0 green, 1 amber, 2 red from the driver's left; 3 and 4 the figures, walking under standing."""
+    def lit(node: dict, field: str) -> dict:
+        return {key: span for p in node["primitives"] if p["material"].startswith("glow_")
+                for key, span in p.get(field, {}).items()}
+
+    spans = lit(vehicle, "tags")
+    check(set(spans) == {"0,0", "1,0", "2,0"}
+          and spans["0,0"][1] < spans["1,0"][0] and spans["1,0"][1] < spans["2,0"][0], "signal lamps are tagged")
+    spans = lit(pedestrian, "tags")
+    heights = {key: p["attributes"]["POSITION"] for p in pedestrian["primitives"] for key in p.get("tags", {})
+               if p["material"].startswith("glow_")}
+    check(set(spans) == {"3,0", "4,0"} and all(abs(x) < 0.2 for span in spans.values() for x in span)
+          and heights["3,0"]["max"][1] < heights["4,0"]["min"][1], "pedestrian figures are tagged, red over green")
 
 
 def check_images() -> None:
@@ -440,6 +448,44 @@ def check_traffic() -> None:
           f"cars drive on the left ({sum(sides)} of {len(sides)} samples on two-way roads)")
 
 
+def check_ped_signals(world: dict, obstacles) -> None:
+    """Pedestrian signals are on the pavement and face whoever waits across the road."""
+    posts = np.reshape(world["props"]["signal_ped"], (-1, 3))
+    shown, traffic = world["traffic"]["pedSignals"], world["traffic"]
+    check(len(shown) == len(posts) and all(g in range(len(traffic["groups"])) for g in shown),
+          f"{len(posts)} pedestrian signals, each with a light group")
+    roads = vehicle_roads()
+    road = road_area(roads)
+    shapely.prepare(road)
+    points = shapely.points(posts[:, :2])
+    on_road = int(shapely.dwithin(road, points, 0.2).sum())
+    near = int(shapely.dwithin(obstacles, points, 0.2).sum())
+    check(on_road == 0 and near == 0, f"{on_road} of them on the road, {near} against something solid")
+    timing = [tuple(traffic["groups"][g]) for g in shown]
+    facing = [(math.sin(yaw), math.cos(yaw)) for yaw in posts[:, 2]]
+    tree = shapely.STRtree(points)
+    odd = sum(np.dot(facing[i], facing[k]) > 0.8 and timing[i] != timing[k]
+              for i, k in tree.query(points, predicate="dwithin", distance=8.0).T) // 2
+    check(odd == 0, f"{odd} pairs of them side by side say different things")
+
+    def faced(end, far, lights: set) -> bool:
+        """Whether someone at `far` has a post by `end` that looks their way."""
+        u = (far - end) / np.linalg.norm(far - end)
+        return any(t in lights and math.dist(p[:2], end) < 10.0 and u @ f > 0.8 for p, f, t in zip(posts, facing, timing))
+
+    walked = [(a, b, {g}) for a, b, g in lit_crossings(world["walks"], traffic["crossings"], road)]
+    paint = crossing_lines(roads, shapely.STRtree([r.line for r in roads]))
+    for what, found, least in (("lit crossings of the walk lines", walked, 0.9),
+                               ("painted crosswalks at lit stop lines", painted_crossings(paint, road, traffic), 0.8)):
+        served = 0
+        for a, b, groups in found:
+            lights = {tuple(traffic["groups"][g]) for g in groups if g is not None}
+            served += faced(a, b, lights) and faced(b, a, lights)
+        check(len(found) > 100 and served > least * len(found),
+              f"{served} of {len(found)} {what} ({100 * served / max(len(found), 1):.1f} %) have a pedestrian signal "
+              "facing each end")
+
+
 def check_world() -> None:
     world = json.loads((OUT / "world.json").read_text())
     collision, obstacles = read_collision()
@@ -505,6 +551,7 @@ def check_world() -> None:
     for label, point in WALKABLE:
         nearest = grid.nearest_main(*point)
         check(grid.component(*nearest) == home and math.dist(nearest, point) < 8, f"{label} is walkable")
+    check_ped_signals(world, union)
     odd = [s["name"] for s in world["streets"] if ";" in s["name"] or not STREET_NAME.search(s["name"])]
     check(not odd, f"street names are names of streets {odd[:5]}")
     check(len(world["streets"]) > 20 and len(world["areas"]) >= 8, f"{len(world['streets'])} street lines")

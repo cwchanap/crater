@@ -151,6 +151,7 @@ def main() -> None:
 
     grid = WalkGrid(obstacles)
     marks = guide.landmarks(grid, layers["road"], gate)
+    solid = obstacle_union
     obstacle_union = shapely.union(obstacle_union, guide.view_clearance(marks, gate))
     marks += guide.station_landmarks(under.sheets)
     park = layers["park"]
@@ -158,14 +159,27 @@ def main() -> None:
                                                              for w in walk_lines]))
     surfaces = shapely.union_all([layers["road"], layers["water"], layers["path"], cut])
     poles, pole_groups = scatter.signals(obstacle_union, roads, layers["road"], network.approaches)
+    crossings = kerbs.crossings(network, walk_lines)
+    boards = places.sign_plans(signs)
+    # a signal that faces the walker matters more than the view: only the ground right at each spawn stays clear
+    ped_poles, ped_groups, ped_skipped = scatter.ped_signals(
+        shapely.union(solid, guide.view_clearance(marks, None, 1.5)), layers["road"],
+        {"lanes": lanes, "groups": network.groups, "crossings": crossings}, walk_lines,
+        streets.crossing_lines(roads, shapely.STRtree([r.line for r in roads])), poles, boards)
+    # everything else steers round their posts, and tree crowns round their heads
+    ped_points = shapely.points(np.reshape(ped_poles, (-1, 3))[:, :2])
+    ped_ground = shapely.union_all(shapely.buffer(ped_points, 0.8))
+    heads = [(p.buffer(0.3), scatter.PED_LOW, scatter.PED_TOP) for p in ped_points]
+    clear = shapely.union(obstacle_union, ped_ground)
     props = {
-        "tree": scatter.trees(shapely.union(obstacle_union, deck), roads, surfaces, park, paths,
-                              in_the_way, places.sign_plans(signs)),
-        "lamp": scatter.lamps(obstacle_union, roads, layers["road"]),
-        "vending": scatter.vending(obstacle_union, edges, layers["road"]),
+        "tree": scatter.trees(shapely.union(clear, deck), roads, surfaces, park, paths, in_the_way, boards + heads),
+        "lamp": scatter.lamps(clear, roads, layers["road"]),
+        "vending": scatter.vending(clear, edges, layers["road"]),
         "signal": poles,
+        "signal_ped": ped_poles,
     }
     log("props: " + ", ".join(f"{k} {len(v) // 3}" for k, v in props.items()))
+    log(f"pedestrian signals: no room at {ped_skipped} ends of crossings")
 
     world = {
         "bounds": {"minX": BOUNDS[0], "maxX": BOUNDS[2], "minZ": BOUNDS[1], "maxZ": BOUNDS[3]},
@@ -176,8 +190,8 @@ def main() -> None:
         "signs": signs,
         "props": props,
         "walks": walk_lines,
-        "traffic": {"lanes": lanes, "groups": network.groups, "signals": pole_groups,
-                    "crossings": kerbs.crossings(network, walk_lines)},
+        "traffic": {"lanes": lanes, "groups": network.groups, "signals": pole_groups, "pedSignals": ped_groups,
+                    "crossings": crossings},
     }
 
     write_json(WORK / "city.json", {
