@@ -275,9 +275,11 @@ export class Traffic {
     return car;
   }
 
-  /** False where a long vehicle would have to take a turn it swings badly through. */
+  /** False for a turn that a long vehicle swings badly through, and for a road that ends in nothing else. */
   private fits(car: Car, lane: Lane): boolean {
-    return car.length < LONG || lane.radius >= WIDE_TURN || !lane.turn;
+    if (car.length < LONG) return true;
+    if (lane.isTurn) return !lane.turn || lane.radius >= WIDE_TURN;
+    return !lane.next.length || lane.next.some((n) => this.fits(car, n));
   }
 
   private choose(car: Car, from: Lane): Lane | null {
@@ -606,7 +608,8 @@ export class Traffic {
         for (const a of y.prev) {
           if (this.coming(car, a, y, 0, 0)) {
             first = true;
-            car.yielding = car.speed < 1;
+            // it is the one at the line that may still clear the junction, not those behind it
+            car.yielding = car.speed < 1 && car.lane.cars[0] === car && car.lane.length - car.s < STOP_SHORT + 2;
           }
         }
       }
