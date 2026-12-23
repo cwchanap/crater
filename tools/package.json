@@ -2,7 +2,7 @@
   "name": "crater-pipeline",
   "private": true,
   "type": "module",
-  "description": "Node dependencies of the asset pipeline (meshopt compression and GLB inspection).",
+  "description": "JavaScript dependencies of the asset pipeline (meshopt compression and GLB inspection).",
   "dependencies": {
     "@gltf-transform/core": "4.5.1",
     "@gltf-transform/extensions": "4.5.1",

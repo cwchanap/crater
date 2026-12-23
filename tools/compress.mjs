@@ -1,4 +1,4 @@
-// Meshopt-compress city.glb. Usage: node compress.mjs in.glb out.glb
+// Meshopt-compress city.glb. Usage: bun compress.mjs in.glb out.glb
 //
 // The building chunks lose their normals: the game shades them flat. Only their positions, the other normals and the
 // colours are quantised. UVs stay float32 (metres up to hundreds

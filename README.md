@@ -6,21 +6,23 @@ are built with Blender's Python module.
 
 ## Run it
 
-Needs Node 20.19+ or 22.12+, and a browser with WebGL 2. The world files are not in git: fetch them first, see
-[Assets](#assets-dvc).
+Needs [Bun](https://bun.com) 1.4 or newer, and a browser with WebGL 2. The world files are not
+in git: fetch them first, see [Assets](#assets-dvc).
 
-    npm i
-    npm run dev          # http://127.0.0.1:5173
+    bun install
+    bun run dev          # http://127.0.0.1:5173
 
 The dev server listens on this machine only. To try it on a phone on the same network, use
-`npm run dev -- --host`.
+`bun run dev --host`.
 
-    npm run build        # typecheck, then a static site in dist/
-    npm run build:claude # the same site in dist-claude/, packed so a Claude artifact can host it
-    npm run preview      # serve dist/ locally
-    npm test             # unit tests: collision, camera, yaw helpers, sign layout, crowd walking and fading, resolution
-    npm run test:browser # builds and drives the game in headless Chrome (CHROME=/path if not /usr/bin/google-chrome)
-    npm run bench        # frame rate and hitches at every landmark on this computer (after npm run build)
+    bun run build        # typecheck, then a static site in dist/
+    bun run build:claude # the same site in dist-claude/, packed so a Claude artifact can host it
+    bun run preview      # serve dist/ locally
+    bun run test         # unit tests: collision, camera, yaw helpers, sign layout, crowd walking and fading, resolution
+    bun run test:browser # builds and drives the game in headless Chrome (CHROME=/path if not /usr/bin/google-chrome)
+    bun run bench        # frame rate and hitches at every landmark on this computer (after bun run build)
+
+Keep the `run`: bare `bun test` and `bun build` are Bun's own test runner and bundler, not these scripts.
 
 `dist/` uses relative URLs, so it can be hosted from any folder. It has to be served over HTTP; opening
 `index.html` from disk does not work.
@@ -66,7 +68,7 @@ The files in `public/world/` are generated; their format is the contract in [doc
     PYTHON=/path/to/python tools/build.sh
     python tools/build_world.py models   # only the street props and people, in a second
 
-This needs Python 3.13 with `tools/requirements.txt` (which includes Blender as the `bpy` module) and Node 22.
+This needs Python 3.13 with `tools/requirements.txt` (which includes Blender as the `bpy` module) and Bun.
 Source data that `dvc pull` did not bring is downloaded into `data/`.
 
 ## Layout

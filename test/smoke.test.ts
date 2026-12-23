@@ -1,6 +1,6 @@
 /**
  * Drives the production build in headless Chrome with real key presses. Slow without a GPU, so it
- * only runs on request: `npm run test:browser`.
+ * only runs on request: `bun run test:browser`.
  */
 import { readFileSync } from 'node:fs';
 import { chromium, type Browser, type Page } from 'playwright-core';

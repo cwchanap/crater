@@ -1,4 +1,4 @@
-// Decode a GLB (meshopt included) and print per-node facts as JSON. Usage: node inspect.mjs file.glb
+// Decode a GLB (meshopt included) and print per-node facts as JSON. Usage: bun inspect.mjs file.glb
 import { NodeIO } from '@gltf-transform/core';
 import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
 import { MeshoptDecoder } from 'meshoptimizer';

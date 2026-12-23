@@ -3,12 +3,13 @@
   "private": true,
   "version": "0.1.0",
   "type": "module",
+  "packageManager": "bun@1.4.5",
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
-    "build:claude": "tsc --noEmit && vite build --mode claude --outDir dist-claude && node scripts/pack-claude.mjs",
+    "build:claude": "tsc --noEmit && vite build --mode claude --outDir dist-claude && bun scripts/pack-claude.mjs",
     "preview": "vite preview",
-    "bench": "node scripts/bench.mjs",
+    "bench": "bun scripts/bench.mjs",
     "test": "vitest run",
     "test:browser": "SMOKE=1 vitest run test/smoke.test.ts --testTimeout=180000 --hookTimeout=300000"
   },
