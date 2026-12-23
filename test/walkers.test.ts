@@ -124,6 +124,18 @@ describe('pedestrians at a kerb', () => {
     expect(furthest).toBeLessThan(0.15);
   });
 
+  it('stays put where the walk itself touches a lane and no time has passed', () => {
+    let touching = false; // nobody appears on a lane
+    const walkers = new Walkers([walk], open, 1, undefined, { ...road, onLane: () => touching });
+    walkers.update(DT, looking, nobody);
+    const [w] = walkers.list;
+    expect(w.walk).not.toBeNull();
+    Object.assign(w, { side: 0, dx: 0, dz: 0 });
+    touching = true;
+    walkers.update(0, looking, nobody);
+    expect([w.x, w.z, w.side, w.dx, w.dz].every(Number.isFinite)).toBe(true);
+  });
+
   it('holds back in the road rather than walking into a car', () => {
     // one stands across the walk, over the near half of the carriageway
     const car = (z: number): boolean => Math.abs(z + 4) < 1.5;

@@ -144,12 +144,12 @@ def trim_ends(ways: list[Way], cluster: dict, roads: list[Road]) -> None:
             across = [area for v, area in arms[cluster[node]] if axis_gap(u, v) > TURN]
             if across:
                 across = shapely.union_all(across)
-                half = max(abs(o) for o in way.breaks[0][2]) + 1.0
+                half = max(abs(o) for o in way.breaks[0 if is_tail else -1][2]) + 1.0
                 clear = 30.0
                 for s in np.arange(0.0, min(30.0, way.length), 0.5):
                     side = left_of(heading(pts, s)) * half
                     p = at(pts, s)
-                    oneway_or_right = -side if len(way.breaks[0][2]) > 1 else np.zeros(2)
+                    oneway_or_right = -side if way.lanes > 1 else np.zeros(2)
                     if not across.intersects(shapely.LineString([p + oneway_or_right, p + side])):
                         clear = s + 1.0
                         break
