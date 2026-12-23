@@ -49,7 +49,7 @@ def _forward(u) -> np.ndarray:
 
 
 def _wave(p, axis) -> float:
-    return round(float(p @ axis) / WAVE % CYCLE, 1)
+    return round(float(p @ axis) / WAVE % CYCLE, 1) % CYCLE
 
 
 def _lights(ways, cluster, moves, where, signals, held, alone) -> tuple[list[Junction], list, dict]:

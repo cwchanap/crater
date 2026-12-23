@@ -105,7 +105,7 @@ export function crossroads(length = 150, lit = true): TrafficData {
 export function overlap(a: Car, b: Car): number {
   const x = b.x - a.x;
   const z = b.z - a.z;
-  if (Math.abs(x) + Math.abs(z) > (a.length + b.length) / 2 + 3) return 0;
+  if (Math.hypot(x, z) > (a.length + b.length) / 2 + 3) return 0;
   let least = Infinity;
   for (const [ux, uz] of [
     [a.dx, a.dz],
