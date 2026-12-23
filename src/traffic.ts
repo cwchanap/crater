@@ -3,7 +3,7 @@
  * people. The whole fleet moves all the time, wherever the player is. vehicles.ts draws it.
  */
 import type { Point } from './collision';
-import { AMBER, GREEN, pedState, RED, redFor, signalState, untilGreen, WALK } from './lights';
+import { AMBER, CYCLE, GREEN, pedState, RED, redFor, signalState, untilGreen, WALK } from './lights';
 import { clamp, mulberry32, yawFromDirection } from './math';
 import { Network, type Lane } from './network';
 import type { TrafficData } from './world';
@@ -590,7 +590,8 @@ export class Traffic {
         return true;
       }
     }
-    // where lanes merge, one that has waited a moment goes first
+    // where lanes merge, one that has waited a moment goes first; after a long wait also while its own light is red, or
+    // shorter cars fill the way ahead of a bus again every time
     for (const c of way.merges) {
       const claim = c.claim;
       if (
@@ -600,7 +601,7 @@ export class Traffic {
         claim.route.includes(c) &&
         claim.waited > 1 &&
         claim.waited > car.waited &&
-        this.time - claim.refused < 0.2
+        this.time - claim.refused < (claim.waited > PATIENCE ? CYCLE : 0.2)
       ) {
         return true;
       }
