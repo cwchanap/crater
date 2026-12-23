@@ -1,9 +1,11 @@
 /**
  * A tiny stand-in for public/world/ (the contract in docs/design.md), for machines that have not fetched the real
- * one, such as CI: flat ground, a few box buildings to walk into, three places and one of most other things.
+ * one, such as CI: flat ground, a few box buildings to walk into, three places, a street
+ * with cars and lights, and one of most other things.
  */
 import { mkdirSync, writeFileSync } from 'node:fs';
-import type { Landmark, WorldData } from '../src/world';
+import { KINDS } from '../src/traffic';
+import type { LaneData, Landmark, WorldData } from '../src/world';
 
 type Vec = [number, number, number];
 type Rect = [x0: number, z0: number, x1: number, z1: number];
@@ -187,6 +189,11 @@ function props(): Buffer {
     part('vending', 'paint', (s) => box(s, [-0.5, -0.35, 0.5, 0.35], 0, 1.8, [0.8, 0.8, 0.8], [0, 0])),
     part('signal', 'paint', (s) => box(s, [-0.1, -0.1, 0.1, 0.1], 0, 5, GREY, [0, 0])),
     person,
+    ...KINDS.flatMap(({ name, length, width, height }) =>
+      [`car_${name}`, `car_${name}_far`].map((node) =>
+        part(node, 'paint', (s) => box(s, [-width / 2, -length / 2, width / 2, length / 2], 0.3, height, [0.8, 0.8, 0.8], [0, 0])),
+      ),
+    ),
   ]);
 }
 
@@ -205,6 +212,16 @@ function character(): Buffer {
 
 function place(id: string, x: number, z: number, height: number, spawn: Vec): Landmark {
   return { id, name: `Test ${id}`, nameJa: '試験', x, z, height, spawn };
+}
+
+/** A lane up to a stop line, on across the junction and away from it, all along `z`. `first` is its place in the list. */
+function lanes(first: number, z: number, from: number): LaneData[] {
+  const stop = Math.sign(from) * 6;
+  return [
+    { p: [from, z, stop, z], v: 11, next: [first + 1], group: 0 },
+    { p: [stop, z, -stop, z], v: 11, next: [first + 2], turn: 0 },
+    { p: [-stop, z, -from, z], v: 11, next: [] },
+  ];
 }
 
 const world: WorldData = {
@@ -227,6 +244,13 @@ const world: WorldData = {
     [-28, 10, 28, 10],
     [-28, -9, 28, -9],
   ],
+  // along the south edge, away from where the other tests walk; traffic keeps left
+  traffic: {
+    lanes: [...lanes(0, 58, BOUNDS.minX), ...lanes(3, 61, BOUNDS.maxX)],
+    groups: [[0, 0]],
+    signals: [0],
+    crossings: [],
+  },
 };
 
 export function writeFixtureWorld(dir: string): void {
