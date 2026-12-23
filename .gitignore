@@ -1,7 +1,11 @@
 node_modules/
 dist/
 dist-claude/
+dist-e2e/
 /data/work/
 __pycache__/
 *.pyc
 /public
+/e2e/.world/
+/test-results/
+/playwright-report/
