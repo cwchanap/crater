@@ -14,6 +14,9 @@ interface Stats {
   camera: [number, number, number];
   calls: number;
   triangles: number;
+  cars: number;
+  carsDrawn: number;
+  carsRescued: number;
 }
 
 /** Every test also fails if its page logs or throws an error. */
@@ -200,14 +203,21 @@ test('orbits on mouse drag and zooms on the wheel', async ({ page }) => {
   await expect.poll(async () => (await step(page, 0.2), reach(await stats(page)))).toBeLessThan(reach(turned) - 0.5);
 });
 
-test('draws the scene', async ({ page }) => {
+test('draws the scene and its traffic', async ({ page }) => {
   await enter(page);
+  // across the avenue from the Kabukicho gate, or facing the fixture's street
+  const pose = FIXTURE ? [10, 50, Math.PI] : readWorld<WorldData>('world.json').landmarks[0].spawn;
+  await page.evaluate(([x, z, yaw]) => window.__crater.setPose(x, z, yaw), pose);
+  await step(page, 10);
   await page.evaluate(() => window.__crater.renderOnce());
-  const { calls, triangles } = await stats(page);
-  // the street props are few triangles but 3 draw calls of the fixture's 27
-  expect(calls).toBeGreaterThan(FIXTURE ? 25 : 20);
+  const { calls, triangles, cars, carsDrawn, carsRescued } = await stats(page);
+  // the street props are few triangles but 2 draw calls of the fixture's 32
+  expect(calls).toBeGreaterThan(FIXTURE ? 30 : 20);
   // a missing city, or missing people, fails here
   expect(triangles).toBeGreaterThan(FIXTURE ? 25_000 : 100_000);
+  expect(cars).toBeGreaterThan(FIXTURE ? 5 : 100);
+  expect(carsDrawn).toBeGreaterThan(0);
+  expect(carsRescued).toBe(0);
 });
 
 // `base`, not `test`: this page is meant to log errors
