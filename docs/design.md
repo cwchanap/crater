@@ -168,7 +168,7 @@ works out where a car can go (`tools/traffic.py`, with `roadgraph` for the netwo
   `tools/check_world.py` counts how many crossings of either kind have one facing each end).
 - `crossings`: where a walk line runs over a carriageway: the walk's index, metres along it where the carriageway starts
   and ends, and the group of the cars it stops (-1: none, look before you cross), four numbers each. Two lit stretches
-  of one walk with the same timing and only a median between them (under 12 m) are one, so that nobody is left standing
+  of one walk with the same timing and only a median between them (under 12 m, straight on, 40 m in all at most) are one, so that nobody is left standing
   on it (`tools/kerbs.py`).
 - Lanes only begin (no lane leads there) and end (`next` is empty) at the edge of the play area. The network is closed:
   a car that leaves comes back in at another edge.

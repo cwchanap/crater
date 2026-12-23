@@ -21,6 +21,8 @@ WIDE = 25.0
 NEAR = 1.0
 # a lane's stop line may be drawn this far short of the crosswalk it is for
 SHORT = 3.0
+# cars that turn have not begun to this soon after their stop line, and a crosswalk here is still at it
+AT_STOP = 10.0
 
 
 class StopLines:
@@ -35,7 +37,10 @@ class StopLines:
 
     def behind(self, i: int, t: float, reach: float = 60.0) -> list:
         """(group, metres since its stop line) of the cars that go straight on to `t` metres along lane `i`; the group
-        is None where no light within `reach` held them. Those that turn give way to whoever is walking."""
+        is None where no light within `reach` held them. Those that turn give way to whoever is walking, and are left
+        out once they have begun to."""
+        if self.lanes[i].get("turn") and t >= AT_STOP:
+            return []
         if "group" in self.lanes[i] and self.ways[i].length - t < SHORT:
             return [(self.lanes[i]["group"], 0.0)]
         if t >= reach or not self.before[i]:

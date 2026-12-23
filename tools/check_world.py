@@ -249,18 +249,26 @@ def check_vehicles(nodes: dict) -> None:
 
 def check_signals(vehicle: dict, pedestrian: dict) -> None:
     """Glowing parts: 0 green, 1 amber, 2 red from the driver's left; 3 and 4 the figures, walking under standing."""
-    def lit(node: dict, field: str) -> dict:
-        return {key: span for p in node["primitives"] if p["material"].startswith("glow_")
-                for key, span in p.get(field, {}).items()}
+    def lit(node: dict, span) -> dict:
+        """tag -> (min, max) of `span(part, tag)` over all glowing parts with that tag."""
+        found: dict[str, list] = {}
+        for p in node["primitives"]:
+            for key in p.get("tags", {}) if p["material"].startswith("glow_") else ():
+                found.setdefault(key, []).extend(span(p, key))
+        return {key: (min(values), max(values)) for key, values in found.items()}
 
-    spans = lit(vehicle, "tags")
+    def widths(p, key):
+        return p["tags"][key]
+
+    def heights(p, key):
+        return [p["attributes"]["POSITION"][end][1] for end in ("min", "max")]
+
+    spans = lit(vehicle, widths)
     check(set(spans) == {"0,0", "1,0", "2,0"}
           and spans["0,0"][1] < spans["1,0"][0] and spans["1,0"][1] < spans["2,0"][0], "signal lamps are tagged")
-    spans = lit(pedestrian, "tags")
-    heights = {key: p["attributes"]["POSITION"] for p in pedestrian["primitives"] for key in p.get("tags", {})
-               if p["material"].startswith("glow_")}
+    spans, levels = lit(pedestrian, widths), lit(pedestrian, heights)
     check(set(spans) == {"3,0", "4,0"} and all(abs(x) < 0.2 for span in spans.values() for x in span)
-          and heights["3,0"]["max"][1] < heights["4,0"]["min"][1], "pedestrian figures are tagged, red over green")
+          and levels["3,0"][1] < levels["4,0"][0], "pedestrian figures are tagged, red over green")
 
 
 def check_images() -> None:
@@ -438,10 +446,9 @@ def check_traffic() -> None:
     for w, a, b, g in spans:
         stretch = substring(shapely.LineString(np.reshape(walks[w], (-1, 2))), a, b)
         for i in near_lanes.query(stretch, predicate="intersects") if g >= 0 else ():
-            if not lanes[i].get("turn"):
-                for p in shapely.get_coordinates(stretch.intersection(lines[i])):
-                    astray += any(k is not None and groups[k] != groups[g]
-                                  for k, _ in held.behind(int(i), lines[i].project(shapely.Point(p))))
+            for p in shapely.get_coordinates(stretch.intersection(lines[i])):
+                astray += any(k is not None and groups[k] != groups[g]
+                              for k, _ in held.behind(int(i), lines[i].project(shapely.Point(p))))
     check(astray == 0, f"{astray} places where cars come over a lit crossing from a stop line with other lights")
 
     sides = []
