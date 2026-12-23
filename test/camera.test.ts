@@ -72,6 +72,17 @@ describe('camera at the head of a stair', () => {
     expect(y).toBeGreaterThan(1.05);
   });
 
+  it('stays inside the stair where it looks across it at a wall further down', () => {
+    const stair = new Places(stairStreet(), station);
+    const player = new Vector3(4.2, -2.1, 0.36);
+    const rig = new CameraRig();
+    rig.yaw = (58 * Math.PI) / 180;
+    rig.pitch = 0.3;
+    for (let frame = 0; frame < 120; frame++) rig.update(dt, player, 0, stair.surroundings(0, player, player.y));
+    // the south wall stands at z 2
+    expect(rig.camera.position.z).toBeLessThan(2);
+  });
+
   it('has none while it turns either, and has its distance again afterwards', () => {
     const stair = new Places(stairStreet(), station);
     const player = new Vector3(0.9, -0.45, 1);

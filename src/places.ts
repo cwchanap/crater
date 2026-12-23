@@ -22,16 +22,12 @@ const HAIR = 0.15;
 const SEAM = 0.5;
 /** Walls are lines in station.json: this is half the thickness they are given. */
 const HALF_WALL = 0.05;
-/**
- * A wall stops those whose floor is this near the one it stands on, so that a flight passing over or under it goes
- * free. A long sloping wall is cut into lengths that climb at most RUN.
- */
-const WALL_REACH = 1;
+/** A long sloping wall is cut into lengths that climb at most this, so that each is a part of one level. */
 const RUN = 0.4;
 /** m: no closed outline wider than this is a pillar. */
 const PILLAR = 4;
-/** Higher than anything, so a wall blocks at every depth. */
-const WALL_HEIGHT = 100;
+/** What is solid over a wall: it goes on up through the ceiling, though never above the street. */
+const SLAB = 1;
 /** The camera stays this far under a ceiling: on a stair the drawn one dips a little below the sheet's headroom. */
 const UNDER = 0.4;
 /** The drawn steps of a stair stand up to this far over the floor walked on. */
@@ -58,15 +54,20 @@ export function inRing(ring: readonly number[], x: number, z: number): boolean {
 }
 
 /**
- * The wall outlines of a sheet, standing on the heights of `floors`: each segment as a thin footprint, long enough to
- * close the corners. A small closed outline is a pillar, and solid all through: nobody may be put down inside one.
+ * The wall outlines of a sheet, standing on the heights of `floors` and as high as its `headroom`: each segment as a
+ * thin footprint, long enough to close the corners. A small closed outline is a pillar, and solid all through: nobody
+ * may be put down inside one.
  */
-export function wallWorld(walls: readonly (readonly number[])[], floors: readonly (readonly number[])[], bounds: Bounds): CollisionWorld {
+export function wallWorld(
+  { walls, wallFloors: floors, headroom }: Pick<SheetData, 'walls' | 'wallFloors' | 'headroom'>,
+  bounds: Bounds,
+): CollisionWorld {
   const polygons: number[][] = [];
   const levels: Levels[] = [];
   const add = (polygon: number[], heights: readonly number[]): void => {
-    polygons.push([WALL_HEIGHT, ...polygon]);
-    levels.push([Math.min(...heights) - WALL_REACH, Math.max(...heights) + WALL_REACH]);
+    const [from, to] = [Math.min(...heights), Math.max(...heights)];
+    polygons.push([Math.min(to + headroom + SLAB, 0), ...polygon]);
+    levels.push([from, to]);
   };
   walls.forEach((wall, n) => {
     const xs = wall.filter((_, i) => i % 2 === 0);
@@ -103,7 +104,7 @@ export class Sheet {
 
   constructor(data: SheetData, bounds: Bounds) {
     this.headroom = data.headroom;
-    this.collision = wallWorld(data.walls, data.wallFloors, bounds);
+    this.collision = wallWorld(data, bounds);
     this.corners = Float64Array.from(
       { length: data.triangles.length * 3 },
       (_, i) => data.points[data.triangles[(i / 3) | 0] * 3 + (i % 3)],
@@ -337,9 +338,6 @@ export class Places {
       raycast: (ax, ay, az, bx, by, bz) => {
         // the station's walls end under the street: a line wholly above it meets the city's walls only
         if (ay > 0 && by > 0) return street.raycast(ax, ay, az, bx, by, bz);
-        // the walls of the player's level and of those the line climbs or falls to
-        const far = under(bx, bz)?.floor ?? ground;
-        const levels = [ground, (ground + far) / 2, far];
         // of every sheet: at the foot of a stair the walls of the sheet beside this one stand along the line too
         let free = 1;
         // the part of it above the street, out of the mouth of a stair, meets the city's walls too
@@ -349,9 +347,7 @@ export class Places {
           const hit = ay > 0 ? street.raycast(ax, ay, az, x, 0, z) : street.raycast(x, 0, z, bx, by, bz);
           if (hit < 1) free = ay > 0 ? t * hit : t + (1 - t) * hit;
         }
-        for (const { collision } of this.sheets) {
-          for (const level of levels) free = Math.min(free, collision.raycast(ax, ay, az, bx, by, bz, level));
-        }
+        for (const { collision } of this.sheets) free = Math.min(free, collision.raycast(ax, ay, az, bx, by, bz));
         return free;
       },
       wallDistance: (_x, _z, reach) => reach,
