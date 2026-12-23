@@ -93,10 +93,10 @@ def _edges(roads: list[Road]) -> list[Edge]:
         if stops[-1][0] < line.length - 1.0:
             stops.append((line.length, ("end", *np.round(line.coords[-1]))))
         for edge in _cut(np.asarray(line.coords), stops, road, part):
-            ends = [inside.contains(shapely.Point(p)) for p in (edge.pts[0], edge.pts[-1])]
             for piece in lines(shapely.LineString(edge.pts).intersection(around)):
                 if not piece.intersects(inside):
                     continue
+                ends = [inside.contains(shapely.Point(p)) for p in (piece.coords[0], piece.coords[-1])]
                 a = edge.a if ends[0] else ("edge", len(edges), 0)
                 b = edge.b if ends[1] else ("edge", len(edges), 1)
                 edges.append(Edge(a, b, np.asarray(piece.coords), road, part))

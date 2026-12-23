@@ -64,6 +64,20 @@ describe('at the lights', () => {
     expect(through).toBe(4);
     expect(right.lane.index).toBe(exit(3));
   });
+
+  it('lets only the car at the line clear the junction after the lights change, not those behind it', () => {
+    const traffic = new Traffic(crossroads(200), 0);
+    const [first, second] = [180, 168].map((s) => traffic.add(approach(0), s, 8, 1, turning(0, 1)));
+    // far enough apart that the junction is empty when the next one is about to arrive
+    for (const s of [180, 124, 68]) traffic.add(approach(2), s, 10, 1, turning(2, 0));
+    let waited = 0;
+    run(traffic, 25, 0, () => {
+      if (first.lane.index !== approach(0)) return;
+      if (first.yielding) waited++;
+      expect(second.yielding).toBe(false);
+    });
+    expect(waited).toBeGreaterThan(0);
+  });
 });
 
 describe('at a crossroads', () => {
@@ -314,6 +328,26 @@ describe('crossings', () => {
 });
 
 describe('the edge of the map', () => {
+  it('sends no bus or truck down a road that only ends in a tight turn', () => {
+    // two roads from the west: one runs straight on, the other ends in a turn of 4 m radius
+    const bend = Array.from({ length: 7 }, (_, i) => (i / 6) * (Math.PI / 2)).flatMap((a) => [4 * Math.sin(a), 104 - 4 * Math.cos(a)]);
+    const data = street(600, 100, -1);
+    data.lanes.push(lane([-600, 100, 0, 100], [4]), lane(bend, [5], { turn: 1 }), lane([4, 104, 4, 204]));
+    const traffic = new Traffic(data, 60);
+    const long = new Set<number>();
+    const all = new Set<number>();
+    run(traffic, 300, 0, () => {
+      for (const car of traffic.cars) {
+        if (!car.on) continue;
+        all.add(car.lane.index);
+        if (car.length > 5.5) long.add(car.lane.index);
+      }
+    });
+    expect(all).toContain(3);
+    expect(long).toContain(0);
+    expect(long).not.toContain(3);
+  });
+
   it('fades a car out, and in again where another road comes in', () => {
     const traffic = new Traffic(street(100, 60, -1), 0);
     const car = traffic.add(0, 80, 10);
