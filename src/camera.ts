@@ -140,36 +140,42 @@ export class CameraRig {
       }
       return [lowest, highest];
     };
-    const fits = (d: number): boolean => {
+    /** Will any height do for a camera `d` metres behind the pivot that may be `top` above the ground at most? */
+    const fits = (d: number, top: number): boolean => {
       const [lowest, highest] = heights(d);
       if (lowest > highest) return false;
-      const y = Math.max(Math.min(pivot.y + back.y * d, highest), lowest);
+      const y = Math.max(Math.min(pivot.y + back.y * d, highest, ground + top), lowest);
       // off the line looked along above, it may have a wall in its way that that one passes over
       if (Math.abs(y - pivot.y - ((to.y - pivot.y) * d) / wanted) < 1e-3) return true;
       const s = (d + SKIN) / d;
       return sight(pivot.x + back.x * d * s, pivot.y + (y - pivot.y) * s, pivot.z + back.z * d * s) >= 1;
     };
-    // no height will do where the floor behind rises above the ceiling in between, as on stairs, or where the one
-    // that does is behind a wall: come closer
-    if (!fits(allowed)) {
+    /** `d`, or as much of it as fits. */
+    const closest = (d: number, top: (d: number) => number): number => {
+      if (fits(d, top(d))) return d;
       let short = 0.35;
       for (let i = 0; i < 7; i++) {
-        const middle = (short + allowed) / 2;
-        if (fits(middle)) short = middle;
-        else allowed = middle;
+        const middle = (short + d) / 2;
+        if (fits(middle, top(middle))) short = middle;
+        else d = middle;
       }
-      allowed = short;
-    }
-    // pull in at once so nothing ever clips, ease back out gently
-    this.reach = allowed < this.reach ? allowed : damp(this.reach, allowed, 5, dt);
+      return short;
+    };
+    // no height will do where the floor behind rises above the ceiling in between, as on stairs, or where the one
+    // that does is behind a wall: come closer
+    allowed = closest(allowed, () => Infinity);
+    // a ceiling that lifts, at the mouth of a stairwell, is eased into
+    const easedTop = (d: number): number => {
+      const top = Math.min(heights(d)[1] - ground, MAX_DISTANCE * 2);
+      return top < tuning.top ? top : damp(tuning.top, top, 4, dt);
+    };
+    // pull in at once so nothing ever clips, ease back out gently, and then only as far as there is no wall on the way
+    this.reach = closest(allowed < this.reach ? allowed : damp(this.reach, allowed, 5, dt), easedTop);
+    tuning.top = easedTop(this.reach);
 
     const position = pivot.clone().addScaledVector(back, this.reach);
-    const [lowest, highest] = heights(this.reach);
-    // a ceiling that lifts, at the mouth of a stairwell, is eased into
-    const top = Math.min(highest - ground, MAX_DISTANCE * 2);
-    tuning.top = top < tuning.top ? top : damp(tuning.top, top, 4, dt);
     const wantedY = position.y;
-    position.y = Math.max(Math.min(position.y, ground + tuning.top), lowest);
+    position.y = Math.max(Math.min(position.y, ground + tuning.top), heights(this.reach)[0]);
     let pitch = this.pitch;
     // looking up from the floor lets the player sink out of frame; being moved otherwise keeps them in it
     if (position.y < wantedY - 1e-3 || (position.y > wantedY + 1e-3 && position.y > pivot.y)) {

@@ -235,6 +235,8 @@ describe('what the camera is given below ground', () => {
     const halfway = places.surroundings(STAIR, { x: 4, z: 1 }, -2);
     expect(halfway.floor(-1, 1)).toBeCloseTo(0.35);
     expect(halfway.ceiling(-1, 1)).toBe(Infinity);
+    // right beside the mouth too
+    expect(halfway.ceiling(-0.2, 1)).toBe(Infinity);
     const deep = places.surroundings(HALL, { x: 20, z: 0 }, HALL_FLOOR);
     expect(deep.floor(20, -6)).toBe(HALL_FLOOR);
     expect(deep.ceiling(20, -6)).toBeCloseTo(HALL_FLOOR + 2.6 - 0.4);

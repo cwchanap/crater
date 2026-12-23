@@ -320,11 +320,11 @@ export class Places {
      * Another's floor counts within 2.5 m: as high as a stair climbs behind a camera trailing 3.6 m, and still less
      * than one level lies over another.
      */
-    const under = (x: number, z: number): { sheet: Sheet; floor: number } | null => {
-      const mine = own.floorAt(x, z, SEAM);
+    const under = (x: number, z: number, beside = SEAM): { sheet: Sheet; floor: number } | null => {
+      const mine = own.floorAt(x, z, beside);
       if (mine !== null && Math.abs(mine - ground) < 3) return { sheet: own, floor: mine };
       for (const other of this.sheets) {
-        const floor = other === own ? null : other.floorAt(x, z);
+        const floor = other === own ? null : other.floorAt(x, z, Math.min(beside, HAIR));
         if (floor !== null && Math.abs(floor - ground) < 2.5) return { sheet: other, floor };
       }
       return null;
@@ -362,7 +362,8 @@ export class Places {
       },
       ceiling: (x, z) => {
         if (this.inHole(x, z)) return Infinity;
-        const seen = under(x, z);
+        // right beside a stairwell is the open street already, not the slab over the floor's edge
+        const seen = under(x, z, outside(x, z) ? 0 : SEAM);
         if (!seen) return outside(x, z) ? Infinity : ground + own.headroom - UNDER;
         // never up into the slab under the street, though the player's head may be above it on a stair
         return Math.min(seen.floor + seen.sheet.headroom, UNDER_STREET) - UNDER;

@@ -59,7 +59,7 @@ describe('camera beside a wall', () => {
 });
 
 describe('camera at the head of a stair', () => {
-  it('stays inside the walls of the stair when the ceiling brings it down', () => {
+  it('has no wall between it and the player', () => {
     const stair = new Places(stairStreet(), station);
     const player = new Vector3(0.1, -0.05, 1);
     const rig = new CameraRig();
@@ -68,6 +68,24 @@ describe('camera at the head of a stair', () => {
     rig.update(dt, player, 0, around);
     const { x, y, z } = rig.camera.position;
     expect(around.raycast(player.x, player.y + around.pivot, player.z, x, y, z)).toBe(1);
-    expect(z).toBeLessThan(2);
+    // from the street, over the parapet
+    expect(y).toBeGreaterThan(1.05);
+  });
+
+  it('has none while it turns either, and has its distance again afterwards', () => {
+    const stair = new Places(stairStreet(), station);
+    const player = new Vector3(0.9, -0.45, 1);
+    const around = stair.surroundings(0, player, player.y);
+    const rig = new CameraRig();
+    for (let degrees = 0; degrees <= 360; degrees++) {
+      rig.yaw = (degrees * Math.PI) / 180;
+      rig.update(dt, player, 0, around);
+      const { x, y, z } = rig.camera.position;
+      expect(around.raycast(player.x, player.y + around.pivot, player.z, x, y, z), `at ${degrees} degrees`).toBe(1);
+    }
+    // out of the mouth of the stair there is room
+    rig.yaw = -Math.PI / 2;
+    for (let frame = 0; frame < 180; frame++) rig.update(dt, player, 0, around);
+    expect(player.x - rig.camera.position.x).toBeGreaterThan(4);
   });
 });
