@@ -4,7 +4,7 @@
  * hitches from the jump itself), then walks, and prints the frame rate with and without the display's frame cap.
  */
 import { existsSync } from 'node:fs';
-import { chromium } from 'playwright-core';
+import { chromium } from '@playwright/test';
 import { preview } from 'vite';
 
 const MAC_CHROME = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';

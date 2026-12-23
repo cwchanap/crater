@@ -205,8 +205,8 @@ test('draws the scene', async ({ page }) => {
   await page.evaluate(() => window.__crater.renderOnce());
   const { calls, triangles } = await stats(page);
   expect(calls).toBeGreaterThan(20);
-  // the fixture is a handful of boxes: only the real city is this big
-  if (!FIXTURE) expect(triangles).toBeGreaterThan(100_000);
+  // high enough that a missing city, or missing people and street props, fails on either world
+  expect(triangles).toBeGreaterThan(FIXTURE ? 25_000 : 100_000);
 });
 
 test('says what went wrong when a file fails to load', async ({ context }) => {
