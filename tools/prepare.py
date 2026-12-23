@@ -6,11 +6,13 @@ import shapely
 
 import buildings
 import guide
+import kerbs
 import maps
 import monuments
 import places
 import scatter
 import streets
+import traffic
 import walks
 from area import BOUNDS, OUT, WORK
 from common import PLAIN, polygons, rings, write_atomic, write_json
@@ -110,8 +112,12 @@ def main() -> None:
     obstacles = [g for g, _ in collision]
     obstacle_union = shapely.union(footprint, shapely.union_all(obstacles[len(ground_solids):] + [shrine_eaves]))
 
-    walk_lines = walks.build_walks(roads, obstacles)
+    walk_lines = kerbs.keep_to_the_kerb(walks.build_walks(roads, obstacles), roads, obstacles)
     log(f"{len(walk_lines)} walk lines")
+    network = traffic.build(roads)
+    lanes = traffic.records(network)
+    log(f"{len(lanes)} lanes, {len(network.groups) // 2} junctions with lights; one-way road no car can use: "
+        + ", ".join(f"{name or cls} {length:.0f} m" for name, cls, length in network.pruned()))
     street_lines = guide.street_lines(roads)
     edges = places.facades(solids, footprint, street_lines)
     gate_signs = []
@@ -137,12 +143,13 @@ def main() -> None:
     paths = shapely.union(layers["path"], shapely.union_all([shapely.LineString(np.reshape(w, (-1, 2))).buffer(0.6)
                                                              for w in walk_lines]))
     surfaces = shapely.union_all([layers["road"], layers["water"], layers["path"], PASSAGE])
+    poles, pole_groups = scatter.signals(obstacle_union, roads, layers["road"], network.approaches)
     props = {
         "tree": scatter.trees(shapely.union(obstacle_union, deck), roads, surfaces, park, paths,
                               in_the_way, places.sign_plans(signs)),
         "lamp": scatter.lamps(obstacle_union, roads, layers["road"]),
         "vending": scatter.vending(obstacle_union, edges, layers["road"]),
-        "signal": scatter.signals(obstacle_union, roads, layers["road"]),
+        "signal": poles,
     }
     log("props: " + ", ".join(f"{k} {len(v) // 3}" for k, v in props.items()))
 
@@ -155,6 +162,8 @@ def main() -> None:
         "signs": signs,
         "props": props,
         "walks": walk_lines,
+        "traffic": {"lanes": lanes, "groups": network.groups, "signals": pole_groups,
+                    "crossings": kerbs.crossings(network, walk_lines)},
     }
 
     write_json(WORK / "city.json", {

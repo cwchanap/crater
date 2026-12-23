@@ -87,7 +87,7 @@ Rules:
   bounds has ground under it. Triangle budget for the file ~1.2 M, size budget ~8 MB.
 - `props.glb` — small instanced models modelled in Blender, one node each, origin at the base, facing +Z, vertex-coloured
   with plain materials; emissive parts use a material whose name starts with `glow_`: `tree_a` (zelkova), `tree_b`
-  (ginkgo), `lamp`, `vending`, `signal`, `person_a` .. `person_d`. A node `<name>_far` is a light stand-in of the same
+  (ginkgo), `lamp`, `vending`, `signal`, `person_a` .. `person_d`, `car_*` (see Traffic). A node `<name>_far` is a light stand-in of the same
   silhouette and colour: the game draws the full model only within 55 m of the player (the trees have one). On
   `vending`, `TEXCOORD_0.x` = 1 marks vertices that keep their colour; the rest, its white shell, takes a colour per
   machine (trees get a slight tint of their own). Pedestrians carry `TEXCOORD_0` = (limb, clothing), whole numbers:
@@ -117,15 +117,51 @@ Rules:
         "signs": [{ "t": text, "x","y","z","nx","nz", "w","h", "v": 0|1, "c": 0..7 }],
                  // centre, outward normal in xz, size in m; v=1 vertical blade sign projecting from the wall; c = palette index
         "props": { "tree": [x,z,scale,...], "lamp": [x,z,yaw,...], "vending": [x,z,yaw,...], "signal": [x,z,yaw,...] },
-        "walks": [[x,z,x,z,...], ...] }                                        // open-air lines pedestrians can follow
+        "walks": [[x,z,x,z,...], ...],                                         // open-air lines pedestrians can follow
+        "traffic": { "lanes": [{ "p": [x,z,...], "v": m/s, "next": [lane, ...],
+                                 "turn"?: -1|0|1, "group"?: g, "cross"?: [lane, ...], "yield"?: [lane, ...] }],
+                     "groups": [[offset s, phase 0|1], ...],
+                     "signals": [g, ...],
+                     "crossings": [walk, from, to, g, ...] } }                 // see Traffic
 
   All spawn points, walks and props must be clear of collision polygons.
+
+## Traffic
+
+Cars drive on the left, on the roads of class tertiary and up; smaller streets stay for walking. The pipeline
+(`tools/traffic.py`) works out where a car can go, the game only moves cars along those lines.
+
+- A lane is a polyline in driving direction, one per painted lane, ending at the stop line. Where lanes meet, the way
+  across (a *turn lane*, the only kind with `turn`: -1 left, 0 straight on, 1 right) is a lane of its own: one lane in,
+  one `next`. Consecutive lanes share their end point.
+- `cross`: the turn lanes that would touch this one, so that only one of the two may be in use (symmetric; lanes from
+  the same approach are left out). `yield`: those of them that go first when both could (a right turn waits for oncoming
+  traffic, a small road for a big one); never circular.
+- `group` on a lane that ends at a signal: the lights it obeys. A group is one direction of one junction: it is green,
+  amber and red on a fixed city-wide cycle, shifted by `offset` seconds and by half a cycle in phase 1. The state is a
+  pure function of time (`src/lights.ts`, in TypeScript for the cars and in GLSL for the lamps), so nothing is stored.
+- `signals`: the group each pole of `props.signal` shows, in the same order; -1 for one that is no car junction's
+  (steady green). Every approach with a group has a pole that faces it.
+- `crossings`: where a walk line runs over a carriageway: the walk's index, metres along it where the carriageway starts
+  and ends, and the group of the cars it stops (-1: none, look before you cross), four numbers each.
+- Lanes only begin (no lane leads there) and end (`next` is empty) at the edge of the play area. The network is closed:
+  a car that leaves comes back in at another edge.
+
+`props.glb` holds the vehicles: `car_taxi`, `car_sedan`, `car_kei`, `car_van`, `car_truck`, `car_bus`, each with a
+`_far` stand-in, facing +Z, origin on the ground at the centre of the body. `TEXCOORD_0.x` is a whole number: on
+painted parts 0 for the body colour (tinted per car) and 1 for what keeps its own colour; on `glow_` parts 0 headlamps
+and lit signs, 1 tail lamps (brighter when braking), 2 left and 3 right indicators. On `signal` the glowing parts are
+0 green, 1 amber, 2 red, 3 the pedestrian's green and 4 red figure.
+
+In the game `traffic.ts` moves the whole city's fleet as plain numbers (car following, lights, giving way, stopping for
+the player and anyone on the road) and `vehicles.ts` draws what is in view. Pedestrians wait at the kerb for their
+light. Cars are solid to the player and stop rather than run anyone over. No lane changes, parking or accidents.
 
 ## Game (`src/`)
 
 One small module per concern, plain classes/functions, `main.ts` wires them: `world` (load), `scene` (model and
 materials), `facade` and `ground` (their shaders), `shading` (shared uniforms), `signs` (with `signLayout`), `boards`,
-`props`, `player`, `camera`, `collision`, `crowd` (draws the `walkers`), `sky` (day/night), `post` (bloom), `quality`, `input`
+`props`, `player`, `camera`, `collision`, `crowd` (draws the `walkers`), `vehicles` (draws the `traffic`), `lights`, `sky` (day/night), `post` (bloom), `quality`, `input`
 (keyboard/mouse + touch), `hud`, `math`.
 
 - Third-person by default, first-person toggle. Walk, run, hop. Slides along walls. Camera never ends up inside a building.

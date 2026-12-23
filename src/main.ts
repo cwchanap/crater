@@ -14,6 +14,8 @@ import { buildCity } from './scene';
 import { createSharedUniforms } from './shading';
 import { Signs } from './signs';
 import { Sky, type TimeOfDay } from './sky';
+import { Traffic } from './traffic';
+import { carKinds, Vehicles } from './vehicles';
 import { loadWorld, type Landmark } from './world';
 
 declare global {
@@ -116,14 +118,25 @@ async function boot(): Promise<CraterDebug> {
   const city = buildCity(world.city, data.bounds, uniforms, createWordAtlas(anisotropy));
   const sky = new Sky(scene, uniforms, phone ? 1024 : 2048);
   const player = new Player(world.character, uniforms);
-  const props = new Props(world.props, data.props, uniforms);
-  const crowd = new Crowd(world.props, data.walks, collision, uniforms, phone ? 110 : 260);
+  const props = new Props(world.props, data.props, uniforms, data.traffic);
+  const traffic = new Traffic(data.traffic, phone ? 350 : 700, data.walks, carKinds(world.props));
+  const vehicles = new Vehicles(world.props, traffic, uniforms);
+  const crowd = new Crowd(world.props, data.walks, collision, uniforms, phone ? 110 : 260, traffic);
   const rig = new CameraRig();
 
   const first = data.landmarks[0];
   const [startX, startZ, startYaw] = first ? first.spawn : [0, 0, 0];
   const signs = new Signs(data.signs, uniforms, { pageSize: phone ? 1024 : 2048, maxPages: 12, anisotropy }, startX, startZ);
-  scene.add(city.group, sky.group, player.object, props.group, crowd.group, signs.group, createBeacons(world.polygons, uniforms));
+  scene.add(
+    city.group,
+    sky.group,
+    player.object,
+    props.group,
+    crowd.group,
+    vehicles.group,
+    signs.group,
+    createBeacons(world.polygons, uniforms),
+  );
 
   const post = new Post(renderer, phone ? 2 : 4);
   // a 2x screen has four times the pixels of a 1x one: start at 1.5, and let a fast desktop climb
@@ -152,8 +165,19 @@ async function boot(): Promise<CraterDebug> {
     facing: rig.firstPerson ? rig.yaw : player.yaw,
   });
 
+  /** Cars are solid: moves the player out of any, sliding along walls rather than into them. */
+  const clearOfCars = (): void => {
+    const push = traffic.pushOut(player.position.x, player.position.z, PLAYER_RADIUS);
+    if (!push) return;
+    const at = collision.move(player.position, push.x, push.z, PLAYER_RADIUS);
+    player.position.x = at.x;
+    player.position.z = at.z;
+    player.object.position.copy(player.position);
+  };
+
   const teleport = (x: number, z: number, yaw: number): void => {
     player.teleport(x, z, yaw, collision);
+    clearOfCars();
     rig.yaw = yaw;
     rig.snap();
     crowd.reset();
@@ -216,6 +240,10 @@ async function boot(): Promise<CraterDebug> {
     const movement = input.movement();
     const jump = input.takeJump();
     player.update(dt, { ...movement, jump }, rig.yaw, rig.firstPerson, collision);
+    for (const w of crowd.walkers.list) if (w.walk && w.road) traffic.person(w.x, w.z);
+    traffic.person(player.position.x, player.position.z);
+    traffic.update(dt, elapsed, player.position);
+    clearOfCars();
     if (player.speed > 0.5) {
       if (!movedOnce) hud.dismissHint();
       movedOnce = true;
@@ -232,12 +260,9 @@ async function boot(): Promise<CraterDebug> {
     const [fx, fz] = forwardFromYaw(rig.yaw);
     const camera = rig.camera;
     const halfFov = Math.atan(Math.tan((camera.fov * Math.PI) / 360) * camera.aspect);
-    crowd.update(
-      dt,
-      { x: camera.position.x, z: camera.position.z, fx, fz, cosHalf: Math.cos(halfFov + 0.25) },
-      player.position,
-      rig.firstPerson,
-    );
+    const view = { x: camera.position.x, z: camera.position.z, fx, fz, cosHalf: Math.cos(halfFov + 0.25) };
+    crowd.update(dt, view, player.position, rig.firstPerson);
+    vehicles.update(view, camera.position, player.position, rig.firstPerson);
   };
 
   const render = (): void => {
@@ -345,6 +370,9 @@ async function boot(): Promise<CraterDebug> {
         player: { x: player.position.x, y: player.position.y, z: player.position.z, yaw: player.yaw, speed: player.speed },
         camera: new Vector3().copy(rig.camera.position).toArray(),
         firstPerson: rig.firstPerson,
+        cars: traffic.cars.length,
+        carsDrawn: vehicles.drawn,
+        carsRescued: traffic.rescued,
       };
     },
     stop() {
