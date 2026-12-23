@@ -15,6 +15,9 @@ from walks import CLEARANCE, MIN_LENGTH as MIN_WALK
 
 # m of walk between two stretches of one crossing at most: a median, painted like the road around it
 MEDIAN = 12.0
+# m of one crossing at most: the slowest walkers (1.5 m/s on the road, src/walkers.ts) need the whole steady green
+# figure of src/lights.ts for a little more
+LONGEST = 40.0
 
 
 def keep_to_the_kerb(walks: list, roads: list[Road], obstacles: list) -> list:
@@ -91,27 +94,30 @@ def crossings(network: Network, walks: list) -> list:
             if group >= 0:
                 group = _group_of_cars(network, stops, ways, stretch, group)
             out += [index, round(start, 2), round(end, 2), group]
-    return _over_medians(out, network.groups)
+    return _over_medians(out, walks, network.groups)
 
 
 def _group_of_cars(network: Network, stops: StopLines, ways, stretch, group: int) -> int:
     """`group`, unless the cars that come over the stretch from a stop line all go by other lights: then theirs."""
     found = set()
     for i in ways.query(stretch, predicate="intersects"):
-        if not network.lanes[i].get("turn"):
-            for x in shapely.get_coordinates(stretch.intersection(ways.geometries[i])):
-                found |= {g for g, _ in stops.behind(int(i), ways.geometries[i].project(shapely.Point(x))) if g is not None}
+        for x in shapely.get_coordinates(stretch.intersection(ways.geometries[i])):
+            found |= {g for g, _ in stops.behind(int(i), ways.geometries[i].project(shapely.Point(x))) if g is not None}
     timings = {tuple(network.groups[g]) for g in found}
     return min(found) if len(timings) == 1 and tuple(network.groups[group]) not in timings else group
 
 
-def _over_medians(crossings: list, groups: list) -> list:
+def _over_medians(crossings: list, walks: list, groups: list) -> list:
     """Two lit stretches of a walk with the same timing and only a median between them become one crossing, so that
-    nobody is left standing mid-road when the walking figure goes."""
+    nobody is left standing mid-road when the walking figure goes. Round a corner it is no median but the pavement."""
+    def straight(walk: int, *along: float) -> bool:
+        a, b, c, d = (at(np.reshape(walks[walk], (-1, 2)), s) for s in along)
+        return float(unit(b - a) @ unit(d - c)) > 0.8
+
     out = []
     for walk, start, end, group in zip(*[iter(crossings)] * 4):
         if (out and group >= 0 and out[-1] >= 0 and out[-4] == walk and groups[out[-1]] == groups[group]
-                and start - out[-2] < MEDIAN):
+                and start - out[-2] < MEDIAN and end - out[-3] < LONGEST and straight(walk, *out[-3:-1], start, end)):
             out[-2] = end
         else:
             out += [walk, start, end, group]

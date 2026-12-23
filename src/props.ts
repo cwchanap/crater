@@ -127,9 +127,10 @@ function glowMaterial(uniforms: SharedUniforms, day: number, night: number): Mes
   return material;
 }
 
-/** The lamp (TEXCOORD_0.x) lit on a pedestrian signal, -1 in the dark half of a blink. */
+/** The lamp (TEXCOORD_0.x) lit on a pedestrian signal, -1 in the dark half of a blink or without a group. */
 const PED_LAMP_GLSL = /* glsl */ `
 int pedLamp(float time, float offset, float phase) {
+  if (phase < 0.0) return -1;
   int walk = pedState(time, offset, phase);
   return walk == ${DONT_WALK} ? 4 : walk == ${WALK} || fract(time * ${BLINK_HZ.toFixed(1)}) < 0.5 ? 3 : -1;
 }

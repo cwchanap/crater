@@ -5,7 +5,7 @@ import numpy as np
 import shapely
 
 from common import bounds_box, lines as line_parts, overture, rng
-from crosswalks import StopLines
+from crosswalks import AT_STOP, StopLines
 from streets import MAJOR, Road
 
 MAX_TREES = 3900
@@ -20,8 +20,8 @@ CELL = 16.0  # must be at least the largest spacing asked for
 PED_LOW, PED_TOP = 2.3, 3.2
 # a shorter stretch only clips a corner of the road, and a walk that stops this far out in it goes nowhere
 SHORTEST, DEAD_END = 5.0, 3.0
-# m past a stop line that a painted crosswalk is still at it, and past a paint's end that the kerb is looked for
-AT_STOP, TO_KERB = 10.0, 25.0
+# m past a paint's end that the kerb is looked for
+TO_KERB = 25.0
 
 
 class Spots:
@@ -300,9 +300,6 @@ def painted_crossings(paint: list, road, traffic: dict) -> list[tuple]:
         for i in tree.query(over, predicate="intersects"):
             for x in shapely.get_coordinates(over.intersection(ways[i])):
                 t = ways[i].project(shapely.Point(x))
-                # cars that turn give way to whoever walks, except where they have not begun to
-                if lanes[i].get("turn") and t >= AT_STOP:
-                    continue
                 p, q = (np.array(ways[i].interpolate(max(t + d, 0.0)).coords[0]) for d in (-0.5, 0.5))
                 v = (q - p) / (np.linalg.norm(q - p) or 1.0)
                 if abs(u @ v) < 0.87:  # across it, not along
@@ -332,12 +329,12 @@ def ped_signals(buildings, keep_clear, road_surface, traffic: dict, walks: list,
     posts, skipped = [], 0
     # beside the crosswalk (3.6 m wide) on either side and just behind the kerb, or else further off
     tries = sorted((max(back, -2 * back) + abs(side) - 2.3, back, side)
-                   for back in np.arange(-2.0, 8.1, 0.25) for side in (2.3, -2.3, 2.8, -2.8, 3.5, -3.5, 4.5, -4.5, 6.0, -6.0))
+                   for back in np.arange(-2.0, 7.6, 0.25) for side in (2.3, -2.3, 2.8, -2.8, 3.5, -3.5, 4.5, -4.5, 6.0, -6.0))
 
-    def facing(end, far, reach: float) -> set:
+    def facing(end, far, reach: float, least: float = 0.8) -> set:
         """The timings shown by the posts by `end` that look towards `far`."""
         u = (far - end) / np.linalg.norm(far - end)
-        return {tuple(groups[g]) for q, f, g in posts if math.dist(q, end) < reach and u @ f > 0.8}
+        return {tuple(groups[g]) for q, f, g in posts if math.dist(q, end) < reach and u @ f > least}
 
     def stand(end, far, group) -> bool:
         u = (far - end) / np.linalg.norm(far - end)
@@ -350,8 +347,9 @@ def ped_signals(buildings, keep_clear, road_surface, traffic: dict, walks: list,
                     and not len(boards.query(p, predicate="dwithin", distance=0.4))
                     # nothing between it and the other kerb
                     and not buildings.intersects(shapely.LineString([q, far]))
-                    # nor may it say otherwise than a neighbour that looks the same way
-                    and facing(q, q + u, 8.0) <= {tuple(groups[group])}
+                    # nor may it say otherwise than a neighbour that looks the same way: a little stricter than
+                    # check_world.py, which sees rounded posts
+                    and facing(q, q + u, 8.2, 0.78) <= {tuple(groups[group])}
                     and spots.take(q[0], q[1], 0.35, 1.2)):
                 posts.append((q, u, group))
                 return True
