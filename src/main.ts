@@ -11,6 +11,7 @@ import { Player, PLAYER_RADIUS } from './player';
 import { Post } from './post';
 import { createBeacons, Props } from './props';
 import { AdaptiveResolution } from './quality';
+import { RoadSurface } from './roadSurface';
 import { buildCity } from './scene';
 import { createSharedUniforms } from './shading';
 import { Signs } from './signs';
@@ -118,6 +119,8 @@ async function boot(): Promise<CraterDebug> {
   const scene = new Scene();
   const collision = new CollisionWorld(world.polygons, data.bounds);
   const anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+  // before buildCity, which takes the model apart and gives it materials of its own
+  const surface = RoadSurface.of(world.city);
   const words = createWordAtlas(anisotropy);
   const city = buildCity(world.city, data.bounds, uniforms, words);
   const places = new Places(collision, world.station, city.ceiling);
@@ -127,7 +130,7 @@ async function boot(): Promise<CraterDebug> {
   const props = new Props(world.props, data.props, uniforms, data.traffic);
   const traffic = new Traffic(data.traffic, FLEET, data.walks);
   const vehicles = new Vehicles(world.props, traffic, uniforms);
-  const crowd = new Crowd(world.props, data.walks, collision, uniforms, phone ? 110 : 260, { road: traffic });
+  const crowd = new Crowd(world.props, data.walks, collision, uniforms, phone ? 110 : 260, { road: traffic, surface });
   const rig = new CameraRig();
 
   const first = data.landmarks[0];
@@ -390,6 +393,7 @@ async function boot(): Promise<CraterDebug> {
         cars: traffic.cars.length,
         carsDrawn: vehicles.drawn,
         carsRescued: traffic.rescued,
+        people: crowd.walkers.list.filter((w) => w.walk).map((w) => [w.x, w.z]),
       };
     },
     stop() {

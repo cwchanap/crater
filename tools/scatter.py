@@ -3,6 +3,7 @@ import math
 
 import numpy as np
 import shapely
+from shapely.ops import substring
 
 from common import bounds_box, lines as line_parts, overture, rng
 from crosswalks import AT_STOP, StopLines
@@ -265,12 +266,17 @@ def lit_crossings(walks: list, crossings: list, road) -> list[tuple]:
     return out
 
 
-def split_crossings(walks: list, crossings: list, groups: list) -> list[tuple]:
+def split_crossings(walks: list, traffic: dict) -> list[tuple]:
     """(kerb, median, timing, median, kerb) of each way onto a road whose halves go by different lights: the ends of
     the near half, the timing of its cars (None without lights), and the ends of the far one.
 
-    `crossings` and `groups` are those of world.json."""
-    spans = list(zip(*[iter(crossings)] * 4))
+    `traffic` is that of world.json."""
+    groups = traffic["groups"]
+    ways = shapely.STRtree([shapely.LineString(np.reshape(lane["p"], (-1, 2))) for lane in traffic["lanes"]])
+    # the mouth of a small street has no cars to be wrong about
+    spans = [(walk, start, end, group) for walk, start, end, group in zip(*[iter(traffic["crossings"])] * 4)
+             if group >= 0 or len(ways.query(substring(shapely.LineString(np.reshape(walks[walk], (-1, 2))), start, end),
+                                             predicate="intersects"))]
     out = []
     for (walk, start, end, group), (other, *beyond, far_group) in zip(spans, spans[1:]):
         near, far = (tuple(groups[g]) if g >= 0 else None for g in (group, far_group))
@@ -389,7 +395,7 @@ def ped_signals(buildings, keep_clear, road_surface, traffic: dict, walks: list,
             if not facing(end, far, 10.0) and not stand(end, far, min(lights)):
                 skipped += 1
     # whoever sees only the light of the far half of a road takes it for that of the near one: better none at all
-    split = split_crossings(walks, traffic["crossings"], groups)
+    split = split_crossings(walks, traffic)
     count = None
     while count != len(posts):  # without that one, the next road's may be the only one in sight
         count = len(posts)

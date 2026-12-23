@@ -55,8 +55,6 @@ const COURTESY = 6;
 const SOON = 4;
 /** m over which cars fade in and out at the edge of the map. */
 const FADE = 12;
-/** m from the middle of a lane that people without a crossing keep clear of. */
-const CLEAR = 1.6;
 /** m from the player within which cars look out for people. */
 const PEOPLE_RANGE = 140;
 /** s after which a car that cannot move, far from the player, is sent round again: a last resort against gridlock. */
@@ -878,21 +876,6 @@ export class Traffic {
     this.push.x = px - x;
     this.push.z = pz - z;
     return this.push;
-  }
-
-  /** Whether (x, z) is where even a bus would brush past. */
-  onLane(x: number, z: number): boolean {
-    const cell = this.network.segments(x, z);
-    if (!cell) return false;
-    for (let n = 0; n < cell.length; n += 2) {
-      const p = this.lanes[cell[n]].p;
-      const i = cell[n + 1];
-      const dx = p[i + 2] - p[i];
-      const dz = p[i + 3] - p[i + 1];
-      const t = clamp(((x - p[i]) * dx + (z - p[i + 1]) * dz) / (dx * dx + dz * dz || 1), 0, 1);
-      if (Math.hypot(x - p[i] - dx * t, z - p[i + 1] - dz * t) < CLEAR) return true;
-    }
-    return false;
   }
 
   /**

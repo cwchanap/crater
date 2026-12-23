@@ -1,4 +1,5 @@
 """Assert that public/world/ honours the contracts in docs/design.md and docs/station.md. Exits non-zero on any failure."""
+import functools
 import graphlib
 import json
 import math
@@ -8,20 +9,21 @@ from collections import defaultdict
 
 import numpy as np
 import shapely
-from shapely.ops import substring
 from PIL import Image
+from shapely.ops import substring
 
 import check_station
 import relief
 from area import BOUNDS, OUT, ROOT
-from common import PLAIN
+from common import PLAIN, lines
 from crosswalks import StopLines
 from grid import WalkGrid
+from kerbs import KEEP, Area, inside
 from meshes import Mesh
 from places import BLOCKED
 from scatter import lit_crossings, painted_crossings, split_crossings
 from shinjuku import LANDMARKS, OPEN_LINES, WALKABLE
-from streets import GRID, STREET_NAME, crossing_lines, road_area, vehicle_roads
+from streets import GRID, STREET_NAME, crosswalks, road_area, vehicle_roads
 from roadgraph import CARS
 
 GROUND_LAYERS = ["sidewalk", "road", "path", "park", "water", "concourse"]
@@ -46,6 +48,7 @@ def check(ok: bool, message: str) -> None:
         failures.append(message)
 
 
+@functools.cache
 def inspect(name: str) -> dict:
     out = subprocess.run(["bun", str(ROOT / "tools" / "inspect.mjs"), str(OUT / name)],
                          check=True, capture_output=True, text=True).stdout
@@ -468,6 +471,72 @@ def check_traffic() -> None:
           f"cars drive on the left ({sum(sides)} of {len(sides)} samples on two-way roads)")
 
 
+def check_pavements() -> None:
+    """Nobody walks on the drawn road, but over a crosswalk or the mouth of a small street that the pavement runs on
+    across (see "Walks" in docs/design.md)."""
+    world = json.loads((OUT / "world.json").read_text())
+    walks = [np.reshape(w, (-1, 2)) for w in world["walks"]]
+    flat = world["traffic"]["crossings"]
+    listed = defaultdict(list)
+    for w, a, b, _ in (flat[k:k + 4] for k in range(0, len(flat), 4)):
+        listed[w].append((a, b))
+
+    nodes = {n["name"]: n for n in inspect("city.glb")["nodes"]}
+    triangles = shapely.polygons(np.reshape(nodes["road"]["primitives"][0]["plan"], (-1, 3, 2)))
+    road = shapely.union_all(triangles, grid_size=GRID / 16)
+    # walk coordinates are rounded to 0.1 m
+    within = road.buffer(-0.1)
+    tiles = Area(within)
+    shapely.prepare(road)
+    shapely.prepare(within)
+
+    roads = vehicle_roads()
+
+    # the crosswalks as they are painted, to the kerb as drawn
+    paint = shapely.union_all([c.buffer(1.0, cap_style="flat")
+                               for c in crosswalks(roads, road.buffer(KEEP, quad_segs=3), beyond=1.0)])
+    shapely.prepare(paint)
+    small = np.array([r.line for r in roads if r.cls not in CARS], dtype=object)
+    by_line = shapely.STRtree(small)
+    carriageways = shapely.union_all([r.line.buffer(r.half - 0.2) for r in roads if r.cls in CARS])
+    shapely.prepare(carriageways)
+
+    def mouth(part) -> bool:
+        """Whether the walk goes briefly and about squarely over a small street."""
+        chord = np.subtract(part.coords[-1], part.coords[0])
+        if part.length > 10.5 or carriageways.intersects(part):
+            return False
+        for i in by_line.query(part, predicate="dwithin", distance=0.2):  # rounding, at the very end of a street
+            s = small[i].project(part.centroid)
+            v = np.subtract(small[i].interpolate(s + 1).coords[0], small[i].interpolate(max(s - 1, 0)).coords[0])
+            if abs(chord @ v) < 0.65 * np.linalg.norm(chord) * np.linalg.norm(v):
+                return True
+        return False
+
+    unlisted = illegal = 0.0
+    ends = 0
+    for w, pts in enumerate(walks):
+        line = shapely.LineString(pts)
+        ends += sum(within.contains(shapely.Point(p)) for p in (pts[0], pts[-1]))
+        for a, b in inside(pts, tiles):
+            if not any(f - 0.3 <= a and b <= t + 0.3 for f, t in listed[w]):
+                unlisted += b - a
+        for f, t in listed[w]:
+            for part in lines(substring(line, f, t).intersection(road)):
+                if part.length > 0.3 and part.difference(paint).length > 0.3 and not mouth(part):
+                    illegal += part.length
+    check(ends == 0, f"{ends} walk ends on the road")
+    check(unlisted < 1.0, f"{unlisted:.0f} m of walk on the road outside every listed crossing")
+    check(illegal < 1.0, f"{illegal:.0f} m of listed crossing over road that is no crosswalk or small street's mouth")
+
+    # cars that wait at a red leave the paint that people walk on free: the stripes reach 1.8 m to either side
+    walked = shapely.union_all([substring(shapely.LineString(walks[w]), f, t).intersection(paint)
+                                for w, spans in listed.items() for f, t in spans])
+    stops = shapely.points([lane["p"][-2:] for lane in world["traffic"]["lanes"] if "group" in lane])
+    on_paint = int(shapely.dwithin(walked, stops, 1.8).sum())
+    check(on_paint == 0, f"{on_paint} lit stop lines on a walked, painted crossing")
+
+
 def check_ped_signals(world: dict, obstacles) -> None:
     """Pedestrian signals are on the pavement and face whoever waits across the road."""
     posts = np.reshape(world["props"]["signal_ped"], (-1, 3))
@@ -494,7 +563,7 @@ def check_ped_signals(world: dict, obstacles) -> None:
         return any(t in lights and math.dist(p[:2], end) < 10.0 and u @ f > 0.8 for p, f, t in zip(posts, facing, timing))
 
     walked = [(a, b, {g}) for a, b, g in lit_crossings(world["walks"], traffic["crossings"], road)]
-    paint = crossing_lines(roads, shapely.STRtree([r.line for r in roads]))
+    paint = crosswalks(roads, road)
     for what, found, least in (("lit crossings of the walk lines", walked, 0.9),
                                ("painted crosswalks at lit stop lines", painted_crossings(paint, road, traffic), 0.8)):
         served = 0
@@ -507,7 +576,7 @@ def check_ped_signals(world: dict, obstacles) -> None:
               "facing each end")
     timings = {tuple(g) for g in traffic["groups"]}
     misled = sum(faced(end, beyond, timings - {near}) and not faced(median, kerb, {near})
-                 for kerb, median, near, beyond, end in split_crossings(world["walks"], traffic["crossings"], traffic["groups"]))
+                 for kerb, median, near, beyond, end in split_crossings(world["walks"], traffic))
     check(misled == 0, f"{misled} places where only the light of the far half of a road shows")
 
 
@@ -585,7 +654,7 @@ def check_world() -> None:
 
 
 def main() -> None:
-    for part in (check_city, check_relief, check_models, check_images, check_world, check_traffic):
+    for part in (check_city, check_relief, check_models, check_images, check_world, check_traffic, check_pavements):
         print(part.__name__)
         part()
     sizes = {p.name: p.stat().st_size for p in sorted(OUT.iterdir()) if not p.name.startswith(".")}

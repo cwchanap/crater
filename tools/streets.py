@@ -304,6 +304,59 @@ def crossing_lines(roads: list[Road], tree) -> list:
     return walks
 
 
+def _carried_on(line, road, ends, beyond: float):
+    """`line` carried on straight from those of its `ends` that are on `road` until it is off it, and `beyond` metres
+    further, if that is not far: a mapped crosswalk may stop well short of the kerb of the road as drawn."""
+    pts = np.array(line.coords)
+    for end, inner in ((0, 1), (-1, -2)):
+        if end not in ends or not road.intersects(shapely.Point(pts[end])):
+            continue
+        u = pts[end] - pts[inner]
+        u /= np.linalg.norm(u) or 1.0
+        # a corner of a scramble is some 10 m on
+        for d in np.arange(0.25, 12.0, 0.25):
+            if not road.intersects(shapely.Point(pts[end] + u * d)):
+                pts[end] += u * (d + beyond)
+                break
+    return shapely.LineString(pts)
+
+
+def crosswalks(roads: list[Road], road, beyond: float = 0.0) -> list:
+    """The crosswalks as they are painted and walked: one mapped twice counts once, halves that face each other over a
+    median are joined, and every other end is carried on to the kerb of `road`."""
+    kept = []
+    tree = shapely.STRtree([r.line for r in roads])
+    for line in sorted(crossing_lines(roads, tree), key=lambda c: -c.length):
+        near = shapely.union_all([k.buffer(1.0) for k in kept if k.distance(line) < 1.0])
+        if line.difference(near).length > 1.0:
+            kept.append(line)
+
+    # each end with the way it points
+    ends = [(np.array(c.coords[i]), np.subtract(c.coords[i], c.coords[j])) for c in kept for i, j in ((0, 1), (-1, -2))]
+    ends = [(p, u / (np.linalg.norm(u) or 1.0)) for p, u in ends]
+    points = shapely.points([p for p, _ in ends])
+    near = shapely.STRtree(points)
+    bridges, joined = [], set()
+    for i, (a, u) in enumerate(ends):
+        for j in sorted(near.query(points[i], predicate="dwithin", distance=10.0)):
+            b, v = ends[j]
+            if j // 2 <= i // 2 or not (road.intersects(points[i]) and road.intersects(points[j])):
+                continue
+            over = b - a
+            gap = np.linalg.norm(over)
+            if gap > 0.5:
+                # in line across a wide gap; across a narrow one the halves may also be staggered, even side by side
+                # for a metre or two, or bend
+                in_line = u @ over > 0.9 * gap and -(v @ over) > 0.9 * gap
+                staggered = gap <= 5.0 and u @ v < -0.5 and u @ over > -2.0 and v @ over < 2.0
+                if not (in_line or staggered):
+                    continue
+                bridges.append(shapely.LineString([a, b]))
+            joined |= {i, int(j)}
+    return bridges + [_carried_on(c, road, [e for k, e in enumerate((0, -1)) if 2 * n + k not in joined], beyond)
+                      for n, c in enumerate(kept)]
+
+
 def markings(roads: list[Road], road_poly) -> list:
     """Painted quads: lane lines away from junctions, zebra stripes and stop lines."""
     major = [r for r in roads if r.cls in MAJOR]
@@ -319,14 +372,21 @@ def markings(roads: list[Road], road_poly) -> list:
     major_tree = shapely.STRtree([r.line for r in major])
     paint = [q for q, d in zip(paint, drop) if not d and not _crossed(q, major, major_tree)]
 
+    shapely.prepare(road_poly)
     stripes = []
-    for walk in crossings:
+    # the paint reaches as far as people walk
+    for walk in crosswalks(roads, road_poly):
         for s in np.arange(0.6, walk.length - 0.4, 0.95):
             p = walk.interpolate(s)
             road = roads[tree.nearest(p)]
             if road.line.distance(p) > road.half + 2 or road.cls == "service":
                 continue
-            stripes.append(_quad((p.x, p.y), _direction(road.line, road.line.project(p)), 3.6, 0.45))
+            along = _direction(road.line, road.line.project(p))
+            # where it runs along the road, the stripes would run together into a solid line
+            if abs(float(along @ _direction(walk, s))) > 0.75:
+                continue
+            stripes.append(_quad((p.x, p.y), along, 3.6, 0.45))
+    for walk in crossings:
         mid = walk.interpolate(0.5, normalized=True)
         road = roads[tree.nearest(mid)]
         if road.cls not in MAJOR or road.line.distance(mid) > road.half + 1:
@@ -340,7 +400,6 @@ def markings(roads: list[Road], road_poly) -> list:
             centre = np.array((c.x, c.y)) - heading * 3.6 + left * (lo + road.half - 0.4) / 2
             stripes.append(_quad(centre, left, road.half - 0.4 - lo, 0.4))
     paint += _sparse(stripes, 0.75)
-    shapely.prepare(road_poly)
     inside = shapely.contains(road_poly, shapely.points([np.mean(q, axis=0) for q in paint]))
     return [q for q, ok in zip(paint, inside) if ok]
 

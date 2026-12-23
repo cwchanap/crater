@@ -6,11 +6,12 @@ import shapely
 
 from common import lines
 from roadgraph import Way
-from streets import Road, crossing_lines
+from streets import Road, crosswalks
 
 # nobody crosses two lanes or more of these without lights, mapped signal or not
 ARTERIAL = ("trunk", "primary")
-# cars stop this far before the middle of the paint and are clear of it this far beyond (as `trim_ends` has it)
+# cars stop this far before the middle of the paint and are clear of it this far beyond (as `trim_ends` has it); where
+# it runs aslant, before its first point across the lanes and beyond its last
 BEFORE, BEYOND = 3.9, 2.5
 # nearer than this to a junction, a crosswalk is the junction's: a lane between them must hold a bus (10.5 m) behind a
 # car left waiting in it, or with both lights alike the bus never gets in
@@ -21,7 +22,8 @@ WIDE = 25.0
 NEAR = 1.0
 # a lane's stop line may be drawn this far short of the crosswalk it is for
 SHORT = 3.0
-# cars that turn have not begun to this soon after their stop line, and a crosswalk here is still at it
+# cars that turn have not begun to this soon after their stop line (or half way round a tight corner), and a crosswalk
+# here is still at it
 AT_STOP = 10.0
 
 
@@ -39,7 +41,7 @@ class StopLines:
         """(group, metres since its stop line) of the cars that go straight on to `t` metres along lane `i`; the group
         is None where no light within `reach` held them. Those that turn give way to whoever is walking, and are left
         out once they have begun to."""
-        if self.lanes[i].get("turn") and t >= AT_STOP:
+        if self.lanes[i].get("turn") and t >= min(AT_STOP, self.ways[i].length / 2):
             return []
         if "group" in self.lanes[i] and self.ways[i].length - t < SHORT:
             return [(self.lanes[i]["group"], 0.0)]
@@ -49,24 +51,27 @@ class StopLines:
                 for group, since in self.behind(k, self.ways[k].length, reach - t)]
 
 
-def signalled(ways: list[Way], roads: list[Road], signals, reach: float) -> dict:
-    """way -> [(stop line, clear)], metres along it, for its signalled crosswalks; `signals` are the mapped ones."""
-    paint = crossing_lines(roads, shapely.STRtree([r.line for r in roads]))
+def signalled(ways: list[Way], roads: list[Road], road, signals, reach: float) -> dict:
+    """way -> [(stop line, clear)], metres along it, for its signalled crosswalks as painted and walked on the drawn
+    `road`; `signals` are the mapped ones."""
+    paint = crosswalks(roads, road)
     tree = shapely.STRtree(paint)
     out = {}
     for way in ways:
         line = shapely.LineString(way.pts)
         arterial = way.cls in ARTERIAL and way.lanes >= 2
-        found = sorted(line.project(part.interpolate(0.5, normalized=True))
+        lanes = line.buffer(min(way.half_start, way.half_end) - 1.0, cap_style="flat")
+        # (first, last) metres along the way of each stretch of paint across its lanes
+        found = sorted(sorted(line.project(shapely.Point(c)) for c in (part.coords[0], part.coords[-1]))
                        for i in tree.query(line, predicate="dwithin", distance=NEAR)
                        if arterial or shapely.dwithin(signals, paint[i], reach)
-                       for part in lines(line.intersection(paint[i].buffer(NEAR))))
+                       for part in lines(lanes.intersection(paint[i])))
         spans = []
-        for s in found:
-            if spans and s - (spans[-1][1] - BEYOND) < WIDE:
-                spans[-1] = (spans[-1][0], s + BEYOND)
+        for first, last in found:
+            if spans and first - (spans[-1][1] - BEYOND) < WIDE:
+                spans[-1] = (spans[-1][0], max(spans[-1][1], last + BEYOND))
             else:
-                spans.append((s - BEFORE, s + BEYOND))
+                spans.append((first - BEFORE, last + BEYOND))
         if spans:
             out[way] = spans
     return out
