@@ -100,7 +100,7 @@ function splitLines(text: string): [string, string] | null {
   const chars = [...text];
   if (chars.length < 4) return null;
   const middle = chars.length / 2;
-  const breaks = chars.map((c, i) => (/[\s・･\/／|｜]/.test(c) ? i : -1)).filter((i) => i > 0 && i < chars.length - 1);
+  const breaks = chars.map((c, i) => (/[\s・･/／|｜]/.test(c) ? i : -1)).filter((i) => i > 0 && i < chars.length - 1);
   if (breaks.length) {
     const at = breaks.sort((a, b) => Math.abs(a - middle) - Math.abs(b - middle))[0];
     return [
