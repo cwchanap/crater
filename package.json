@@ -38,7 +38,6 @@
     "globals": "^17.15.1",
     "husky": "^9.1.7",
     "lint-staged": "^17.7.1",
-    "playwright-core": "^1.66.1",
     "prettier": "^3.10.3",
     "typescript": "npm:@typescript/typescript6@^6.0.2",
     "typescript-eslint": "^8.77.0",

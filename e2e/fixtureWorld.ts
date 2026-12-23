@@ -3,7 +3,7 @@
  * one, such as CI: flat ground, a few box buildings to walk into, three places and one of most other things.
  */
 import { mkdirSync, writeFileSync } from 'node:fs';
-import { crc32, deflateSync } from 'node:zlib';
+import type { Landmark, WorldData } from '../src/world';
 
 type Vec = [number, number, number];
 type Rect = [x0: number, z0: number, x1: number, z1: number];
@@ -129,26 +129,8 @@ function glb(parts: Part[]): Buffer {
   return Buffer.concat([header, body]);
 }
 
-/** A plain one-colour PNG. */
-function png(size: number, rgb: Vec): Buffer {
-  const chunk = (type: string, data: Buffer): Buffer => {
-    const body = Buffer.concat([Buffer.from(type, 'latin1'), data]);
-    const out = Buffer.alloc(body.length + 8);
-    out.writeUInt32BE(data.length, 0);
-    body.copy(out, 4);
-    out.writeUInt32BE(crc32(body), body.length + 4);
-    return out;
-  };
-  const header = Buffer.alloc(13);
-  header.writeUInt32BE(size, 0);
-  header.writeUInt32BE(size, 4);
-  header.set([8, 2], 8);
-  // every row: no filter, then the pixels
-  const row = [0, ...Array.from({ length: size }, () => rgb).flat()];
-  const pixels = Buffer.from(Array.from({ length: size }, () => row).flat());
-  const signature = Buffer.from('\x89PNG\r\n\x1a\n', 'latin1');
-  return Buffer.concat([signature, chunk('IHDR', header), chunk('IDAT', deflateSync(pixels)), chunk('IEND', Buffer.alloc(0))]);
-}
+// no test looks at the two images' pixels: one dark 1 x 1 PNG serves as both
+const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGOQUzECAADYAHVwMpUoAAAAAElFTkSuQmCC', 'base64');
 
 const BOUNDS = { minX: -80, maxX: 80, minZ: -80, maxZ: 80 };
 /** Footprints and heights: a long shop building north of the start, a side block and a tower. */
@@ -221,11 +203,11 @@ function character(): Buffer {
   ]);
 }
 
-function place(id: string, x: number, z: number, height: number, spawn: Vec): object {
+function place(id: string, x: number, z: number, height: number, spawn: Vec): Landmark {
   return { id, name: `Test ${id}`, nameJa: '試験', x, z, height, spawn };
 }
 
-const world = {
+const world: WorldData = {
   bounds: BOUNDS,
   attribution: ['Generated test fixture, not Shinjuku'],
   // yaw 0 faces north, PI / 2 west. The first is where the walk starts
@@ -256,8 +238,8 @@ export function writeFixtureWorld(dir: string): void {
     'city.glb': city(),
     'props.glb': props(),
     'character.glb': character(),
-    'glow.png': png(8, [70, 45, 30]),
-    'minimap.png': png(64, [30, 36, 50]),
+    'glow.png': PNG,
+    'minimap.png': PNG,
   };
   for (const [name, data] of Object.entries(files)) writeFileSync(`${dir}/${name}`, data);
 }
