@@ -328,6 +328,13 @@ export class Places {
         const levels = [ground, (ground + far) / 2, far];
         // of every sheet: at the foot of a stair the walls of the sheet beside this one stand along the line too
         let free = 1;
+        // the part of it above the street, out of the mouth of a stair, meets the city's walls too
+        if (ay > 0 !== by > 0) {
+          const t = ay / (ay - by);
+          const [x, z] = [ax + (bx - ax) * t, az + (bz - az) * t];
+          const hit = ay > 0 ? street.raycast(ax, ay, az, x, 0, z) : street.raycast(x, 0, z, bx, by, bz);
+          if (hit < 1) free = ay > 0 ? t * hit : t + (1 - t) * hit;
+        }
         for (const { collision } of this.sheets) {
           for (const level of levels) free = Math.min(free, collision.raycast(ax, ay, az, bx, by, bz, level));
         }

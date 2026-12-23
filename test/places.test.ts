@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Places, wallWorld, type Spot } from '../src/places';
-import { bounds, DEEP_FLOOR, HALL_FLOOR, station, street } from './station.fixture';
+import { bounds, DEEP_FLOOR, HALL_FLOOR, parapet, station, street } from './station.fixture';
 import { CollisionWorld } from '../src/collision';
 
 const R = 0.35;
@@ -221,6 +221,15 @@ describe('what the camera is given below ground', () => {
     const deep = places.surroundings(HALL, { x: 20, z: 0 }, HALL_FLOOR);
     expect(deep.floor(20, -6)).toBe(HALL_FLOOR);
     expect(deep.ceiling(20, -6)).toBeCloseTo(HALL_FLOOR + 2.6 - 0.4);
+  });
+
+  it('is stopped by a building before the mouth of a stair', () => {
+    // its front stands at x -1, across the way out of the stair
+    const blocked = new Places(new CollisionWorld([...parapet, [10, -3, -2, -1, -2, -1, 4, -3, 4]], bounds), station);
+    const around = blocked.surroundings(STAIR, { x: 3, z: 1 }, -1.5);
+    expect(around.raycast(3, -0.2, 1, -3, 1, 1)).toBeCloseTo(4 / 6);
+    expect(around.raycast(-3, 1, 1, 3, -0.2, 1)).toBeCloseTo(0);
+    expect(places.surroundings(STAIR, { x: 3, z: 1 }, -1.5).raycast(3, -0.2, 1, -3, 1, 1)).toBe(1);
   });
 
   it('never lets it into the slab under the street', () => {

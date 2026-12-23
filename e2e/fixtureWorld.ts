@@ -148,25 +148,32 @@ const SKIN: Vec = [0.5, 0.35, 0.25];
 const GREEN: Vec = [0.08, 0.2, 0.06];
 
 function city(): Buffer {
-  const ground = (name: string, [x0, z0, x1, z1]: Rect, y: number): Part =>
+  const ground = (name: string, rects: Rect[], y: number): Part =>
     part(name, name, (s) => {
-      const corners: Vec[] = [
-        [x0, y, z1],
-        [x1, y, z1],
-        [x1, y, z0],
-        [x0, y, z0],
-      ];
-      quad(s, corners, [0, 1, 0], GREY);
+      for (const [x0, z0, x1, z1] of rects) {
+        const corners: Vec[] = [
+          [x0, y, z1],
+          [x1, y, z1],
+          [x1, y, z0],
+          [x0, y, z0],
+        ];
+        quad(s, corners, [0, 1, 0], GREY);
+      }
     });
   const buildings = part('buildings_0_0', 'building', (s) => {
     // style + seed, floor height: shops below a tower of glass offices
     for (const [rect, height] of BUILDINGS) box(s, rect, 0, height, [0.35, 0.3, 0.28], undefined, [height > 30 ? 1.3 : 4.3, 3.5]);
   });
-  return glb([
-    buildings,
-    ground('road', [BOUNDS.minX, BOUNDS.minZ, BOUNDS.maxX, BOUNDS.maxZ], 0),
-    ground('sidewalk', [-30, -12, 30, 0], 0.02),
-  ]);
+  // open over the station's stairwell
+  const { minX, minZ, maxX, maxZ } = BOUNDS;
+  const [x0, z0, , , x1, z1] = station.holes[0];
+  const roads: Rect[] = [
+    [minX, minZ, maxX, z0],
+    [minX, z0, x0, z1],
+    [x1, z0, maxX, z1],
+    [minX, z1, maxX, maxZ],
+  ];
+  return glb([buildings, ground('road', roads, 0), ground('sidewalk', [[-30, -12, 30, 0]], 0.02)]);
 }
 
 function props(): Buffer {

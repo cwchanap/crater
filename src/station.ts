@@ -190,13 +190,18 @@ export function buildStation(
     found.push({ surface, ...corners(node), floors: null });
   });
 
-  const upright = found.filter((m) => m.surface !== 'stairwell' && UPRIGHT.includes(m.surface));
-  for (const m of upright) Object.assign(m, followFloor(places, m.positions));
-  const faces = measureFaces(upright.map((m) => m.positions));
-  setFloors(
-    faces,
-    upright.map((m) => m.floors!),
-  );
+  // each surface on its own: a shopfront is laid out from its own ends and not from those of the wall it is set in
+  const faceOf = new Map<Float32Array, Float32Array>();
+  for (const surface of UPRIGHT) {
+    const tiles = found.filter((m) => m.surface === surface);
+    for (const m of tiles) Object.assign(m, followFloor(places, m.positions));
+    const faces = measureFaces(tiles.map((m) => m.positions));
+    setFloors(
+      faces,
+      tiles.map((m) => m.floors!),
+    );
+    tiles.forEach((m, i) => faceOf.set(m.positions, faces[i]));
+  }
 
   const map = zoneMap(data.areas);
   const zones = new DataTexture(map.data, map.width, map.height, RGFormat, FloatType);
@@ -224,7 +229,7 @@ export function buildStation(
       continue;
     }
     const face = floors
-      ? faces[upright.findIndex((m) => m.positions === positions)]
+      ? faceOf.get(positions)!
       : surface === 'steps'
         ? measureSteps(positions)
         : new Float32Array((positions.length / 3) * 4);

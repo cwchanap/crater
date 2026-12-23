@@ -27,6 +27,13 @@ describe('what the station is measured for', () => {
     expect([second[1], second[2]]).toEqual([expect.closeTo(2), expect.closeTo(5)]);
   });
 
+  it('keeps walls of two levels apart that stand in one plane', () => {
+    const above = quad([1, 4, 0], [6, 4, 0], [6, 7, 0], [1, 7, 0]);
+    const [lower, upper] = measureFaces([Float32Array.from(wall(0, 2)), Float32Array.from(above)]);
+    expect([lower[2], upper[2]]).toEqual([2, 5]);
+    expect(lower[3]).not.toBe(upper[3]);
+  });
+
   it('follows the floor along the foot of a wall, at every height of it', () => {
     // the north wall of the fixture's stair, which falls 4 m in 8 and then runs level
     const beside = quad([0, -4.5, 0], [10, -4.5, 0], [10, 3, 0], [0, 3, 0]);
