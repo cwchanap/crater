@@ -169,8 +169,8 @@ light. Cars are solid to the player and stop rather than run anyone over. No lan
 
 One small module per concern, plain classes/functions, `main.ts` wires them: `world` (load), `scene` (model and
 materials), `facade` and `ground` (their shaders), `shading` (shared uniforms), `signs` (with `signLayout`), `boards`,
-`props`, `player`, `camera`, `collision`, `crowd` (draws the `walkers`), `vehicles` (draws the `traffic`, which runs on the `network`),
-`lights`, `sky` (day/night), `post` (bloom), `quality`, `input`
+`props`, `player`, `camera`, `collision`, `crowd` (draws the `walkers`), `vehicles`
+(draws the `traffic`, which runs on the `network`), `lights`, `sky` (day/night), `post` (bloom), `quality`, `input`
 (keyboard/mouse + touch), `hud`, `math`.
 
 - Third-person by default, first-person toggle. Walk, run, hop. Slides along walls. Camera never ends up inside a building.

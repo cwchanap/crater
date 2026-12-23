@@ -470,14 +470,14 @@ export class Traffic {
       from = next;
     }
 
-    // people in the way; on a turn only those close ahead and well inside the lane
+    // people in the way; on a turn only those close ahead, but with a wider berth
     if (Math.abs(car.x - focus.x) < PEOPLE_RANGE && Math.abs(car.z - focus.z) < PEOPLE_RANGE) {
       let start = -car.s;
       let on: Lane | null = lane;
       for (let i = 0; on && start < reach; i++) {
         const people = on.people;
         if (people.length) {
-          const side = car.width / 2 + (on.turn ? 0.15 : 0.35);
+          const side = car.width / 2 + (on.turn ? 0.6 : 0.35);
           const far = on.turn ? Math.min(reach, 9) : reach;
           for (let k = 0; k < people.length; k += 2) {
             const ahead = start + people[k];
