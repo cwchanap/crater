@@ -174,6 +174,23 @@ describe('arriving on a sheet', () => {
   });
 });
 
+describe('arriving in the street', () => {
+  it('never finds a spot over an open stairwell', () => {
+    const at = places.findFree(5, 1, null, R);
+    expect(places.inHole(at.x, at.z)).toBe(false);
+    expect(Math.hypot(at.x - 5, at.z - 1)).toBeLessThan(4);
+  });
+
+  it('does not step into one to make room for the camera', () => {
+    // a building at the back, and the mouth of the stair in front
+    const blocked = new Places(new CollisionWorld([...parapet, [10, -3, -2, -1, -2, -1, 4, -3, 4]], bounds), station);
+    const spot = { x: -0.5, z: 1, sheet: null };
+    expect(blocked.withRoomBehind(spot, -Math.PI / 2, 4.5, R)).toEqual(spot);
+    // looking the other way there is room
+    expect(blocked.withRoomBehind({ x: -9, z: 1, sheet: null }, -Math.PI / 2, 4.5, R).x).toBe(-9);
+  });
+});
+
 describe('what the camera is given below ground', () => {
   it('keeps it under the ceiling of the hall and out from under no street', () => {
     const around = places.surroundings(HALL, { x: 20, z: 0 }, HALL_FLOOR);

@@ -195,10 +195,8 @@ async function boot(): Promise<CraterDebug> {
     const sheet = landmark.sheet ?? null;
     const free = places.findFree(x, z, sheet, PLAYER_RADIUS);
     const room = sheet === null ? 4.5 : 3.5;
-    const at = places.collisionOf(sheet).withRoomBehind(free.x, free.z, yaw, room, PLAYER_RADIUS, places.floor(sheet, free.x, free.z));
-    // stepping forward for the camera must not step off the sheet
-    const stay = sheet !== null && places.sheets[sheet].floorAt(at.x, at.z) === null;
-    teleport(stay ? free.x : at.x, stay ? free.z : at.z, yaw, sheet);
+    const at = places.withRoomBehind(free, yaw, room, PLAYER_RADIUS);
+    teleport(at.x, at.z, yaw, sheet);
     // tall places are best met looking up
     const lookUp = clamp(Math.atan2(landmark.height * 0.45, Math.hypot(landmark.x - x, landmark.z - z) + 10), -0.06, 0.6);
     rig.pitch = sheet === null ? lookUp : -0.06;
