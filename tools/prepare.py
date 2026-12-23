@@ -151,7 +151,8 @@ def main() -> None:
 
     grid = WalkGrid(obstacles)
     marks = guide.landmarks(grid, layers["road"], gate)
-    solid = obstacle_union
+    # a signal that faces the walker matters more than the view: for those only the ground right at each spawn stays clear
+    ped_clear = shapely.union(obstacle_union, guide.view_clearance(marks, None, 1.5))
     obstacle_union = shapely.union(obstacle_union, guide.view_clearance(marks, gate))
     marks += guide.station_landmarks(under.sheets)
     park = layers["park"]
@@ -161,10 +162,8 @@ def main() -> None:
     poles, pole_groups = scatter.signals(obstacle_union, roads, layers["road"], network.approaches)
     crossings = kerbs.crossings(network, walk_lines)
     boards = places.sign_plans(signs)
-    # a signal that faces the walker matters more than the view: only the ground right at each spawn stays clear
     ped_poles, ped_groups, ped_skipped = scatter.ped_signals(
-        solid, guide.view_clearance(marks, None, 1.5), layers["road"],
-        {"lanes": lanes, "groups": network.groups, "crossings": crossings}, walk_lines,
+        footprint, ped_clear, layers["road"], {"lanes": lanes, "groups": network.groups, "crossings": crossings}, walk_lines,
         streets.crossing_lines(roads, shapely.STRtree([r.line for r in roads])), poles, boards)
     # everything else steers round their posts, and tree crowns round their heads
     ped_points = shapely.points(np.reshape(ped_poles, (-1, 3))[:, :2])

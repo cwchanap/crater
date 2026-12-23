@@ -312,16 +312,17 @@ def painted_crossings(paint: list, road, traffic: dict) -> list[tuple]:
     return out
 
 
-def ped_signals(obstacles, keep_clear, road_surface, traffic: dict, walks: list, paint: list, poles: list,
+def ped_signals(buildings, keep_clear, road_surface, traffic: dict, walks: list, paint: list, poles: list,
                 signs: list) -> tuple[list[float], list[int], int]:
     """A pedestrian signal by both ends of every lit crossing, facing back across the road at whoever waits there:
     first where the walk lines cross, then by the painted crosswalks that have none yet.
 
-    Nothing stands in `obstacles` or `keep_clear`, but only the former hide a signal. `traffic` is that of world.json,
-    `paint` are the centrelines of the painted crosswalks, `poles` the vehicle signals and `signs` what hangs on the
-    walls, as in `trees`. Returns the posts, the group of the cars each one's crossing
-    stops, and the number of ends with no room for one."""
-    spots = Spots(shapely.union(obstacles, keep_clear))
+    Nothing stands in `keep_clear`, and only `buildings` hide a signal. `traffic` is that of world.json, `paint` are the
+    centrelines of the painted crosswalks, `poles` the vehicle signals and `signs` what hangs on the walls, as in
+    `trees`. Returns the posts, the group of the cars each one's crossing stops, and the number of ends with no room
+    for one."""
+    spots = Spots(keep_clear)
+    shapely.prepare(buildings)
     for x, z in np.reshape(poles, (-1, 3))[:, :2]:
         spots.add(x, z)
     groups = traffic["groups"]
@@ -348,7 +349,7 @@ def ped_signals(obstacles, keep_clear, road_surface, traffic: dict, walks: list,
                     and not len(crosswalks.query(p, predicate="dwithin", distance=2.1))
                     and not len(boards.query(p, predicate="dwithin", distance=0.4))
                     # nothing between it and the other kerb
-                    and not obstacles.intersects(shapely.LineString([q, far]))
+                    and not buildings.intersects(shapely.LineString([q, far]))
                     # nor may it say otherwise than a neighbour that looks the same way
                     and facing(q, q + u, 8.0) <= {tuple(groups[group])}
                     and spots.take(q[0], q[1], 0.35, 1.2)):
