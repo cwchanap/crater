@@ -124,9 +124,9 @@ def main() -> None:
     obstacle_union = shapely.union_all([footprint, *obstacles[len(ground_solids):], shrine_eaves,
                                         holes.buffer(1.0, join_style="mitre"), aprons])
 
-    walk_lines = kerbs.keep_to_the_kerb(walks.build_walks(roads, obstacles), roads, obstacles)
+    walk_lines = walks.build_walks(roads, obstacles, layers["road"])
     log(f"{len(walk_lines)} walk lines")
-    network = traffic.build(roads)
+    network = traffic.build(roads, layers["road"])
     lanes = traffic.records(network)
     log(f"{len(lanes)} lanes, {len(network.groups)} light groups; one-way road no car can use: "
         + ", ".join(f"{name or cls} {length:.0f} m" for name, cls, length in network.pruned()))
@@ -160,11 +160,11 @@ def main() -> None:
                                                              for w in walk_lines]))
     surfaces = shapely.union_all([layers["road"], layers["water"], layers["path"], cut])
     poles, pole_groups = scatter.signals(obstacle_union, roads, layers["road"], network.approaches)
-    crossings = kerbs.crossings(network, walk_lines)
+    crossings = kerbs.crossings(network, walk_lines, layers["road"])
     boards = places.sign_plans(signs)
     ped_poles, ped_groups, ped_skipped = scatter.ped_signals(
         footprint, ped_clear, layers["road"], {"lanes": lanes, "groups": network.groups, "crossings": crossings}, walk_lines,
-        streets.crossing_lines(roads, shapely.STRtree([r.line for r in roads])), poles, boards)
+        streets.crosswalks(roads, layers["road"]), poles, boards)
     # everything else steers round their posts, and tree crowns round their heads
     ped_points = shapely.points(np.reshape(ped_poles, (-1, 3))[:, :2])
     ped_ground = shapely.union_all(shapely.buffer(ped_points, 0.8))

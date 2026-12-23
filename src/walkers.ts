@@ -1,6 +1,7 @@
 /** The pedestrians as plain numbers: where they appear on the walk lines and how they move. crowd.ts draws them. */
 import type { CollisionWorld, Point } from './collision';
 import { angleDelta, clamp, damp, mulberry32, yawFromDirection } from './math';
+import type { RoadSurface } from './roadSurface';
 
 const RANGE = 125;
 /** Room between people where they appear, on open pavement and in the narrowest alleys. */
@@ -10,14 +11,17 @@ const ALLEY_SPACING = 6;
 const ELBOW_ROOM = 1.3;
 /** How fast (per second) someone who has strayed into a wall returns to their line. */
 const RETREAT = 5;
-/** m short of a carriageway where people wait, and how briskly they cross it. */
+/** m short of a crossing where people wait, and how briskly they cross it. */
 const KERB = 0.5;
 const BRISK = 1.5;
-/** How fast (m/s) someone jostled over a kerb steps back, and someone off the pavement hurries back onto it. */
+/** m to either side of the walk line that the paint of a crossing reaches, less a shoulder. */
+const PAINT = 1.4;
+/** How fast (m/s) someone jostled over a kerb or off the paint steps back. */
 const STEP_BACK = 4;
-const HURRY = 2;
-/** m that people go out of their way round a car. */
-const DETOUR = 4;
+/** How fast (m/s) the player, who runs more slowly than this, can shove someone. */
+const SHOVE = 10;
+/** m that anyone is shoved, or goes out of their way round a car, from where their line has got them: at most. */
+const ADRIFT = 2;
 /** s at a kerb after which someone gives up and turns back. */
 const GIVE_UP = 60;
 
@@ -28,8 +32,6 @@ export interface Road {
   mayCross(crossing: number, duration: number): boolean;
   /** Whether a car is in the way at (x, z). For one that stands still, `aside` is set to the way round its nose. */
   inWay?(x: number, z: number, aside?: Point): boolean;
-  /** Whether (x, z) is where cars drive, for those who have no business there. */
-  onLane?(x: number, z: number): boolean;
 }
 
 /** A walk's points measured along it, and the carriageways it runs over. */
@@ -63,6 +65,8 @@ export interface Walker {
   crossing: number;
   road: boolean;
   waited: number;
+  /** Past the far kerb of it, but, askew as it may be, still on the road. */
+  late: boolean;
 }
 
 interface SpawnPoint {
@@ -119,7 +123,7 @@ export class Walkers {
 
   /**
    * `collision` may differ from line to line, as between the levels of the station. `onSpawn` is told the index of
-   * whoever has just appeared.
+   * whoever has just appeared. Nobody is on the drawn road, `surface`, except on one of the crossings of `road`.
    */
   constructor(
     walks: readonly number[][],
@@ -127,6 +131,7 @@ export class Walkers {
     count: number,
     private readonly onSpawn: (index: number) => void = () => {},
     private readonly road: Road = { crossings: [], mayCross: () => true },
+    private readonly surface: Pick<RoadSurface, 'covers'> = { covers: () => false },
   ) {
     this.boundsOf = typeof collision === 'function' ? collision : () => collision;
     const lines: Line[] = walks.map(() => ({ along: [0], spans: [] }));
@@ -146,6 +151,7 @@ export class Walkers {
           if (line.spans.some((span) => before + s > span.from - 2 * KERB && before + s < span.to + 2 * KERB)) continue;
           const x = walk[at] + ux * s;
           const z = walk[at + 1] + uz * s;
+          if (surface.covers(x, z)) continue;
           this.points.push({ walk, line, at, s, x, z, room: openness(bounds, x, z, ux, uz) });
         }
       }
@@ -173,6 +179,7 @@ export class Walkers {
           crossing: -1,
           road: false,
           waited: 0,
+          late: false,
         });
       }
     }
@@ -196,20 +203,25 @@ export class Walkers {
       // the opening view is left clear; later on nobody appears where they would be seen to
       if (anywhere ? distance < 14 && ahead > view.cosHalf : distance <= 75 && (distance <= 12 || ahead >= view.cosHalf)) continue;
       const dir = this.random() < 0.5 ? 1 : -1;
-      const side = (this.random() - 0.5) * 2.6 * p.room;
+      let side = (this.random() - 0.5) * 2.6 * p.room;
       const dx = p.walk[p.at + 2] - p.walk[p.at];
       const dz = p.walk[p.at + 3] - p.walk[p.at + 1];
       const length = Math.hypot(dx, dz);
-      const x = p.x + ((dz * dir) / length) * side;
-      const z = p.z - ((dx * dir) / length) * side;
-      if (this.road.onLane?.(x, z)) continue;
+      const nx = (dz * dir) / length;
+      const nz = (-dx * dir) / length;
+      // off to one side of the line, but not in the road: to the other side then, or on the line itself
+      if (this.surface.covers(p.x + nx * side, p.z + nz * side)) {
+        side = this.surface.covers(p.x - nx * side, p.z - nz * side) ? 0 : -side;
+      }
+      const x = p.x + nx * side;
+      const z = p.z + nz * side;
       const spacing = ALLEY_SPACING + (SPACING - ALLEY_SPACING) * p.room;
       if (this.list.some((other) => other.walk && Math.hypot(other.x - x, other.z - z) < spacing)) continue;
 
       w.walk = p.walk;
       w.line = p.line;
       w.crossing = -1;
-      w.road = false;
+      w.road = w.late = false;
       w.waited = 0;
       w.dir = dir;
       w.at = dir === 1 ? p.at : p.at + 2;
@@ -236,11 +248,14 @@ export class Walkers {
   private heed(w: Walker, step: number, speed: number): number {
     const here = w.line.along[w.at / 2] + w.dir * w.s;
     let kerb = Infinity;
-    w.road = false;
+    w.road = w.late = false;
     for (const span of w.line.spans) {
       const ahead = ((w.dir === 1 ? span.from - KERB : span.to + KERB) - here) * w.dir;
       const left = ahead + span.to - span.from + 2 * KERB;
-      if (left <= 0) continue;
+      if (left <= 0) {
+        if (w.crossing === span.id && this.surface.covers(w.x, w.z)) w.road = w.late = true;
+        continue;
+      }
       // well past the kerb, one is out there already and had better get across
       if (ahead <= step + 0.05 && w.crossing !== span.id && (ahead < -KERB || this.road.mayCross(span.id, left / speed))) {
         w.crossing = span.id;
@@ -262,7 +277,7 @@ export class Walkers {
     const { road, aside } = this;
     aside.x = aside.z = 0;
     const held = w.road && !!road.inWay?.(w.x + on.ux * 0.5, w.z + on.uz * 0.5, aside) && !road.inWay(w.x, w.z);
-    if (held && Math.hypot(w.dx, w.dz) < DETOUR) {
+    if (held) {
       // a car that has stopped may be waiting for them: they go round in front of it rather than wait for each other
       w.dx += aside.x * BRISK * dt;
       w.dz += aside.z * BRISK * dt;
@@ -328,11 +343,19 @@ export class Walkers {
       w.dx = damp(w.dx, 0, 0.8, dt);
       w.dz = damp(w.dz, 0, 0.8, dt);
     }
-    // and never overlap them
+    // however long they are shoved or go round something, they stay near their line, and so near any crossing they
+    // are on; where the line has turned and left them further out, they come back a step at a time
+    const limit = Math.max(ADRIFT, Math.hypot(w.dx, w.dz) - STEP_BACK * dt);
+    // and never overlap them: someone who had no room to get out of the way is not flung out once there is some
     if (gap < 0.7) {
-      const push = (0.7 - gap) / Math.max(gap, 0.05);
+      const push = Math.min(0.7 - gap, SHOVE * dt) / Math.max(gap, 0.05);
       w.dx += rx * push;
       w.dz += rz * push;
+    }
+    const adrift = Math.hypot(w.dx, w.dz);
+    if (adrift > limit) {
+      w.dx *= limit / adrift;
+      w.dz *= limit / adrift;
     }
     // standing at a kerb, and no dawdling on the road
     w.pace = damp(w.pace, waiting ? 0 : w.road ? 1 : pace, 8, dt);
@@ -343,16 +366,46 @@ export class Walkers {
       x = w.x;
       z = w.z;
     }
-    // nobody stays in a wall, or strays off the pavement: close in on the line, fast but not in one jump
-    const walled = this.boundsOf(walk).isInside(x, z);
-    const off = Math.hypot(w.dx, w.dz) + Math.abs(w.side);
-    if (off > 0 && (walled || (!w.road && road.onLane?.(x, z)))) {
-      const keep = Math.max(Math.exp(-RETREAT * dt), walled ? 0 : 1 - (HURRY * dt) / off);
+    // nobody stays in a wall: close in on the line, fast but not in one jump
+    if (this.boundsOf(walk).isInside(x, z)) {
+      const keep = Math.exp(-RETREAT * dt);
       w.side *= keep;
       w.dx *= keep;
       w.dz *= keep;
       x = ax + ux * w.s + uz * w.side + w.dx;
       z = az + uz * w.s - ux * w.side + w.dz;
+    }
+    // over a crossing they keep to the paint, and draw in to their line where the far kerb leaves them in the road
+    const across = w.side + w.dx * uz - w.dz * ux;
+    const width = w.late ? 0 : PAINT;
+    if (w.road && Math.abs(across) > width) {
+      const back = Math.sign(across) * Math.min(Math.abs(across) - width, STEP_BACK * dt);
+      w.dx -= uz * back;
+      w.dz += ux * back;
+      x -= uz * back;
+      z += ux * back;
+    }
+    // where they would be on the road they have no business on, whatever pushed them is dropped: they carry on as they
+    // were, drawing in to their line (which keeps off it) as far as need be
+    const cx = ax + ux * w.s;
+    const cz = az + uz * w.s;
+    // the paint, or, for one out there whom a turn of the line has left beside it, a step nearer to it than they are
+    const reach = this.surface.covers(w.x, w.z) ? Math.max(PAINT, Math.abs((w.x - cx) * uz - (w.z - cz) * ux) - STEP_BACK * dt) : PAINT;
+    const allowed = (px: number, pz: number): boolean =>
+      !this.surface.covers(px, pz) || (w.road && Math.abs((px - cx) * uz - (pz - cz) * ux) <= reach);
+    if (!allowed(x, z)) {
+      const ox = w.x + ux * step - cx;
+      const oz = w.z + uz * step - cz;
+      let keep = 1;
+      if (!allowed(cx + ox, cz + oz)) {
+        keep = 0;
+        for (let half = 0.5; half > 0.01; half /= 2) if (allowed(cx + ox * (keep + half), cz + oz * (keep + half))) keep += half;
+      }
+      w.dx = (ox - uz * w.side) * keep;
+      w.dz = (oz + ux * w.side) * keep;
+      w.side *= keep;
+      x = cx + ox * keep;
+      z = cz + oz * keep;
     }
     const moved = Math.hypot(x - w.x, z - w.z);
     // face the way they really go, so that easing past somebody is a step to the side and not a slide

@@ -17,6 +17,7 @@ import {
 import type { Point } from './collision';
 import { clamp, mulberry32 } from './math';
 import { flattenModel } from './props';
+import type { RoadSurface } from './roadSurface';
 import { patchMaterial, ROOM_GLSL, type SharedUniforms } from './shading';
 import { Walkers, type Obstacles, type Road, type Viewer } from './walkers';
 
@@ -111,8 +112,8 @@ export class Crowd {
     collision: Obstacles | ((walk: number[]) => Obstacles),
     uniforms: SharedUniforms,
     count: number,
-    /** The traffic of a crowd in the street, or what is below ground for one that is there. */
-    { road, below }: { road?: Road; below?: Below },
+    /** The traffic and the drawn road of a crowd in the street, or what is below ground for one that is there. */
+    { road, surface, below }: { road?: Road; surface?: RoadSurface; below?: Below },
   ) {
     this.below = below;
     const material = new MeshLambertMaterial({ vertexColors: true, fog: !below });
@@ -192,7 +193,7 @@ export class Crowd {
       this.dress(this.cloths[index % variants], Math.floor(index / variants), top);
       this.dress(this.trousers[index % variants], Math.floor(index / variants), trousers);
     };
-    this.walkers = new Walkers(walks, collision, variants ? count : 0, dressed, road);
+    this.walkers = new Walkers(walks, collision, variants ? count : 0, dressed, road, surface);
     // walker i is instance i / variants of the mesh i % variants
     this.walkers.list.forEach((_, index) => this.meshes[index % variants].count++);
     this.blobs = blobMesh(this.walkers.list.length + 1);

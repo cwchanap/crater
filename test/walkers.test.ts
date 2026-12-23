@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { CollisionWorld } from '../src/collision';
+import { clamp } from '../src/math';
 import { Traffic } from '../src/traffic';
-import { Walkers } from '../src/walkers';
+import { Walkers, type Walker } from '../src/walkers';
 import { lane } from './roads';
 
 const bounds = { minX: -100, maxX: 100, minZ: -100, maxZ: 100 };
@@ -124,9 +125,9 @@ describe('pedestrians at a kerb', () => {
     expect(furthest).toBeLessThan(0.15);
   });
 
-  it('stays put where the walk itself touches a lane and no time has passed', () => {
-    let touching = false; // nobody appears on a lane
-    const walkers = new Walkers([walk], open, 1, undefined, { ...road, onLane: () => touching });
+  it('stays finite where the walk itself is on the road and no time has passed', () => {
+    let touching = false; // nobody appears on the road
+    const walkers = new Walkers([walk], open, 1, undefined, road, { covers: () => touching });
     walkers.update(DT, looking, nobody);
     const [w] = walkers.list;
     expect(w.walk).not.toBeNull();
@@ -150,6 +151,126 @@ describe('pedestrians at a kerb', () => {
   });
 });
 
+describe('pedestrians and the drawn road', () => {
+  const open = new CollisionWorld([], bounds);
+  const looking = { x: 0, z: 0, fx: 1, fz: 0, cosHalf: 0.5 };
+
+  it('nobody appears on it, though the walk runs close by the kerb', () => {
+    const surface = { covers: (_: number, z: number) => z > 0.4 };
+    const walkers = new Walkers([[-60, 0, 60, 0]], open, 30, undefined, undefined, surface);
+    let appeared = 0;
+    let aside = 0;
+    for (let again = 0; again < 40; again++) {
+      walkers.reset();
+      walkers.update(0, looking, { x: 90, z: 90 });
+      for (const w of walkers.list) {
+        if (!w.walk) continue;
+        appeared++;
+        if (Math.abs(w.z) > 0.6) aside++;
+        expect(surface.covers(w.x, w.z)).toBe(false);
+      }
+    }
+    expect(appeared).toBeGreaterThan(400);
+    // they still use the room on the other side
+    expect(aside).toBeGreaterThan(100);
+  });
+
+  it('nobody is jostled onto it, from a narrow pavement, by the player or by each other', () => {
+    const surface = { covers: (_: number, z: number) => z > 0.4 || z < -0.6 };
+    const walkers = new Walkers([[-60, 0, 0, 0, 30, 0, 60, 0]], open, 40, undefined, undefined, surface);
+    let knocked = 0;
+    let furthest = 0;
+    for (let frame = 0; frame < 120 / DT; frame++) {
+      const t = frame * DT;
+      // someone who weaves about, from kerb to kerb
+      const player = { x: 14 * Math.sin(t / 9), z: 0.5 * Math.sin(t * 2) };
+      const before = walkers.list.map(({ walk, x, z }) => ({ walk, x, z }));
+      walkers.update(DT, looking, player);
+      walkers.list.forEach((w, i) => {
+        if (!w.walk) return;
+        expect(surface.covers(w.x, w.z)).toBe(false);
+        if (Math.hypot(w.x - player.x, w.z - player.z) < 0.8) knocked++;
+        if (before[i].walk) furthest = Math.max(furthest, Math.hypot(w.x - before[i].x, w.z - before[i].z));
+      });
+    }
+    expect(knocked).toBeGreaterThan(100);
+    expect(furthest).toBeLessThan(0.3);
+  });
+
+  it('is never shoved far from a crossing, however long the player keeps at it', () => {
+    // over a road 20 m wide, with a step of 4 m on the median
+    const walk = [0, -60, 0, 0, 4, 0, 4, 60];
+    const surface = { covers: (_: number, z: number) => Math.abs(z) < 10 };
+    const road = { crossings: [0, 50, 74, -1], mayCross: () => true };
+    const walkers = new Walkers([walk], open, 30, undefined, road, surface);
+    const fromWalk = (x: number, z: number): number =>
+      Math.min(Math.hypot(x, z - clamp(z, -60, 0)), Math.hypot(x - clamp(x, 0, 4), z), Math.hypot(x - 4, z - clamp(z, 0, 60)));
+    const player = { x: 90, z: 90 };
+    let chased: Walker | undefined;
+    let shoved = 0;
+    let strayed = 0;
+    let furthest = 0;
+    for (let frame = 0; frame < 180 / DT; frame++) {
+      // the player makes for someone on the median and shoves them eastwards, along the step, for as long as they are out
+      if (!chased?.walk || !surface.covers(chased.x, chased.z)) {
+        chased = walkers.list.find((w) => w.walk && w.road && Math.abs(w.z) < 0.5 && w.x < 2);
+        if (chased) Object.assign(player, { x: chased.x - 1, z: chased.z });
+        else Object.assign(player, { x: 90, z: 90 });
+      } else {
+        player.x += clamp(chased.x - player.x, -4 * DT, 4 * DT);
+        player.z += clamp(chased.z - player.z, -4 * DT, 4 * DT);
+      }
+      const before = walkers.list.map(({ walk, x, z }) => ({ walk, x, z }));
+      walkers.update(DT, looking, player);
+      walkers.list.forEach((w, i) => {
+        if (!w.walk || !before[i].walk) return;
+        furthest = Math.max(furthest, Math.hypot(w.x - before[i].x, w.z - before[i].z));
+        if (Math.hypot(w.x - player.x, w.z - player.z) < 0.8) shoved++;
+        if (surface.covers(w.x, w.z)) strayed = Math.max(strayed, fromWalk(w.x, w.z));
+      });
+    }
+    expect(shoved).toBeGreaterThan(100);
+    expect(strayed).toBeLessThan(2.1);
+    expect(furthest).toBeLessThan(0.3);
+  });
+
+  it('waits on the pavement at a skewed kerb, and crosses it within the paint without a jump', () => {
+    // a road 20 m wide running at some 40 degrees to the walk, which is on it from 50 m to 70 m along
+    const surface = { covers: (x: number, z: number) => Math.abs(z - 0.8 * x) < 10 };
+    let may = false;
+    const road = { crossings: [0, 50, 70, -1], mayCross: () => may };
+    const walkers = new Walkers([[0, -60, 0, 60]], open, 30, undefined, road, surface);
+    let onIt = 0;
+    let widest = 0;
+    let furthest = 0;
+    let crossed = 0;
+    const run = (seconds: number): void => {
+      for (let frame = 0; frame < seconds / DT; frame++) {
+        const before = walkers.list.map(({ walk, x, z, road }) => ({ walk, x, z, road }));
+        walkers.update(DT, looking, { x: 90, z: 90 });
+        walkers.list.forEach((w, i) => {
+          if (!w.walk || !before[i].walk) return;
+          furthest = Math.max(furthest, Math.hypot(w.x - before[i].x, w.z - before[i].z));
+          if (before[i].road && !w.road) crossed++;
+          if (!surface.covers(w.x, w.z)) return;
+          onIt++;
+          expect(w.road).toBe(true);
+          widest = Math.max(widest, Math.abs(w.x));
+        });
+      }
+    };
+    run(50);
+    expect(onIt).toBe(0);
+    expect(walkers.list.filter((w) => w.walk && w.waited > 5).length).toBeGreaterThan(3);
+    may = true;
+    run(90);
+    expect(onIt).toBeGreaterThan(0);
+    expect(crossed).toBeGreaterThan(10);
+    expect(widest).toBeLessThan(1.5);
+    expect(furthest).toBeLessThan(0.15);
+  });
+});
+
 describe('pedestrians and cars', () => {
   const open = new CollisionWorld([], bounds);
   const nobody = { x: 90, z: 90 };
@@ -158,7 +279,8 @@ describe('pedestrians and cars', () => {
   const together = (walk: number[], crossings: number[], count: number): { stood: number; struck: number; crossed: number } => {
     const road = { lanes: [lane([-90, 0, 90, 0])], groups: [], signals: [], pedSignals: [], crossings };
     const traffic = new Traffic(road, 5, [walk]);
-    const walkers = new Walkers([walk], open, count, undefined, traffic);
+    // the road is as wide as the crossings take it to be
+    const walkers = new Walkers([walk], open, count, undefined, traffic, { covers: (_, z) => Math.abs(z) < 1.6 });
     const since = traffic.cars.map(() => 0);
     let stood = 0;
     let struck = 0;

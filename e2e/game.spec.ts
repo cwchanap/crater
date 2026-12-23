@@ -20,6 +20,7 @@ interface Stats {
   cars: number;
   carsDrawn: number;
   carsRescued: number;
+  people: [x: number, z: number][];
 }
 
 /** Every test also fails if its page logs or throws an error. */
@@ -302,6 +303,24 @@ test('draws the scene and its traffic', async ({ page }) => {
   expect(cars).toBeGreaterThan(FIXTURE ? 5 : 100);
   expect(carsDrawn).toBeGreaterThan(0);
   expect(carsRescued).toBe(0);
+});
+
+test('keeps people off the road but for the crossing', async ({ page }) => {
+  test.skip(!FIXTURE, 'the crowd of the built city is checked by test/walkers.world.test.ts');
+  await enter(page);
+  await page.evaluate(() => window.__crater.setPose(10, 44, Math.PI));
+  let onRoad = 0;
+  // long enough for the lights to let them over
+  for (let i = 0; i < 45; i++) {
+    await step(page, 2);
+    for (const [x, z] of (await stats(page)).people) {
+      // the fixture's street, which a walk crosses at x = 0
+      if (z <= 53 || z >= 66) continue;
+      expect(Math.abs(x)).toBeLessThan(1.5);
+      onRoad++;
+    }
+  }
+  expect(onRoad).toBeGreaterThan(0);
 });
 
 // `base`, not `test`: this page is meant to log errors

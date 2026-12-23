@@ -136,6 +136,8 @@ function glb(parts: Part[]): Buffer {
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGOQUzECAADYAHVwMpUoAAAAAElFTkSuQmCC', 'base64');
 
 const BOUNDS = { minX: -80, maxX: 80, minZ: -80, maxZ: 80 };
+/** The street that the lanes run on, from kerb to kerb. All the rest of the ground is pavement. */
+const STREET = { north: 53, south: 66 };
 /** Footprints and heights: a long shop building north of the start, a side block and a tower. */
 const BUILDINGS: [Rect, height: number][] = [
   [[-24, -24, 24, -12], 12],
@@ -148,14 +150,14 @@ const SKIN: Vec = [0.5, 0.35, 0.25];
 const GREEN: Vec = [0.08, 0.2, 0.06];
 
 function city(): Buffer {
-  const ground = (name: string, rects: Rect[], y: number): Part =>
+  const ground = (name: string, ...rects: Rect[]): Part =>
     part(name, name, (s) => {
       for (const [x0, z0, x1, z1] of rects) {
         const corners: Vec[] = [
-          [x0, y, z1],
-          [x1, y, z1],
-          [x1, y, z0],
-          [x0, y, z0],
+          [x0, 0, z1],
+          [x1, 0, z1],
+          [x1, 0, z0],
+          [x0, 0, z0],
         ];
         quad(s, corners, [0, 1, 0], GREY);
       }
@@ -164,16 +166,21 @@ function city(): Buffer {
     // style + seed, floor height: shops below a tower of glass offices
     for (const [rect, height] of BUILDINGS) box(s, rect, 0, height, [0.35, 0.3, 0.28], undefined, [height > 30 ? 1.3 : 4.3, 3.5]);
   });
+  const { minX, maxX, minZ, maxZ } = BOUNDS;
   // open over the station's stairwell
-  const { minX, minZ, maxX, maxZ } = BOUNDS;
   const [x0, z0, , , x1, z1] = station.holes[0];
-  const roads: Rect[] = [
-    [minX, minZ, maxX, z0],
-    [minX, z0, x0, z1],
-    [x1, z0, maxX, z1],
-    [minX, z1, maxX, maxZ],
-  ];
-  return glb([buildings, ground('road', roads, 0), ground('sidewalk', [[-30, -12, 30, 0]], 0.02)]);
+  return glb([
+    buildings,
+    ground('road', [minX, STREET.north, maxX, STREET.south]),
+    ground(
+      'sidewalk',
+      [minX, minZ, maxX, z0],
+      [minX, z0, x0, z1],
+      [x1, z0, maxX, z1],
+      [minX, z1, maxX, STREET.north],
+      [minX, STREET.south, maxX, maxZ],
+    ),
+  ]);
 }
 
 function props(): Buffer {
@@ -314,13 +321,14 @@ const world: WorldData = {
     lamp: [-7, 10, 0],
     vending: [10, -11.5, 0],
     signal: [16, 2, 0],
-    signal_ped: [2.3, 55.5, 0, -2.3, 63.5, Math.PI],
+    signal_ped: [2.3, STREET.north - 0.5, 0, -2.3, STREET.south + 0.5, Math.PI],
   },
   // the last one crosses the street, at its lights
   walks: [
     [-28, 10, 28, 10],
     [-28, -9, 28, -9],
-    [0, 46, 0, 72],
+    // over the street, between the stop lines
+    [0, 40, 0, 76],
   ],
   // along the south edge, away from where the other tests walk; traffic keeps left
   traffic: {
@@ -328,7 +336,8 @@ const world: WorldData = {
     groups: [[0, 0]],
     signals: [0],
     pedSignals: [0, 0],
-    crossings: [2, 10.4, 16.6, 0],
+    // the third walk, from 13 m to 26 m along it, by the lights
+    crossings: [2, STREET.north - 40, STREET.south - 40, 0],
   },
 };
 

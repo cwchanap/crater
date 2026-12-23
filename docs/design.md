@@ -139,7 +139,8 @@ stairwell (its parapets are in `collision.json`), and a landmark below ground ca
 
 Cars drive on the left, on the roads of class tertiary and up; smaller streets stay for walking. The pipeline
 works out where a car can go (`tools/traffic.py`, with `roadgraph` for the network, `lanes` for the lines,
-`crosswalks` for the crossings with lights and `kerbs` for the walk lines), the game only moves cars along those lines.
+`crosswalks` for the crossings with lights and `kerbs` for where walk lines meet the road), the game only moves cars
+along those lines.
 
 - A lane is a polyline in driving direction, one per painted lane, ending at the stop line. Where lanes meet, the way
   across (a *turn lane*, the only kind with `turn`: -1 left, 0 straight on, 1 right) is a lane of its own: one lane in,
@@ -153,6 +154,7 @@ works out where a car can go (`tools/traffic.py`, with `roadgraph` for the netwo
   walkers and in GLSL for the lamps), so nothing is stored.
 - The pedestrian light of a crossing goes by the cars it stops: the green walking figure from 1 s after their red
   begins, flashing (2 a second) from 10 s before their green, the red standing figure from 2 s before it until then.
+- Cars stop short of the paint as people walk it, so a diagonal's stop lines lie further back.
 - A crosswalk is signalled if a signal is mapped within 30 m of it, or if it runs over a trunk or primary road with two
   lanes or more in a direction. A junction of streets is lit if a signal is mapped within 30 m, if both roads have two
   lanes or more in a direction, or if a signalled crosswalk is its own (less than 20 m of lane would be between them).
@@ -167,8 +169,9 @@ works out where a car can go (`tools/traffic.py`, with `roadgraph` for the netwo
   painted as road), nor for a painted crosswalk whose cars do not all go by the same lights, nor where the far half of a
   road has other lights than the near one and the near one's would not show (`tools/scatter.py`;
   `tools/check_world.py` counts how many crossings of either kind have one facing each end).
-- `crossings`: where a walk line runs over a carriageway: the walk's index, metres along it where the carriageway starts
-  and ends, and the group of the cars it stops (-1: none, look before you cross), four numbers each. Two lit stretches
+- `crossings`: where a walk line runs over the road (see Walks): the walk's index, metres along it where the road starts
+  and ends, and the group of the cars it stops (-1: none, look before you cross), four numbers each. The mouths of small
+  streets are among them, though they have no lanes. Two lit stretches
   of one walk with the same timing and only a median between them (under 12 m, straight on, 40 m in all at most) are
   one, so that nobody is left standing on it (`tools/kerbs.py`).
 - Lanes only begin (no lane leads there) and end (`next` is empty) at the edge of the play area. The network is closed:
@@ -190,14 +193,32 @@ figure, and only with time to get across before the cars have green; where there
 that has let people pass for a while gets its turn. Cars are solid to the player and stop for anyone in their way. No
 lane changes, parking or accidents.
 
+## Walks
+
+**Pedestrians stand on the drawn road (the `road` ground of city.glb) only on a crossing**: a painted crosswalk, or the
+mouth of a small street (not tertiary or up) that a pavement carries on across, about square to it and 10 m at most.
+`check_world.py` holds the walk lines to this, and `test/walkers.world.test.ts` the crowd.
+
+- `tools/walks.py` lays the lines: mapped footways, pedestrian streets and paths; a pavement beside the roads of class
+  tertiary and up; and one just off each edge of residential, living and unclassified streets, about 1 m out, less where
+  walls are close, none where there is no room. Nobody walks in such a street where neither side has any.
+- `tools/kerbs.py` joins the crosswalks to those, and moves what would run along the road to its kerb or cuts it, so no
+  line begins or ends on the road; one that reaches a road without a crosswalk ends there. No crossing is longer than
+  40 m: nobody gets further within one red.
+- The paint of a crosswalk reaches the kerbs, over a median too, but for the step of a staggered one, which runs along
+  the road.
+- In the game `roadSurface.ts` says whether a point is on the road, and `walkers.ts` neither puts nor pushes anyone
+  there off a crossing. On one they keep to the paint, and they wait for it on the pavement. However they are shoved,
+  they stay within 2 m of where their line has got them.
+
 ## Game (`src/`)
 
 One small module per concern, plain classes/functions, `main.ts` wires them: `world` (load), `scene` (model and
 materials), `facade` and `ground` (their shaders), `shading` (shared uniforms), `signs` (with `signLayout`), `boards`,
 `props`, `places` (the street and the station's floors: where one can be, see docs/station.md), `underground` (the station
-in the running game, drawn by `station` and `stationSigns`), `player`, `camera`, `collision`, `crowd` (draws the
-`walkers`), `vehicles` (draws the `traffic`, which runs on the `network`), `lights`, `sky` (day/night), `post` (bloom),
-`quality`, `input` (keyboard/mouse + touch), `hud` (with `plan`, the minimap below ground), `math`.
+in the running game, drawn by `station` and `stationSigns`), `player`, `camera`, `collision`, `roadSurface`, `crowd`
+(draws the `walkers`), `vehicles` (draws the `traffic`, which runs on the `network`), `lights`, `sky` (day/night), `post`
+(bloom), `quality`, `input` (keyboard/mouse + touch), `hud` (with `plan`, the minimap below ground), `math`.
 
 - Third-person by default, first-person toggle. Walk, run, hop. Slides along walls. Camera never ends up inside a building.
   Within about 1.2 m of a wall, tilting down brings it closer instead of higher, so it stays near 3.1 m, under the

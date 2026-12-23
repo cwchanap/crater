@@ -201,8 +201,9 @@ class Network:
         return [(name, cls, length) for (name, cls), length in sorted(total.items(), key=lambda t: -t[1])]
 
 
-def build(roads: list[Road]) -> Network:
-    """The whole network of lanes; `lanes[i]["pts"]` is turned into the contract's "p" by `records`."""
+def build(roads: list[Road], road) -> Network:
+    """The whole network of lanes on the drawn `road`; `lanes[i]["pts"]` is turned into the contract's "p" by
+    `records`."""
     edges, ways, cluster, moves, arcs, where = road_graph(roads)
     for way in ways:
         smooth(way)
@@ -213,7 +214,7 @@ def build(roads: list[Road]) -> Network:
     signals = shapely.MultiPoint([r["geom"].centroid for r in overture("infrastructure")
                                   if r["class"] == "traffic_signals"])
     shapely.prepare(signals)
-    held, alone = fold_into_junctions(cluster, signalled(ways, roads, signals, SIGNAL_REACH))
+    held, alone = fold_into_junctions(cluster, signalled(ways, roads, road, signals, SIGNAL_REACH))
     junctions, groups, crossings = _lights(ways, cluster, moves, where, signals, held, alone)
     network = Network([], groups, junctions=junctions)
 
