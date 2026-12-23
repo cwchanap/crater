@@ -14,7 +14,15 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "test": "vitest run",
-    "test:browser": "SMOKE=1 vitest run test/smoke.test.ts --testTimeout=180000 --hookTimeout=300000"
+    "test:browser": "SMOKE=1 vitest run test/smoke.test.ts --testTimeout=180000 --hookTimeout=300000",
+    "prepare": "husky"
+  },
+  "lint-staged": {
+    "*.{js,mjs,ts}": [
+      "eslint --fix",
+      "prettier --write"
+    ],
+    "*.{css,html,json,yml}": "prettier --write"
   },
   "dependencies": {
     "three": "^0.188.0"
@@ -27,6 +35,8 @@
     "eslint": "^10.17.0",
     "eslint-config-prettier": "^10.2.0",
     "globals": "^17.15.1",
+    "husky": "^9.1.7",
+    "lint-staged": "^17.7.1",
     "playwright-core": "^1.66.1",
     "prettier": "^3.10.3",
     "typescript": "npm:@typescript/typescript6@^6.0.2",
