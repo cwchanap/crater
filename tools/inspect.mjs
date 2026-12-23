@@ -78,15 +78,21 @@ const nodes = document
       if (plan.length) info.plan = plan;
       // every distinct integer part of TEXCOORD_1.x (the facade style) and the largest fraction (the seed)
       const data = primitive.getAttribute('TEXCOORD_1');
-      // models without it use TEXCOORD_0 as exact tags: each distinct "u,v" and the x range of its vertices
+      // models without it use TEXCOORD_0 as exact tags: each distinct "u,v" and the x and z ranges of its vertices
       if (uv && !data) {
         info.tags = {};
+        info.depths = {};
         for (let i = 0; i < uv.getCount(); i++) {
           const key = uv.getElement(i, []).join(',');
-          const [x] = world(i);
-          const range = (info.tags[key] ??= [x, x]);
-          range[0] = Math.min(range[0], x);
-          range[1] = Math.max(range[1], x);
+          const [x, , z] = world(i);
+          for (const [ranges, at] of [
+            [info.tags, x],
+            [info.depths, z],
+          ]) {
+            const range = (ranges[key] ??= [at, at]);
+            range[0] = Math.min(range[0], at);
+            range[1] = Math.max(range[1], at);
+          }
         }
       }
       if (data) {

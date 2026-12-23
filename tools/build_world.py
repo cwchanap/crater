@@ -18,6 +18,7 @@ from people import build_character, build_pedestrians
 from shinjuku import CROWNED, MASTED
 from shrine import shrine
 from streets import DECK_TOP, DECK_UNDER
+from vehicles import build_vehicles
 
 PARAPET_HEIGHT = 0.9
 ROOFS = [(96, 98, 102), (118, 116, 112), (84, 90, 88), (134, 128, 120), (104, 100, 104), (90, 112, 98)]
@@ -223,6 +224,7 @@ def build_props(path) -> None:
     """props.glb: one node per instanced model."""
     reset_scene()
     build_street_props()
+    build_vehicles()
     build_pedestrians()
     export_glb(path)
 

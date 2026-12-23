@@ -1,4 +1,5 @@
 """Assert that public/world/ honours the contract in docs/design.md. Exits non-zero on any failure."""
+import graphlib
 import json
 import math
 import subprocess
@@ -15,13 +16,18 @@ from grid import WalkGrid
 from meshes import Mesh
 from places import BLOCKED
 from shinjuku import LANDMARKS, OPEN_LINES, WALKABLE
-from streets import GRID, STREET_NAME
+from streets import GRID, STREET_NAME, vehicle_roads
+from roadgraph import CARS
 
 GROUND_LAYERS = ["sidewalk", "road", "path", "park", "water", "concourse"]
 GROUND_NODES = GROUND_LAYERS + ["marking", "rail_deck", "rail_track"]
+# the vehicles' length, width without mirrors and height (m)
+VEHICLES = {"car_taxi": (4.4, 1.7, 1.75), "car_sedan": (4.5, 1.75, 1.45), "car_kei": (3.4, 1.48, 1.75),
+            "car_van": (4.7, 1.7, 2.0), "car_truck": (6.2, 2.0, 2.9), "car_bus": (10.5, 2.45, 3.0)}
 # triangle budgets: props are instanced by the thousand, and most trees are drawn as their `_far` stand-ins
 PROP_TRIANGLES = {"tree_a": 700, "tree_a_far": 120, "tree_b": 700, "tree_b_far": 120, "lamp": 300, "vending": 700,
-                  "signal": 600}
+                  "signal": 600, **dict.fromkeys(VEHICLES, 1400), "car_bus": 1800,
+                  **{f"{name}_far": 140 for name in VEHICLES}}
 PROP_NODES = sorted([*PROP_TRIANGLES, "person_a", "person_b", "person_c", "person_d"])
 CHARACTER_NODES = ["body", "head", "arm_l", "arm_r", "leg_l", "leg_r"]
 MAX_PERSON_TRIANGLES, MAX_CHARACTER_TRIANGLES = 900, 3000
@@ -165,6 +171,8 @@ def check_models() -> None:
     check(max(abs(v) for v in lows) < 0.05, "prop origins are at their base")
     glowing = sorted({p["material"] for n in nodes.values() for p in n["primitives"] if p["material"].startswith("glow_")})
     check(len(glowing) >= 3, f"glow materials {glowing}")
+    check_vehicles(nodes)
+    check_signal(nodes["signal"])
     character = inspect("character.glb")["nodes"]
     joints = {n["name"]: n["translation"][1] for n in character}
     # crowd.ts swings the pedestrians' limbs about these heights
@@ -189,6 +197,54 @@ def check_people(people: dict) -> None:
           "left limbs are on +x, right limbs on -x")
 
 
+def check_vehicles(nodes: dict) -> None:
+    """Sizes, TEXCOORD_0 tags and where the lamps are (see "Traffic" in docs/design.md)."""
+    wrong: dict[str, list] = {rule: [] for rule in ("size", "origin", "tags", "lamps", "indicators")}
+    for name, (length, width, height) in VEHICLES.items():
+        for node, full in ((name, True), (f"{name}_far", False)):
+            prims = nodes[node]["primitives"]
+            low = np.min([p["attributes"]["POSITION"]["min"] for p in prims], axis=0)
+            high = np.max([p["attributes"]["POSITION"]["max"] for p in prims], axis=0)
+            w, h, d = high - low
+            # mirrors stand out from a full model's sides
+            widest = width + (0.5 if full else 0.05)
+            if not (abs(d - length) < 0.05 and abs(h - height) < 0.05 and width - 0.02 < w < widest):
+                wrong["size"].append(node)
+            if max(abs(low[0] + high[0]), abs(low[2] + high[2])) > 0.02:
+                wrong["origin"].append(node)
+            glow = [p for p in prims if p["material"].startswith("glow_")]
+            painted = {key for p in prims if p not in glow for key in p.get("tags", {})}
+            lit = {key for p in glow for key in p.get("tags", {})}
+            if painted != {"0,0", "1,0"} or lit != {f"{tag},0" for tag in range(4 if full else 2)}:
+                wrong["tags"].append(node)
+                continue
+            x, z = ({key: [p[field][key] for p in glow if key in p["tags"]] for key in lit}
+                    for field in ("tags", "depths"))
+            # tail lamps all at the back; the head lamps have a material of their own, all at the front, on both sides
+            heads = any(near > 0.4 * length and a * b < 0 for (near, _), (a, b) in zip(z["0,0"], x["0,0"]))
+            if not (max(far for _, far in z["1,0"]) < 0 and heads):
+                wrong["lamps"].append(node)
+            # the driver's left is +x, and there are indicators front and rear
+            for key, side in (("2,0", 1), ("3,0", -1)) if full else ():
+                if not (min(side * v for span in x[key] for v in span) > 0
+                        and min(near for near, _ in z[key]) < 0 < max(far for _, far in z[key])):
+                    wrong["indicators"].append(node)
+    check(not wrong["size"], f"vehicles and their stand-ins are their real sizes {wrong['size']}")
+    check(not wrong["origin"], f"vehicle origins are at the middle of the body {wrong['origin']}")
+    check(not wrong["tags"], f"vehicles are tagged with whole values {wrong['tags']}")
+    check(not wrong["lamps"], f"head lamps are at the front and tail lamps at the back {wrong['lamps']}")
+    check(not wrong["indicators"], f"left indicators are on +x, right ones on -x, front and rear {wrong['indicators']}")
+
+
+def check_signal(signal: dict) -> None:
+    """Glowing parts: 0 green, 1 amber, 2 red from the driver's left, 3 and 4 the figures on the pole."""
+    spans = {key: span for p in signal["primitives"] if p["material"].startswith("glow_")
+             for key, span in p.get("tags", {}).items()}
+    check(set(spans) == {f"{tag},0" for tag in range(5)}
+          and spans["0,0"][1] < spans["1,0"][0] and spans["1,0"][1] < spans["2,0"][0]
+          and all(abs(x) < 0.2 for key in ("3,0", "4,0") for x in spans[key]), "signal lamps and figures are tagged")
+
+
 def check_images() -> None:
     x0, z0, x1, z1 = BOUNDS
     for name in ("glow.png", "minimap.png"):
@@ -197,12 +253,132 @@ def check_images() -> None:
         check(width == 1024 and abs(height - 1024 * (z1 - z0) / (x1 - x0)) <= 1, f"{name} is {width}x{height}")
 
 
+def check_traffic() -> None:
+    """The promises world.json makes about its traffic (see "Traffic" in docs/design.md)."""
+    world = json.loads((OUT / "world.json").read_text())
+    traffic, walks = world["traffic"], world["walks"]
+    lanes, groups, signals = traffic["lanes"], traffic["groups"], traffic["signals"]
+    size = len(json.dumps(traffic, separators=(",", ":")))
+    check(size < 420_000, f"traffic is {size / 1000:.0f} KB")
+
+    count = range(len(lanes))
+    poles = np.reshape(world["props"]["signal"], (-1, 3))
+    valid = (all(j in count for l in lanes for key in ("next", "cross", "yield") for j in l.get(key, ()))
+             and all(l.get("group", 0) in range(len(groups)) for l in lanes)
+             and all(0 <= offset < 52 and phase in (0, 1) for offset, phase in groups)
+             and len(signals) == len(poles) and all(g in range(-1, len(groups)) for g in signals)
+             and all(len(l["p"]) >= 4 and len(l["p"]) % 2 == 0 and l["v"] > 0 for l in lanes))
+    check(valid, f"{len(lanes)} lanes, {len(groups)} light groups, {len(poles)} poles; all indices are valid")
+    if not valid:
+        return
+    pts = [np.reshape(l["p"], (-1, 2)) for l in lanes]
+    lines = np.array([shapely.LineString(p) for p in pts], dtype=object)
+    before = [[] for _ in lanes]
+    for i in count:
+        for j in lanes[i]["next"]:
+            before[j].append(i)
+    turns = [i for i in count if "turn" in lanes[i]]
+    check(all(len(before[i]) == 1 and len(lanes[i]["next"]) == 1 and lanes[i]["turn"] in (-1, 0, 1)
+              and "group" not in lanes[i] for i in turns)
+          and all("turn" in lanes[j] and "cross" not in lanes[i] for i in count if "turn" not in lanes[i]
+                  for j in lanes[i]["next"]),
+          f"{len(turns)} turn lanes join one lane to one lane, and lanes join only through them")
+
+    def unit(v):
+        return v / (np.linalg.norm(v) or 1.0)
+
+    joins = [(i, j) for i in count for j in lanes[i]["next"]]
+    gap = max(float(np.abs(pts[i][-1] - pts[j][0]).max()) for i, j in joins)
+    kink = max(math.degrees(math.acos(min(1.0, float(unit(pts[i][-1] - pts[i][-2]) @ unit(pts[j][1] - pts[j][0])))))
+               for i, j in joins)
+    check(gap < 0.02 and kink < 25, f"{len(joins)} joins: gap {gap:.2f} m, heading jumps at most {kink:.0f} degrees")
+
+    x0, z0, x1, z1 = BOUNDS
+
+    def depth(p) -> float:
+        """How far inside the play area a point is."""
+        return min(p[0] - x0, x1 - p[0], p[1] - z0, z1 - p[1])
+
+    ends = [depth(pts[i][0]) for i in count if not before[i]] + [depth(pts[i][-1]) for i in count if not lanes[i]["next"]]
+    check(ends and max(ends) < 0.1 and min(ends) > -25,
+          f"lanes begin and end at the edge of the play area ({len(ends)} ends, {sum(d > 0.1 for d in ends)} inside)")
+
+    def reached(starts, links) -> int:
+        seen = set(starts)
+        stack = list(seen)
+        while stack:
+            for j in links[stack.pop()]:
+                if j not in seen:
+                    seen.add(j)
+                    stack.append(j)
+        return len(seen)
+
+    entries = [i for i in count if not before[i]]
+    exits = [i for i in count if not lanes[i]["next"]]
+    into, out = reached(entries, [l["next"] for l in lanes]), reached(exits, before)
+    check(into == out == len(lanes), f"of {len(lanes)} lanes {into} can be reached from the edge and {out} lead back to it")
+
+    cross = [set(l.get("cross", ())) for l in lanes]
+    give = [set(l.get("yield", ())) for l in lanes]
+    check(all(i in cross[j] and before[i] != before[j] and "turn" in lanes[j] for i in count for j in cross[i]),
+          f"{sum(map(len, cross)) // 2} crossing pairs, symmetric and from different lanes")
+    check(all(give[i] <= cross[i] for i in count) and all((j in give[i]) != (i in give[j]) for i in count for j in cross[i]),
+          "of every crossing pair one gives way")
+    try:
+        list(graphlib.TopologicalSorter(dict(enumerate(give))).static_order())
+        check(True, "giving way is never circular")
+    except graphlib.CycleError:
+        check(False, "giving way is never circular")
+    tree = shapely.STRtree(lines[turns])
+    near = tree.query(lines[turns], predicate="dwithin", distance=2.5)
+    missed = sum(before[turns[a]] != before[turns[b]] and turns[b] not in cross[turns[a]] for a, b in near.T) // 2
+    check(missed == 0, f"{missed} pairs of turn lanes touch without being marked")
+
+    facing = [(x, z, np.array((math.sin(yaw), math.cos(yaw))), g) for (x, z, yaw), g in zip(poles, signals)]
+    lit = [i for i in count if "group" in lanes[i]]
+    # poles stand by the approach, not by each of its lanes: the far lanes of a wide one are a little further off
+    blind = [i for i in lit if not any(
+        g == lanes[i]["group"] and f @ unit(pts[i][-1] - pts[i][-2]) < -0.8 and math.dist((x, z), pts[i][-1]) < 28
+        for x, z, f, g in facing)]
+    check(not blind, f"{len(lit)} lanes stop at lights, {len(blind)} without a signal facing them")
+
+    obstacles = shapely.union_all(read_collision()[1])
+    shapely.prepare(obstacles)
+    hit = int(shapely.dwithin(obstacles, lines, 0.9).sum())
+    km = sum(line.length for line in lines) / 1000
+    check(km > 60 and hit == 0, f"{km:.1f} km of lanes, {hit} within 0.9 m of collision")
+
+    flat = traffic["crossings"]
+    spans = [flat[k:k + 4] for k in range(0, len(flat), 4)]
+    long = [shapely.LineString(np.reshape(w, (-1, 2))).length for w in walks]
+    check(len(flat) % 4 == 0 and all(w in range(len(walks)) and 0 <= a < b <= long[w] + 0.1 and b - a < 40
+                                     and g in range(-1, len(groups)) for w, a, b, g in spans)
+          and all(p[0] < q[0] or (p[0] == q[0] and p[2] < q[1]) for p, q in zip(spans, spans[1:])),
+          f"{len(spans)} crossings of walks over carriageways, {sum(g >= 0 for *_, g in spans)} of them lit")
+
+    sides = []
+    shapes = shapely.STRtree(lines)
+    for road in vehicle_roads():
+        if road.oneway or road.cls not in CARS:
+            continue
+        for s in np.arange(15.0, road.line.length - 15.0, 10.0):
+            a, centre, b = (np.array(road.line.interpolate(s + d).coords[0]) for d in (-1.0, 0.0, 1.0))
+            for i in shapes.query(shapely.Point(centre), predicate="dwithin", distance=road.half):
+                at = lines[i].project(shapely.Point(centre))
+                p, q = (np.array(lines[i].interpolate(at + d).coords[0]) for d in (0.0, 1.0))
+                u = unit(q - p)
+                if "turn" not in lanes[i] and abs(u @ unit(b - a)) > 0.97:
+                    sides.append(float((p - centre) @ np.array((u[1], -u[0]))) > 0)
+    check(len(sides) > 100 and sum(sides) > 0.99 * len(sides),
+          f"cars drive on the left ({sum(sides)} of {len(sides)} samples on two-way roads)")
+
+
 def check_world() -> None:
     world = json.loads((OUT / "world.json").read_text())
     collision, obstacles = read_collision()
     x0, z0, x1, z1 = BOUNDS
     check(world["bounds"] == {"minX": x0, "maxX": x1, "minZ": z0, "maxZ": z1}, "bounds match area.py")
-    keys = {"bounds", "attribution", "landmarks", "streets", "areas", "signs", "props", "walks"}
+    keys = {"bounds", "attribution", "landmarks", "streets", "areas", "signs", "props", "walks", "traffic"}
     check(set(world) == keys and len(world["attribution"]) >= 2, "world.json has the contract's keys")
 
     check(all(len(p) >= 7 and len(p) % 2 == 1 and p[0] > 0 for p in collision), f"{len(collision)} collision polygons")
@@ -263,7 +439,7 @@ def check_world() -> None:
 
 
 def main() -> None:
-    for part in (check_city, check_relief, check_models, check_images, check_world):
+    for part in (check_city, check_relief, check_models, check_images, check_world, check_traffic):
         print(part.__name__)
         part()
     sizes = {p.name: p.stat().st_size for p in sorted(OUT.iterdir()) if not p.name.startswith(".")}

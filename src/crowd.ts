@@ -18,7 +18,7 @@ import type { CollisionWorld, Point } from './collision';
 import { clamp, mulberry32 } from './math';
 import { flattenModel } from './props';
 import { patchMaterial, type SharedUniforms } from './shading';
-import { Walkers, type Viewer } from './walkers';
+import { Walkers, type Road, type Viewer } from './walkers';
 
 const VARIANTS = ['person_a', 'person_b', 'person_c', 'person_d'];
 /** Coats and tops: mostly Tokyo's blacks, navies and beiges with the odd bright one. */
@@ -90,7 +90,7 @@ function blobMesh(count: number): InstancedMesh {
 
 export class Crowd {
   readonly group = new Group();
-  private readonly walkers: Walkers;
+  readonly walkers: Walkers;
   private readonly meshes: InstancedMesh[] = [];
   private readonly gaits: InstancedBufferAttribute[] = [];
   private readonly cloths: InstancedBufferAttribute[] = [];
@@ -98,7 +98,14 @@ export class Crowd {
   private readonly blobs: InstancedMesh;
   private readonly random = mulberry32(2024);
 
-  constructor(models: Object3D, walks: readonly number[][], collision: CollisionWorld, uniforms: SharedUniforms, count: number) {
+  constructor(
+    models: Object3D,
+    walks: readonly number[][],
+    collision: CollisionWorld,
+    uniforms: SharedUniforms,
+    count: number,
+    road?: Road,
+  ) {
     const material = new MeshLambertMaterial({ vertexColors: true });
     patchMaterial(material, uniforms, {
       key: 'pedestrian',
@@ -170,11 +177,12 @@ export class Crowd {
     });
 
     const variants = this.meshes.length;
-    this.walkers = new Walkers(walks, collision, variants ? count : 0, (index) => {
+    const dressed = (index: number): void => {
       const [top, trousers] = outfit(present[index % variants], this.random);
       this.dress(this.cloths[index % variants], Math.floor(index / variants), top);
       this.dress(this.trousers[index % variants], Math.floor(index / variants), trousers);
-    });
+    };
+    this.walkers = new Walkers(walks, collision, variants ? count : 0, dressed, road);
     // walker i is instance i / variants of the mesh i % variants
     this.walkers.list.forEach((_, index) => this.meshes[index % variants].count++);
     this.blobs = blobMesh(this.walkers.list.length + 1);

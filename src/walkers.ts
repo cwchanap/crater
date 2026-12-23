@@ -10,10 +10,30 @@ const ALLEY_SPACING = 6;
 const ELBOW_ROOM = 1.3;
 /** How fast (per second) someone who has strayed into a wall returns to their line. */
 const RETREAT = 5;
+/** m short of a carriageway where people wait, and how briskly they cross it. */
+const KERB = 0.5;
+const BRISK = 1.5;
+/** s at a kerb after which someone gives up and turns back. */
+const GIVE_UP = 60;
+
+/** Where walk lines run over carriageways, and whether one may set off over them: traffic.ts is one. */
+export interface Road {
+  /** walk, from, to (metres along the walk), light group: four numbers each */
+  crossings: readonly number[];
+  mayCross(crossing: number, duration: number): boolean;
+  inWay?(x: number, z: number): boolean;
+}
+
+/** A walk's points measured along it, and the carriageways it runs over. */
+interface Line {
+  along: number[];
+  spans: { id: number; from: number; to: number }[];
+}
 
 export interface Walker {
   /** Null while there is nowhere uncrowded to put them. */
   walk: number[] | null;
+  line: Line;
   /** Point index the current segment starts at, and which way along the line we go. */
   at: number;
   dir: 1 | -1;
@@ -31,10 +51,15 @@ export interface Walker {
   /** Height relative to the model, and metres walked per gait cycle. */
   size: number;
   stride: number;
+  /** The crossing they have set out on (-1: none), whether that has them on the road, and s waited at a kerb. */
+  crossing: number;
+  road: boolean;
+  waited: number;
 }
 
 interface SpawnPoint {
   walk: number[];
+  line: Line;
   at: number;
   /** Metres along the segment. */
   s: number;
@@ -85,16 +110,25 @@ export class Walkers {
     private readonly collision: CollisionWorld,
     count: number,
     private readonly onSpawn: (index: number) => void = () => {},
+    private readonly road: Road = { crossings: [], mayCross: () => true },
   ) {
-    for (const walk of walks) {
+    const lines: Line[] = walks.map(() => ({ along: [0], spans: [] }));
+    const c = road.crossings;
+    for (let k = 0; k + 3 < c.length; k += 4) lines[c[k]]?.spans.push({ id: k / 4, from: c[k + 1], to: c[k + 2] });
+    for (const [index, walk] of walks.entries()) {
+      const line = lines[index];
       for (let at = 0; at + 3 < walk.length; at += 2) {
         const length = Math.hypot(walk[at + 2] - walk[at], walk[at + 3] - walk[at + 1]);
         const ux = (walk[at + 2] - walk[at]) / length;
         const uz = (walk[at + 3] - walk[at + 1]) / length;
-        for (let along = 0; along < length; along += 2.5) {
-          const x = walk[at] + ux * along;
-          const z = walk[at + 1] + uz * along;
-          this.points.push({ walk, at, s: along, x, z, room: openness(collision, x, z, ux, uz) });
+        const before = line.along[at / 2];
+        line.along.push(before + length);
+        for (let s = 0; s < length; s += 2.5) {
+          // nobody appears in the road
+          if (line.spans.some((span) => before + s > span.from - 2 * KERB && before + s < span.to + 2 * KERB)) continue;
+          const x = walk[at] + ux * s;
+          const z = walk[at + 1] + uz * s;
+          this.points.push({ walk, line, at, s, x, z, room: openness(collision, x, z, ux, uz) });
         }
       }
     }
@@ -103,6 +137,7 @@ export class Walkers {
       for (let i = 0; i < count; i++) {
         this.list.push({
           walk: null,
+          line: lines[0],
           at: 0,
           dir: 1,
           s: 0,
@@ -117,6 +152,9 @@ export class Walkers {
           dz: 0,
           size: 1,
           stride: 1.35,
+          crossing: -1,
+          road: false,
+          waited: 0,
         });
       }
     }
@@ -150,6 +188,10 @@ export class Walkers {
       if (this.list.some((other) => other.walk && Math.hypot(other.x - x, other.z - z) < spacing)) continue;
 
       w.walk = p.walk;
+      w.line = p.line;
+      w.crossing = -1;
+      w.road = false;
+      w.waited = 0;
       w.dir = dir;
       w.at = dir === 1 ? p.at : p.at + 2;
       w.s = dir === 1 ? p.s : length - p.s;
@@ -168,10 +210,50 @@ export class Walkers {
     }
   }
 
+  /**
+   * Takes `step` metres or as far as the kerb, where one waits for leave to cross. Sets `road` from kerb to kerb and
+   * returns the metres to the next kerb not yet left, Infinity if there is none.
+   */
+  private heed(w: Walker, step: number, speed: number): number {
+    const here = w.line.along[w.at / 2] + w.dir * w.s;
+    let kerb = Infinity;
+    w.road = false;
+    for (const span of w.line.spans) {
+      const ahead = ((w.dir === 1 ? span.from - KERB : span.to + KERB) - here) * w.dir;
+      const left = ahead + span.to - span.from + 2 * KERB;
+      if (left <= 0) continue;
+      // well past the kerb, one is out there already and had better get across
+      if (ahead <= step + 0.05 && w.crossing !== span.id && (ahead < -KERB || this.road.mayCross(span.id, left / speed))) {
+        w.crossing = span.id;
+      }
+      if (w.crossing === span.id) w.road = true;
+      else kerb = Math.min(kerb, Math.max(ahead, 0));
+    }
+    if (!w.road) w.crossing = -1;
+    return kerb;
+  }
+
   /** Advances one walker along `walk`, stepping round the player. */
   private advance(w: Walker, walk: number[], dt: number, player: Point): void {
     let on = segment(walk, w.at, w.dir);
-    w.s += w.speed * w.pace * dt;
+    const speed = w.road ? Math.max(w.speed, BRISK) : w.speed;
+    let step = speed * w.pace * dt;
+    const kerb = this.heed(w, step, Math.max(w.speed, BRISK));
+    // out on the road, nobody walks into a car or out in front of one
+    const { road } = this;
+    const held = w.road && !!road.inWay?.(w.x + on.ux * 0.5, w.z + on.uz * 0.5) && !road.inWay(w.x, w.z);
+    const waiting = held || kerb <= step + 0.05;
+    step = held ? 0 : Math.min(step, kerb);
+    w.waited = waiting ? w.waited + dt : 0;
+    if (w.waited > GIVE_UP) {
+      w.at += 2 * w.dir;
+      w.s = on.length - w.s;
+      w.dir = w.dir === 1 ? -1 : 1;
+      w.side = -w.side;
+      w.waited = 0;
+      on = segment(walk, w.at, w.dir);
+    }
+    w.s += step;
     if (w.s > on.length) {
       w.s -= on.length;
       // where the offset to the side pointed, to reach the next segment without a jump
@@ -193,6 +275,15 @@ export class Walkers {
     let x = ax + ux * w.s + uz * w.side + w.dx;
     let z = az + uz * w.s - ux * w.side + w.dz;
 
+    // jostled from behind or not, nobody is pushed over a kerb
+    const over = w.dx * ux + w.dz * uz - (kerb - step);
+    if (over > 0) {
+      w.dx -= ux * over;
+      w.dz -= uz * over;
+      x -= ux * over;
+      z -= uz * over;
+    }
+
     // step round the player on whichever side they are already on, without stopping
     const rx = x - player.x;
     const rz = z - player.z;
@@ -207,7 +298,7 @@ export class Walkers {
         w.dz -= ux * step;
         if (gap < 1.4) pace = 0.6;
       }
-    } else if (gap > 1.6) {
+    } else if (gap > 1.6 && !waiting) {
       w.dx = damp(w.dx, 0, 0.8, dt);
       w.dz = damp(w.dz, 0, 0.8, dt);
     }
@@ -217,7 +308,15 @@ export class Walkers {
       w.dx += rx * push;
       w.dz += rz * push;
     }
-    w.pace = damp(w.pace, pace, 8, dt);
+    // standing at a kerb, and no dawdling on the road
+    w.pace = damp(w.pace, waiting ? 0 : w.road ? 1 : pace, 8, dt);
+    // nor jostled into a car
+    if (w.road && road.inWay?.(x, z) && !road.inWay(w.x, w.z)) {
+      w.dx += w.x - x;
+      w.dz += w.z - z;
+      x = w.x;
+      z = w.z;
+    }
     // nobody stays in a wall: close in on the line, fast but not in one jump
     if (this.collision.isInside(x, z)) {
       const keep = Math.exp(-RETREAT * dt);
@@ -229,7 +328,7 @@ export class Walkers {
     }
     const moved = Math.hypot(x - w.x, z - w.z);
     // face the way they really go, so that easing past somebody is a step to the side and not a slide
-    const heading = moved > 0.3 * dt ? yawFromDirection(x - w.x, z - w.z) : yawFromDirection(ux, uz);
+    const heading = !waiting && moved > 0.3 * dt ? yawFromDirection(x - w.x, z - w.z) : yawFromDirection(ux, uz);
     w.x = x;
     w.z = z;
     w.phase += (Math.min(moved, 3 * dt) / w.stride) * Math.PI * 2;

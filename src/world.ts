@@ -42,6 +42,28 @@ export interface Sign {
   c: number;
 }
 
+export interface LaneData {
+  /** x, z, ... in driving direction */
+  p: number[];
+  /** m/s */
+  v: number;
+  next: number[];
+  /** Only on the ways across a junction: -1 left, 0 straight on, 1 right. */
+  turn?: -1 | 0 | 1;
+  group?: number;
+  cross?: number[];
+  yield?: number[];
+}
+
+export interface TrafficData {
+  lanes: LaneData[];
+  groups: [offset: number, phase: number][];
+  /** The group each pole of props.signal shows, -1 for none. */
+  signals: number[];
+  /** walk, from, to, group: four numbers each */
+  crossings: number[];
+}
+
 export interface WorldData {
   bounds: Bounds;
   attribution: string[];
@@ -51,6 +73,7 @@ export interface WorldData {
   signs: Sign[];
   props: Record<'tree' | 'lamp' | 'vending' | 'signal', number[]>;
   walks: number[][];
+  traffic: TrafficData;
 }
 
 export interface World {

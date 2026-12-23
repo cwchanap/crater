@@ -170,13 +170,33 @@ def vending(obstacles, edges: list[dict], road_surface) -> list[float]:
     return [v for machine in out for v in machine]
 
 
-def signals(obstacles, roads: list[Road], road_surface) -> list[float]:
-    """Poles on the left kerb beside each mapped signal, facing the traffic they stop."""
+def signals(obstacles, roads: list[Road], road_surface, stops: list[dict]) -> tuple[list[float], list[int]]:
+    """Poles on the left kerb beside each mapped signal, facing the traffic they stop, and one at every stop line
+    with lights that has none. `stops` are the lit approaches of traffic.py. Returns the poles and the light group
+    each one shows (-1: no junction of the cars', so it stays green)."""
     spots = Spots(obstacles)
     shapely.prepare(road_surface)
+    out, groups = [], []
+
+    def lit(p, u):
+        """The nearest lit stop line a pole at `p` can serve: traffic heading `u`, with the pole ahead of it (far
+        side of the junction) or about level."""
+        near = [(float(np.hypot(*(p - (s["x"], s["z"])))), i) for i, s in enumerate(stops)
+                if u @ (s["ux"], s["uz"]) > 0.8 and (p - (s["x"], s["z"])) @ u > -20.0]
+        return stops[min(near)[1]] if near and min(near)[0] <= 30.0 else None
+
+    def add(q, u, spacing: float, stop: dict | None = None) -> bool:
+        """Stand a pole at `q` for traffic heading `u`, unless that is on the road or in the way. It shows the
+        lights of `stop`, or of whichever stop line it turns out to be at."""
+        if road_surface.intersects(shapely.Point(q)) or not spots.take(q[0], q[1], 0.35, spacing):
+            return False
+        out.append((round(float(q[0]), 1), round(float(q[1]), 1), round(math.atan2(-u[0], -u[1]), 2)))
+        stop = stop or lit(q, u)
+        groups.append(stop["group"] if stop else -1)
+        return True
+
     major = [r for r in roads if r.cls != "service"]
     tree = shapely.STRtree([r.line for r in major])
-    out = []
     rows = sorted((r for r in overture("infrastructure") if r["class"] == "traffic_signals"), key=lambda r: r["id"])
     for row in rows:
         p = row["geom"].centroid
@@ -188,12 +208,26 @@ def signals(obstacles, roads: list[Road], road_surface) -> list[float]:
         a, b = road.line.interpolate(max(s - 1, 0)), road.line.interpolate(min(s + 1, road.line.length))
         u = np.array((b.x - a.x, b.y - a.y))
         u /= np.linalg.norm(u) or 1.0
-        c = road.line.interpolate(s)
+        c = np.array(road.line.interpolate(s).coords[0])
+        if not road.oneway and not lit(c, u) and lit(c, -u):
+            u = -u
         for extra in (0.7, 2.0, 4.0, 7.0, 10.0):
-            q = np.array((c.x, c.y)) + _left(u) * (road.half + extra)
-            if road_surface.intersects(shapely.Point(q)):
-                continue
-            if spots.take(q[0], q[1], 0.35, 9.0):
-                out.append((round(float(q[0]), 1), round(float(q[1]), 1), round(math.atan2(-u[0], -u[1]), 2)))
-            break
-    return [v for signal in out for v in signal]
+            q = c + _left(u) * (road.half + extra)
+            if not road_surface.intersects(shapely.Point(q)):
+                add(q, u, 9.0)
+                break
+
+    for stop in stops:
+        at, u = np.array((stop["x"], stop["z"])), np.array((stop["ux"], stop["uz"]))
+        served = any(g == stop["group"] and math.hypot(x - at[0], z - at[1]) < 20.0
+                     and np.dot((math.sin(yaw), math.cos(yaw)), u) < -0.8 for (x, z, yaw), g in zip(out, groups))
+        if not served:
+            # at the left kerb of the stop line, or else the nearest free spot: back along the kerb, further from it,
+            # or ahead on the far side of the junction
+            tries = sorted((abs(back) + extra, back, extra) for back in range(-20, 17)
+                           for extra in np.arange(0.7, 16.0, 0.5))
+            for _, back, extra in tries:
+                q = at - u * back + _left(u) * (stop["half"] + extra)
+                if math.hypot(*(q - at)) <= 24.0 and add(q, u, 1.5, stop):
+                    break
+    return [v for signal in out for v in signal], groups

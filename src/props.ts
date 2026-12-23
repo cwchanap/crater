@@ -5,6 +5,7 @@ import {
   Color,
   Euler,
   Group,
+  InstancedBufferAttribute,
   InstancedMesh,
   Material,
   Matrix4,
@@ -19,9 +20,10 @@ import {
   Vector3,
 } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { SIGNAL_GLSL } from './lights';
 import { mulberry32 } from './math';
 import { patchMaterial, type SharedUniforms } from './shading';
-import type { WorldData } from './world';
+import type { TrafficData, WorldData } from './world';
 
 export interface ModelParts {
   lit: BufferGeometry | null;
@@ -79,6 +81,8 @@ interface Placement {
   scale: number;
   /** Multiplies the model's colours, except where TEXCOORD_0.x is 1. */
   tint: Color;
+  /** A signal's lights: offset s and phase, -1 for one that stays green. */
+  group?: [number, number];
 }
 
 const CHUNK = 220;
@@ -120,6 +124,35 @@ function glowMaterial(uniforms: SharedUniforms, day: number, night: number): Mes
   return material;
 }
 
+/**
+ * A signal's lamps, lit by its group and the time (lights.ts). TEXCOORD_0.x says which: 0 green, 1 amber, 2 red,
+ * 3 the pedestrian's green and 4 red figure.
+ */
+function signalMaterial(uniforms: SharedUniforms): MeshBasicMaterial {
+  const material = new MeshBasicMaterial({ vertexColors: true });
+  patchMaterial(material, uniforms, {
+    key: 'signal',
+    vertexPars: /* glsl */ `
+      attribute vec2 aGroup;
+      uniform float uTime;
+      varying float vLit;
+      ${SIGNAL_GLSL}
+    `,
+    vertex: /* glsl */ `
+      int light = aGroup.y < 0.0 ? 0 : signalState(uTime, aGroup.x, aGroup.y);
+      int lamp = int(uv.x + 0.5);
+      // the walkers a pedestrian head faces go beside the cars of its group, on their green
+      vLit = (lamp < 3 ? lamp == light : (lamp == 3) == (light == 0)) ? 1.0 : 0.0;
+    `,
+    fragmentPars: 'varying float vLit;',
+    // an unlit lamp is dim dark glass
+    after: {
+      color_fragment: 'diffuseColor.rgb = mix(diffuseColor.rgb * 0.05 + 0.01, diffuseColor.rgb * mix(0.85, 2.2, uNight), vLit);',
+    },
+  });
+  return material;
+}
+
 export class Props {
   readonly group = new Group();
   private readonly chunks: Chunk[] = [];
@@ -127,7 +160,7 @@ export class Props {
   private readonly closeups: InstancedMesh[] = [];
   private readonly seenFrom = { x: Infinity, z: Infinity };
 
-  constructor(models: Object3D, data: WorldData['props'], uniforms: SharedUniforms) {
+  constructor(models: Object3D, data: WorldData['props'], uniforms: SharedUniforms, traffic: Pick<TrafficData, 'groups' | 'signals'>) {
     const lit = new MeshLambertMaterial({ vertexColors: true });
     patchMaterial(lit, uniforms, {
       key: 'prop',
@@ -145,7 +178,7 @@ export class Props {
     });
     // lamps and signals bloom at night; the drinks behind a vending window have to stay readable
     const bright = glowMaterial(uniforms, 0.55, 3.2);
-    const signal = glowMaterial(uniforms, 0.85, 2.2);
+    const signal = signalMaterial(uniforms);
     const shelves = glowMaterial(uniforms, 0.75, 1.45);
 
     const trees: Record<string, Placement[]> = { tree_a: [], tree_b: [] };
@@ -171,12 +204,15 @@ export class Props {
 
     const shell = (): Color => SHELLS[Math.floor(shade() * SHELLS.length)];
 
+    const signals = oriented(data.signal);
+    signals.forEach((p, i) => (p.group = traffic.groups[traffic.signals[i]] ?? [0, -1]));
+
     const kinds: [string, Placement[], number, MeshBasicMaterial][] = [
       ['tree_a', trees.tree_a, 420, bright],
       ['tree_b', trees.tree_b, 420, bright],
       ['lamp', oriented(data.lamp), 420, bright],
       ['vending', oriented(data.vending, shell), 220, shelves],
-      ['signal', oriented(data.signal), 320, signal],
+      ['signal', signals, 320, signal],
     ];
 
     const rotation = new Quaternion();
@@ -225,7 +261,12 @@ export class Props {
           [parts.glow, glow],
         ] as const) {
           if (!geometry) continue;
-          const mesh = instanced(geometry, material, list.length);
+          // each chunk of signals carries its own lights, so its own copy of the geometry
+          const own = material === signal ? geometry.clone() : geometry;
+          if (material === signal) {
+            own.setAttribute('aGroup', new InstancedBufferAttribute(new Float32Array(list.flatMap((p) => p.group!)), 2));
+          }
+          const mesh = instanced(own, material, list.length);
           list.forEach((p, slot) => {
             const matrix = compose(p);
             mesh.setMatrixAt(slot, matrix);

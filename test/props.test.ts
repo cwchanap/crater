@@ -20,7 +20,7 @@ describe('trees', () => {
   const tree = [0, 0, 1, 3, 0, 1, 6, 0, 1, 9, 0, 1, 600, 0, 1, 603, 0, 1];
   const models = new Object3D().add(model('tree_a'), model('tree_a_far'), model('tree_b'), model('tree_b_far'));
   const uniforms = createSharedUniforms(new Texture(), { minX: -10, maxX: 700, minZ: -10, maxZ: 10 });
-  const props = new Props(models, { tree, lamp: [], vending: [], signal: [] }, uniforms);
+  const props = new Props(models, { tree, lamp: [], vending: [], signal: [] }, uniforms, { groups: [], signals: [] });
   const meshes = props.group.children as InstancedMesh[];
   // the full models surround the player, so they alone are never culled
   const full = meshes.filter((m) => !m.frustumCulled);
@@ -54,5 +54,23 @@ describe('trees', () => {
       }),
     );
     expect(new Set(tints).size).toBeGreaterThan(3);
+  });
+});
+
+describe('signals', () => {
+  it('give each pole the lights of its group, and none of its own to one that has no group', () => {
+    const lamp = new Mesh(new BoxGeometry(1, 1, 1), new MeshStandardMaterial({ name: 'glow_green' }));
+    lamp.name = 'signal';
+    const uniforms = createSharedUniforms(new Texture(), { minX: -10, maxX: 100, minZ: -10, maxZ: 10 });
+    const data = { tree: [], lamp: [], vending: [], signal: [0, 0, 0, 5, 0, 0, 9, 0, 0] };
+    const props = new Props(new Object3D().add(lamp), data, uniforms, {
+      groups: [
+        [7, 1],
+        [3, 0],
+      ],
+      signals: [1, -1, 0],
+    });
+    const groups = (props.group.children as InstancedMesh[])[0].geometry.getAttribute('aGroup');
+    expect(Array.from(groups.array)).toEqual([3, 0, 0, -1, 7, 1]);
   });
 });

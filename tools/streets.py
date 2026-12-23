@@ -172,6 +172,16 @@ def partition(layers: dict, tile: float) -> dict:
     return {name: faces[owner == name].tolist() for name in layers}
 
 
+def connector_points() -> dict:
+    """Where each connector of a road segment lies."""
+    points = {}
+    for row, _ in segments("road", HALF_WIDTH):
+        for c in row["connectors"] or []:
+            if c["connector_id"] not in points:
+                points[c["connector_id"]] = row["geom"].interpolate(c["at"], normalized=True)
+    return points
+
+
 def _junctions(roads: list[Road]) -> list[tuple[float, float, float]]:
     """(x, z, radius) of places where three or more carriageway arms meet."""
     arms = defaultdict(list)
@@ -180,16 +190,12 @@ def _junctions(roads: list[Road]) -> list[tuple[float, float, float]]:
             continue
         for cid in road.connectors:
             arms[cid].append(road)
-    points = {}
-    for row, _ in segments("road", HALF_WIDTH):
-        for c in row["connectors"] or []:
-            if c["connector_id"] not in points:
-                points[c["connector_id"]] = (row["geom"].interpolate(c["at"], normalized=True), row["geom"].length)
+    points = connector_points()
     out = []
     for cid, members in arms.items():
         if cid not in points:
             continue
-        p = points[cid][0]
+        p = points[cid]
         count = 0
         for road in members:
             end = min(p.distance(shapely.Point(road.line.coords[0])), p.distance(shapely.Point(road.line.coords[-1])))
@@ -224,6 +230,12 @@ def _lane_lines(road: Road) -> list[tuple[float, bool]]:
         if road.half >= 6:
             inner += [(road.half / 2, True), (-road.half / 2, True)]
     return inner + [(edge, False), (-edge, False)]
+
+
+def lane_centres(road: Road) -> list[float]:
+    """Offsets from the centreline of the middle of each painted lane, the same on both sides."""
+    marks = sorted(offset for offset, _ in _lane_lines(road))
+    return [(a + b) / 2 for a, b in zip(marks, marks[1:])]
 
 
 def _paint(road: Road) -> list:
@@ -271,7 +283,7 @@ def _sparse(quads: list, gap: float) -> list:
     return out
 
 
-def _crossing_lines(roads: list[Road], tree) -> list:
+def crossing_lines(roads: list[Road], tree) -> list:
     """Mapped crosswalks, plus a line across the road for each crossing point that has none."""
     walks = [line for row, line in segments("road", ("footway",)) if row["subclass"] == "crosswalk"]
     mapped = shapely.union_all(walks)
@@ -297,7 +309,7 @@ def markings(roads: list[Road], road_poly) -> list:
     centres = shapely.points([np.mean(q, axis=0) for q in paint])
     junctions = shapely.union_all([shapely.Point(x, z).buffer(rad, quad_segs=3) for x, z, rad in _junctions(roads)])
     tree = shapely.STRtree([r.line for r in roads])
-    crossings = _crossing_lines(roads, tree)
+    crossings = crossing_lines(roads, tree)
     zebra_zone = shapely.union_all([c.buffer(3.0, cap_style="flat") for c in crossings])
     shapely.prepare(junctions)
     shapely.prepare(zebra_zone)

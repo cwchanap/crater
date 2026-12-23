@@ -220,13 +220,16 @@ def _niche(mesh: Mesh, x0: float, x1: float, y0: float, y1: float, back: float, 
 class _Lit:
     """Glowing parts of one model, a mesh for every colour: a glow material has only one."""
 
-    def __init__(self):
+    def __init__(self, uvs: bool = False):
         self.meshes: dict = {}
+        self.uvs = uvs
 
     def __call__(self, rgb) -> Mesh:
-        return self.meshes.setdefault(rgb, Mesh(colors=True))
+        return self.meshes.setdefault(rgb, Mesh(uvs=self.uvs, colors=True))
 
     def objects(self, name: str) -> list:
+        for mesh in self.meshes.values():
+            mesh.uv1 = []  # TEXCOORD_0 alone: the tags the game reads
         return [mesh.object(name, _glow("{}_{}_{}_{}".format(name, *rgb), rgb)) for rgb, mesh in self.meshes.items()]
 
 
@@ -240,8 +243,8 @@ RED, ORANGE, YELLOW, GREEN = (214, 42, 34), (240, 138, 24), (246, 208, 40), (84,
 SKY, BLUE, NAVY, PURPLE = (70, 156, 232), (46, 116, 228), (34, 66, 160), (128, 66, 150)
 BROWN, SILVER, WHITE = (116, 72, 44), (176, 182, 190), (230, 232, 230)
 BACKLIGHT, SIGN, TUBE, READOUT = (150, 168, 186), (214, 226, 238), (240, 248, 255), (110, 230, 150)
-# the lit lens of a signal
-GO = (60, 255, 190)
+# the lit lenses and figures of a signal
+GO, CAUTION, STOP = (60, 255, 190), (255, 178, 28), (255, 56, 42)
 
 
 def _bottle(lit: _Lit, x: float, y: float, liquid, label) -> None:
@@ -355,9 +358,9 @@ def _vending() -> None:
     _join("vending", shell.object("vending", paint()), m.object("vending", paint()), *lit.objects("vending"))
 
 
-def _polygon(mesh: Mesh, center, points, z: float, color=None) -> None:
-    """A flat shape facing +Z, its (x, y) points counter-clockwise around `center`."""
-    mesh.face([(center[0] + x, center[1] + y, z) for x, y in points], color)
+def _polygon(mesh: Mesh, center, points, z: float, color=None, tag: int = 0) -> None:
+    """A flat shape facing +Z, its (x, y) points counter-clockwise around `center`; `tag` is its TEXCOORD_0.x."""
+    mesh.face([(center[0] + x, center[1] + y, z) for x, y in points], color, [(tag, 0.0)] * len(points))
 
 
 def _disc(radius: float, sides: int = 12):
@@ -386,7 +389,7 @@ _WALKING = (
 
 def _signal() -> None:
     """A horizontal vehicle signal on its arm (green on the driver's left) and a pedestrian head on the pole."""
-    m, lit = Mesh(colors=True), _Lit()
+    m, lit = Mesh(colors=True), _Lit(uvs=True)
     steel, case, back = linear((138, 143, 148)), linear((104, 112, 120)), linear((82, 88, 96))
     dark = linear((22, 24, 28))
     m.tube((0, 0, 0), (0, 0.04, 0), 0.23, 0.21, 8, back)
@@ -403,10 +406,11 @@ def _signal() -> None:
 
     _bridge(m, housing(-0.08), housing(0.09), case, (False, True))
     _bridge(m, housing(-0.13, 0.05), housing(-0.08), back, (True, False))
-    for x, rgb in ((2.81, None), (3.2, (96, 76, 34)), (3.59, (96, 36, 34))):
+    # every lamp and figure glows, tagged so that the game can dim those that are off: 0 green, 1 amber, 2 red,
+    # 3 the walking figure, 4 the standing one
+    for tag, (x, rgb) in enumerate(((2.81, GO), (3.2, CAUTION), (3.59, STOP))):
         _polygon(m, (x, 5.35), _disc(0.168), 0.096, dark)
-        _polygon(lit(GO) if rgb is None else m, (x, 5.35), _disc(0.14), 0.102,
-                 None if rgb is None else linear(rgb))
+        _polygon(lit(rgb), (x, 5.35), _disc(0.14), 0.102, tag=tag)
         # a hood over the top half, longest at the crown, thick enough to read as a brow from the front
         arc = [(np.cos(t), np.sin(t), 0.17 + 0.12 * max(np.sin(t), 0.0)) for t in np.radians(np.linspace(-10, 190, 7))]
         for (ac, as_, az), (bc, bs, bz) in zip(arc, arc[1:]):
@@ -427,10 +431,10 @@ def _signal() -> None:
     for y in (2.52, 2.96):
         m.box((0, y, 0.12), (0.12, 0.06, 0.08), back, bottom=True)
     m.box((0, 2.4, 0.2), (0.36, 0.7, 0.12), case, bottom=True)
-    for y, figure, rgb in ((2.915, _STANDING, None), (2.585, _WALKING, GO)):
+    for y, figure, rgb, tag in ((2.915, _STANDING, STOP, 4), (2.585, _WALKING, GO, 3)):
         _quad(m, -0.135, 0.135, y - 0.135, y + 0.135, 0.263, dark)
         for part in figure:
-            _polygon(lit(rgb) if rgb else m, (0, y), part, 0.267, None if rgb else linear((112, 38, 36)))
+            _polygon(lit(rgb), (0, y), part, 0.267, tag=tag)
         m.box((0, y + 0.14, 0.29), (0.31, 0.022, 0.075), back, bottom=True)
     _join("signal", m.object("signal", paint(), smooth=50), *lit.objects("signal"))
 
