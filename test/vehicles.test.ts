@@ -9,6 +9,7 @@ import {
   Texture,
   Vector3,
   type InstancedMesh,
+  type Material,
   type Object3D,
 } from 'three';
 import { describe, expect, it } from 'vitest';
@@ -16,6 +17,7 @@ import { createSharedUniforms } from '../src/shading';
 import { KINDS, Traffic, type Car } from '../src/traffic';
 import { carVisibility, Vehicles } from '../src/vehicles';
 import { street } from './roads';
+import { compile } from './shader.fixture';
 
 const TAXI = 0;
 const SEDAN = 1;
@@ -57,7 +59,7 @@ function fleet(places: [kind: number, x: number, z: number][], night = true) {
   const stand = (kind: number): InstancedMesh => find(`${kind + 1},2,1`)[0];
   // flat on the road: the shadows first, then the light of the headlamps
   const [shadows, pools] = find('1,0,1');
-  return { traffic, vehicles, meshes, full, lamps, stand, shadows, pools };
+  return { traffic, vehicles, uniforms, meshes, full, lamps, stand, shadows, pools };
 }
 
 /** Looking north from the origin, a third-person camera a little behind the player. */
@@ -88,8 +90,11 @@ describe('drawing the cars', () => {
       [SEDAN, 0, -200],
       [SEDAN, 0, -600],
     ]);
-    vehicles.update(view, lens, player, false);
-    expect([vehicles.drawn, count(full(SEDAN)), count(lamps(SEDAN)), count(stand(SEDAN))]).toEqual([2, 1, 1, 1]);
+    // the same frame after frame
+    for (let frame = 0; frame < 2; frame++) {
+      vehicles.update(view, lens, player, false);
+      expect([vehicles.drawn, count(full(SEDAN)), count(lamps(SEDAN)), count(stand(SEDAN))]).toEqual([2, 1, 1, 1]);
+    }
     expect(placed(full(SEDAN)).at).toEqual([0, 0, -20]);
     expect(placed(stand(SEDAN)).at).toEqual([0, 0, -200]);
     // the lamps are carried by the body
@@ -97,6 +102,10 @@ describe('drawing the cars', () => {
     // room for all of the kind, and one for a kind the city has none of
     expect(full(SEDAN).instanceMatrix.count).toBe(traffic.cars.length);
     expect(full(BUS).instanceMatrix.count).toBe(1);
+    // near, far and in view are all as seen from the viewer: from east of the last car, looking west
+    vehicles.update({ ...view, x: 200, z: -600, fx: -1, fz: 0 }, new Vector3(200, 2.5, -600), { x: 200, z: -600 }, false);
+    expect([vehicles.drawn, count(full(SEDAN)), count(stand(SEDAN))]).toEqual([1, 0, 1]);
+    expect(placed(stand(SEDAN)).at).toEqual([0, 0, -600]);
   });
 
   it('turns the model the way the car heads', () => {
@@ -143,10 +152,11 @@ describe('drawing the cars', () => {
   });
 
   it('tells the shader which car is braking or indicating', () => {
-    const { vehicles, traffic, lamps } = fleet([[SEDAN, 0, -20]]);
+    const { vehicles, traffic, uniforms, full, lamps } = fleet([[SEDAN, 0, -20]]);
     Object.assign(traffic.cars[0], { braking: true, indicator: -1, shown: 0.5 });
     vehicles.update(view, lens, player, false);
     expect(Array.from(lamps(SEDAN).geometry.getAttribute('aCar').array)).toEqual([1, -1, 0.5]);
+    for (const mesh of [full(SEDAN), lamps(SEDAN)]) expect(compile(mesh.material as Material).uniforms.uNight).toBe(uniforms.uNight);
   });
 
   it('puts a shadow under the nearer cars, and by night the light of their headlamps ahead of them', () => {

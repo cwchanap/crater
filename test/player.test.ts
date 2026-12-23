@@ -156,14 +156,14 @@ describe('the character', () => {
   it('swings its legs against each other while walking and settles when it stops', () => {
     const { run, part } = walker();
     const legs = (): number[] => [part('leg_l').rotation.x, part('leg_r').rotation.x];
-    let widest = 0;
+    const widest = [0, 0];
     for (let i = 0; i < 40; i++) {
       run(0.05, { y: -1 });
       const [left, right] = legs();
       if (Math.abs(left) > 0.1) expect(Math.sign(left)).toBe(-Math.sign(right));
-      widest = Math.max(widest, Math.abs(left - right));
+      legs().forEach((angle, k) => (widest[k] = Math.max(widest[k], Math.abs(angle))));
     }
-    expect(widest).toBeGreaterThan(0.6);
+    for (const angle of widest) expect(angle).toBeGreaterThan(0.5);
     run(3);
     for (const angle of legs()) expect(angle).toBeCloseTo(0, 2);
   });
@@ -193,7 +193,10 @@ describe('the character', () => {
     }
     expect([player.sheet, player.ground, player.position.y]).toEqual([1, HALL_FLOOR, HALL_FLOOR]);
     expect(lighting.uIndoor.value).toBe(1);
-    player.teleport(20, 0, 0, places, 1);
-    expect([player.sheet, player.ground]).toEqual([1, HALL_FLOOR]);
+    // and can be put down there straight from the street
+    const other = walker(places).player;
+    expect([other.sheet, other.ground]).toEqual([null, 0]);
+    other.teleport(20, 0, 0, places, 1);
+    expect([other.sheet, other.ground, other.position.y]).toEqual([1, HALL_FLOOR, HALL_FLOOR]);
   });
 });

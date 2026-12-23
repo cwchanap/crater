@@ -1,16 +1,21 @@
-/** What a material's patch does to three's shader, run on a stand-in holding only the chunks that patches hook into. */
-import type { IUniform, Material, WebGLProgramParametersWithUniforms, WebGLRenderer } from 'three';
+/** What a material's patch does to three's own shader for a material of its type, before the chunks are filled in. */
+import { ShaderLib, type IUniform, type Material, type WebGLProgramParametersWithUniforms, type WebGLRenderer } from 'three';
 
-const VERTEX = ['common', 'begin_vertex', 'fog_vertex'];
-const FRAGMENT = [
-  'common',
-  'clipping_planes_fragment',
-  'color_fragment',
-  'normal_fragment_maps',
-  'emissivemap_fragment',
-  'envmap_fragment',
-];
-const chunks = (names: string[]): string => names.map((n) => `#include <${n}>`).join('\n');
+const SHADERS: Record<string, { vertexShader: string; fragmentShader: string }> = {
+  MeshBasicMaterial: ShaderLib.basic,
+  MeshLambertMaterial: ShaderLib.lambert,
+  MeshStandardMaterial: ShaderLib.standard,
+};
+
+/** Shader source whose replace throws where a string's would silently leave the patch out. */
+const strict = (source: string): string =>
+  ({
+    replace: (target: string, by: string): string => {
+      if (!source.includes(target)) throw new Error(`the shader has no ${target}`);
+      return strict(source.replace(target, by));
+    },
+    toString: () => source,
+  }) as unknown as string;
 
 export interface Compiled {
   uniforms: Record<string, IUniform>;
@@ -19,7 +24,8 @@ export interface Compiled {
 }
 
 export function compile(material: Material): Compiled {
-  const shader: Compiled = { uniforms: {}, vertexShader: chunks(VERTEX), fragmentShader: chunks(FRAGMENT) };
+  const { vertexShader, fragmentShader } = SHADERS[material.type];
+  const shader: Compiled = { uniforms: {}, vertexShader: strict(vertexShader), fragmentShader: strict(fragmentShader) };
   material.onBeforeCompile(shader as WebGLProgramParametersWithUniforms, {} as WebGLRenderer);
-  return shader;
+  return { uniforms: shader.uniforms, vertexShader: String(shader.vertexShader), fragmentShader: String(shader.fragmentShader) };
 }

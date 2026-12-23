@@ -93,8 +93,17 @@ describe('the station put together', () => {
   });
 
   it('paves the walks, and only where there are some', () => {
-    const walked: StationData = { ...station, walks: [{ sheet: 1, points: [12, 0, 28, 0] }] };
-    expect(build([], walked).inside.map(key)).toEqual(['station-tactile']);
+    const walked: StationData = { ...station, walks: [{ sheet: 1, points: [12, 0, 28, 0, 28, 3] }] };
+    const { inside } = build([], walked);
+    expect(inside.map(key)).toEqual(['station-tactile']);
+    // 30 cm wide along both legs, a little over at their ends, and a hair above the floor
+    inside[0].geometry.computeBoundingBox();
+    const { min, max } = inside[0].geometry.boundingBox!;
+    const ribbon = [11.98, HALL_FLOOR + 0.012, -0.15, 28.15, HALL_FLOOR + 0.012, 3.02];
+    expect([...min.toArray(), ...max.toArray()]).toEqual(ribbon.map((v) => expect.closeTo(v, 3)));
+    // the metres along the line carry on round the bend
+    const along = attribute(inside[0], 'aFace').filter((_, i) => i % 4 === 0);
+    expect([Math.min(...along), Math.max(...along)]).toEqual([0, 19]);
     expect(build([]).inside).toEqual([]);
   });
 

@@ -136,6 +136,7 @@ describe('drawing the pedestrians', () => {
     expect(compile(material).uniforms.uRoom).toBe(room);
     const outdoors = crowd(1).variants[0].material as MeshLambertMaterial;
     expect([outdoors.fog, outdoors.customProgramCacheKey()]).toEqual([true, 'pedestrian']);
+    expect(compile(outdoors).uniforms.uRoom).toBeUndefined();
   });
 
   it('has nobody where the model file holds no people, only the shadow of the player', () => {

@@ -136,7 +136,10 @@ describe('looking with the mouse', () => {
     pointer('pointermove', 2, 500, 500);
     expect(input.takeLook()).toEqual([expect.closeTo(0.045), expect.closeTo(-0.035)]);
     expect(input.takeLook()).toEqual([0, 0]);
-    pointer('pointerup', 1, 110, 90);
+    // only as far as it has moved since
+    pointer('pointermove', 1, 130, 70);
+    expect(input.takeLook()).toEqual([expect.closeTo(0.09), expect.closeTo(-0.07)]);
+    pointer('pointerup', 1, 130, 70);
     pointer('pointermove', 1, 200, 200);
     expect(input.takeLook()).toEqual([0, 0]);
     // a drag is not a click
@@ -148,24 +151,38 @@ describe('looking with the mouse', () => {
     pointer('pointerdown', 1, 100, 100);
     pointer('pointercancel', 1, 100, 100);
     expect(lock).not.toHaveBeenCalled();
+    // and is over: no more looking, and a thumb's stick goes away
+    pointer('pointermove', 1, 150, 100);
+    expect(input.takeLook()).toEqual([0, 0]);
+    finger('pointerdown', 2, 200, 500);
+    finger('pointercancel', 2, 200, 500);
+    expect(stick.hidden).toBe(true);
     pointer('pointerdown', 1, 100, 100);
     pointer('pointermove', 1, 102, 101);
     pointer('pointerup', 1, 102, 101);
     expect(lock).toHaveBeenCalledOnce();
   });
 
-  it('carries on when the browser refuses the lock, either way it can', () => {
+  it('carries on when the browser refuses the lock, either way it can', async () => {
     const click = (): void => {
       pointer('pointerdown', 1, 100, 100);
       pointer('pointerup', 1, 100, 100);
     };
-    lock.mockImplementationOnce(() => Promise.reject(new Error('sandboxed')));
+    let asked = 0;
+    // plain functions: a mock would handle the rejection itself
+    canvas.requestPointerLock = () => {
+      asked++;
+      return Promise.reject(new Error('sandboxed'));
+    };
     click();
-    lock.mockImplementationOnce(() => {
+    // time for a rejection that nothing handles to be reported
+    await new Promise((resolve) => setTimeout(resolve));
+    canvas.requestPointerLock = () => {
+      asked++;
       throw new Error('refused');
-    });
+    };
     expect(click).not.toThrow();
-    expect(lock).toHaveBeenCalledTimes(2);
+    expect(asked).toBe(2);
   });
 
   it('follows the mouse once locked, and only then', () => {

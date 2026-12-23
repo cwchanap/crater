@@ -88,6 +88,26 @@ describe('station signs', () => {
     expect(front.uv).not.toEqual(rear.uv);
   });
 
+  it('letter each face on the part of the page that it shows', () => {
+    // two to a shelf, one of them with an artwork for each side
+    const signs = ['東口', '西口', '南口', '北口'].map((ja, i) => panel({ ja, w: 5, ...(i === 2 && { arrow: 'left' }) }));
+    const { inside } = buildStationSigns(signs, 1);
+    const lettering = canvases.all[0].of('fillText');
+    const shown = panels(meshes(inside)[0]);
+    expect(shown).toHaveLength(8);
+    shown.forEach(({ uv }, i) => {
+      // bottom left and top right of the face in canvas pixels, the texture being upside down
+      const [left, bottom, right, top] = [uv[0], 1 - uv[1], uv[4], 1 - uv[5]].map((v) => v * 2048);
+      const on = lettering.filter(({ at: [x, y] }) => x > left && x < right && y > top && y < bottom);
+      // front and back of each sign in turn
+      const sign = signs[Math.floor(i / 2)];
+      expect(on.map((c) => c.args[0])).toEqual([sign.ja, sign.en]);
+      // the Japanese above, and both across the middle unless an arrow takes one end
+      expect(on[0].at[1]).toBeLessThan(on[1].at[1]);
+      if (!sign.arrow) expect(on.map((c) => c.at[0])).toEqual(Array(2).fill(expect.closeTo((left + right) / 2)));
+    });
+  });
+
   it('share one artwork between the two sides where they read the same', () => {
     for (const arrow of ['up', undefined] as const) {
       const { inside } = buildStationSigns([panel({ arrow })], 1);

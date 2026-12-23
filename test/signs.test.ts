@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createSharedUniforms } from '../src/shading';
 import { Signs, type SignOptions } from '../src/signs';
 import type { Sign } from '../src/world';
-import { fakeCanvas } from './canvas.fixture';
+import { fakeCanvas, type FakeContext } from './canvas.fixture';
 import { compile } from './shader.fixture';
 
 const uniforms = createSharedUniforms(new Texture(), { minX: -600, maxX: 600, minZ: -600, maxZ: 600 });
@@ -119,6 +119,44 @@ describe('putting up shop signs', () => {
     const meshes = putUp(make(many, { pageSize: 128, maxPages: 1 }));
     expect(meshes.length).toBeGreaterThan(1);
     expect(vertices(meshes)).toBe(80 * 20);
+  });
+
+  it('letters each board on the part of its page that its front shows, a part of its own', () => {
+    // three boards to a page
+    const names = [...'本靴酒湯宿薬花魚'];
+    const meshes = putUp(
+      make(
+        names.map((t, i) => board(t, i * 10)),
+        { pageSize: 256, maxPages: 8 },
+      ),
+    );
+    expect(meshes.length).toBeGreaterThan(1);
+    // what was drawn on each page, from the wipe that starts it
+    const pages: FakeContext['calls'][] = [];
+    for (const call of canvases.all[0].calls) {
+      if (call.op === 'fillRect' && call.fillStyle === '#000' && call.args.join() === '0,0,256,256') pages.push([]);
+      pages.at(-1)?.push(call);
+    }
+    expect(pages).toHaveLength(meshes.length);
+    meshes.forEach((mesh, p) => {
+      const atlas = mesh.geometry.getAttribute('aAtlas');
+      // the front is the first of a board's five faces
+      const parts = faces(mesh)
+        .filter((_, i) => i % 5 === 0)
+        .map((face) => {
+          // bottom left and top right of the front, as page pixels
+          const [left, bottom, right, top] = [0, 2].flatMap((k) => [atlas.getX(face.first + k) * 256, atlas.getY(face.first + k) * 256]);
+          const name = names[Math.round((face.corners[0].x + 1) / 10)];
+          const drawn = pages[p].find((c) => c.op === 'fillText' && c.args[0] === name)!;
+          expect(drawn.at).toEqual([expect.closeTo((left + right) / 2), expect.closeTo((bottom + top) / 2)]);
+          expect([right > left, bottom > top]).toEqual([true, true]);
+          return { left, bottom, right, top };
+        });
+      for (const [i, a] of parts.entries()) {
+        for (const b of parts.slice(i + 1))
+          expect(a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top).toBe(true);
+      }
+    });
   });
 
   it('draws the same artwork once for all the boards that show it', () => {
