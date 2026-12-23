@@ -125,6 +125,27 @@ describe('pedestrians at a kerb', () => {
     expect(furthest).toBeLessThan(0.15);
   });
 
+  it('asks again before going back over a crossing that the line ends right behind', () => {
+    let may = true;
+    const walkers = new Walkers([[0, -60, 0, 10.2]], open, 12, undefined, { ...road, mayCross: () => may });
+    let ends = 0;
+    let caught = 0;
+    for (let frame = 0; frame < 400 / DT; frame++) {
+      // 20 s in every 80, and 15 more to get across in
+      const phase = (frame * DT) % 80;
+      may = phase < 20;
+      const before = walkers.list.map(({ walk, dir }) => ({ walk, dir }));
+      walkers.update(DT, looking, nobody);
+      walkers.list.forEach((w, i) => {
+        if (!w.walk || !before[i].walk) return;
+        if (w.dir !== before[i].dir && w.z > 9) ends++;
+        if (phase > 35 && onRoad(w.z)) caught++;
+      });
+    }
+    expect(ends).toBeGreaterThan(5);
+    expect(caught).toBe(0);
+  });
+
   it('stays finite where the walk itself is on the road and no time has passed', () => {
     let touching = false; // nobody appears on the road
     const walkers = new Walkers([walk], open, 1, undefined, road, { covers: () => touching });

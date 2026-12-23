@@ -202,6 +202,7 @@ mouth of a small street (not tertiary or up) that a pavement carries on across, 
 - `tools/walks.py` lays the lines: mapped footways, pedestrian streets and paths; a pavement beside the roads of class
   tertiary and up; and one just off each edge of residential, living and unclassified streets, about 1 m out, less where
   walls are close, none where there is no room. Nobody walks in such a street where neither side has any.
+  `scatter.py` then sets the lamps clear of the lines.
 - `tools/kerbs.py` joins the crosswalks to those, and moves what would run along the road to its kerb or cuts it, so no
   line begins or ends on the road; one that reaches a road without a crosswalk ends there. No crossing is longer than
   40 m: nobody gets further within one red.

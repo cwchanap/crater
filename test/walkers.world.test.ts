@@ -61,6 +61,8 @@ describe.skipIf(!existsSync(WORLD))('pedestrians in the built city', () => {
     let time = 0;
     let onCrossings = 0;
     let shoved = 0;
+    let sampled = 0;
+    let edging = 0;
     const strays: string[] = [];
     let furthest = 0;
     let fewest = Infinity;
@@ -97,11 +99,20 @@ describe.skipIf(!existsSync(WORLD))('pedestrians in the built city', () => {
         walkers.list.forEach((w, i) => {
           if (!w.walk) return;
           if (frame && !fresh.has(i)) furthest = Math.max(furthest, Math.hypot(w.x - before[i][0], w.z - before[i][1]));
-          if (!surface.covers(w.x, w.z)) return;
-          if (Math.hypot(w.x - view.x, w.z - view.z) < 0.8) shoved++;
-          // the paint, 3.6 m wide, and a little past either end of it where the kerb is askew
+          const pushed = Math.hypot(w.x - view.x, w.z - view.z) < 0.8;
+          if (!surface.covers(w.x, w.z)) {
+            if (w.road || pushed || frame % 15) return;
+            sampled++;
+            if ([0, 1, 2, 3].some((k) => surface.covers(w.x + 0.2 * Math.cos((k * Math.PI) / 2), w.z + 0.2 * Math.sin((k * Math.PI) / 2))))
+              edging++;
+            return;
+          }
+          if (pushed) shoved++;
+          // the paint, 3.6 m wide, or as far as the player may shove them, and a little past either end of it where the
+          // kerb is askew
           const walk = w.walk;
-          if (crossings[index.get(walk)!].some(([from, to]) => distance(walk, from - 2, to + 3.5, w.x, w.z) < 1.8)) onCrossings++;
+          if (crossings[index.get(walk)!].some(([from, to]) => distance(walk, from - 2, to + 3.5, w.x, w.z) < (pushed ? 2.01 : 1.8)))
+            onCrossings++;
           else strays.push(`${id}: ${w.x.toFixed(1)}, ${w.z.toFixed(1)}`);
         });
       }
@@ -111,8 +122,11 @@ describe.skipIf(!existsSync(WORLD))('pedestrians in the built city', () => {
     // they do cross, and no place is left empty
     expect(onCrossings).toBeGreaterThan(1000);
     expect(shoved).toBeGreaterThan(200);
-    // nobody jumps: the most that moves them in one step is a shove and a step back off a kerb, or a wall pushing back
-    expect(furthest).toBeLessThan(0.55);
+    // hardly anyone walks along with a foot over the kerb
+    expect(edging / sampled).toBeLessThan(0.01);
+    // nobody jumps: the most that moves them in one step is a stride with a shove, a step back off a kerb and one in from
+    // it, or a wall pushing back
+    expect(furthest).toBeLessThan(0.6);
     expect(fewest).toBeGreaterThan(20);
   });
 });
