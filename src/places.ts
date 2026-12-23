@@ -270,19 +270,33 @@ export class Places {
 
   /** The nearest usable spot to (x, z) in that place. */
   findFree(x: number, z: number, sheet: number | null, r: number): Spot {
-    if (sheet === null) return { ...this.street.findFree(x, z, r), sheet };
-    const own = this.sheets[sheet];
+    if (sheet === null) {
+      const at = this.street.findFree(x, z, r);
+      if (!this.inHole(at.x, at.z)) return { ...at, sheet };
+    }
     // look around for a spot that is on the floor and clear of the walls there
+    const usable = (px: number, pz: number): boolean => {
+      if (sheet === null) return !this.inHole(px, pz) && this.street.isClear(px, pz, r);
+      const own = this.sheets[sheet];
+      const floor = own.floorAt(px, pz);
+      return floor !== null && own.collision.isClear(px, pz, r, floor);
+    };
     for (let radius = 0; radius < 60; radius += 0.25) {
       const n = Math.max(1, Math.ceil(radius * 8));
       for (let k = 0; k < n; k++) {
         const px = x + Math.cos((k / n) * Math.PI * 2) * radius;
         const pz = z + Math.sin((k / n) * Math.PI * 2) * radius;
-        const floor = own.floorAt(px, pz);
-        if (floor !== null && own.collision.isClear(px, pz, r, floor)) return { x: px, z: pz, sheet };
+        if (usable(px, pz)) return { x: px, z: pz, sheet };
       }
     }
     return { x, z, sheet };
+  }
+
+  /** `spot`, or a short walk forward from it if a camera `room` metres behind needs that and there is floor there. */
+  withRoomBehind({ x, z, sheet }: Spot, yaw: number, room: number, r: number): Spot {
+    const at = this.collisionOf(sheet).withRoomBehind(x, z, yaw, room, r, this.floor(sheet, x, z));
+    const stands = sheet === null ? !this.inHole(at.x, at.z) : this.sheets[sheet].floorAt(at.x, at.z) !== null;
+    return stands ? { ...at, sheet } : { x, z, sheet };
   }
 
   /** What the camera has to deal with around someone at `at` whose floor there is at `ground`. */

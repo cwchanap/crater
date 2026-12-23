@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { CameraRig } from '../src/camera';
 import { CollisionWorld, CoverMask } from '../src/collision';
 import { Places } from '../src/places';
+import { station, street as stairStreet } from './station.fixture';
 
 const bounds = { minX: -100, maxX: 100, minZ: -100, maxZ: 100 };
 /** a long shopfront: its face is the plane x = 0, the street lies to the west of it */
@@ -54,5 +55,19 @@ describe('camera beside a wall', () => {
     const pillar = new CollisionWorld([[4.8, -0.4, -0.4, 0.4, -0.4, 0.4, 0.4, -0.4, 0.4]], bounds);
     expect(pillar.wallDistance(-1, 0, 1.8)).toBe(1.8);
     expect(street.wallDistance(-1, 0, 1.8)).toBeCloseTo(1);
+  });
+});
+
+describe('camera at the head of a stair', () => {
+  it('stays inside the walls of the stair when the ceiling brings it down', () => {
+    const stair = new Places(stairStreet(), station);
+    const player = new Vector3(0.1, -0.05, 1);
+    const rig = new CameraRig();
+    rig.yaw = Math.PI / 3;
+    const around = stair.surroundings(0, player, player.y);
+    rig.update(dt, player, 0, around);
+    const { x, y, z } = rig.camera.position;
+    expect(around.raycast(player.x, player.y + around.pivot, player.z, x, y, z)).toBe(1);
+    expect(z).toBeLessThan(2);
   });
 });

@@ -116,10 +116,10 @@ export class CameraRig {
     const to = pivot.clone().addScaledVector(back, wanted);
     // looking up keeps the camera above the floor and lets the character sink out of frame
     to.y = Math.max(to.y, around.floor(to.x, to.z) + LOWEST);
-    let free = 1;
-    for (const offset of [-SKIN, 0, SKIN]) {
-      free = Math.min(free, around.raycast(pivot.x, pivot.y, pivot.z, to.x + rx * offset, to.y, to.z + rz * offset));
-    }
+    /** The unobstructed fraction of the way from the pivot to a camera there, as wide as the camera is. */
+    const sight = (x: number, y: number, z: number): number =>
+      Math.min(...[-SKIN, 0, SKIN].map((o) => around.raycast(pivot.x, pivot.y, pivot.z, x + rx * o, y, z + rz * o)));
+    const free = sight(to.x, to.y, to.z);
     // beside a wall, looking down brings the camera closer instead of lifting it over what hangs there
     const near = clamp((CLEAR - around.wallDistance(player.x, player.z, CLEAR)) / (CLEAR - BESIDE), 0, 1);
     this.beside = this.beside === null ? near : damp(this.beside, near, 3, dt);
@@ -142,9 +142,15 @@ export class CameraRig {
     };
     const fits = (d: number): boolean => {
       const [lowest, highest] = heights(d);
-      return lowest <= highest;
+      if (lowest > highest) return false;
+      const y = Math.max(Math.min(pivot.y + back.y * d, highest), lowest);
+      // off the line looked along above, it may have a wall in its way that that one passes over
+      if (Math.abs(y - pivot.y - ((to.y - pivot.y) * d) / wanted) < 1e-3) return true;
+      const s = (d + SKIN) / d;
+      return sight(pivot.x + back.x * d * s, pivot.y + (y - pivot.y) * s, pivot.z + back.z * d * s) >= 1;
     };
-    // no height will do where the floor behind rises above the ceiling in between, as on stairs: come closer
+    // no height will do where the floor behind rises above the ceiling in between, as on stairs, or where the one
+    // that does is behind a wall: come closer
     if (!fits(allowed)) {
       let short = 0.35;
       for (let i = 0; i < 7; i++) {
