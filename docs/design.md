@@ -163,7 +163,8 @@ and lit signs, 1 tail lamps (brighter when braking), 2 left and 3 right indicato
 
 In the game `traffic.ts` moves the whole city's fleet as plain numbers (car following, lights, giving way, stopping for
 the player and anyone on the road) and `vehicles.ts` draws what is in view. Pedestrians wait at the kerb for their
-light. Cars are solid to the player and stop rather than run anyone over. No lane changes, parking or accidents.
+light; where there is none they look first, and a car that has let people pass for a while gets its turn. Cars are solid
+to the player and stop for anyone in their way. No lane changes, parking or accidents.
 
 ## Game (`src/`)
 

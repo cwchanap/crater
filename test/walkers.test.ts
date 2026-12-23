@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { CollisionWorld } from '../src/collision';
+import { Traffic } from '../src/traffic';
 import { Walkers } from '../src/walkers';
+import { lane } from './roads';
 
 const bounds = { minX: -100, maxX: 100, minZ: -100, maxZ: 100 };
 // a short line with two bends, so that everyone takes the corners and turns round at its ends over and over
@@ -105,6 +107,23 @@ describe('pedestrians at a kerb', () => {
     expect(walkers.list.every((w) => w.waited < 61)).toBe(true);
   });
 
+  it('turns back from a kerb without a jump', () => {
+    const walkers = new Walkers([walk], open, 30, undefined, road);
+    let turns = 0;
+    let furthest = 0;
+    for (let frame = 0; frame < 200 / DT; frame++) {
+      const before = walkers.list.map(({ walk, x, z, dir }) => ({ walk, x, z, dir }));
+      walkers.update(DT, looking, nobody);
+      walkers.list.forEach((w, i) => {
+        if (!before[i].walk) return;
+        if (w.dir !== before[i].dir && Math.abs(w.z) < 20) turns++;
+        furthest = Math.max(furthest, Math.hypot(w.x - before[i].x, w.z - before[i].z));
+      });
+    }
+    expect(turns).toBeGreaterThan(10);
+    expect(furthest).toBeLessThan(0.15);
+  });
+
   it('holds back in the road rather than walking into a car', () => {
     // one stands across the walk, over the near half of the carriageway
     const car = (z: number): boolean => Math.abs(z + 4) < 1.5;
@@ -116,5 +135,56 @@ describe('pedestrians at a kerb', () => {
       for (const w of walkers.list) if (w.walk && w.road && w.dir === 1 && Math.abs(w.z + 4) < 1) into++;
     }
     expect(into).toBe(0);
+  });
+});
+
+describe('pedestrians and cars', () => {
+  const open = new CollisionWorld([], bounds);
+  const nobody = { x: 90, z: 90 };
+  const looking = { x: 0, z: 0, fx: 1, fz: 0, cosHalf: 0.5 };
+  /** Runs both, and returns how long a car stood still at worst, the times one touched somebody and the crossings made. */
+  const together = (walk: number[], crossings: number[], count: number): { stood: number; struck: number; crossed: number } => {
+    const road = { lanes: [lane([-90, 0, 90, 0])], groups: [], signals: [], crossings };
+    const traffic = new Traffic(road, 5, [walk]);
+    const walkers = new Walkers([walk], open, count, undefined, traffic);
+    const since = traffic.cars.map(() => 0);
+    let stood = 0;
+    let struck = 0;
+    let crossed = 0;
+    for (let frame = 0; frame < 300 / DT; frame++) {
+      const before = walkers.list.map((w) => w.road);
+      for (const w of walkers.list) if (w.walk) traffic.person(w.x, w.z);
+      traffic.update(DT, frame * DT, looking);
+      walkers.update(DT, looking, nobody);
+      crossed += walkers.list.filter((w, i) => before[i] && !w.road).length;
+      traffic.cars.forEach((car, i) => {
+        since[i] = car.on && car.speed < 0.5 ? since[i] + DT : 0;
+        stood = Math.max(stood, since[i]);
+        if (!car.on || car.speed < 0.5) return;
+        for (const w of walkers.list) {
+          const along = (w.x - car.x) * car.dx + (w.z - car.z) * car.dz;
+          const across = (w.z - car.z) * car.dx - (w.x - car.x) * car.dz;
+          if (w.walk && Math.abs(along) < car.length / 2 && Math.abs(across) < car.width / 2) struck++;
+        }
+      });
+    }
+    return { stood, struck, crossed };
+  };
+
+  it('take turns at a crossing without lights, also where it runs aslant', () => {
+    for (const x of [0, 25]) {
+      const length = Math.hypot(2 * x, 100);
+      const half = (1.6 * length) / 100;
+      const { stood, struck, crossed } = together([-x, -50, x, 50], [0, length / 2 - half, length / 2 + half, -1], 40);
+      expect(struck).toBe(0);
+      expect(stood).toBeLessThan(15);
+      expect(crossed).toBeGreaterThan(20);
+    }
+  });
+
+  it('keep apart where a walk runs right beside the road', () => {
+    const { stood, struck } = together([-60, 1.9, 60, 1.9], [], 40);
+    expect(struck).toBe(0);
+    expect(stood).toBeLessThan(20);
   });
 });

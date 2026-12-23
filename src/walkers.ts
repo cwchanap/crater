@@ -13,6 +13,11 @@ const RETREAT = 5;
 /** m short of a carriageway where people wait, and how briskly they cross it. */
 const KERB = 0.5;
 const BRISK = 1.5;
+/** How fast (m/s) someone jostled over a kerb steps back, and someone off the pavement hurries back onto it. */
+const STEP_BACK = 4;
+const HURRY = 2;
+/** m that people go out of their way round a car. */
+const DETOUR = 4;
 /** s at a kerb after which someone gives up and turns back. */
 const GIVE_UP = 60;
 
@@ -21,7 +26,10 @@ export interface Road {
   /** walk, from, to (metres along the walk), light group: four numbers each */
   crossings: readonly number[];
   mayCross(crossing: number, duration: number): boolean;
-  inWay?(x: number, z: number): boolean;
+  /** Whether a car is in the way at (x, z). For one that stands still, `aside` is set to the way round its nose. */
+  inWay?(x: number, z: number, aside?: Point): boolean;
+  /** Whether (x, z) is where cars drive, for those who have no business there. */
+  onLane?(x: number, z: number): boolean;
 }
 
 /** A walk's points measured along it, and the carriageways it runs over. */
@@ -103,6 +111,7 @@ export class Walkers {
   private nearbyFrom = { x: Infinity, z: Infinity };
   private readonly random = mulberry32(2024);
   private populated = false;
+  private readonly aside: Point = { x: 0, z: 0 };
 
   /** `onSpawn` is told the index of whoever has just appeared. */
   constructor(
@@ -184,6 +193,7 @@ export class Walkers {
       const length = Math.hypot(dx, dz);
       const x = p.x + ((dz * dir) / length) * side;
       const z = p.z - ((dx * dir) / length) * side;
+      if (this.road.onLane?.(x, z)) continue;
       const spacing = ALLEY_SPACING + (SPACING - ALLEY_SPACING) * p.room;
       if (this.list.some((other) => other.walk && Math.hypot(other.x - x, other.z - z) < spacing)) continue;
 
@@ -238,10 +248,16 @@ export class Walkers {
     let on = segment(walk, w.at, w.dir);
     const speed = w.road ? Math.max(w.speed, BRISK) : w.speed;
     let step = speed * w.pace * dt;
-    const kerb = this.heed(w, step, Math.max(w.speed, BRISK));
+    let kerb = this.heed(w, step, Math.max(w.speed, BRISK));
     // out on the road, nobody walks into a car or out in front of one
-    const { road } = this;
-    const held = w.road && !!road.inWay?.(w.x + on.ux * 0.5, w.z + on.uz * 0.5) && !road.inWay(w.x, w.z);
+    const { road, aside } = this;
+    aside.x = aside.z = 0;
+    const held = w.road && !!road.inWay?.(w.x + on.ux * 0.5, w.z + on.uz * 0.5, aside) && !road.inWay(w.x, w.z);
+    if (held && Math.hypot(w.dx, w.dz) < DETOUR) {
+      // a car that has stopped may be waiting for them: they go round in front of it rather than wait for each other
+      w.dx += aside.x * BRISK * dt;
+      w.dz += aside.z * BRISK * dt;
+    }
     const waiting = held || kerb <= step + 0.05;
     step = held ? 0 : Math.min(step, kerb);
     w.waited = waiting ? w.waited + dt : 0;
@@ -252,6 +268,7 @@ export class Walkers {
       w.side = -w.side;
       w.waited = 0;
       on = segment(walk, w.at, w.dir);
+      kerb = this.heed(w, 0, BRISK);
     }
     w.s += step;
     if (w.s > on.length) {
@@ -276,7 +293,7 @@ export class Walkers {
     let z = az + uz * w.s - ux * w.side + w.dz;
 
     // jostled from behind or not, nobody is pushed over a kerb
-    const over = w.dx * ux + w.dz * uz - (kerb - step);
+    const over = Math.min(w.dx * ux + w.dz * uz - (kerb - step), STEP_BACK * dt);
     if (over > 0) {
       w.dx -= ux * over;
       w.dz -= uz * over;
@@ -317,9 +334,11 @@ export class Walkers {
       x = w.x;
       z = w.z;
     }
-    // nobody stays in a wall: close in on the line, fast but not in one jump
-    if (this.collision.isInside(x, z)) {
-      const keep = Math.exp(-RETREAT * dt);
+    // nobody stays in a wall, or strays off the pavement: close in on the line, fast but not in one jump
+    const walled = this.collision.isInside(x, z);
+    if (walled || (!w.road && road.onLane?.(x, z))) {
+      const off = Math.hypot(w.dx, w.dz) + Math.abs(w.side);
+      const keep = Math.max(Math.exp(-RETREAT * dt), walled ? 0 : 1 - (HURRY * dt) / off);
       w.side *= keep;
       w.dx *= keep;
       w.dz *= keep;

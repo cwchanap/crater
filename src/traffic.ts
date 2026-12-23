@@ -49,10 +49,14 @@ const PERSON_SHORT = 1.3;
 const PATIENCE = 8;
 /** s of waiting for a full road after which a car goes another way, if its lane leads to one. */
 const DETOUR = 20;
+/** s for which a car lets people cross ahead of it before those still on the pavement have to let it go. */
+const COURTESY = 6;
 /** s within which a car with priority is "about to arrive". */
 const SOON = 4;
 /** m over which cars fade in and out at the edge of the map. */
 const FADE = 12;
+/** m from the middle of a lane that people without a crossing keep clear of. */
+const CLEAR = 1.6;
 /** m from the player within which cars look out for people. */
 const PEOPLE_RANGE = 140;
 /** s after which a car that cannot move, far from the player, is sent round again: a last resort against gridlock. */
@@ -99,6 +103,8 @@ export class Car {
   refused = -1;
   yielding = false;
   stuck = 0;
+  /** s it has stood waiting for people. */
+  courteous = 0;
 
   constructor(
     readonly kind: number,
@@ -471,6 +477,7 @@ export class Traffic {
     }
 
     // people in the way; on a turn only those close ahead, but with a wider berth
+    let waits = false;
     if (Math.abs(car.x - focus.x) < PEOPLE_RANGE && Math.abs(car.z - focus.z) < PEOPLE_RANGE) {
       let start = -car.s;
       let on: Lane | null = lane;
@@ -481,13 +488,18 @@ export class Traffic {
           const far = on.turn ? Math.min(reach, 9) : reach;
           for (let k = 0; k < people.length; k += 2) {
             const ahead = start + people[k];
-            if (people[k + 1] < side && ahead > -0.2 && ahead < far) a = Math.min(a, stop(v, ahead - PERSON_SHORT));
+            if (people[k + 1] >= side || ahead <= -0.2 || ahead >= far) continue;
+            a = Math.min(a, stop(v, ahead - PERSON_SHORT));
+            waits ||= ahead < 4;
           }
         }
         start += on.length;
         on = i < AHEAD ? route[i] : null;
       }
     }
+
+    if (waits && v < 0.5) car.courteous += dt;
+    else if (v > 2) car.courteous = 0;
 
     car.accel = Math.max(a, -HARD);
     if (car.accel < -0.7 || v < 0.3) car.braking = true;
@@ -765,7 +777,7 @@ export class Traffic {
     car.lane = lane;
     car.s = s;
     car.speed = Math.min(0.6 * lane.v, last ? last.speed : lane.v);
-    car.travelled = car.stuck = car.waited = car.shown = 0;
+    car.travelled = car.stuck = car.waited = car.courteous = car.shown = 0;
     car.refused = -1;
     car.yielding = car.braking = false;
     car.indicator = 0;
@@ -851,8 +863,26 @@ export class Traffic {
     return this.push;
   }
 
-  /** Whether someone stepping to (x, z) would walk into a car, or out in front of one too close to stop. */
-  inWay(x: number, z: number): boolean {
+  /** Whether (x, z) is where even a bus would brush past. */
+  onLane(x: number, z: number): boolean {
+    const cell = this.network.segments(x, z);
+    if (!cell) return false;
+    for (let n = 0; n < cell.length; n += 2) {
+      const p = this.lanes[cell[n]].p;
+      const i = cell[n + 1];
+      const dx = p[i + 2] - p[i];
+      const dz = p[i + 3] - p[i + 1];
+      const t = clamp(((x - p[i]) * dx + (z - p[i + 1]) * dz) / (dx * dx + dz * dz || 1), 0, 1);
+      if (Math.hypot(x - p[i] - dx * t, z - p[i + 1] - dz * t) < CLEAR) return true;
+    }
+    return false;
+  }
+
+  /**
+   * Whether someone stepping to (x, z) would walk into a car, or out in front of one too close to stop. The way
+   * ahead of a car that stands still, out of its path and round its nose, is written into `aside`.
+   */
+  inWay(x: number, z: number, aside?: Point): boolean {
     for (const car of this.cars) {
       const rx = x - car.x;
       const rz = z - car.z;
@@ -860,7 +890,12 @@ export class Traffic {
       const along = rx * car.dx + rz * car.dz;
       const half = car.length / 2 + 0.3;
       if (Math.abs(rz * car.dx - rx * car.dz) > car.width / 2 + 0.5 || along < -half) continue;
-      if (along < half + (car.speed * car.speed) / 8) return true;
+      if (along >= half + (car.speed * car.speed) / 8) continue;
+      if (aside && car.speed < 0.5 && along > car.length / 2 - 0.5) {
+        aside.x = car.dx;
+        aside.z = car.dz;
+      }
+      return true;
     }
     return false;
   }
@@ -880,7 +915,8 @@ export class Traffic {
   }
 
   private bearsDown(car: Car, distance: number, within: number): boolean {
-    if (car.speed < 0.5) return false;
+    // without lights to change, one that has let people pass for long enough gets its turn
+    if (car.speed < 0.5) return within > 0 && car.courteous > COURTESY && distance < 6;
     return within ? distance / Math.max(car.speed, 4) < within : distance < (car.speed * car.speed) / 8 + 1.5;
   }
 
