@@ -4,7 +4,6 @@
  */
 import {
   AdditiveBlending,
-  Box3,
   BufferGeometry,
   Color,
   DynamicDrawUsage,
@@ -25,7 +24,7 @@ import type { Point } from './collision';
 import { clamp, mulberry32 } from './math';
 import { flattenModel, type ModelParts } from './props';
 import { patchMaterial, type SharedUniforms } from './shading';
-import { KINDS, type Car, type CarKind, type Traffic } from './traffic';
+import { KINDS, type Car, type Traffic } from './traffic';
 import type { Viewer } from './walkers';
 
 /** m from the camera: full models within NEAR, stand-ins to FAR, road light and shadow to GROUND. */
@@ -51,24 +50,6 @@ function partsOf(models: Object3D, name: string): ModelParts {
   return flattenModel(node);
 }
 
-function sizeOf(models: Object3D, name: string): Vector3 {
-  const box = new Box3();
-  for (const geometry of Object.values(partsOf(models, name)) as (BufferGeometry | null)[]) {
-    if (!geometry) continue;
-    geometry.computeBoundingBox();
-    box.union(geometry.boundingBox as Box3);
-  }
-  return box.getSize(new Vector3());
-}
-
-/** The kinds of car at the sizes of their models: the width from the stand-in, which has no mirrors. */
-export function carKinds(models: Object3D): (CarKind & { height: number })[] {
-  return KINDS.map((kind) => {
-    const full = sizeOf(models, `car_${kind.name}`);
-    return { ...kind, length: full.z, width: sizeOf(models, `car_${kind.name}_far`).x, height: full.y };
-  });
-}
-
 const smooth = (from: number, to: number, v: number): number => {
   const t = clamp((v - from) / (to - from), 0, 1);
   return t * t * (3 - 2 * t);
@@ -84,12 +65,12 @@ function beside(car: Box, x: number, z: number): number {
 }
 
 /**
- * How much of a car to draw: nothing where it touches the lens or stands on the line of sight from it to the
- * player, fading in just outside, so that the view is never the inside of a bus.
+ * How much of a car to draw behind the player: nothing where it touches the lens or stands on the line of sight from
+ * it to them, fading in just outside, so that the view is never the inside of a bus. In first person cars are solid:
+ * the lens can get no nearer to one than the player can, and it is drawn whole.
  */
-export function carVisibility(car: Box, height: number, lens: Vector3, player: Point, firstPerson: boolean): number {
+export function carVisibility(car: Box, height: number, lens: Vector3, player: Point): number {
   let shown = smooth(0.35, 1.1, Math.hypot(beside(car, lens.x, lens.z), Math.max(lens.y - height, 0)));
-  if (firstPerson) return shown;
   const dx = player.x - lens.x;
   const dz = player.z - lens.z;
   // up to just short of the player, who may well stand beside one
@@ -218,7 +199,6 @@ export class Vehicles {
   drawn = 0;
   private readonly near: Batch[] = [];
   private readonly far: Batch[] = [];
-  private readonly heights: number[];
   private readonly paint: Color[];
   private readonly shadows: InstancedMesh;
   private readonly pools: InstancedMesh;
@@ -234,7 +214,6 @@ export class Vehicles {
     private readonly traffic: Traffic,
     private readonly uniforms: SharedUniforms,
   ) {
-    this.heights = carKinds(models).map((k) => k.height);
     const body = bodyMaterial(uniforms);
     const lamps = lampMaterial(uniforms);
     KINDS.forEach(({ name }, kind) => {
@@ -324,7 +303,7 @@ export class Vehicles {
       // how far outside the side of the view cone its centre is
       if (distance > ALWAYS && Math.abs(x * view.fz - z * view.fx) * view.cosHalf - ahead * sinHalf > car.length / 2 + 1) return;
       let shown = car.shown;
-      if (distance < 25) shown *= carVisibility(car, this.heights[car.kind], lens, player, firstPerson);
+      if (distance < 25 && !firstPerson) shown *= carVisibility(car, KINDS[car.kind].height, lens, player);
       if (shown <= 0.02) return;
       drawn++;
 

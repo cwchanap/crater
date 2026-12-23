@@ -4,6 +4,7 @@ import json
 import math
 import subprocess
 import sys
+from collections import defaultdict
 
 import numpy as np
 import shapely
@@ -16,7 +17,7 @@ from grid import WalkGrid
 from meshes import Mesh
 from places import BLOCKED
 from shinjuku import LANDMARKS, OPEN_LINES, WALKABLE
-from streets import GRID, STREET_NAME, vehicle_roads
+from streets import GRID, STREET_NAME, road_area, vehicle_roads
 from roadgraph import CARS
 
 GROUND_LAYERS = ["sidewalk", "road", "path", "park", "water", "concourse"]
@@ -267,7 +268,7 @@ def check_traffic() -> None:
              and all(l.get("group", 0) in range(len(groups)) for l in lanes)
              and all(0 <= offset < 52 and phase in (0, 1) for offset, phase in groups)
              and len(signals) == len(poles) and all(g in range(-1, len(groups)) for g in signals)
-             and all(len(l["p"]) >= 4 and len(l["p"]) % 2 == 0 and l["v"] > 0 for l in lanes))
+             and all(len(l["p"]) >= 4 and len(l["p"]) % 2 == 0 and 3 < l["v"] < 20 for l in lanes))
     check(valid, f"{len(lanes)} lanes, {len(groups)} light groups, {len(poles)} poles; all indices are valid")
     if not valid:
         return
@@ -348,6 +349,28 @@ def check_traffic() -> None:
     km = sum(line.length for line in lines) / 1000
     check(km > 60 and hit == 0, f"{km:.1f} km of lanes, {hit} within 0.9 m of collision")
 
+    def swing(i) -> float:
+        """How far the heading turns on the way across turn lane `i`, positive to the left."""
+        path = np.vstack((pts[before[i][0]][-2:], pts[i][1:], pts[lanes[i]["next"][0]][1:2]))
+        steps = [unit(d) for d in np.diff(path, axis=0) if np.abs(d).max() > 0.001]
+        return sum(math.atan2(float(v[0] * u[1] - v[1] * u[0]), float(u @ v)) for u, v in zip(steps, steps[1:]))
+
+    swapped = sum(lanes[i]["turn"] * swing(i) >= 0 for i in turns if lanes[i]["turn"])
+    check(swapped == 0, f"{swapped} turn lanes whose 'turn' is not the way their heading changes")
+
+    used = len({lanes[i]["group"] for i in lit})
+    check(used > 100, f"{used} light groups stop cars")
+    # streets that cross at lights never have green together (at less of an angle they merge, and take turns)
+    heading_in = {i: unit(pts[i][-1] - pts[i][-2]) for i in lit}
+    together = 0
+    for i in turns:
+        for k in cross[i]:
+            a, b = before[i][0], before[k][0]
+            if a in heading_in and b in heading_in and abs(heading_in[a] @ heading_in[b]) < 0.5:
+                (offset, phase), (other, theirs) = groups[lanes[a]["group"]], groups[lanes[b]["group"]]
+                together += offset != other or phase == theirs
+    check(together == 0, f"{together // 2} crossing pairs of streets at lights that are not one green, one red")
+
     flat = traffic["crossings"]
     spans = [flat[k:k + 4] for k in range(0, len(flat), 4)]
     long = [shapely.LineString(np.reshape(w, (-1, 2))).length for w in walks]
@@ -355,6 +378,43 @@ def check_traffic() -> None:
                                      and g in range(-1, len(groups)) for w, a, b, g in spans)
           and all(p[0] < q[0] or (p[0] == q[0] and p[2] < q[1]) for p, q in zip(spans, spans[1:])),
           f"{len(spans)} crossings of walks over carriageways, {sum(g >= 0 for *_, g in spans)} of them lit")
+
+    # every place a walk meets a lane is a listed crossing, and its lights are those of the traffic there
+    listed = defaultdict(list)
+    for w, a, b, g in spans:
+        listed[w].append((a, b, g))
+    stops = [(pts[i][-1], heading_in[i], tuple(groups[lanes[i]["group"]])) for i in lit]
+
+    def roads_at(i, t) -> list:
+        """Headings of the roads crossed at `t` metres along lane `i`: across a junction, the one left and the one
+        come to."""
+        if "turn" in lanes[i]:
+            a, b = before[i][0], lanes[i]["next"][0]
+            return [unit(pts[a][-1] - pts[a][-2]), unit(pts[b][1] - pts[b][0])]
+        p, q = (np.array(lines[i].interpolate(d).coords[0]) for d in (max(t - 0.5, 0.0), t + 0.5))
+        return [unit(q - p)]
+
+    near_lanes = shapely.STRtree(lines)
+    unlisted, wrong, dark = 0, 0, 0
+    for w, line in enumerate(walks):
+        walk = shapely.LineString(np.reshape(line, (-1, 2)))
+        for i in near_lanes.query(walk, predicate="intersects"):
+            for p in shapely.get_coordinates(shapely.segmentize(walk.intersection(lines[i]), 1.0)):
+                s, t = walk.project(shapely.Point(p)), lines[i].project(shapely.Point(p))
+                found = [g for a, b, g in listed[w] if a - 0.5 <= s <= b + 0.5]
+                if not found:
+                    unlisted += 1
+                elif found[0] >= 0:
+                    # a stop line of the road crossed, this side of the junction or the other, shows the same light
+                    wrong += not any(timing == tuple(groups[found[0]]) and math.dist(end, p) < 60
+                                     and any(abs(u @ v) > 0.8 for u in roads_at(i, t)) for end, v, timing in stops)
+                else:
+                    # on a lit stop line, or just over it, where the crosswalk is
+                    dark += (("group" in lanes[i] and lines[i].length - t < 1)
+                             or ("turn" in lanes[i] and "group" in lanes[before[i][0]] and t < 6))
+    check(unlisted == 0, f"{unlisted} places where a walk meets a lane outside every listed crossing")
+    check(wrong == 0, f"{wrong} places where walkers obey other lights than the cars they cross")
+    check(dark == 0, f"{dark} places where a walk crosses a lit stop line without lights")
 
     sides = []
     shapes = shapely.STRtree(lines)
@@ -421,8 +481,13 @@ def check_world() -> None:
     check(marks[0]["id"] == LANDMARKS[0][0] and len(marks) >= 10, f"{len(marks)} landmarks, the default first")
     home = grid.component(*marks[0]["spawn"][:2])
     check(home == grid.main, "default spawn is on the main walkable area")
+    carriageway = road_area([r for r in vehicle_roads() if r.cls in CARS])
+    lanes = shapely.union_all([shapely.LineString(np.reshape(l["p"], (-1, 2))) for l in world["traffic"]["lanes"]])
     for mark in marks:
         x, z, yaw = mark["spawn"]
+        spot = shapely.Point(x, z)
+        off = lanes.distance(spot) >= 2.5 and not carriageway.intersects(spot)
+        check(off, f"spawn '{mark['id']}' is off the road")
         reach = grid.component(x, z) == home
         clear = blocked([(x, z)]) == 0
         facing = (-math.sin(yaw) * (mark["x"] - x) - math.cos(yaw) * (mark["z"] - z)) / math.hypot(mark["x"] - x, mark["z"] - z)

@@ -4,6 +4,7 @@ import itertools
 
 import numpy as np
 import shapely
+from shapely.ops import substring
 
 from common import lines
 from roadgraph import CARS, at, heading, left_of, lengths, unit
@@ -77,7 +78,11 @@ def crossings(network: Network, walks: list) -> list:
     for index, walk in enumerate(walks):
         pts = np.reshape(walk, (-1, 2))
         for start, end in _stretches(pts, area):
-            out += [index, round(start, 2), round(end, 2), _group_at(network, tree, pts, (start + end) / 2)]
+            stretch = substring(shapely.LineString(pts), start, end)
+            group = next((g for ground, g in network.zones if ground.intersects(stretch)), None)
+            if group is None:
+                group = _group_at(network, tree, pts, (start + end) / 2)
+            out += [index, round(start, 2), round(end, 2), group]
     return out
 
 

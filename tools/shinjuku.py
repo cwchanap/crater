@@ -30,11 +30,11 @@ LANDMARKS = [
     ("kabukicho_tower", "Tokyu Kabukicho Tower", "東急歌舞伎町タワー", (13, -652), (-11.5, -485.4), 225),
     ("hanazono", "Hanazono Shrine", "花園神社", (446.3, -389.3), (456.9, -386.6), 12),
     ("isetan", "Isetan Shinjuku", "伊勢丹新宿店", (372, -142), (411, -97), 40),
-    ("cocoon", "Mode Gakuen Cocoon Tower", "モード学園コクーンタワー", (-322, -177), (-476.2, -111.4), 204),
+    ("cocoon", "Mode Gakuen Cocoon Tower", "モード学園コクーンタワー", (-322, -177), (-474, -94.7), 204),
     ("tocho", "Tokyo Metropolitan Government Building", "東京都庁", (-795, 55), (-969.8, 87.0), 243),
     ("chuo_park", "Shinjuku Central Park", "新宿中央公園", (-975, 75), (-935, 45), 12),
     ("docomo", "NTT Docomo Yoyogi Building", "NTTドコモ代々木ビル", (237, 622), (372, 252), 272),
-    ("gyoen", "Shinjuku Gyoen, Shinjuku Gate", "新宿御苑 新宿門", (757.2, 188), (760.3, 179.6), 6),
+    ("gyoen", "Shinjuku Gyoen, Shinjuku Gate", "新宿御苑 新宿門", (757.2, 188), (754.7, 194.7), 6),
 ]
 
 # ---- things modelled by hand

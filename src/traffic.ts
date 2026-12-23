@@ -5,25 +5,34 @@
 import type { Point } from './collision';
 import { AMBER, GREEN, RED, redFor, signalState, untilGreen } from './lights';
 import { clamp, mulberry32, yawFromDirection } from './math';
+import { Network, type Lane } from './network';
 import type { TrafficData } from './world';
 
 export interface CarKind {
   name: string;
   length: number;
+  /** Without the mirrors. */
   width: number;
+  height: number;
   /** Of all the cars. */
   share: number;
 }
 
-/** Sizes are those of the usual Japanese vehicle; main.ts puts the models' own in their place. */
+/** The sizes of the models in props.glb, which tools/check_world.py holds them to. */
 export const KINDS: readonly CarKind[] = [
-  { name: 'taxi', length: 4.4, width: 1.72, share: 0.35 },
-  { name: 'sedan', length: 4.5, width: 1.77, share: 0.25 },
-  { name: 'kei', length: 3.4, width: 1.5, share: 0.19 },
-  { name: 'van', length: 4.7, width: 1.72, share: 0.13 },
-  { name: 'truck', length: 6.2, width: 2.01, share: 0.04 },
-  { name: 'bus', length: 10.5, width: 2.47, share: 0.04 },
+  { name: 'taxi', length: 4.4, width: 1.72, height: 1.75, share: 0.35 },
+  { name: 'sedan', length: 4.5, width: 1.77, height: 1.45, share: 0.25 },
+  { name: 'kei', length: 3.4, width: 1.5, height: 1.75, share: 0.19 },
+  { name: 'van', length: 4.7, width: 1.72, height: 2, share: 0.13 },
+  { name: 'truck', length: 6.2, width: 2.01, height: 2.9, share: 0.04 },
+  { name: 'bus', length: 10.5, width: 2.47, height: 3, share: 0.04 },
 ];
+
+/**
+ * How many cars the city has: as many as keep its avenues busy and still moving. Some twenty are within 60 m of the
+ * Kabukicho gate, and they average over 4 m/s; with 1100 they would average less than that.
+ */
+export const FLEET = 950;
 
 /** m/s^2: picking up speed, braking comfortably, going through on amber rather than braking harder, and at worst. */
 const ACCEL = 2.2;
@@ -36,12 +45,10 @@ const HEADWAY = 0.9;
 /** m short of the stop line and of a person. */
 const STOP_SHORT = 0.5;
 const PERSON_SHORT = 1.3;
-/** Two turn lanes from one approach are clear of each other once this far apart (m). */
-const APART = 2.4;
-/** m within which two ways across a junction are in each other's way, a little over the pipeline's own figure. */
-const TOUCH = 2.8;
 /** s of waiting after which a car no longer yields, and the others let it in. */
 const PATIENCE = 8;
+/** s of waiting for a full road after which a car goes another way, if its lane leads to one. */
+const DETOUR = 20;
 /** s within which a car with priority is "about to arrive". */
 const SOON = 4;
 /** m over which cars fade in and out at the edge of the map. */
@@ -53,90 +60,11 @@ const STUCK = 150;
 /** Buses and trucks keep out of turns tighter than this radius, where they have the choice. */
 const WIDE_TURN = 9;
 const LONG = 5.5;
-const CELL = 10;
+/** m of road beyond a turn that a driver sizes up before taking it: lanes between crossings are short. */
+const LOOK = 150;
 /** Room for this many lanes ahead of a car, and behind its nose. */
 const AHEAD = 6;
 const BEHIND = 6;
-
-const key = (i: number, j: number): number => (i + 4096) * 8192 + (j + 4096);
-
-export class Lane {
-  /** Metres along the lane at each of its points. */
-  readonly at: number[] = [0];
-  readonly length: number;
-  readonly v: number;
-  readonly isTurn: boolean;
-  readonly turn: -1 | 0 | 1;
-  /** Turning radius, Infinity when straight. */
-  readonly radius: number;
-  readonly group: [offset: number, phase: number] | null;
-  readonly next: Lane[] = [];
-  readonly prev: Lane[] = [];
-  /** Turn lanes across this one's way: not both in use at once. */
-  readonly cross: Lane[] = [];
-  /** Turn lanes into the same lane as this one: their cars take turns, one behind the other. */
-  readonly merges: Lane[] = [];
-  readonly yields: Lane[] = [];
-  /** On a lane after a junction: the cars with leave to come into it, the first to arrive first. */
-  readonly queue: Car[] = [];
-  /** Those whose nose is on this lane, the front one first. */
-  readonly cars: Car[] = [];
-  /** The cars on their way through or on it: a turn lane held keeps those that cross it out. */
-  readonly holders: Car[] = [];
-  /** For each of `cross`: how far along that one reaches into this one's way. */
-  readonly until = new Map<Lane, number>();
-  /** Metres at the start of this lane spoken for by cars crossing a junction towards it. */
-  reserved = 0;
-  /** The last few cars whose noses left it, the latest first. */
-  readonly gone: (Car | null)[] = [null, null, null];
-  /** On a turn lane: how far along it runs beside each of the others from its approach, and the furthest of those. */
-  readonly beside = new Map<Lane, number>();
-  fork = 0;
-  /** The car that has waited longest to use this turn lane. */
-  claim: Car | null = null;
-  /** People on or beside the lane this step: metres along, metres to the side, ... */
-  readonly people: number[] = [];
-
-  constructor(
-    readonly index: number,
-    readonly p: readonly number[],
-    speed: number,
-    turn: -1 | 0 | 1 | undefined,
-    group: [number, number] | null,
-  ) {
-    let bend = 0;
-    let heading = NaN;
-    for (let i = 2; i < p.length; i += 2) {
-      const dx = p[i] - p[i - 2];
-      const dz = p[i + 1] - p[i - 1];
-      const step = Math.hypot(dx, dz);
-      this.at.push(this.at[this.at.length - 1] + step);
-      if (step < 1e-3) continue;
-      const to = Math.atan2(dz, dx);
-      if (!Number.isNaN(heading)) bend += Math.abs(Math.atan2(Math.sin(to - heading), Math.cos(to - heading)));
-      heading = to;
-    }
-    this.length = this.at[this.at.length - 1];
-    this.isTurn = turn !== undefined;
-    this.turn = turn ?? 0;
-    this.radius = this.turn && bend > 0.2 ? this.length / bend : Infinity;
-    // no more than about 2.5 m/s^2 sideways
-    this.v = Math.max(3, Math.min(speed, Math.sqrt(2.5 * this.radius)));
-    this.group = group;
-  }
-
-  /** The point `s` metres along, carried on straight beyond either end, written into `out`. */
-  point(s: number, out: Point): Point {
-    const { p, at } = this;
-    let i = 1;
-    while (i < at.length - 1 && at[i] < s) i++;
-    const span = at[i] - at[i - 1] || 1;
-    const t = (s - at[i - 1]) / span;
-    out.x = p[i * 2 - 2] + (p[i * 2] - p[i * 2 - 2]) * t;
-    out.z = p[i * 2 - 1] + (p[i * 2 + 1] - p[i * 2 - 1]) * t;
-    return out;
-  }
-}
 
 export class Car {
   lane!: Lane;
@@ -209,32 +137,6 @@ function tailAlong(car: Car, lane: Lane): number {
   return past === Infinity ? -Infinity : lane.length + past;
 }
 
-/** Whether `lane` is within `reach` metres of `other` at `s` metres along. */
-function near(lane: Lane, s: number, other: Lane, reach: number): boolean {
-  const at = lane.point(s, { x: 0, z: 0 });
-  const p = other.p;
-  for (let i = 0; i + 3 < p.length; i += 2) {
-    const dx = p[i + 2] - p[i];
-    const dz = p[i + 3] - p[i + 1];
-    const t = clamp(((at.x - p[i]) * dx + (at.z - p[i + 1]) * dz) / (dx * dx + dz * dz || 1), 0, 1);
-    if (Math.hypot(at.x - p[i] - dx * t, at.z - p[i + 1] - dz * t) < reach) return true;
-  }
-  return false;
-}
-
-/** Metres along `lane` up to where it has left `other`, which starts at the same point. */
-function runsBeside(lane: Lane, other: Lane): number {
-  let s = 0;
-  while (s <= lane.length && near(lane, s, other, APART)) s++;
-  return s;
-}
-
-/** Metres along `lane` to the last place it touches `other`. */
-function reachesInto(lane: Lane, other: Lane, reach = TOUCH): number {
-  for (let s = lane.length; s >= 0; s--) if (near(lane, s, other, reach)) return Math.min(s + 1, lane.length);
-  return lane.length;
-}
-
 /** Metres from the nose of `car` to the start of `lane`, on its way there or past it. */
 function toStart(car: Car, lane: Lane): number {
   if (car.lane === lane) return -car.s;
@@ -275,11 +177,6 @@ function stop(v: number, gap: number): number {
   return need > BRAKE ? Math.max(-HARD, -need) : (Math.sqrt(2 * BRAKE * Math.max(gap, 0)) - v) / 0.6;
 }
 
-interface Hit {
-  lane: Lane;
-  s: number;
-}
-
 export class Traffic {
   readonly lanes: Lane[];
   readonly cars: Car[] = [];
@@ -287,158 +184,50 @@ export class Traffic {
   rescued = 0;
   private time = 0;
   private readonly random: () => number;
-  /** Lane segments by ground cell, as (lane, point index) pairs. */
-  private readonly grid = new Map<number, number[]>();
-  private readonly entries: Lane[] = [];
+  private readonly network: Network;
   private readonly waiting: Car[] = [];
   private readonly persons: number[] = [];
   private readonly peopled: Lane[] = [];
   private readonly groups: TrafficData['groups'];
   readonly crossings: readonly number[];
-  private readonly hits: Hit[][] = [];
   private readonly front: Point = { x: 0, z: 0 };
   private readonly rear: Point = { x: 0, z: 0 };
   private readonly push: Point = { x: 0, z: 0 };
 
-  constructor(
-    data: TrafficData,
-    count: number,
-    walks: readonly (readonly number[])[] = [],
-    private readonly kinds: readonly CarKind[] = KINDS,
-    seed = 77,
-  ) {
+  constructor(data: TrafficData, count: number, walks: readonly (readonly number[])[] = [], seed = 77) {
     this.random = mulberry32(seed);
     this.groups = data.groups;
     this.crossings = data.crossings;
-    this.lanes = data.lanes.map(
-      (l, i) => new Lane(i, l.p, l.v, l.turn, l.group === undefined || l.group < 0 ? null : data.groups[l.group]),
-    );
-    data.lanes.forEach((l, i) => {
-      const lane = this.lanes[i];
-      for (const n of l.next) {
-        lane.next.push(this.lanes[n]);
-        this.lanes[n].prev.push(lane);
-      }
-      for (const c of l.cross ?? []) lane.cross.push(this.lanes[c]);
-      for (const y of l.yield ?? []) lane.yields.push(this.lanes[y]);
-    });
-    for (const lane of this.lanes) {
-      for (const a of lane.prev) {
-        for (const b of lane.prev) {
-          if (a === b || !a.isTurn || !b.isTurn) continue;
-          a.merges.push(b);
-          const i = a.cross.indexOf(b);
-          if (i >= 0) a.cross.splice(i, 1);
-        }
-      }
-      if (!lane.prev.length && !lane.isTurn) this.entries.push(lane);
-      for (const a of lane.next) {
-        for (const b of lane.next) {
-          if (a === b || !a.isTurn) continue;
-          const along = runsBeside(a, b);
-          a.beside.set(b, along);
-          a.fork = Math.max(a.fork, along);
-          // some come together again further on, and are then in each other's way like any two
-          if (b.isTurn && reachesInto(a, b, APART) > along + 1 && !a.cross.includes(b)) {
-            a.cross.push(b);
-            b.cross.push(a);
-          }
-        }
-      }
-    }
-    for (const lane of this.lanes) for (const c of lane.cross) lane.until.set(c, reachesInto(c, lane));
-    this.index();
-    this.findCrossings(walks);
+    this.network = new Network(data, walks);
+    this.lanes = this.network.lanes;
     this.populate(count);
   }
 
-  /** Files every lane segment under the ground cells near it. */
-  private index(): void {
-    for (const lane of this.lanes) {
-      const p = lane.p;
-      for (let i = 0; i + 3 < p.length; i += 2) {
-        for (let x = Math.floor((Math.min(p[i], p[i + 2]) - 2) / CELL); x <= Math.floor((Math.max(p[i], p[i + 2]) + 2) / CELL); x++) {
-          for (
-            let z = Math.floor((Math.min(p[i + 1], p[i + 3]) - 2) / CELL);
-            z <= Math.floor((Math.max(p[i + 1], p[i + 3]) + 2) / CELL);
-            z++
-          ) {
-            const cell = this.grid.get(key(x, z));
-            if (cell) cell.push(lane.index, i);
-            else this.grid.set(key(x, z), [lane.index, i]);
-          }
-        }
-      }
-    }
-  }
-
-  /** Where each pedestrian crossing runs over the lanes. */
-  private findCrossings(walks: readonly (readonly number[])[]): void {
-    const c = this.crossings;
-    for (let k = 0; k + 3 < c.length; k += 4) {
-      const walk = walks[c[k]] ?? [];
-      const from = c[k + 1];
-      const to = c[k + 2];
-      const hits: Hit[] = [];
-      let along = 0;
-      for (let i = 0; i + 3 < walk.length; i += 2) {
-        const length = Math.hypot(walk[i + 2] - walk[i], walk[i + 3] - walk[i + 1]);
-        const t0 = clamp((from - along) / (length || 1), 0, 1);
-        const t1 = clamp((to - along) / (length || 1), 0, 1);
-        along += length;
-        if (t1 <= t0) continue;
-        const ax = walk[i] + (walk[i + 2] - walk[i]) * t0;
-        const az = walk[i + 1] + (walk[i + 3] - walk[i + 1]) * t0;
-        const rx = (walk[i + 2] - walk[i]) * (t1 - t0);
-        const rz = (walk[i + 3] - walk[i + 1]) * (t1 - t0);
-        for (let x = Math.floor(Math.min(ax, ax + rx) / CELL); x <= Math.floor(Math.max(ax, ax + rx) / CELL); x++) {
-          for (let z = Math.floor(Math.min(az, az + rz) / CELL); z <= Math.floor(Math.max(az, az + rz) / CELL); z++) {
-            const cell = this.grid.get(key(x, z)) ?? [];
-            for (let n = 0; n < cell.length; n += 2) {
-              const lane = this.lanes[cell[n]];
-              const j = cell[n + 1];
-              const qx = lane.p[j];
-              const qz = lane.p[j + 1];
-              const sx = lane.p[j + 2] - qx;
-              const sz = lane.p[j + 3] - qz;
-              const det = rx * sz - rz * sx;
-              if (Math.abs(det) < 1e-9) continue;
-              const t = ((qx - ax) * sz - (qz - az) * sx) / det;
-              const u = ((qx - ax) * rz - (qz - az) * rx) / det;
-              if (t < 0 || t > 1 || u < 0 || u > 1) continue;
-              const s = lane.at[j / 2] + u * Math.hypot(sx, sz);
-              if (!hits.some((h) => h.lane === lane && Math.abs(h.s - s) < 1)) hits.push({ lane, s });
-            }
-          }
-        }
-      }
-      this.hits.push(hits);
-    }
-  }
-
   private pickKind(): number {
-    let left = this.random() * this.kinds.reduce((sum, k) => sum + k.share, 0);
-    const found = this.kinds.findIndex((k) => (left -= k.share) < 0);
+    let left = this.random() * KINDS.reduce((sum, k) => sum + k.share, 0);
+    const found = KINDS.findIndex((k) => (left -= k.share) < 0);
     return Math.max(found, 0);
   }
 
   private create(kind: number): Car {
-    const { length, width } = this.kinds[kind];
+    const { length, width } = KINDS[kind];
     return new Car(kind, length, width, 0.92 + this.random() * 0.16);
   }
 
-  /** Spreads the fleet over the lanes by their length, spaced out and already moving. */
+  /** Spreads the fleet over the lanes by their length, more of it on the big roads, spaced out and already moving. */
   private populate(count: number): void {
     const lanes = this.lanes.filter((l) => !l.isTurn);
-    const total = lanes.reduce((sum, l) => sum + l.length, 0);
+    // what traffic gathers on by and by, the avenues, is busy from the start
+    const weight = (l: Lane): number => (l.v > 12 ? 3 : 1);
+    const total = lanes.reduce((sum, l) => sum + l.length * weight(l), 0);
     if (!total || !count) return;
     const stride = total / count;
     let pending: Car | null = null;
     for (let tries = 0, made = 0; made < count && tries < count * 12; tries++) {
       // evenly spread first, then wherever there is still room
       let at = tries < count ? (tries + 0.2 + this.random() * 0.6) * stride : this.random() * total;
-      const lane = lanes.find((l) => (at -= l.length) < 0) ?? lanes[lanes.length - 1];
-      at += lane.length;
+      const lane = lanes.find((l) => (at -= l.length * weight(l)) < 0) ?? lanes[lanes.length - 1];
+      at = at / weight(lane) + lane.length;
       const car: Car = pending ?? this.create(this.pickKind());
       pending = car;
       // off the junction behind it, and short of the stop line ahead
@@ -491,8 +280,15 @@ export class Traffic {
     let total = 0;
     // mostly straight on, and rather not into a road that is already full
     const weight = (l: Lane): number => {
-      const exit = l.next[0] ?? l;
-      const full = (exit.cars.length * 7) / exit.length;
+      let cars = 0;
+      let length = 0;
+      // as far as the next fork
+      for (let on: Lane | undefined = l; on && length < LOOK; on = on.next.length === 1 ? on.next[0] : undefined) {
+        if (on.isTurn) continue;
+        cars += on.cars.length;
+        length += on.length;
+      }
+      const full = (cars * 7) / (length || 1);
       return (this.fits(car, l) ? (l.turn ? 1 : 3) : 0.001) / (1 + 40 * full * full);
     };
     for (const l of next) total += weight(l);
@@ -528,7 +324,7 @@ export class Traffic {
     for (let k = 0; k < persons.length; k += 2) {
       const x = persons[k];
       const z = persons[k + 1];
-      const cell = this.grid.get(key(Math.floor(x / CELL), Math.floor(z / CELL)));
+      const cell = this.network.segments(x, z);
       if (!cell) continue;
       for (let n = 0; n < cell.length; n += 2) {
         const lane = this.lanes[cell[n]];
@@ -712,23 +508,31 @@ export class Traffic {
 
   /**
    * Whether `car`, `d` metres from the stop line at the end of `from`, may go by the turn lanes of its route from
-   * `first` to `last`. Only the lights it arrives at count: those within are passed already.
+   * `first` to `last`. Only the first lights it comes to count: those further in are passed already.
    */
   private permit(car: Car, from: Lane, first: number, last: number, d: number, dt: number): boolean {
     const v = car.speed;
-    const light = this.state(from);
+    let at = from;
+    for (let i = first + 1; !at.group && i < last; i += 2) at = car.route[i]!;
+    const light = this.state(at);
     if (light !== GREEN) {
       const cannotStop = light === AMBER && (v * v) / (2 * AMBER_BRAKE) > d;
       // one who has waited at the line for the oncoming traffic clears the junction as the lights change
-      const [offset, phase] = from.group as [number, number];
+      const [offset, phase] = at.group as [number, number];
       if (!cannotStop && !(car.yielding && redFor(this.time, offset, phase) < 2.5)) return false;
     }
     for (let i = first; i <= last; i += 2) {
       const way = car.route[i]!;
       const conflict = this.conflicts(car, i === first ? from : car.route[i - 1]!, way, d);
-      // never block the box
-      if (!this.hasRoom(car, way)) return false;
-      if (conflict) {
+      // never block the box: and a car held back by a full exit is waiting like any other, to be let in once there is room
+      const full = !this.hasRoom(car, way);
+      if (full && car.waited > DETOUR && from === car.lane && from.next.length > 1 && !car.held.length) {
+        car.route.fill(null);
+        car.waited = 0;
+        this.plan(car);
+        return false;
+      }
+      if (conflict || full) {
         // only the front car of a queue can claim a way
         if (from === car.lane && car.lane.cars[0] === car) {
           if (v < 0.5) car.waited += dt;
@@ -758,7 +562,9 @@ export class Traffic {
         claim.route.includes(c) &&
         claim.waited > PATIENCE &&
         claim.waited > car.waited &&
-        this.time - claim.refused < 0.2
+        this.time - claim.refused < 0.2 &&
+        // not while it could not go anyway
+        this.hasRoom(claim, c)
       ) {
         return true;
       }
@@ -799,7 +605,7 @@ export class Traffic {
   private hasRoom(car: Car, way: Lane): boolean {
     const exit = way.next[0];
     // a lane too short for the car need only be empty: it stands there with its tail in the junction
-    return !exit || this.room(exit, 2) >= Math.min(car.length + 1, exit.length - 0.1);
+    return !exit || this.room(exit) >= Math.min(car.length + 1, exit.length - 0.1);
   }
 
   /** Where in the order into `lane` a car fits that is `ahead` metres from it, or -1: it would cut someone up. */
@@ -815,7 +621,7 @@ export class Traffic {
   }
 
   /** Metres free from the start of `lane` to the rearmost car, less what is spoken for. */
-  private room(lane: Lane, depth: number): number {
+  private room(lane: Lane): number {
     const last = lane.cars[lane.cars.length - 1];
     let free: number;
     if (last) {
@@ -824,9 +630,7 @@ export class Traffic {
     } else {
       const past = lane.gone[0] ? tailPast(lane.gone[0], lane) : Infinity;
       if (past < 0) free = lane.length + past;
-      else if (!lane.next.length) free = Infinity;
-      else if (depth > 0 && lane.next.length === 1 && !lane.next[0].isTurn) free = lane.length + this.room(lane.next[0], depth - 1);
-      else free = lane.length;
+      else free = lane.next.length ? lane.length : Infinity;
     }
     return free - lane.reserved;
   }
@@ -949,8 +753,9 @@ export class Traffic {
   /** Brings one car back in where the road from the edge has room for it. */
   private enter(): void {
     const car = this.waiting[0];
-    if (!car || !this.entries.length) return;
-    const lane = this.entries[Math.floor(this.random() * this.entries.length)];
+    const { entries } = this.network;
+    if (!car || !entries.length) return;
+    const lane = entries[Math.floor(this.random() * entries.length)];
     const last = lane.cars[lane.cars.length - 1];
     const s = Math.min(car.length, lane.length);
     const gone = lane.gone[0];
@@ -1070,7 +875,7 @@ export class Traffic {
     }
     // with lights, only one who can no longer stop matters; without, anyone who would get there before we are over
     const within = lit ? 0 : duration + 1.5;
-    for (const { lane, s } of this.hits[crossing] ?? []) if (this.threatened(lane, s, within)) return false;
+    for (const { lane, s } of this.network.hits[crossing] ?? []) if (this.threatened(lane, s, within)) return false;
     return true;
   }
 

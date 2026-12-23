@@ -87,10 +87,11 @@ Rules:
   bounds has ground under it. Triangle budget for the file ~1.2 M, size budget ~8 MB.
 - `props.glb` — small instanced models modelled in Blender, one node each, origin at the base, facing +Z, vertex-coloured
   with plain materials; emissive parts use a material whose name starts with `glow_`: `tree_a` (zelkova), `tree_b`
-  (ginkgo), `lamp`, `vending`, `signal`, `person_a` .. `person_d`, `car_*` (see Traffic). A node `<name>_far` is a light stand-in of the same
-  silhouette and colour: the game draws the full model only within 55 m of the player (the trees have one). On
-  `vending`, `TEXCOORD_0.x` = 1 marks vertices that keep their colour; the rest, its white shell, takes a colour per
-  machine (trees get a slight tint of their own). Pedestrians carry `TEXCOORD_0` = (limb, clothing), whole numbers:
+  (ginkgo), `lamp`, `vending`, `signal`, `person_a` .. `person_d`, `car_*` (see Traffic). A node `<name>_far` is a
+  light stand-in of the same silhouette and colour, for the trees and the vehicles: the game draws a tree in full only
+  within 55 m of the player, a vehicle within 60 m of the camera. On `vending`, `TEXCOORD_0.x` = 1 marks vertices that
+  keep their colour; the rest, its white shell, takes a colour per machine (trees get a slight tint of their own).
+  Pedestrians carry `TEXCOORD_0` = (limb, clothing), whole numbers:
   limb 0 torso and head, 1 `arm_l`, 2 `arm_r`, 3 `leg_l`, 4 `leg_r`; clothing 0 keep the vertex colour, 1 top,
   2 trousers or skirt. Clothing 1 on a leg is a long coat's skirt, which follows that leg only part of the way. The
   game swings arms about y = 1.39 and legs about 0.9, and folds the legs at the knee (0.48). They are an office worker
@@ -129,19 +130,26 @@ Rules:
 ## Traffic
 
 Cars drive on the left, on the roads of class tertiary and up; smaller streets stay for walking. The pipeline
-(`tools/traffic.py`) works out where a car can go, the game only moves cars along those lines.
+works out where a car can go (`tools/traffic.py`, with `roadgraph` for the network, `lanes` for the lines,
+`crosswalks` for the crossings with lights and `kerbs` for the walk lines), the game only moves cars along those lines.
 
 - A lane is a polyline in driving direction, one per painted lane, ending at the stop line. Where lanes meet, the way
   across (a *turn lane*, the only kind with `turn`: -1 left, 0 straight on, 1 right) is a lane of its own: one lane in,
   one `next`. Consecutive lanes share their end point.
-- `cross`: the turn lanes that would touch this one, so that only one of the two may be in use (symmetric; lanes from
-  the same approach are left out). `yield`: those of them that go first when both could (a right turn waits for oncoming
-  traffic, a small road for a big one); never circular.
-- `group` on a lane that ends at a signal: the lights it obeys. A group is one direction of one junction: it is green,
-  amber and red on a fixed city-wide cycle, shifted by `offset` seconds and by half a cycle in phase 1. The state is a
-  pure function of time (`src/lights.ts`, in TypeScript for the cars and in GLSL for the lamps), so nothing is stored.
-- `signals`: the group each pole of `props.signal` shows, in the same order; -1 for one that is no car junction's
-  (steady green). Every approach with a group has a pole that faces it.
+- `cross`: the turn lanes that would touch this one, so that only one of the two may be in use (symmetric; turn lanes
+  from the same approach lane are left out). `yield`: those of them that go first when both could (a right turn waits
+  for oncoming traffic, a small road for a big one); never circular.
+- `group` on a lane that ends at a signal: the lights it obeys. A group is one direction of one junction, or all of
+  one pedestrian crossing: it is green, amber and red on a fixed city-wide cycle, shifted by `offset` seconds and by
+  half a cycle in phase 1. The state is a pure function of time (`src/lights.ts`, in TypeScript for the cars and in
+  GLSL for the lamps), so nothing is stored.
+- A crosswalk is signalled if a signal is mapped within 30 m of it, or if it runs over a trunk or primary road with two
+  lanes or more in a direction. A junction of streets is lit if a signal is mapped within 30 m, if both roads have two
+  lanes or more in a direction, or if a signalled crosswalk is its own (less than 20 m of lane would be between them).
+  Any other signalled crosswalk is a crossing by itself: the lanes end at its stop line and a straight turn lane leads
+  over it. If the same road has a lit junction within 150 m, the two are green together.
+- `signals`: the group each pole of `props.signal` shows, in the same order; -1 for one that belongs to no lights
+  (steady green). Every lit stop line has a pole that faces it.
 - `crossings`: where a walk line runs over a carriageway: the walk's index, metres along it where the carriageway starts
   and ends, and the group of the cars it stops (-1: none, look before you cross), four numbers each.
 - Lanes only begin (no lane leads there) and end (`next` is empty) at the edge of the play area. The network is closed:
@@ -161,7 +169,8 @@ light. Cars are solid to the player and stop rather than run anyone over. No lan
 
 One small module per concern, plain classes/functions, `main.ts` wires them: `world` (load), `scene` (model and
 materials), `facade` and `ground` (their shaders), `shading` (shared uniforms), `signs` (with `signLayout`), `boards`,
-`props`, `player`, `camera`, `collision`, `crowd` (draws the `walkers`), `vehicles` (draws the `traffic`), `lights`, `sky` (day/night), `post` (bloom), `quality`, `input`
+`props`, `player`, `camera`, `collision`, `crowd` (draws the `walkers`), `vehicles` (draws the `traffic`, which runs on the `network`),
+`lights`, `sky` (day/night), `post` (bloom), `quality`, `input`
 (keyboard/mouse + touch), `hud`, `math`.
 
 - Third-person by default, first-person toggle. Walk, run, hop. Slides along walls. Camera never ends up inside a building.
