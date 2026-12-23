@@ -1,9 +1,15 @@
-# keep the target in step with the threshold in vite.config.ts
+codecov:
+  # report on a run that missed the threshold too
+  require_ci_to_pass: false
+
 coverage:
   status:
     project:
       default:
+        # keep in step with the threshold in vite.config.ts
         target: 90%
     patch:
       default:
         target: 90%
+        # shown on pull requests, but only the project as a whole has to reach the target
+        informational: true

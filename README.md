@@ -18,7 +18,7 @@ The dev server listens on this machine only. To try it on a phone on the same ne
     bun run build        # typecheck, then a static site in dist/
     bun run build:claude # the same site in dist-claude/, packed so a Claude artifact can host it
     bun run preview      # serve dist/ locally
-    bun run test         # unit tests: collision, camera, yaw helpers, sign layout, crowd walking and fading, resolution
+    bun run test         # unit tests
     bun run test:coverage # the same with a coverage report; fails below 90%
     bun run test:e2e     # builds the game and plays it in headless Chromium (Playwright)
     bun run lint         # ESLint

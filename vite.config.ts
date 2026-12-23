@@ -12,6 +12,8 @@ export default defineConfig({
   // e2e/ is Playwright's
   test: {
     include: ['test/**/*.test.ts'],
+    // the traffic simulations take several seconds each with coverage on
+    testTimeout: 30_000,
     coverage: {
       include: ['src/**/*.ts'],
       // the entry point only wires the modules together, which e2e/ plays in a real browser
