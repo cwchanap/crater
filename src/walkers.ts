@@ -22,6 +22,9 @@ const STEP_BACK = 4;
 const SHOVE = 10;
 /** m that anyone is shoved, or goes out of their way round a car, from where their line has got them: at most. */
 const ADRIFT = 2;
+/** Half the width of someone, whom only a step in from the kerb keeps clear of the road, and how fast (m/s) they take it. */
+const SHOULDER = 0.25;
+const EASE_IN = 0.8;
 /** s at a kerb after which someone gives up and turns back. */
 const GIVE_UP = 60;
 
@@ -185,6 +188,12 @@ export class Walkers {
     }
   }
 
+  /** Whether someone at (ox, oz) from (x, z) on their line has a foot over the kerb on that side. */
+  private overKerb(x: number, z: number, ox: number, oz: number): boolean {
+    const out = 1 + SHOULDER / Math.max(Math.hypot(ox, oz), 0.01);
+    return this.surface.covers(x + ox * out, z + oz * out);
+  }
+
   /** Forget everyone, so the next update fills the streets around the new position. */
   reset(): void {
     this.populated = false;
@@ -210,8 +219,8 @@ export class Walkers {
       const nx = (dz * dir) / length;
       const nz = (-dx * dir) / length;
       // off to one side of the line, but not in the road: to the other side then, or on the line itself
-      if (this.surface.covers(p.x + nx * side, p.z + nz * side)) {
-        side = this.surface.covers(p.x - nx * side, p.z - nz * side) ? 0 : -side;
+      if (this.overKerb(p.x, p.z, nx * side, nz * side)) {
+        side = this.overKerb(p.x, p.z, -nx * side, -nz * side) ? 0 : -side;
       }
       const x = p.x + nx * side;
       const z = p.z + nz * side;
@@ -305,6 +314,8 @@ export class Walkers {
       if (w.at + 2 * w.dir < 0 || w.at + 2 * w.dir + 1 >= walk.length) {
         w.dir = w.dir === 1 ? -1 : 1;
         w.side = -w.side;
+        // the line may end right behind a crossing, and going back over it takes leave again
+        w.crossing = -1;
       }
       on = segment(walk, w.at, w.dir);
       w.s = Math.min(w.s, on.length);
@@ -345,17 +356,18 @@ export class Walkers {
     }
     // however long they are shoved or go round something, they stay near their line, and so near any crossing they
     // are on; where the line has turned and left them further out, they come back a step at a time
-    const limit = Math.max(ADRIFT, Math.hypot(w.dx, w.dz) - STEP_BACK * dt);
+    const limit = Math.max(ADRIFT, Math.hypot(uz * w.side + w.dx, w.dz - ux * w.side) - STEP_BACK * dt);
     // and never overlap them: someone who had no room to get out of the way is not flung out once there is some
     if (gap < 0.7) {
       const push = Math.min(0.7 - gap, SHOVE * dt) / Math.max(gap, 0.05);
       w.dx += rx * push;
       w.dz += rz * push;
     }
-    const adrift = Math.hypot(w.dx, w.dz);
+    const adrift = Math.hypot(uz * w.side + w.dx, w.dz - ux * w.side);
     if (adrift > limit) {
-      w.dx *= limit / adrift;
-      w.dz *= limit / adrift;
+      const back = 1 - limit / adrift;
+      w.dx -= (uz * w.side + w.dx) * back;
+      w.dz -= (w.dz - ux * w.side) * back;
     }
     // standing at a kerb, and no dawdling on the road
     w.pace = damp(w.pace, waiting ? 0 : w.road ? 1 : pace, 8, dt);
@@ -375,6 +387,18 @@ export class Walkers {
       x = ax + ux * w.s + uz * w.side + w.dx;
       z = az + uz * w.s - ux * w.side + w.dz;
     }
+    const cx = ax + ux * w.s;
+    const cz = az + uz * w.s;
+    // nor walks along with a foot over the kerb
+    const off = Math.hypot(x - cx, z - cz);
+    if (!w.road && off > 0.01 && this.overKerb(cx, cz, x - cx, z - cz)) {
+      const keep = Math.max(1 - (EASE_IN * dt) / off, 0);
+      w.side *= keep;
+      w.dx *= keep;
+      w.dz *= keep;
+      x = cx + uz * w.side + w.dx;
+      z = cz - ux * w.side + w.dz;
+    }
     // over a crossing they keep to the paint, and draw in to their line where the far kerb leaves them in the road
     const across = w.side + w.dx * uz - w.dz * ux;
     const width = w.late ? 0 : PAINT;
@@ -387,8 +411,6 @@ export class Walkers {
     }
     // where they would be on the road they have no business on, whatever pushed them is dropped: they carry on as they
     // were, drawing in to their line (which keeps off it) as far as need be
-    const cx = ax + ux * w.s;
-    const cz = az + uz * w.s;
     // the paint, or, for one out there whom a turn of the line has left beside it, a step nearer to it than they are
     const reach = this.surface.covers(w.x, w.z) ? Math.max(PAINT, Math.abs((w.x - cx) * uz - (w.z - cz) * ux) - STEP_BACK * dt) : PAINT;
     const allowed = (px: number, pz: number): boolean =>

@@ -536,6 +536,11 @@ def check_pavements() -> None:
     on_paint = int(shapely.dwithin(walked, stops, 1.8).sum())
     check(on_paint == 0, f"{on_paint} lit stop lines on a walked, painted crossing")
 
+    lamps = shapely.points(np.reshape(world["props"]["lamp"], (-1, 3))[:, :2])
+    in_the_way = int(shapely.dwithin(shapely.union_all([shapely.LineString(w) for w in walks]), lamps, 0.5).sum())
+    # a few are mapped where they are
+    check(in_the_way < 0.02 * len(lamps), f"{in_the_way} of {len(lamps)} lamps in the way of people")
+
 
 def check_ped_signals(world: dict, obstacles) -> None:
     """Pedestrian signals are on the pavement and face whoever waits across the road."""

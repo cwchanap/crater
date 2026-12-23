@@ -156,8 +156,8 @@ def main() -> None:
     obstacle_union = shapely.union(obstacle_union, guide.view_clearance(marks, gate))
     marks += guide.station_landmarks(under.sheets)
     park = layers["park"]
-    paths = shapely.union(layers["path"], shapely.union_all([shapely.LineString(np.reshape(w, (-1, 2))).buffer(0.6)
-                                                             for w in walk_lines]))
+    lines_walked = shapely.union_all([shapely.LineString(np.reshape(w, (-1, 2))) for w in walk_lines])
+    paths = shapely.union(layers["path"], lines_walked.buffer(0.6))
     surfaces = shapely.union_all([layers["road"], layers["water"], layers["path"], cut])
     poles, pole_groups = scatter.signals(obstacle_union, roads, layers["road"], network.approaches)
     crossings = kerbs.crossings(network, walk_lines, layers["road"])
@@ -172,7 +172,7 @@ def main() -> None:
     clear = shapely.union(obstacle_union, ped_ground)
     props = {
         "tree": scatter.trees(shapely.union(clear, deck), roads, surfaces, park, paths, in_the_way, boards + heads),
-        "lamp": scatter.lamps(clear, roads, layers["road"]),
+        "lamp": scatter.lamps(clear, roads, layers["road"], lines_walked),
         "vending": scatter.vending(clear, edges, layers["road"]),
         "signal": poles,
         "signal_ped": ped_poles,

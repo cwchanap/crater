@@ -16,6 +16,8 @@ CROWN, CROWN_LOW, CROWN_TOP = 2.3, 3.5, 8.6
 # how far a crown may brush into a wall (never into a sign), and the smallest tree worth planting
 BRUSH, SMALLEST = 0.4, 0.55
 MAX_LAMPS = 2400
+# m off the kerb that a lamp may stand, best first, and how far from the lines people walk along
+LAMP_OFFSETS, PASSING = (0.6, 0.3, 1.8), 0.6
 EXTRA_VENDING = 220
 CELL = 16.0  # must be at least the largest spacing asked for
 # the heights the head of a pedestrian signal (models.py) starts and ends at
@@ -118,9 +120,11 @@ def trees(obstacles, roads: list[Road], walk_surface, park, paths, walls: list, 
     return [v for tree in out for v in tree]
 
 
-def lamps(obstacles, roads: list[Road], road_surface) -> list[float]:
-    """Mapped lamps, then more at regular intervals along the kerbs (avenues first), facing the carriageway."""
+def lamps(obstacles, roads: list[Road], road_surface, walk_lines) -> list[float]:
+    """Mapped lamps, then more at regular intervals along the kerbs (avenues first), facing the carriageway, where they
+    are not in the way of people on the `walk_lines`."""
     spots = Spots(obstacles)
+    shapely.prepare(walk_lines)
     shapely.prepare(road_surface)
     out = []
     kerbs = shapely.STRtree([r.line for r in roads])
@@ -142,13 +146,15 @@ def lamps(obstacles, roads: list[Road], road_surface) -> list[float]:
         for side in sides:
             for n, (p, u) in enumerate(_along(road.line, 30.0 if major else 27.0, 9.0)):
                 facing = side if major else (1 if n % 2 else -1)
-                offset = road.half + 0.6
-                q = p + _left(u) * facing * offset
-                if len(out) >= MAX_LAMPS or road_surface.intersects(shapely.Point(q)):
-                    continue
-                if spots.take(q[0], q[1], 0.35, 16.0):
-                    towards = -_left(u) * facing
-                    out.append((round(float(q[0]), 1), round(float(q[1]), 1), round(math.atan2(*towards), 2)))
+                towards = -_left(u) * facing
+                for offset in LAMP_OFFSETS:
+                    q = np.round(p - towards * (road.half + offset), 1)
+                    foot = shapely.Point(q)
+                    if len(out) >= MAX_LAMPS or road_surface.intersects(foot) or walk_lines.dwithin(foot, PASSING):
+                        continue
+                    if spots.take(q[0], q[1], 0.35, 16.0):
+                        out.append((float(q[0]), float(q[1]), round(math.atan2(*towards), 2)))
+                        break
     return [v for lamp in out for v in lamp]
 
 
