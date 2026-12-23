@@ -13,8 +13,11 @@ export interface Bounds {
   maxZ: number;
 }
 
-/** The floor heights of those a footprint stands in the way of. */
+/** The lowest and highest floor along the foot of a footprint. */
 export type Levels = readonly [from: number, to: number];
+
+/** A footprint stops those whose floor is this near the one it stands on, so that a flight over or under it goes free. */
+const LEVEL_REACH = 1;
 
 interface Footprint {
   height: number;
@@ -84,7 +87,7 @@ export class CollisionWorld {
     polygons: readonly (readonly number[])[],
     readonly bounds: Bounds,
     private readonly cell = 16,
-    /** Of each polygon in turn; without them they are in everyone's way. */
+    /** Of each polygon in turn; without them they are in everyone's way, and reach down for ever. */
     levels: readonly Levels[] = [],
   ) {
     for (const [n, [height, ...pts]] of polygons.entries()) {
@@ -126,7 +129,7 @@ export class CollisionWorld {
         for (const f of this.cells.get(this.key(i, j)) ?? []) {
           if (f.seen === this.stamp) continue;
           f.seen = this.stamp;
-          if (level !== undefined && (level < f.levels[0] || level > f.levels[1])) continue;
+          if (level !== undefined && (level < f.levels[0] - LEVEL_REACH || level > f.levels[1] + LEVEL_REACH)) continue;
           this.found.push(f);
         }
       }
@@ -229,20 +232,21 @@ export class CollisionWorld {
    */
   withRoomBehind(x: number, z: number, yaw: number, room: number, r: number, level?: number): Point {
     const [fx, fz] = forwardFromYaw(yaw);
-    const short = room * (1 - this.raycast(x, 1.6, z, x - fx * room, 1.9, z - fz * room, level));
+    const floor = level ?? 0;
+    const short = room * (1 - this.raycast(x, floor + 1.6, z, x - fx * room, floor + 1.9, z - fz * room));
     return short > 0 ? this.move({ x, z }, fx * short, fz * short, r, level) : { x, z };
   }
 
   /**
-   * Fraction (0..1) of the segment a->b that is unobstructed. Footprints are prisms of their height,
+   * Fraction (0..1) of the segment a->b that is unobstructed. Footprints are prisms from their floor to their height,
    * so a ray may pass over a low building but not through its roof or walls.
    */
-  raycast(ax: number, ay: number, az: number, bx: number, by: number, bz: number, level?: number): number {
+  raycast(ax: number, ay: number, az: number, bx: number, by: number, bz: number): number {
     const dx = bx - ax;
     const dy = by - ay;
     const dz = bz - az;
     let best = 1;
-    const candidates = this.near(Math.min(ax, bx), Math.min(az, bz), Math.max(ax, bx), Math.max(az, bz), level);
+    const candidates = this.near(Math.min(ax, bx), Math.min(az, bz), Math.max(ax, bx), Math.max(az, bz));
     for (const f of candidates) {
       if (f.height <= Math.min(ay, by)) continue;
       const pts = f.pts;
@@ -253,7 +257,8 @@ export class CollisionWorld {
         if (Math.abs(det) < 1e-9) continue;
         const t = ((pts[j] - ax) * ez - (pts[j + 1] - az) * ex) / det;
         const s = ((pts[j] - ax) * dz - (pts[j + 1] - az) * dx) / det;
-        if (t >= 0 && t < best && s >= 0 && s <= 1 && ay + dy * t < f.height) best = t;
+        const y = ay + dy * t;
+        if (t >= 0 && t < best && s >= 0 && s <= 1 && y < f.height && y >= f.levels[0]) best = t;
       }
       if (dy < 0 && ay > f.height) {
         const roof = (f.height - ay) / dy;

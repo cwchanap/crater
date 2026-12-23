@@ -65,7 +65,7 @@ different sheets. Walls close a sheet everywhere except where one walks out of i
 street at the top of an open stair. Landmarks in `world.json` may carry `"sheet": index` for a spawn below ground.
 
 A wall stops only those whose floor is within 1 m of the one it stands on: levels cross in plan, and a flight passing
-over or under a wall of another level goes free. What the model would draw in the way there, up to 2 m over the floor,
+over or under a wall of another level goes free. To the camera it is as high as its sheet's `headroom`. What the model would draw in the way there, up to 2 m over the floor,
 is cut away (`Passages` in `tools/station_walls.py`). `test/walk.test.ts` walks the built files with the game's own code:
 out and back in by every exit, onto every sheet.
 

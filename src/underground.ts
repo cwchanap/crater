@@ -43,8 +43,11 @@ export class Underground {
     const sheetOf = new Map(station.walks.map((walk) => [walk.points, walk.sheet]));
     // walkers keep to their sheet: inside its walls and on its floor
     const bounds = places.sheets.map((sheet) => ({
-      raycast: (ax: number, ay: number, az: number, bx: number, by: number, bz: number): number =>
-        sheet.collision.raycast(ax, ay, az, bx, by, bz, sheet.floorAt(ax, az) ?? undefined),
+      // walkers measure heights from their floor
+      raycast: (ax: number, ay: number, az: number, bx: number, by: number, bz: number): number => {
+        const floor = sheet.floorAt(ax, az, 1) ?? 0;
+        return sheet.collision.raycast(ax, floor + ay, az, bx, floor + by, bz);
+      },
       isInside: (x: number, z: number): boolean => {
         const floor = sheet.floorAt(x, z);
         return floor === null || sheet.collision.isInside(x, z, floor);

@@ -95,13 +95,14 @@ describe('walls', () => {
 
   it('fill a pillar through, but not a room', () => {
     const square = (size: number): number[] => [0, 0, size, 0, size, size, 0, size, 0, 0];
-    const built = (size: number): CollisionWorld => wallWorld([square(size)], [[0, 0, 0, 0, 0]], bounds);
+    const built = (size: number): CollisionWorld =>
+      wallWorld({ walls: [square(size)], wallFloors: [[0, 0, 0, 0, 0]], headroom: 2.6 }, bounds);
     expect(built(1).isClear(0.5, 0.5, 0.1)).toBe(false);
     expect(built(8).isClear(4, 4, R)).toBe(true);
   });
 
   it('are thin solid strips, one per segment', () => {
-    const world = wallWorld([[0, 0, 4, 0, 4, 4]], [[0, 0, 0]], bounds);
+    const world = wallWorld({ walls: [[0, 0, 4, 0, 4, 4]], wallFloors: [[0, 0, 0]], headroom: 2.6 }, bounds);
     expect(world.isInside(2, 0)).toBe(true);
     expect(world.isInside(4, 2)).toBe(true);
     expect(world.isInside(2, 0.2)).toBe(false);
@@ -109,7 +110,7 @@ describe('walls', () => {
 
   it('stop only those whose floor is near the one they stand on', () => {
     // up a slope from -4 to 0: the flight under its upper end goes free, and so does the floor above its lower end
-    const world = wallWorld([[0, 0, 8, 0]], [[-4, 0]], bounds);
+    const world = wallWorld({ walls: [[0, 0, 8, 0]], wallFloors: [[-4, 0]], headroom: 2.6 }, bounds);
     expect(world.isClear(1, 0, R, -3.5)).toBe(false);
     expect(world.isClear(7, 0, R, -0.5)).toBe(false);
     expect(world.isClear(7, 0, R, -3.5)).toBe(true);
