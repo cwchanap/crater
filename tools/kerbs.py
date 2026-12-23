@@ -7,6 +7,7 @@ import shapely
 from shapely.ops import substring
 
 from common import lines
+from crosswalks import StopLines
 from roadgraph import CARS, at, heading, left_of, lengths, unit
 from streets import Road
 from traffic import Network
@@ -77,6 +78,8 @@ def crossings(network: Network, walks: list) -> list:
     area = shapely.union_all(shapes)
     shapely.prepare(area)
     tree = shapely.STRtree([line for line, _, _ in network.roads])
+    ways = [shapely.LineString(lane["pts"]) for lane in network.lanes]
+    stops, ways = StopLines(network.lanes, ways), shapely.STRtree(ways)
     out = []
     for index, walk in enumerate(walks):
         pts = np.reshape(walk, (-1, 2))
@@ -85,8 +88,21 @@ def crossings(network: Network, walks: list) -> list:
             group = next((g for ground, g in network.zones if ground.intersects(stretch)), None)
             if group is None:
                 group = _group_at(network, tree, pts, (start + end) / 2)
+            if group >= 0:
+                group = _group_of_cars(network, stops, ways, stretch, group)
             out += [index, round(start, 2), round(end, 2), group]
     return _over_medians(out, network.groups)
+
+
+def _group_of_cars(network: Network, stops: StopLines, ways, stretch, group: int) -> int:
+    """`group`, unless the cars that come over the stretch from a stop line all go by other lights: then theirs."""
+    found = set()
+    for i in ways.query(stretch, predicate="intersects"):
+        if not network.lanes[i].get("turn"):
+            for x in shapely.get_coordinates(stretch.intersection(ways.geometries[i])):
+                found |= {g for g, _ in stops.behind(int(i), ways.geometries[i].project(shapely.Point(x))) if g is not None}
+    timings = {tuple(network.groups[g]) for g in found}
+    return min(found) if len(timings) == 1 and tuple(network.groups[group]) not in timings else group
 
 
 def _over_medians(crossings: list, groups: list) -> list:

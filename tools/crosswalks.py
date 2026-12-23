@@ -19,6 +19,29 @@ MIN_LINK = 20.0
 WIDE = 25.0
 # paint this near a centreline is on it: a mapped crosswalk (a scramble's diagonal) may end right on the line
 NEAR = 1.0
+# a lane's stop line may be drawn this far short of the crosswalk it is for
+SHORT = 3.0
+
+
+class StopLines:
+    """Which stop line held the cars that are somewhere on a lane. `lanes` as in world.json, `ways` their lines."""
+
+    def __init__(self, lanes: list[dict], ways: list):
+        self.lanes, self.ways = lanes, ways
+        self.before = [[] for _ in lanes]
+        for i, lane in enumerate(lanes):
+            for j in lane["next"]:
+                self.before[j].append(i)
+
+    def behind(self, i: int, t: float, reach: float = 60.0) -> list:
+        """(group, metres since its stop line) of the cars that go straight on to `t` metres along lane `i`; the group
+        is None where no light within `reach` held them. Those that turn give way to whoever is walking."""
+        if "group" in self.lanes[i] and self.ways[i].length - t < SHORT:
+            return [(self.lanes[i]["group"], 0.0)]
+        if t >= reach or not self.before[i]:
+            return [(None, t)]
+        return [(group, since + t) for k in self.before[i] if not self.lanes[k].get("turn")
+                for group, since in self.behind(k, self.ways[k].length, reach - t)]
 
 
 def signalled(ways: list[Way], roads: list[Road], signals, reach: float) -> dict:

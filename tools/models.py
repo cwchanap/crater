@@ -435,15 +435,17 @@ def _signal_ped() -> None:
     m, lit = Mesh(colors=True), _Lit(uvs=True)
     steel, case, back = linear((138, 143, 148)), linear((104, 112, 120)), linear((82, 88, 96))
     m.tube((0, 0, 0), (0, 0.04, 0), 0.13, 0.12, 8, back)
-    m.tube((0, 0.04, 0), (0, 2.36, 0), 0.062, 0.055, 8, steel, caps=False)
-    m.box((0, 2.36, 0), (0.44, 0.82, 0.16), case, bottom=True)
+    m.tube((0, 0.04, 0), (0, 3.12, 0), 0.062, 0.052, 8, steel)
     # the figures, tagged like the vehicle lamps: 3 walking, 4 standing, each on a lens that glows dimly with it
-    for y, figure, rgb, tag in ((2.965, _STANDING, STOP, 4), (2.575, _WALKING, GO, 3)):
+    for y, figure, rgb, tag in ((2.98, _STANDING, STOP, 4), (2.57, _WALKING, GO, 3)):
+        # a housing for each, held in front of the post by a clamp: from behind that is what shows
+        m.box((0, y - 0.195, 0.14), (0.42, 0.39, 0.12), case, bottom=True)
+        m.box((0, y - 0.05, 0.03), (0.17, 0.1, 0.18), back, bottom=True)
         _polygon(lit(tuple(c * 2 // 5 for c in rgb)), (0, y), [(-0.18, -0.18), (0.18, -0.18), (0.18, 0.18), (-0.18, 0.18)],
-                 0.083, tag=tag)
+                 0.203, tag=tag)
         for part in figure:
-            _polygon(lit(rgb), (0, y), [(u * 1.55, v * 1.55) for u, v in part], 0.087, tag=tag)
-        m.box((0, y + 0.18, 0.12), (0.4, 0.022, 0.08), back, bottom=True)
+            _polygon(lit(rgb), (0, y), [(u * 1.55, v * 1.55) for u, v in part], 0.207, tag=tag)
+        m.box((0, y + 0.18, 0.24), (0.4, 0.022, 0.08), back, bottom=True)
     _join("signal_ped", m.object("signal_ped", paint(), smooth=50), *lit.objects("signal_ped"))
 
 
