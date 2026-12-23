@@ -1,6 +1,8 @@
 /** DOM heads-up display, styled after Tokyo station signage: place plate, minimap, places panel. */
+import type { Places } from './places';
+import { StationPlan } from './plan';
 import type { TimeOfDay } from './sky';
-import type { Landmark, World, WorldData } from './world';
+import type { Landmark, StationData, World, WorldData } from './world';
 
 export function element<T extends HTMLElement = HTMLElement>(id: string): T {
   const found = document.getElementById(id);
@@ -9,6 +11,8 @@ export function element<T extends HTMLElement = HTMLElement>(id: string): T {
 }
 
 const MAP_METRES = 120;
+/** Halls are small beside streets, so the plan below ground is drawn closer. */
+const PLAN_METRES = 55;
 
 export interface Pose {
   x: number;
@@ -17,6 +21,8 @@ export interface Pose {
   heading: number;
   /** Character heading. */
   facing: number;
+  /** The sheet of the station the player is down on, or null when up in the city. */
+  below: number | null;
 }
 
 function segmentDistance(x: number, z: number, ax: number, az: number, bx: number, bz: number): number {
@@ -32,12 +38,16 @@ export class Hud {
   private readonly places = element<HTMLDialogElement>('places');
   private readonly hint = element('hint');
   private nextPlateAt = 0;
+  private readonly plan: StationPlan;
 
   constructor(
     private readonly data: WorldData,
     private readonly map: World['minimap'],
     private readonly travel: (landmark: Landmark) => void,
+    station: StationData,
+    private readonly halls: Pick<Places, 'areaAt'>,
   ) {
+    this.plan = new StationPlan(station.sheets);
     element('places-close').addEventListener('click', () => this.places.close());
     // game keys are ignored while the panel is open, so the key that opened it is handled here
     this.places.addEventListener('keydown', (e) => {
@@ -165,14 +175,18 @@ export class Hud {
     if (!ctx) return;
     const radius = size / 2;
     const { minX, maxX, minZ, maxZ } = this.data.bounds;
-    const perMetre = radius / MAP_METRES;
+    const perMetre = radius / (pose.below === null ? MAP_METRES : PLAN_METRES);
     ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
     ctx.fillStyle = '#10141d';
     ctx.fillRect(0, 0, size, size);
     ctx.save();
     ctx.translate(radius, radius);
     ctx.rotate(pose.heading);
-    ctx.drawImage(this.map, (minX - pose.x) * perMetre, (minZ - pose.z) * perMetre, (maxX - minX) * perMetre, (maxZ - minZ) * perMetre);
+    if (pose.below === null) {
+      ctx.drawImage(this.map, (minX - pose.x) * perMetre, (minZ - pose.z) * perMetre, (maxX - minX) * perMetre, (maxZ - minZ) * perMetre);
+    } else {
+      this.plan.draw(ctx, pose.below, pose.x, pose.z, perMetre);
+    }
     ctx.restore();
 
     // landmarks, held at the rim when far away
@@ -207,7 +221,20 @@ export class Hud {
     this.arrow(ctx, radius, radius, pose.heading - pose.facing, 1);
   }
 
-  private updatePlate(x: number, z: number): void {
+  private setText(id: string, text: string): void {
+    const node = element(id);
+    if (node.textContent !== text) node.textContent = text;
+  }
+
+  private updatePlate({ x, z, below }: Pose): void {
+    if (below !== null) {
+      const hall = this.halls.areaAt(x, z);
+      this.setText('area-ja', hall?.nameJa ?? '新宿駅');
+      this.setText('area-en', hall?.name ?? 'Shinjuku Station');
+      this.setText('area-number', hall?.level ?? 'B1');
+      element('street').hidden = true;
+      return;
+    }
     let area = { nameJa: '新宿', name: 'Shinjuku' };
     let index = 0;
     let best = 1;
@@ -230,15 +257,11 @@ export class Hud {
         }
       }
     }
-    const set = (id: string, text: string): void => {
-      const node = element(id);
-      if (node.textContent !== text) node.textContent = text;
-    };
-    set('area-ja', area.nameJa);
-    set('area-en', area.name);
-    set('area-number', String(index + 1).padStart(2, '0'));
-    set('street-ja', street?.name ?? '');
-    set('street-en', street?.nameEn && street.nameEn !== street.name ? street.nameEn : '');
+    this.setText('area-ja', area.nameJa);
+    this.setText('area-en', area.name);
+    this.setText('area-number', String(index + 1).padStart(2, '0'));
+    this.setText('street-ja', street?.name ?? '');
+    this.setText('street-en', street?.nameEn && street.nameEn !== street.name ? street.nameEn : '');
     element('street').hidden = !street;
   }
 
@@ -252,7 +275,7 @@ export class Hud {
     this.drawMinimap(pose);
     if (now >= this.nextPlateAt) {
       this.nextPlateAt = now + 250;
-      this.updatePlate(pose.x, pose.z);
+      this.updatePlate(pose);
     }
   }
 }

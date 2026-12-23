@@ -10,6 +10,9 @@ no state library, no plugin system.
     data/raw (downloaded)  ->  tools/prepare.py (shapely)  ->  data/work/city.json
                            ->  tools/build_world.py (Blender bpy)  ->  public/world/*   ->  src/ (Three.js, TypeScript, Vite)
 
+`prepare.py` also plans the station under the streets (`tools/station.py` and the `station_*.py` beside it, to
+`station.json` and `data/work/station_mesh.json`), which `tools/build_station.py` turns into `station.glb`.
+
 `public/world/` is the only contract between the pipeline and the game. The game knows nothing about OSM or PLATEAU.
 `tools/build.sh` runs the whole pipeline and `tools/check_world.py` at the end of it.
 
@@ -28,10 +31,10 @@ Moving to another district takes more than the bounding box:
 Coordinates everywhere after `prepare.py`: metres, +X east, +Y up, -Z north, origin at Shinjuku Station
 (`ORIGIN` in `tools/area.py`). Play bounds about x -1130..860, z -1000..665.
 
-Simplifications: the ground is flat (y = 0). The west exit's two-level streets and the underground city are out of
-scope. JR/Odakyu/Keio tracks become one elevated deck (top y = 6, underside 4.8) that the player walks beneath;
-this keeps east and west connected everywhere and matches how the real concourses sit under the tracks. Koshu-kaido
-passes under it too. Subways are ignored.
+Simplifications: the ground is flat (y = 0). The west exit's two-level streets are out of scope; the station halls
+under the ground are in, see [station.md](station.md). JR/Odakyu/Keio tracks become one elevated deck (top y = 6,
+underside 4.8) that the player walks beneath; this keeps east and west connected everywhere and matches how the real
+concourses sit under the tracks. Koshu-kaido passes under it too. Subway platforms and trains are not modelled.
 
 ## Data
 
@@ -40,6 +43,7 @@ passes under it too. Subways are ignored.
 | PLATEAU 2023 (MLIT), via Pacific Spatial Solutions' "flateau" GeoPackages | building footprints, measured height, storeys, usage | CC BY 4.0 / PLATEAU site policy |
 | OpenStreetMap, via Overture Maps 2026-12-16 | roads, rail, landmark building parts, trees, lamps, crossings, vending machines, signals, parks | ODbL |
 | Overture Places | shop names on signs | CDLA-Permissive 2.0 |
+| PLATEAU 2025 underground model (MLIT), LOD4 | the station halls and stairs (`data/raw/station.parquet`) | CC BY 4.0 / PLATEAU site policy |
 
 Overture deletes a release after 60 days, so `tools/fetch_overture.py` keeps only what the pipeline reads (the
 bounding box plus a small margin, and the columns it uses) and those layer files, `data/raw/*.parquet`, about 2.4 MB,
@@ -71,6 +75,9 @@ Rules:
 
 ## Contract: `public/world/`
 
+`station.glb` and `station.json` are described in [station.md](station.md). The ground has a hole over each open
+stairwell (its parapets are in `collision.json`), and a landmark below ground carries `"sheet"`.
+
 - `city.glb` — meshopt-compressed. Buildings merged into ~250 m chunks (node names `buildings_<i>_<j>`), material
   `building`. Attributes: `TEXCOORD_0` = (metres along the wall, metres above ground), `COLOR_0` = facade tint,
   `TEXCOORD_1` = (style + seed, floor height in m) where style is an int and seed is in [0, 0.99).
@@ -84,7 +91,7 @@ Rules:
   y = 0, paint 15 mm above it, everything beside the road 20 mm up behind its kerb; the rails stand 16 cm above the
   deck. The depth buffer cannot tell such layers apart far away, so the game also gives them fixed polygon offsets.
   The layers are cut from one drawing on a 1/16 m grid, so neighbours share their edges and every point inside the
-  bounds has ground under it. Triangle budget for the file ~1.2 M, size budget ~8 MB.
+  bounds, stairwells apart, has ground under it. Triangle budget for the file ~1.2 M, size budget ~8 MB.
 - `props.glb` — small instanced models modelled in Blender, one node each, origin at the base, facing +Z, vertex-coloured
   with plain materials; emissive parts use a material whose name starts with `glow_`: `tree_a` (zelkova), `tree_b`
   (ginkgo), `lamp`, `vending`, `signal`, `person_a` .. `person_d`, `car_*` (see Traffic). A node `<name>_far` is a
@@ -170,9 +177,10 @@ to the player and stop for anyone in their way. No lane changes, parking or acci
 
 One small module per concern, plain classes/functions, `main.ts` wires them: `world` (load), `scene` (model and
 materials), `facade` and `ground` (their shaders), `shading` (shared uniforms), `signs` (with `signLayout`), `boards`,
-`props`, `player`, `camera`, `collision`, `crowd` (draws the `walkers`), `vehicles`
-(draws the `traffic`, which runs on the `network`), `lights`, `sky` (day/night), `post` (bloom), `quality`, `input`
-(keyboard/mouse + touch), `hud`, `math`.
+`props`, `places` (the street and the station's floors: where one can be, see docs/station.md), `underground` (the station
+in the running game, drawn by `station` and `stationSigns`), `player`, `camera`, `collision`, `crowd` (draws the
+`walkers`), `vehicles` (draws the `traffic`, which runs on the `network`), `lights`, `sky` (day/night), `post` (bloom),
+`quality`, `input` (keyboard/mouse + touch), `hud` (with `plan`, the minimap below ground), `math`.
 
 - Third-person by default, first-person toggle. Walk, run, hop. Slides along walls. Camera never ends up inside a building.
   Within about 1.2 m of a wall, tilting down brings it closer instead of higher, so it stays near 3.1 m, under the

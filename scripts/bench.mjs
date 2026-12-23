@@ -42,8 +42,8 @@ for (const [label, flags] of [
           const times = [];
           let last = performance.now();
           if (pose) {
-            const [[x, z, yaw], time] = pose;
-            window.__crater.setPose(x, z, yaw, 0.1);
+            const [[x, z, yaw], time, sheet] = pose;
+            window.__crater.setPose(x, z, yaw, 0.1, undefined, sheet ?? undefined);
             window.__crater.setTime(time);
           }
           const end = performance.now() + ms;
@@ -59,8 +59,8 @@ for (const [label, flags] of [
     );
   const landmarks = await page.evaluate(async () => (await (await fetch('./world/world.json')).json()).landmarks);
   for (const time of ['night', 'day']) {
-    for (const { id, spawn } of landmarks) {
-      const settle = Math.max(...(await measure(500, [spawn, time])));
+    for (const { id, spawn, sheet = null } of landmarks) {
+      const settle = Math.max(...(await measure(500, [spawn, time, sheet])));
       await page.keyboard.down('w');
       const times = (await measure(SECONDS * 1000)).sort((a, b) => a - b);
       const { calls, triangles, pixelRatio } = await page.evaluate(() => window.__crater.stats());

@@ -127,6 +127,11 @@ export class Sky {
     return this.target > 0.5 ? 'night' : 'day';
   }
 
+  /** The dome goes where no sky can be seen: down in the station, away from every stairwell. The lights stay. */
+  show(dome: boolean): void {
+    this.dome.visible = dome;
+  }
+
   /** `instant` skips the transition. */
   set(time: TimeOfDay, instant = false): void {
     this.target = time === 'night' ? 1 : 0;

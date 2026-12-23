@@ -1,0 +1,239 @@
+import { describe, expect, it } from 'vitest';
+import { Places, wallWorld, type Spot } from '../src/places';
+import { bounds, DEEP_FLOOR, HALL_FLOOR, station, street } from './station.fixture';
+import { CollisionWorld } from '../src/collision';
+
+const R = 0.35;
+const [STAIR, HALL, DEEP] = [0, 1, 2];
+const places = new Places(street(), station);
+
+/** Walks to each point in turn in steps of `stride` metres, noting every place passed through. */
+function walk(from: Spot, points: [number, number][], stride = 0.1): { at: Spot; places: (number | null)[]; floors: number[] } {
+  let at = from;
+  const seen = [at.sheet];
+  const floors = [places.floor(at.sheet, at.x, at.z)];
+  for (const [x, z] of points) {
+    for (let i = 0; i < 2000 && Math.hypot(x - at.x, z - at.z) > stride / 2; i++) {
+      const length = Math.hypot(x - at.x, z - at.z);
+      const next = places.move(at, ((x - at.x) / length) * stride, ((z - at.z) / length) * stride, R);
+      if (Math.hypot(next.x - at.x, next.z - at.z) < 1e-6) break;
+      at = next;
+      if (at.sheet !== seen[seen.length - 1]) seen.push(at.sheet);
+      floors.push(places.floor(at.sheet, at.x, at.z));
+    }
+  }
+  return { at, places: seen, floors };
+}
+
+const biggestDrop = (floors: number[]): number => Math.max(...floors.slice(1).map((y, i) => Math.abs(y - floors[i])));
+
+describe('walking between the street and the station', () => {
+  const start: Spot = { x: -3, z: 1, sheet: null };
+
+  it('goes down the stair into the hall and climbs back to the street, with no step in the floor', () => {
+    const down = walk(start, [[20, 1]]);
+    expect(down.places).toEqual([null, STAIR, HALL]);
+    expect(places.floor(down.at.sheet, down.at.x, down.at.z)).toBe(HALL_FLOOR);
+    expect(biggestDrop(down.floors)).toBeLessThan(0.1);
+
+    const up = walk(down.at, [[-3, 1]]);
+    expect(up.places).toEqual([HALL, STAIR, null]);
+    expect(up.at.x).toBeCloseTo(-3, 1);
+    expect(biggestDrop(up.floors)).toBeLessThan(0.1);
+  });
+
+  it('takes the same way at a run, in long strides', () => {
+    expect(walk(start, [[20, 1]], 0.8).places).toEqual([null, STAIR, HALL]);
+    expect(walk({ x: 20, z: 1, sheet: HALL }, [[-3, 1]], 0.8).places).toEqual([HALL, STAIR, null]);
+  });
+
+  it('goes down to the deeper sheet and keeps to it where it passes under the hall', () => {
+    const route: [number, number][] = [
+      [40, 0],
+      [40, 10],
+      [22, 10],
+      [22, -8],
+    ];
+    const under = walk({ x: 20, z: 0, sheet: HALL }, route);
+    expect(under.places).toEqual([HALL, DEEP]);
+    expect(places.floor(DEEP, under.at.x, under.at.z)).toBe(DEEP_FLOOR);
+    expect(under.at.z).toBeCloseTo(-8, 0);
+    // a sheet is left a hairline after its edge, so the floor of the next one is met a little down its slope
+    expect(biggestDrop(under.floors)).toBeLessThan(0.15);
+  });
+
+  it('walks across the hall above that passage without noticing it', () => {
+    const over = walk({ x: 15, z: 3, sheet: HALL }, [[28, -3]]);
+    expect(over.places).toEqual([HALL]);
+    expect(new Set(over.floors)).toEqual(new Set([HALL_FLOOR]));
+  });
+});
+
+describe('walls', () => {
+  it('cannot be run through however long the frame', () => {
+    for (const stride of [0.3, 0.8, 5]) {
+      const at = places.move({ x: 20, z: 0, sheet: HALL }, 0, -stride * 4, R);
+      expect(at.z).toBeGreaterThan(-5 + R - 0.01);
+      expect(at.sheet).toBe(HALL);
+    }
+  });
+
+  it('let a walker slide along them into the opening', () => {
+    // pushing north east into the wall beside the deep stair
+    const at = walk({ x: 28, z: 3, sheet: HALL }, [
+      [31, 0],
+      [34, 0],
+    ]).at;
+    expect(at.sheet).toBe(DEEP);
+  });
+
+  it('keep someone on the stair from stepping off its side', () => {
+    const at = places.move({ x: 4, z: 1, sheet: STAIR }, 0, 5, R);
+    expect(at.z).toBeCloseTo(2 - R - 0.05, 2);
+    expect(at.sheet).toBe(STAIR);
+  });
+
+  it('fill a pillar through, but not a room', () => {
+    const square = (size: number): number[] => [0, 0, size, 0, size, size, 0, size, 0, 0];
+    const built = (size: number): CollisionWorld => wallWorld([square(size)], [[0, 0, 0, 0, 0]], bounds);
+    expect(built(1).isClear(0.5, 0.5, 0.1)).toBe(false);
+    expect(built(8).isClear(4, 4, R)).toBe(true);
+  });
+
+  it('are thin solid strips, one per segment', () => {
+    const world = wallWorld([[0, 0, 4, 0, 4, 4]], [[0, 0, 0]], bounds);
+    expect(world.isInside(2, 0)).toBe(true);
+    expect(world.isInside(4, 2)).toBe(true);
+    expect(world.isInside(2, 0.2)).toBe(false);
+  });
+
+  it('stop only those whose floor is near the one they stand on', () => {
+    // up a slope from -4 to 0: the flight under its upper end goes free, and so does the floor above its lower end
+    const world = wallWorld([[0, 0, 8, 0]], [[-4, 0]], bounds);
+    expect(world.isClear(1, 0, R, -3.5)).toBe(false);
+    expect(world.isClear(7, 0, R, -0.5)).toBe(false);
+    expect(world.isClear(7, 0, R, -3.5)).toBe(true);
+    expect(world.isClear(1, 0, R, -0.5)).toBe(true);
+  });
+
+  it('are not needed to stop at the edge of the floor where nothing carries on', () => {
+    const open = new Places(street(), { ...station, sheets: station.sheets.map((s) => ({ ...s, walls: [], wallFloors: [] })) });
+    const at = open.move({ x: 20, z: 0, sheet: HALL }, 0, 20, R);
+    expect(at.sheet).toBe(HALL);
+    expect(at.z).toBeLessThan(5.6);
+  });
+});
+
+describe('the stairwell in the street', () => {
+  it('has a parapet that stops whoever comes at it from the side', () => {
+    const at = places.move({ x: 3, z: -3, sheet: null }, 0, 6, R);
+    expect(at.sheet).toBeNull();
+    expect(at.z).toBeCloseTo(-0.2 - R, 2);
+  });
+
+  it('refuses a drop: without a floor a step away, nobody walks into it', () => {
+    const bare = new Places(new CollisionWorld([], bounds), station);
+    const at = bare.move({ x: 4, z: -2, sheet: null }, 0, 4, R);
+    expect(at.sheet).toBeNull();
+    expect(at.z).toBeLessThan(0.01);
+  });
+
+  it('is not stood over in the street by whoever steps off a floor just below it', () => {
+    const points = [0, -0.2, 0, 3, -0.2, 0, 3, -0.2, 2, 0, -0.2, 2];
+    const landing = { id: 'landing', points, triangles: [0, 1, 2, 0, 2, 3], walls: [], wallFloors: [], headroom: 2.6 };
+    const at = new Places(new CollisionWorld([], bounds), { ...station, sheets: [landing] }).move({ x: 2, z: 1, sheet: 0 }, 3, 0, R);
+    expect(at.sheet).toBe(0);
+    expect(at.x).toBeLessThan(3.6);
+  });
+
+  it('is what the game knows as near', () => {
+    expect(places.holeNear(3, 1, 1)).toBe(true);
+    expect(places.holeNear(20, 1, 15)).toBe(true);
+    expect(places.holeNear(40, 1, 15)).toBe(false);
+  });
+});
+
+describe('arriving on a sheet', () => {
+  it('finds floor for a spot beyond the walls', () => {
+    const at = places.findFree(12, 7, HALL, R);
+    expect(places.sheets[HALL].floorAt(at.x, at.z)).toBe(HALL_FLOOR);
+    expect(places.sheets[HALL].collision.isClear(at.x, at.z, R - 0.01)).toBe(true);
+  });
+
+  it('forgives a hairline gap in the floor, but no more', () => {
+    const hall = places.sheets[HALL];
+    expect(hall.floorAt(20, 5.1)).toBe(HALL_FLOOR);
+    expect(hall.floorAt(20, 5.3)).toBeNull();
+    expect(hall.floorAt(20, 5.3, 0.5)).toBe(HALL_FLOOR);
+    expect(places.sheets[STAIR].floorAt(4, 1)).toBeCloseTo(-2);
+  });
+
+  it('knows which hall it is', () => {
+    expect(places.areaAt(20, 0)?.name).toBe('Test Hall');
+    expect(places.areaAt(5, 1)).toBeUndefined();
+  });
+});
+
+describe('what the camera is given below ground', () => {
+  it('keeps it under the ceiling of the hall and out from under no street', () => {
+    const around = places.surroundings(HALL, { x: 20, z: 0 }, HALL_FLOOR);
+    expect(around.floor(18, 0)).toBe(HALL_FLOOR);
+    expect(around.ceiling(18, 0)).toBeCloseTo(HALL_FLOOR + 2.6 - 0.4);
+    expect(around.reach).toBeCloseTo(3.6);
+    expect(around.raycast(20, -2.5, 0, 20, -2.5, -10)).toBeCloseTo(0.495, 2);
+  });
+
+  it('is stopped by the walls of a sheet beside the one stood on', () => {
+    // at the foot of the stair: out of the hall through the opening, and on across the side wall of the stair
+    const around = places.surroundings(HALL, { x: 12, z: 1 }, HALL_FLOOR);
+    expect(around.raycast(12, -2.5, 1, 7, -2.5, -1)).toBeCloseTo(0.475, 2);
+  });
+
+  it('follows a stair up onto the flight of another sheet', () => {
+    // down eastward at 35 degrees, the upper half on one sheet and the lower half on another
+    const flight = (id: string, x: number, y: number) => ({
+      id,
+      points: [x, y, 0, x + 4, y - 2.8, 0, x + 4, y - 2.8, 2, x, y, 2],
+      triangles: [0, 1, 2, 0, 2, 3],
+      walls: [],
+      wallFloors: [],
+      headroom: 2.6,
+    });
+    const sheets = [flight('upper', 0, -2), flight('lower', 4, -4.8)];
+    const split = new Places(new CollisionWorld([], bounds), { ...station, sheets, holes: [] });
+    // 3.5 m up behind someone at x 7, the upper flight stands 2.45 m higher
+    expect(split.surroundings(1, { x: 7, z: 1 }, -6.9).floor(3.5, 1)).toBeCloseTo(-4.45 + 0.35);
+  });
+
+  it('follows the stair up to the open sky', () => {
+    const around = places.surroundings(STAIR, { x: 7.5, z: 1 }, -3.75);
+    // the floor behind, up the stair, is given with the drawn steps on it
+    expect(around.floor(4, 1)).toBeCloseTo(-2 + 0.35);
+    expect(around.floor(9, 1)).toBeCloseTo(-4);
+    expect(around.ceiling(4, 1)).toBe(Infinity);
+    expect(around.ceiling(9, 1)).toBeCloseTo(-4 + 2.2);
+  });
+
+  it('knows the street beyond the head of a stair from what lies behind a wall deeper down', () => {
+    const halfway = places.surroundings(STAIR, { x: 4, z: 1 }, -2);
+    expect(halfway.floor(-1, 1)).toBeCloseTo(0.35);
+    expect(halfway.ceiling(-1, 1)).toBe(Infinity);
+    const deep = places.surroundings(HALL, { x: 20, z: 0 }, HALL_FLOOR);
+    expect(deep.floor(20, -6)).toBe(HALL_FLOOR);
+    expect(deep.ceiling(20, -6)).toBeCloseTo(HALL_FLOOR + 2.6 - 0.4);
+  });
+
+  it('never lets it into the slab under the street', () => {
+    const points = [0, -0.5, 0, 3, -0.5, 0, 3, -0.5, 2, 0, -0.5, 2];
+    const passage = { id: 'passage', points, triangles: [0, 1, 2, 0, 2, 3], walls: [], wallFloors: [], headroom: 2.6 };
+    const shallow = new Places(new CollisionWorld([], bounds), { ...station, sheets: [passage], holes: [] });
+    expect(shallow.surroundings(0, { x: 1, z: 1 }, -0.5).ceiling(2, 1)).toBeCloseTo(-0.8);
+  });
+
+  it('is the street as it was outdoors', () => {
+    const around = places.surroundings(null, { x: -3, z: 1 }, 0);
+    expect(around.floor(0, 0)).toBe(0);
+    expect(around.cap).toBe(Infinity);
+    expect(around.pivot).toBe(1.6);
+  });
+});

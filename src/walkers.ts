@@ -96,8 +96,11 @@ function segment(walk: number[], at: number, dir: 1 | -1): { ax: number; az: num
   return { ax, az, ux: length > 0 ? dx / length : 0, uz: length > 0 ? dz / length : 1, length };
 }
 
+/** What keeps walkers where they belong. */
+export type Obstacles = Pick<CollisionWorld, 'isInside' | 'raycast'>;
+
 /** How open a walk line is at (x, z) heading (ux, uz), from the walls on either side. */
-function openness(collision: CollisionWorld, x: number, z: number, ux: number, uz: number): number {
+function openness(collision: Obstacles, x: number, z: number, ux: number, uz: number): number {
   const probe = 5;
   const wall = (side: number): number => probe * collision.raycast(x, 1, z, x + uz * side, 1, z - ux * side);
   return clamp((wall(probe) + wall(-probe) - 3) / 5, 0, 1);
@@ -111,21 +114,27 @@ export class Walkers {
   private nearbyFrom = { x: Infinity, z: Infinity };
   private readonly random = mulberry32(2024);
   private populated = false;
+  private readonly boundsOf: (walk: number[]) => Obstacles;
   private readonly aside: Point = { x: 0, z: 0 };
 
-  /** `onSpawn` is told the index of whoever has just appeared. */
+  /**
+   * `collision` may differ from line to line, as between the levels of the station. `onSpawn` is told the index of
+   * whoever has just appeared.
+   */
   constructor(
     walks: readonly number[][],
-    private readonly collision: CollisionWorld,
+    collision: Obstacles | ((walk: number[]) => Obstacles),
     count: number,
     private readonly onSpawn: (index: number) => void = () => {},
     private readonly road: Road = { crossings: [], mayCross: () => true },
   ) {
+    this.boundsOf = typeof collision === 'function' ? collision : () => collision;
     const lines: Line[] = walks.map(() => ({ along: [0], spans: [] }));
     const c = road.crossings;
     for (let k = 0; k + 3 < c.length; k += 4) lines[c[k]]?.spans.push({ id: k / 4, from: c[k + 1], to: c[k + 2] });
     for (const [index, walk] of walks.entries()) {
       const line = lines[index];
+      const bounds = this.boundsOf(walk);
       for (let at = 0; at + 3 < walk.length; at += 2) {
         const length = Math.hypot(walk[at + 2] - walk[at], walk[at + 3] - walk[at + 1]);
         const ux = (walk[at + 2] - walk[at]) / length;
@@ -137,7 +146,7 @@ export class Walkers {
           if (line.spans.some((span) => before + s > span.from - 2 * KERB && before + s < span.to + 2 * KERB)) continue;
           const x = walk[at] + ux * s;
           const z = walk[at + 1] + uz * s;
-          this.points.push({ walk, line, at, s, x, z, room: openness(collision, x, z, ux, uz) });
+          this.points.push({ walk, line, at, s, x, z, room: openness(bounds, x, z, ux, uz) });
         }
       }
     }
@@ -335,7 +344,7 @@ export class Walkers {
       z = w.z;
     }
     // nobody stays in a wall, or strays off the pavement: close in on the line, fast but not in one jump
-    const walled = this.collision.isInside(x, z);
+    const walled = this.boundsOf(walk).isInside(x, z);
     const off = Math.hypot(w.dx, w.dz) + Math.abs(w.side);
     if (off > 0 && (walled || (!w.road && road.onLane?.(x, z)))) {
       const keep = Math.max(Math.exp(-RETREAT * dt), walled ? 0 : 1 - (HURRY * dt) / off);

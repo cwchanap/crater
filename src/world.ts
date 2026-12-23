@@ -13,6 +13,8 @@ export interface Landmark {
   /** x, z, yaw */
   spawn: [number, number, number];
   height: number;
+  /** For a spawn below ground: the sheet of station.json it is on. */
+  sheet?: number;
 }
 
 export interface Street {
@@ -76,8 +78,55 @@ export interface WorldData {
   traffic: TrafficData;
 }
 
+/** A walkable floor of the underground station, see docs/station.md. */
+export interface SheetData {
+  id: string;
+  /** x, y, z */
+  points: number[];
+  triangles: number[];
+  /** Solid outlines: x, z, x, z, ... */
+  walls: number[][];
+  /** For each wall, the floor height it stands on at each of its points. */
+  wallFloors: number[][];
+  /** Lowest usual ceiling above the floor. */
+  headroom: number;
+}
+
+export interface StationSign {
+  ja: string;
+  en: string;
+  x: number;
+  y: number;
+  z: number;
+  nx: number;
+  nz: number;
+  w: number;
+  h: number;
+  style: 'jr' | 'metro' | 'subnade' | 'exit' | 'entrance';
+  arrow?: 'left' | 'right' | 'up';
+}
+
+export interface StationArea {
+  name: string;
+  nameJa: string;
+  level: string;
+  /** x, z, x, z, ... */
+  ring: number[];
+}
+
+export interface StationData {
+  sheets: SheetData[];
+  /** Open stairwells in the street: x, z, x, z, ... */
+  holes: number[][];
+  walks: { sheet: number; points: number[] }[];
+  signs: StationSign[];
+  areas: StationArea[];
+}
+
 export interface World {
   data: WorldData;
+  station: StationData;
+  stationModel: Group;
   polygons: number[][];
   city: Group;
   props: Object3D;
@@ -90,6 +139,8 @@ export interface World {
 const FILES = {
   'world.json': 4,
   'city.glb': 70,
+  'station.json': 2,
+  'station.glb': 8,
   'collision.json': 8,
   'props.glb': 3,
   'character.glb': 1,
@@ -165,9 +216,11 @@ export async function loadWorld(base: string, onProgress: (fraction: number) => 
   const gltf = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
   const model = async (buffer: ArrayBuffer): Promise<Group> => (await gltf.parseAsync(buffer, base)).scene;
 
-  const [data, city, collision, props, character, glowImage, minimap] = await Promise.all([
+  const [data, city, station, stationModel, collision, props, character, glowImage, minimap] = await Promise.all([
     get('world.json', json<WorldData>),
     get('city.glb', model),
+    get('station.json', json<StationData>),
+    get('station.glb', model),
     get('collision.json', json<{ polygons: number[][] }>),
     get('props.glb', model),
     get('character.glb', model),
@@ -182,5 +235,5 @@ export async function loadWorld(base: string, onProgress: (fraction: number) => 
   glow.minFilter = LinearFilter;
   glow.needsUpdate = true;
 
-  return { data, polygons: collision.polygons, city, props, character, glow, minimap };
+  return { data, station, stationModel, polygons: collision.polygons, city, props, character, glow, minimap };
 }

@@ -6,7 +6,7 @@ import numpy as np
 import shapely
 
 from common import APARTMENT, GLASS, HOUSE, OFFICE, PLAIN, SHOP, overture, plateau, polygons, primary_name, rng
-from shinjuku import (BAR_ALLEYS, EXTRA_TOWERS, HAND_MODELLED, KNOWN_LOOK, NIGHTLIFE, PASSAGE, PASSAGE_HEADROOM,
+from shinjuku import (BAR_ALLEYS, EXTRA_TOWERS, HAND_MODELLED, KNOWN_LOOK, NIGHTLIFE, PASSAGE_HEADROOM,
                       PLATEAU_CLAMP, PODIUM, REPAINT, SHRINE)
 from streets import DECK_TOP
 
@@ -199,18 +199,18 @@ def place_on_deck(solids: list[dict], deck) -> list[dict]:
     return solids
 
 
-def cut_passage(solids: list[dict]) -> list[dict]:
-    """Raise the lower floors inside the station passage so people can walk through."""
+def cut_passage(solids: list[dict], passage) -> list[dict]:
+    """Raise the lower floors inside `passage` so people can walk through."""
     out = []
     for solid in solids:
         geom = solid["geom"]
-        if solid["y0"] != 0 or not geom.intersects(PASSAGE):
+        if solid["y0"] != 0 or not geom.intersects(passage):
             out.append(solid)
             continue
-        for j, rest in enumerate(polygons(geom.difference(PASSAGE), 4.0)):
+        for j, rest in enumerate(polygons(geom.difference(passage), 4.0)):
             out.append({**solid, "geom": rest, "key": f"{solid['key']}/p{j}"})
         if solid["y1"] > PASSAGE_HEADROOM + 1:
-            for j, over in enumerate(polygons(geom.intersection(PASSAGE), 4.0)):
+            for j, over in enumerate(polygons(geom.intersection(passage), 4.0)):
                 out.append({**solid, "geom": over, "y0": PASSAGE_HEADROOM, "collide": False,
                             "key": f"{solid['key']}/o{j}"})
     return out

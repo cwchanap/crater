@@ -6,12 +6,13 @@ import shapely
 
 from common import lines, overture, primary_name
 from grid import WalkGrid
-from shinjuku import AREAS, GATE, LANDMARKS
+from shinjuku import AREAS, GATE, LANDMARKS, STATION_LANDMARKS
 
 ATTRIBUTION = [
     "Building footprints and heights: PLATEAU 2023, MLIT Japan (CC BY 4.0), via Pacific Spatial Solutions",
     "Map data: © OpenStreetMap contributors (ODbL), via Overture Maps Foundation",
     "Shop names: Overture Maps Places (CDLA-Permissive 2.0)",
+    "Underground station: PLATEAU 2025, MLIT Japan (CC BY 4.0)",
 ]
 
 def ichibangai_gate(buildings) -> dict:
@@ -67,6 +68,17 @@ def landmarks(grid: WalkGrid, road_surface, gate: dict) -> list[dict]:
         yaw = math.atan2(-(target[0] - sx), -(target[1] - sz))
         out.append({"id": key, "name": name, "nameJa": name_ja, "x": round(target[0], 1), "z": round(target[1], 1),
                     "spawn": [round(float(sx), 1), round(float(sz), 1), round(yaw, 3)], "height": height})
+    return out
+
+
+def station_landmarks(sheets: list) -> list[dict]:
+    """The landmarks below ground, each on the sheet a walker there stands on: of stacked floors the highest."""
+    out = []
+    for key, name, name_ja, stand, target in STATION_LANDMARKS:
+        floors = [(y, k) for k, s in enumerate(sheets) if (y := s.height(*stand)) is not None]
+        yaw = math.atan2(-(target[0] - stand[0]), -(target[1] - stand[1]))
+        out.append({"id": key, "name": name, "nameJa": name_ja, "x": target[0], "z": target[1],
+                    "spawn": [*stand, round(yaw, 3)], "height": 3, "sheet": max(floors)[1]})
     return out
 
 

@@ -1,11 +1,12 @@
 /**
  * A tiny stand-in for public/world/ (the contract in docs/design.md), for machines that have not fetched the real
- * one, such as CI: flat ground, a few box buildings to walk into, three places, a street
- * with cars and lights, and one of most other things.
+ * one, such as CI: flat ground, a few box buildings to walk into, a small station, four places, a street with cars and
+ * lights, and one of most other things.
  */
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { KINDS } from '../src/traffic';
-import type { LaneData, Landmark, WorldData } from '../src/world';
+import type { LaneData, Landmark, StationData, WorldData } from '../src/world';
+import { HALL_FLOOR, parapet, station as model } from '../test/station.fixture';
 
 type Vec = [number, number, number];
 type Rect = [x0: number, z0: number, x1: number, z1: number];
@@ -210,6 +211,63 @@ function character(): Buffer {
   ]);
 }
 
+/** The unit tests' small station, moved north of the shops. */
+const STATION_Z = -50;
+const moved = (points: number[]): number[] => points.map((v, i) => (i % 2 ? v + STATION_Z : v));
+const station: StationData = {
+  ...model,
+  sheets: model.sheets.map((s) => ({
+    ...s,
+    points: s.points.map((v, i) => (i % 3 === 2 ? v + STATION_Z : v)),
+    walls: s.walls.map(moved),
+  })),
+  holes: model.holes.map(moved),
+  walks: [{ sheet: 1, points: moved([12, -3, 28, -3]) }],
+  signs: [
+    { ja: '試験口', en: 'Test Exit', x: 14, y: HALL_FLOOR + 2.3, z: STATION_Z, nx: 1, nz: 0, w: 2, h: 0.45, style: 'exit', arrow: 'up' },
+  ],
+  areas: model.areas.map((a) => ({ ...a, ring: moved(a.ring) })),
+};
+const PARAPET = parapet.map(([height, ...ring]) => [height, ...moved(ring)]);
+
+function stationModel(): Buffer {
+  const floor = emptyShape();
+  const ceiling = emptyShape();
+  const wall = emptyShape();
+  for (const { points, triangles, walls, wallFloors, headroom } of station.sheets) {
+    const corner = (i: number, up: number): Vec => [points[3 * i], points[3 * i + 1] + up, points[3 * i + 2]];
+    // two triangles of a sheet make a quad: 0 1 2, 0 2 3
+    for (let t = 0; t < triangles.length; t += 6) {
+      const [a, b, c, d] = [triangles[t], triangles[t + 1], triangles[t + 2], triangles[t + 5]];
+      quad(floor, [corner(d, 0), corner(c, 0), corner(b, 0), corner(a, 0)], [0, 1, 0], GREY);
+      if (points[3 * a + 1] + headroom > -0.4) continue;
+      quad(ceiling, [corner(a, headroom), corner(b, headroom), corner(c, headroom), corner(d, headroom)], [0, -1, 0], GREY);
+    }
+    walls.forEach((ring, w) => {
+      for (let i = 0; i + 3 < ring.length; i += 2) {
+        const [x0, z0, x1, z1] = ring.slice(i, i + 4);
+        const [y0, y1] = wallFloors[w].slice(i / 2, i / 2 + 2);
+        const face: Vec[] = [
+          [x0, y0, z0],
+          [x1, y1, z1],
+          [x1, y1 + headroom, z1],
+          [x0, y0 + headroom, z0],
+        ];
+        quad(wall, face, [0, 0, 1], GREY);
+        quad(wall, [...face].reverse(), [0, 0, -1], GREY);
+      }
+    });
+  }
+  return glb([
+    { name: 'station_floor_0_0', material: 'station_floor', ...floor },
+    { name: 'station_ceiling_0_0', material: 'station_ceiling', ...ceiling },
+    { name: 'station_wall_0_0', material: 'station_wall', ...wall },
+    part('stairwell_0_0', 'stairwell', (s) => {
+      for (const [height, x0, z0, , , x1, z1] of PARAPET) box(s, [x0, z0, x1, z1], 0, height, GREY);
+    }),
+  ]);
+}
+
 function place(id: string, x: number, z: number, height: number, spawn: Vec): Landmark {
   return { id, name: `Test ${id}`, nameJa: '試験', x, z, height, spawn };
 }
@@ -232,6 +290,7 @@ const world: WorldData = {
     place('shops', 0, -18, 12, [0, 4, 0]),
     place('block', -36, 8, 8, [-18, 8, Math.PI / 2]),
     place('tower', 47, 40, 95, [22, 40, -Math.PI / 2]),
+    { ...place('hall', 20, STATION_Z, 0, [24, STATION_Z, Math.PI / 2]), sheet: 1 },
   ],
   streets: [{ name: '試験通り', nameEn: 'Test Street', points: [-60, 4, 60, 4] }],
   areas: [{ name: 'Test Area', nameJa: '試験', x: 0, z: 0, r: 80 }],
@@ -258,7 +317,9 @@ export function writeFixtureWorld(dir: string): void {
   const footprints = BUILDINGS.map(([[x0, z0, x1, z1], height]) => [height, x0, z0, x1, z0, x1, z1, x0, z1]);
   const files = {
     'world.json': JSON.stringify(world),
-    'collision.json': JSON.stringify({ polygons: footprints }),
+    'collision.json': JSON.stringify({ polygons: [...footprints, ...PARAPET] }),
+    'station.json': JSON.stringify(station),
+    'station.glb': stationModel(),
     'city.glb': city(),
     'props.glb': props(),
     'character.glb': character(),

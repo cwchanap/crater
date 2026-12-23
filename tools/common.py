@@ -18,15 +18,20 @@ from area import BBOX, BOUNDS, ORIGIN, PLATEAU_WARDS, RAW
 # facade styles, as written into TEXCOORD_1 (see docs/design.md)
 # LIT is "lit trim": it glows in its own colour at night, TEXCOORD_0.x saying how strongly
 ROOF, GLASS, OFFICE, APARTMENT, SHOP, HOUSE, PLAIN, LIT = range(8)
+# m: the parapet round an open stairwell of the station, as it is drawn and as it stops people
+PARAPET_HEIGHT = 1.05
 
 _M_PER_LON = 111_320 * math.cos(math.radians(ORIGIN[1]))
 _M_PER_LAT = 110_950
 
 
+def project(lonlat: np.ndarray) -> np.ndarray:
+    """(longitude, latitude) rows as game (x east, z south) rows in metres."""
+    return np.column_stack(((lonlat[:, 0] - ORIGIN[0]) * _M_PER_LON, (ORIGIN[1] - lonlat[:, 1]) * _M_PER_LAT))
+
+
 def to_local(geom):
     """Project a lon/lat geometry to game coordinates (x east, z south) in metres."""
-    def project(c):
-        return np.column_stack(((c[:, 0] - ORIGIN[0]) * _M_PER_LON, (ORIGIN[1] - c[:, 1]) * _M_PER_LAT))
     return shapely.transform(shapely.force_2d(geom), project)
 
 

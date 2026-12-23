@@ -2,12 +2,15 @@ import { Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { CameraRig } from '../src/camera';
 import { CollisionWorld, CoverMask } from '../src/collision';
+import { Places } from '../src/places';
 
 const bounds = { minX: -100, maxX: 100, minZ: -100, maxZ: 100 };
 /** a long shopfront: its face is the plane x = 0, the street lies to the west of it */
 const street = new CollisionWorld([[10, 0, -50, 8, -50, 8, 50, 0, 50]], bounds);
 const sky = new CoverMask();
 const dt = 1 / 60;
+const places = new Places(street, { sheets: [], holes: [], walks: [], signs: [], areas: [] }, sky);
+const look = (rig: CameraRig, player: Vector3): void => rig.update(dt, player, 0, places.surroundings(null, player, 0));
 
 function lookingDown(): CameraRig {
   const rig = new CameraRig();
@@ -18,10 +21,10 @@ function lookingDown(): CameraRig {
 describe('camera beside a wall', () => {
   it('stays under the eaves, and goes where it likes in the open', () => {
     const rig = lookingDown();
-    rig.update(dt, new Vector3(-0.65, 0, 0), street, sky);
+    look(rig, new Vector3(-0.65, 0, 0));
     expect(rig.camera.position.y).toBeCloseTo(3.1, 2);
     rig.snap();
-    rig.update(dt, new Vector3(-5, 0, 0), street, sky);
+    look(rig, new Vector3(-5, 0, 0));
     expect(rig.camera.position.y).toBeCloseTo(1.6 + 5.5 * Math.sin(0.65), 2);
   });
 
@@ -29,7 +32,7 @@ describe('camera beside a wall', () => {
     const rig = lookingDown();
     const player = new Vector3(-5, 0, 0);
     const reach = (): number => {
-      rig.update(dt, player, street, sky);
+      look(rig, player);
       return rig.camera.position.distanceTo(new Vector3(player.x, 1.6, player.z));
     };
     let last = reach();

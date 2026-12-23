@@ -1,5 +1,6 @@
 /** Turns the loaded city model into the scene: materials per node and the deck footprint. */
 import { BufferGeometry, Group, Mesh, MeshLambertMaterial, PlaneGeometry, Vector3, type Material, type Texture } from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { CoverMask, type Bounds } from './collision';
 import { createBuildingMaterial, prepareBuildingGeometry } from './facade';
 import { createGroundMaterial, SURFACES, type Surface } from './ground';
@@ -27,6 +28,25 @@ export function addCover(mask: CoverMask, mesh: Mesh): void {
     // only faces looking down: low roofs and piers are not ceilings
     if ((b.x - a.x) * (c.z - a.z) > (c.x - a.x) * (b.z - a.z)) mask.addTriangle(a.x, a.z, b.x, b.z, c.x, c.z);
   }
+}
+
+/**
+ * A flat frame reaching `margin` beyond the bounds. Inside them the ground layers are complete, except where
+ * stairwells go down, which nothing may cover.
+ */
+export function earthFrame(bounds: Bounds, margin: number): BufferGeometry {
+  const { minX, maxX, minZ, maxZ } = bounds;
+  // subdivided because two kilometre-sized triangles lose enough depth precision near the camera to show through
+  const piece = (x0: number, z0: number, x1: number, z1: number): BufferGeometry =>
+    new PlaneGeometry(x1 - x0, z1 - z0, Math.ceil((x1 - x0) / 60), Math.ceil((z1 - z0) / 60))
+      .rotateX(-Math.PI / 2)
+      .translate((x0 + x1) / 2, 0, (z0 + z1) / 2);
+  return mergeGeometries([
+    piece(minX - margin, minZ - margin, maxX + margin, minZ),
+    piece(minX - margin, maxZ, maxX + margin, maxZ + margin),
+    piece(minX - margin, minZ, minX, maxZ),
+    piece(maxX, minZ, maxX + margin, maxZ),
+  ]);
 }
 
 export function buildCity(source: Group, bounds: Bounds, uniforms: SharedUniforms, words: Texture): City {
@@ -67,18 +87,13 @@ export function buildCity(source: Group, bounds: Bounds, uniforms: SharedUniform
   }
 
   // bare earth out to the haze, so the edge of the data is never a cliff into the sky
-  const margin = 2500;
   const soil = new MeshLambertMaterial({ color: 0x23252a, polygonOffset: true, polygonOffsetFactor: 4, polygonOffsetUnits: 16 });
   patchMaterial(soil, uniforms, {
     key: 'earth',
     after: { emissivemap_fragment: 'totalEmissiveRadiance += diffuseColor.rgb * NIGHT_FILL * uNight;' },
   });
-  // subdivided because two kilometre-sized triangles lose enough depth precision near the camera to show through the paving
-  const earth = new Mesh(
-    new PlaneGeometry(bounds.maxX - bounds.minX + margin * 2, bounds.maxZ - bounds.minZ + margin * 2, 100, 100).rotateX(-Math.PI / 2),
-    soil,
-  );
-  earth.position.set((bounds.minX + bounds.maxX) / 2, -0.08, (bounds.minZ + bounds.maxZ) / 2);
+  const earth = new Mesh(earthFrame(bounds, 2500), soil);
+  earth.position.y = -0.08;
   group.add(earth);
   return { group, ceiling };
 }
