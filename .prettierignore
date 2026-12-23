@@ -4,3 +4,6 @@ dist*/
 .dvc/
 bun.lock
 *.md
+e2e/.world/
+playwright-report/
+test-results/

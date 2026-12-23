@@ -204,14 +204,14 @@ test('draws the scene', async ({ page }) => {
   await enter(page);
   await page.evaluate(() => window.__crater.renderOnce());
   const { calls, triangles } = await stats(page);
-  expect(calls).toBeGreaterThan(20);
-  // high enough that a missing city, or missing people and street props, fails on either world
+  // the street props are few triangles but 3 draw calls of the fixture's 27
+  expect(calls).toBeGreaterThan(FIXTURE ? 25 : 20);
+  // a missing city, or missing people, fails here
   expect(triangles).toBeGreaterThan(FIXTURE ? 25_000 : 100_000);
 });
 
-test('says what went wrong when a file fails to load', async ({ context }) => {
-  // a page of its own: this one is meant to log errors
-  const page = await context.newPage();
+// `base`, not `test`: this page is meant to log errors
+base('says what went wrong when a file fails to load', async ({ page }) => {
   await page.route('**/city.glb', (route) => route.fulfill({ status: 404 }));
   await page.goto('./');
   await expect(page.locator('#status')).toContainText('city.glb: HTTP 404');
