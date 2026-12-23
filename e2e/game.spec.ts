@@ -295,7 +295,7 @@ test('draws the scene and its traffic', async ({ page }) => {
   await step(page, 10);
   await page.evaluate(() => window.__crater.renderOnce());
   const { calls, triangles, cars, carsDrawn, carsRescued } = await stats(page);
-  // the street props are few triangles but 2 draw calls of the fixture's 30 to 32, which depend on the cars in view
+  // the street props are few triangles but 6 draw calls of the fixture's 33 to 35, which depend on the cars in view
   expect(calls).toBeGreaterThan(FIXTURE ? 29 : 20);
   // a missing city, or missing people, fails here
   expect(triangles).toBeGreaterThan(FIXTURE ? 20_000 : 100_000);

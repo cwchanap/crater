@@ -171,6 +171,7 @@ describe('at a crossroads', () => {
         ],
         groups: [],
         signals: [],
+        pedSignals: [],
         crossings: [],
       },
       0,
@@ -200,6 +201,7 @@ describe('at a crossroads', () => {
         ],
         groups: [],
         signals: [],
+        pedSignals: [],
         crossings: [],
       },
       0,
@@ -229,6 +231,7 @@ describe('at a crossroads', () => {
       // red to t = 26
       groups: [[0, 1] as [number, number]],
       signals: [],
+      pedSignals: [],
       crossings: [],
     };
     const traffic = new Traffic(data, 0);
@@ -254,6 +257,7 @@ describe('at a crossroads', () => {
       ],
       groups: [[0, 1] as [number, number]],
       signals: [],
+      pedSignals: [],
       crossings: [],
     };
     const traffic = new Traffic(data, 0);
@@ -348,17 +352,24 @@ describe('crossings', () => {
     return new Traffic(data, 0, walks);
   };
 
-  it('with lights is for walking on while the cars have red, and long enough', () => {
+  it('with lights is for setting off on the walking figure, with time to get across', () => {
     const traffic = make(0);
-    const at = (time: number): boolean => {
+    const at = (time: number, duration = 5): boolean => {
       traffic.update(DT, time, AWAY);
-      return traffic.mayCross(0, 5);
+      return traffic.mayCross(0, duration);
     };
     expect(at(10)).toBe(false);
     expect(at(23.5)).toBe(false);
     expect(at(25)).toBe(true);
-    expect(at(46)).toBe(true);
+    expect(at(41.5)).toBe(true);
+    // blinking from t = 42, though there would still be time
+    expect(at(42.5)).toBe(false);
     expect(at(48)).toBe(false);
+    // the cars have green again at t = 52 + 0, so 20 s of walking must start by t = 31.5
+    expect(at(52 + 31, 20)).toBe(true);
+    expect(at(52 + 32, 20)).toBe(false);
+    // the longest that could ever be started still can, as soon as the figure shows
+    expect(at(104 + 24.02, 27.4)).toBe(true);
   });
 
   it('without lights waits for a car that would arrive in time, not for one that stands or is far off', () => {

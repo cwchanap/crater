@@ -62,6 +62,8 @@ export interface TrafficData {
   groups: [offset: number, phase: number][];
   /** The group each pole of props.signal shows, -1 for none. */
   signals: number[];
+  /** For each post of props.signal_ped, the group of the cars its crossing stops. */
+  pedSignals: number[];
   /** walk, from, to, group: four numbers each */
   crossings: number[];
 }
@@ -73,7 +75,7 @@ export interface WorldData {
   streets: Street[];
   areas: Area[];
   signs: Sign[];
-  props: Record<'tree' | 'lamp' | 'vending' | 'signal', number[]>;
+  props: Record<'tree' | 'lamp' | 'vending' | 'signal' | 'signal_ped', number[]>;
   walks: number[][];
   traffic: TrafficData;
 }

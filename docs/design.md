@@ -94,10 +94,10 @@ stairwell (its parapets are in `collision.json`), and a landmark below ground ca
   bounds, stairwells apart, has ground under it. Triangle budget for the file ~1.2 M, size budget ~8 MB.
 - `props.glb` — small instanced models modelled in Blender, one node each, origin at the base, facing +Z, vertex-coloured
   with plain materials; emissive parts use a material whose name starts with `glow_`: `tree_a` (zelkova), `tree_b`
-  (ginkgo), `lamp`, `vending`, `signal`, `person_a` .. `person_d`, `car_*` (see Traffic). A node `<name>_far` is a
-  light stand-in of the same silhouette and colour, for the trees and the vehicles: the game draws a tree in full only
-  within 55 m of the player, a vehicle within 60 m of the camera. On `vending`, `TEXCOORD_0.x` = 1 marks vertices that
-  keep their colour; the rest, its white shell, takes a colour per machine (trees get a slight tint of their own).
+  (ginkgo), `lamp`, `vending`, `signal`, `signal_ped`, `person_a` .. `person_d`, `car_*` (see Traffic). A node
+  `<name>_far` is a light stand-in of the same silhouette and colour, for the trees and the vehicles: the game draws a
+  tree in full only within 55 m of the player, a vehicle within 60 m of the camera. On `vending`, `TEXCOORD_0.x` = 1
+  marks vertices that keep their colour; the rest, its white shell, takes a colour per machine (trees get a slight tint of their own).
   Pedestrians carry `TEXCOORD_0` = (limb, clothing), whole numbers:
   limb 0 torso and head, 1 `arm_l`, 2 `arm_r`, 3 `leg_l`, 4 `leg_r`; clothing 0 keep the vertex colour, 1 top,
   2 trousers or skirt. Clothing 1 on a leg is a long coat's skirt, which follows that leg only part of the way. The
@@ -124,12 +124,13 @@ stairwell (its parapets are in `collision.json`), and a landmark below ground ca
         "areas": [{ "name","nameJa","x","z","r" }],                           // Kabukicho, Nishi-Shinjuku, ...
         "signs": [{ "t": text, "x","y","z","nx","nz", "w","h", "v": 0|1, "c": 0..7 }],
                  // centre, outward normal in xz, size in m; v=1 vertical blade sign projecting from the wall; c = palette index
-        "props": { "tree": [x,z,scale,...], "lamp": [x,z,yaw,...], "vending": [x,z,yaw,...], "signal": [x,z,yaw,...] },
+        "props": { "tree": [x,z,scale,...], "lamp": [x,z,yaw,...], "vending": [x,z,yaw,...],
+                   "signal": [x,z,yaw,...], "signal_ped": [x,z,yaw,...] },
         "walks": [[x,z,x,z,...], ...],                                         // open-air lines pedestrians can follow
         "traffic": { "lanes": [{ "p": [x,z,...], "v": m/s, "next": [lane, ...],
                                  "turn"?: -1|0|1, "group"?: g, "cross"?: [lane, ...], "yield"?: [lane, ...] }],
                      "groups": [[offset s, phase 0|1], ...],
-                     "signals": [g, ...],
+                     "signals": [g, ...], "pedSignals": [g, ...],
                      "crossings": [walk, from, to, g, ...] } }                 // see Traffic
 
   All spawn points, walks and props must be clear of collision polygons.
@@ -148,8 +149,10 @@ works out where a car can go (`tools/traffic.py`, with `roadgraph` for the netwo
   for oncoming traffic, a small road for a big one); never circular.
 - `group` on a lane that ends at a signal: the lights it obeys. A group is one direction of one junction, or all of
   one pedestrian crossing: it is green, amber and red on a fixed city-wide cycle, shifted by `offset` seconds and by
-  half a cycle in phase 1. The state is a pure function of time (`src/lights.ts`, in TypeScript for the cars and in
-  GLSL for the lamps), so nothing is stored.
+  half a cycle in phase 1. The state is a pure function of time (`src/lights.ts`, in TypeScript for the cars and
+  walkers and in GLSL for the lamps), so nothing is stored.
+- The pedestrian light of a crossing goes by the cars it stops: the green walking figure from 1 s after their red
+  begins, flashing (2 a second) from 10 s before their green, the red standing figure from 2 s before it until then.
 - A crosswalk is signalled if a signal is mapped within 30 m of it, or if it runs over a trunk or primary road with two
   lanes or more in a direction. A junction of streets is lit if a signal is mapped within 30 m, if both roads have two
   lanes or more in a direction, or if a signalled crosswalk is its own (less than 20 m of lane would be between them).
@@ -157,8 +160,16 @@ works out where a car can go (`tools/traffic.py`, with `roadgraph` for the netwo
   over it. If the same road has a lit junction within 150 m, the two are green together.
 - `signals`: the group each pole of `props.signal` shows, in the same order; -1 for one that belongs to no lights
   (steady green). Every lit stop line has a pole that faces it.
+- `pedSignals`: for each post of `props.signal_ped`, the group of the cars its crossing stops. A post stands on the
+  pavement at an end of a lit crossing, beside the crosswalk and facing back across the road, so that it is read from
+  the other side. The walk lines' crossings get theirs first (one post serves those that run side by side), then the
+  painted crosswalks just past a stop line that still have none. There is none where there is no room (a median is
+  painted as road), nor for a painted crosswalk whose cars do not all go by the same lights (`tools/scatter.py`;
+  `tools/check_world.py` counts how many crossings of either kind have one facing each end).
 - `crossings`: where a walk line runs over a carriageway: the walk's index, metres along it where the carriageway starts
-  and ends, and the group of the cars it stops (-1: none, look before you cross), four numbers each.
+  and ends, and the group of the cars it stops (-1: none, look before you cross), four numbers each. Two lit stretches
+  of one walk with the same timing and only a median between them (under 12 m) are one, so that nobody is left standing
+  on it (`tools/kerbs.py`).
 - Lanes only begin (no lane leads there) and end (`next` is empty) at the edge of the play area. The network is closed:
   a car that leaves comes back in at another edge.
 
@@ -166,12 +177,17 @@ works out where a car can go (`tools/traffic.py`, with `roadgraph` for the netwo
 `_far` stand-in, facing +Z, origin on the ground at the centre of the body. `TEXCOORD_0.x` is a whole number: on
 painted parts 0 for the body colour (tinted per car) and 1 for what keeps its own colour; on `glow_` parts 0 headlamps
 and lit signs, 1 tail lamps (brighter when braking), 2 left and 3 right indicators. On `signal` the glowing parts are
-0 green, 1 amber, 2 red, 3 the pedestrian's green and 4 red figure.
+0 green, 1 amber, 2 red; on `signal_ped` 3 the green walking and 4 the red standing figure, each with the lens behind
+it, which glows dimly in the same colour. The lit lamp of every signal also carries a halo (`props.ts`, one draw call for
+all of them) that does not show from behind. A vehicle signal's is at least a few pixels wide, so that its colour reads
+from 150 m and more, and fades out by about 320 m. A pedestrian signal's is for across the street: none within 9 m,
+where the figure reads by itself, gone by 140 m, and off in the dark half of a blink.
 
 In the game `traffic.ts` moves the whole city's fleet as plain numbers (car following, lights, giving way, stopping for
-the player and anyone on the road) and `vehicles.ts` draws what is in view. Pedestrians wait at the kerb for their
-light; where there is none they look first, and a car that has let people pass for a while gets its turn. Cars are solid
-to the player and stop for anyone in their way. No lane changes, parking or accidents.
+the player and anyone on the road) and `vehicles.ts` draws what is in view. Pedestrians set off only on the walking
+figure, and only with time to get across before the cars have green; where there is no light they look first, and a car
+that has let people pass for a while gets its turn. Cars are solid to the player and stop for anyone in their way. No
+lane changes, parking or accidents.
 
 ## Game (`src/`)
 

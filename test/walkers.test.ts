@@ -156,7 +156,7 @@ describe('pedestrians and cars', () => {
   const looking = { x: 0, z: 0, fx: 1, fz: 0, cosHalf: 0.5 };
   /** Runs both, and returns how long a car stood still at worst, the times one touched somebody and the crossings made. */
   const together = (walk: number[], crossings: number[], count: number): { stood: number; struck: number; crossed: number } => {
-    const road = { lanes: [lane([-90, 0, 90, 0])], groups: [], signals: [], crossings };
+    const road = { lanes: [lane([-90, 0, 90, 0])], groups: [], signals: [], pedSignals: [], crossings };
     const traffic = new Traffic(road, 5, [walk]);
     const walkers = new Walkers([walk], open, count, undefined, traffic);
     const since = traffic.cars.map(() => 0);

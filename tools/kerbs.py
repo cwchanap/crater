@@ -12,6 +12,9 @@ from streets import Road
 from traffic import Network
 from walks import CLEARANCE, MIN_LENGTH as MIN_WALK
 
+# m of walk between two stretches of one crossing at most: a median, painted like the road around it
+MEDIAN = 12.0
+
 
 def keep_to_the_kerb(walks: list, roads: list[Road], obstacles: list) -> list:
     """Some mapped pavements lie inside the carriageway as it is painted here: move those stretches of the walk
@@ -83,6 +86,19 @@ def crossings(network: Network, walks: list) -> list:
             if group is None:
                 group = _group_at(network, tree, pts, (start + end) / 2)
             out += [index, round(start, 2), round(end, 2), group]
+    return _over_medians(out, network.groups)
+
+
+def _over_medians(crossings: list, groups: list) -> list:
+    """Two lit stretches of a walk with the same timing and only a median between them become one crossing, so that
+    nobody is left standing mid-road when the walking figure goes."""
+    out = []
+    for walk, start, end, group in zip(*[iter(crossings)] * 4):
+        if (out and group >= 0 and out[-1] >= 0 and out[-4] == walk and groups[out[-1]] == groups[group]
+                and start - out[-2] < MEDIAN):
+            out[-2] = end
+        else:
+            out += [walk, start, end, group]
     return out
 
 

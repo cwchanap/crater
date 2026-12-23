@@ -1,10 +1,10 @@
-"""Street furniture positions: trees, lamps, vending machines and traffic signals."""
+"""Street furniture positions: trees, lamps, vending machines and traffic signals for cars and walkers."""
 import math
 
 import numpy as np
 import shapely
 
-from common import bounds_box, overture, rng
+from common import bounds_box, lines as line_parts, overture, rng
 from streets import MAJOR, Road
 
 MAX_TREES = 3900
@@ -15,6 +15,12 @@ BRUSH, SMALLEST = 0.4, 0.55
 MAX_LAMPS = 2400
 EXTRA_VENDING = 220
 CELL = 16.0  # must be at least the largest spacing asked for
+# the heights the head of a pedestrian signal (models.py) starts and ends at
+PED_LOW, PED_TOP = 2.3, 3.2
+# a shorter stretch only clips a corner of the road, and a walk that stops this far out in it goes nowhere
+SHORTEST, DEAD_END = 5.0, 3.0
+# m past a stop line that a painted crosswalk is still at it, and past a paint's end that the kerb is looked for
+AT_STOP, TO_KERB = 10.0, 25.0
 
 
 class Spots:
@@ -36,8 +42,12 @@ class Spots:
             for dj in (-1, 0, 1):
                 if any(math.hypot(x - a, z - b) < spacing for a, b in self.cells.get((i + di, j + dj), ())):
                     return False
-        self.cells.setdefault((i, j), []).append((x, z))
+        self.add(x, z)
         return True
+
+    def add(self, x: float, z: float) -> None:
+        """Something already standing there."""
+        self.cells.setdefault((int(x // CELL), int(z // CELL)), []).append((x, z))
 
 
 def _along(line, step: float, start: float):
@@ -231,3 +241,145 @@ def signals(obstacles, roads: list[Road], road_surface, stops: list[dict]) -> tu
                 if math.hypot(*(q - at)) <= 24.0 and add(q, u, 1.5, stop):
                     break
     return [v for signal in out for v in signal], groups
+
+
+def lit_crossings(walks: list, crossings: list, road) -> list[tuple]:
+    """(end, end, group) of each way the walk lines have over a road with lights, from kerb to kerb.
+
+    `crossings` is that of world.json and `road` the road surface."""
+    kerbs = road.boundary
+    shapely.prepare(road)
+    shapely.prepare(kerbs)
+    out = []
+    for walk, start, end, group in zip(*[iter(crossings)] * 4):
+        if group < 0:
+            continue
+        line = shapely.LineString(np.reshape(walks[walk], (-1, 2)))
+        ends = [(s, line.interpolate(s)) for s in (start, end)]
+        dead = any((s < 0.3 or s > line.length - 0.3) and road.intersects(p) and not kerbs.dwithin(p, DEAD_END)
+                   for s, p in ends)
+        if end - start >= SHORTEST and not dead:
+            out.append((*(np.array(p.coords[0]) for _, p in ends), group))
+    return out
+
+
+def _to_kerb(p, u, road):
+    """`p` moved along `u` until it is off the road; `p` itself where the road goes on and on."""
+    for s in np.arange(0.0, TO_KERB, 0.25):
+        if not road.contains(shapely.Point(p + u * s)):
+            return p + u * s
+    return p
+
+
+def painted_crossings(paint: list, road, traffic: dict) -> list[tuple]:
+    """(end, end, groups) of each painted crosswalk just past a lit stop line, from kerb to kerb.
+
+    `paint` are the crosswalks' centrelines and `traffic` that of world.json. `groups` are those of the stop lines
+    that the cars over the crosswalk come from, with None among them for cars that no light holds."""
+    lanes = traffic["lanes"]
+    ways = [shapely.LineString(np.reshape(lane["p"], (-1, 2))) for lane in lanes]
+    before = [[] for _ in lanes]
+    for i, lane in enumerate(lanes):
+        for j in lane["next"]:
+            before[j].append(i)
+
+    def stop_lines(i: int, t: float, reach: float = 60.0) -> list:
+        """(group, metres since its stop line) of the cars that go straight on to `t` metres along lane `i`."""
+        if "group" in lanes[i] and ways[i].length - t < 3.0:
+            return [(lanes[i]["group"], 0.0)]
+        if t >= reach or not before[i]:
+            return [(None, t)]
+        # those that turn give way to whoever is walking
+        return [(group, since + t) for k in before[i] if not lanes[k].get("turn")
+                for group, since in stop_lines(k, ways[k].length, reach - t)]
+
+    shapely.prepare(road)
+    tree = shapely.STRtree(ways)
+    seen, out = [], []
+    for part in (part for line in paint for part in line_parts(line.intersection(road))):
+        a, b = (np.array(part.coords[i]) for i in (0, -1))
+        if math.dist(a, b) < 1.0:
+            continue
+        u = (b - a) / np.linalg.norm(b - a)
+        a, b = _to_kerb(a, -u, road), _to_kerb(b, u, road)
+        if math.dist(a, b) < SHORTEST:
+            continue
+        # the halves of a dual carriageway, and crosswalks mapped twice, come out the same
+        if any(abs(u @ v) > 0.9 and math.dist((a + b) / 2, mid) < 4.0 for mid, v in seen):
+            continue
+        seen.append(((a + b) / 2, u))
+        over = shapely.LineString([a, b])
+        found = []
+        for i in tree.query(over, predicate="intersects"):
+            for x in shapely.get_coordinates(over.intersection(ways[i])):
+                t = ways[i].project(shapely.Point(x))
+                # cars that turn give way to whoever walks, except where they have not begun to
+                if lanes[i].get("turn") and t >= AT_STOP:
+                    continue
+                p, q = (np.array(ways[i].interpolate(max(t + d, 0.0)).coords[0]) for d in (-0.5, 0.5))
+                v = (q - p) / (np.linalg.norm(q - p) or 1.0)
+                if abs(u @ v) < 0.87:  # across it, not along
+                    found += stop_lines(int(i), t)
+        if any(group is not None and since < AT_STOP for group, since in found):
+            out.append((a, b, {group for group, _ in found}))
+    return out
+
+
+def ped_signals(obstacles, road_surface, traffic: dict, walks: list, paint: list, poles: list,
+                signs: list) -> tuple[list[float], list[int], int]:
+    """A pedestrian signal by both ends of every lit crossing, facing back across the road at whoever waits there:
+    first where the walk lines cross, then by the painted crosswalks that have none yet.
+
+    `traffic` is that of world.json, `paint` are the centrelines of the painted crosswalks, `poles` the vehicle signals
+    and `signs` what hangs on the walls, as in `trees`. Returns the posts, the group of the cars each one's crossing
+    stops, and the number of ends with no room for one."""
+    spots = Spots(obstacles)
+    for x, z in np.reshape(poles, (-1, 3))[:, :2]:
+        spots.add(x, z)
+    groups = traffic["groups"]
+    lines = shapely.STRtree([shapely.LineString(np.reshape(w, (-1, 2))) for w in walks])
+    crosswalks = shapely.STRtree(paint)
+    boards = shapely.STRtree([geom for geom, low, _ in signs if low < PED_TOP])
+    posts, skipped = [], 0
+    # beside the crosswalk (3.6 m wide) on either side and just behind the kerb, or else further off
+    tries = sorted((max(back, -2 * back) + abs(side) - 2.3, back, side)
+                   for back in np.arange(-2.0, 8.1, 0.25) for side in (2.3, -2.3, 2.8, -2.8, 3.5, -3.5, 4.5, -4.5, 6.0, -6.0))
+
+    def facing(end, far, reach: float) -> set:
+        """The timings shown by the posts by `end` that look towards `far`."""
+        u = (far - end) / np.linalg.norm(far - end)
+        return {tuple(groups[g]) for q, f, g in posts if math.dist(q, end) < reach and u @ f > 0.8}
+
+    def stand(end, far, group) -> bool:
+        u = (far - end) / np.linalg.norm(far - end)
+        for _, back, side in tries:
+            q = end - u * back + _left(u) * side
+            p = shapely.Point(q)
+            if (not road_surface.dwithin(p, 0.35)
+                    and not len(lines.query(p, predicate="dwithin", distance=0.6))
+                    and not len(crosswalks.query(p, predicate="dwithin", distance=2.1))
+                    and not len(boards.query(p, predicate="dwithin", distance=0.4))
+                    # nothing between it and the other kerb
+                    and not obstacles.intersects(shapely.LineString([q, far]))
+                    # nor may it say otherwise than a neighbour that looks the same way
+                    and facing(q, q + u, 8.0) <= {tuple(groups[group])}
+                    and spots.take(q[0], q[1], 0.35, 1.2)):
+                posts.append((q, u, group))
+                return True
+        return False
+
+    for a, b, group in lit_crossings(walks, traffic["crossings"], road_surface):
+        for end, far in ((a, b), (b, a)):
+            # walk lines often cross side by side: one post for each way will do there
+            if tuple(groups[group]) not in facing(end, far, 6.0) and not stand(end, far, group):
+                skipped += 1
+    for a, b, lights in painted_crossings(paint, road_surface, traffic):
+        timings = {None if g is None else tuple(groups[g]) for g in lights}
+        # one signal cannot speak for cars that go by different lights, nor contradict one that is there
+        if None in timings or len(timings | facing(a, b, 10.0) | facing(b, a, 10.0)) > 1:
+            continue
+        for end, far in ((a, b), (b, a)):
+            if not facing(end, far, 10.0) and not stand(end, far, min(lights)):
+                skipped += 1
+    flat = [round(float(v), n) for q, u, _ in posts for v, n in ((q[0], 1), (q[1], 1), (math.atan2(*u), 2))]
+    return flat, [group for _, _, group in posts], skipped

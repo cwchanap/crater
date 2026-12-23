@@ -82,14 +82,14 @@ def station_landmarks(sheets: list) -> list[dict]:
     return out
 
 
-def view_clearance(marks: list[dict], gate: dict):
+def view_clearance(marks: list[dict], gate: dict | None, width: float = 4.5):
     """Ground that street furniture leaves empty: behind and ahead of each spawn, and before the gate."""
-    keep = [shapely.Point(gate["x"], gate["z"]).buffer(13.0)]
+    keep = [shapely.Point(gate["x"], gate["z"]).buffer(13.0)] if gate else []
     for mark in marks:
         x, z, yaw = mark["spawn"]
         ux, uz = -math.sin(yaw), -math.cos(yaw)
         # the camera stands a few metres behind the player and looks on past the first dozen metres ahead
-        keep.append(shapely.LineString([(x - ux * 7.0, z - uz * 7.0), (x + ux * 14.0, z + uz * 14.0)]).buffer(4.5))
+        keep.append(shapely.LineString([(x - ux * 7.0, z - uz * 7.0), (x + ux * 14.0, z + uz * 14.0)]).buffer(width))
     return shapely.union_all(keep)
 
 

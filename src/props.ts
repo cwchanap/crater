@@ -1,5 +1,7 @@
 /** Instanced street furniture from props.glb, split into spatial chunks so far ones cost nothing. */
 import {
+  AdditiveBlending,
+  Box3,
   BufferAttribute,
   BufferGeometry,
   Color,
@@ -17,10 +19,11 @@ import {
   Points,
   Quaternion,
   ShaderMaterial,
+  Vector2,
   Vector3,
 } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { SIGNAL_GLSL } from './lights';
+import { BLINK_HZ, DONT_WALK, SIGNAL_GLSL, WALK } from './lights';
 import { mulberry32 } from './math';
 import { patchMaterial, type SharedUniforms } from './shading';
 import type { TrafficData, WorldData } from './world';
@@ -124,9 +127,18 @@ function glowMaterial(uniforms: SharedUniforms, day: number, night: number): Mes
   return material;
 }
 
+/** The lamp (TEXCOORD_0.x) lit on a pedestrian signal, -1 in the dark half of a blink. */
+const PED_LAMP_GLSL = /* glsl */ `
+int pedLamp(float time, float offset, float phase) {
+  int walk = pedState(time, offset, phase);
+  return walk == ${DONT_WALK} ? 4 : walk == ${WALK} || fract(time * ${BLINK_HZ.toFixed(1)}) < 0.5 ? 3 : -1;
+}
+`;
+
 /**
- * A signal's lamps, lit by its group and the time (lights.ts). TEXCOORD_0.x says which: 0 green, 1 amber, 2 red,
- * 3 the pedestrian's green and 4 red figure.
+ * A signal's lamps, lit by its group and the time (lights.ts). TEXCOORD_0.x says which: 0 green, 1 amber, 2 red on
+ * a vehicle signal, 3 the walking and 4 the standing figure on a pedestrian one, whose group is that of the cars it
+ * stops.
  */
 function signalMaterial(uniforms: SharedUniforms): MeshBasicMaterial {
   const material = new MeshBasicMaterial({ vertexColors: true });
@@ -137,12 +149,12 @@ function signalMaterial(uniforms: SharedUniforms): MeshBasicMaterial {
       uniform float uTime;
       varying float vLit;
       ${SIGNAL_GLSL}
+      ${PED_LAMP_GLSL}
     `,
     vertex: /* glsl */ `
       int light = aGroup.y < 0.0 ? 0 : signalState(uTime, aGroup.x, aGroup.y);
       int lamp = int(uv.x + 0.5);
-      // the walkers a pedestrian head faces go beside the cars of its group, on their green
-      vLit = (lamp < 3 ? lamp == light : (lamp == 3) == (light == 0)) ? 1.0 : 0.0;
+      vLit = lamp == (lamp < 3 ? light : pedLamp(uTime, aGroup.x, aGroup.y)) ? 1.0 : 0.0;
     `,
     fragmentPars: 'varying float vLit;',
     // an unlit lamp is dim dark glass
@@ -153,6 +165,111 @@ function signalMaterial(uniforms: SharedUniforms): MeshBasicMaterial {
   return material;
 }
 
+/**
+ * A glow round the lit lamp of every signal, so that the lights catch the eye: one draw call for all of them. The
+ * lamps' places and colours are the models' (TEXCOORD_0.x, as for signalMaterial). A vehicle signal's carries down
+ * the avenue; a pedestrian one's is for across the street, and leaves the figure alone up close.
+ */
+function createHalos(models: Object3D, signals: Placement[], posts: Placement[], uniforms: SharedUniforms): Points | null {
+  const lamps = [0, 1, 2, 3, 4].map(() => ({ box: new Box3(), colour: new Color(0, 0, 0) }));
+  const vertex = new Vector3();
+  const shade = new Color();
+  for (const name of ['signal', 'signal_ped']) {
+    const node = models.getObjectByName(name);
+    const glow = node && flattenModel(node).glow;
+    const uv = glow?.getAttribute('uv');
+    if (!glow || !uv) continue;
+    for (let i = 0; i < uv.count; i++) {
+      const lamp = lamps[Math.round(uv.getX(i))];
+      if (!lamp) continue;
+      lamp.box.expandByPoint(vertex.fromBufferAttribute(glow.getAttribute('position'), i));
+      // the brightest: a pedestrian lens glows dimly behind its figure
+      shade.fromBufferAttribute(glow.getAttribute('color'), i);
+      lamp.colour.setRGB(Math.max(lamp.colour.r, shade.r), Math.max(lamp.colour.g, shade.g), Math.max(lamp.colour.b, shade.b));
+    }
+  }
+  const heads = [...signals, ...posts];
+  if (!heads.length || lamps.some((l) => l.box.isEmpty())) return null;
+
+  const geometry = new BufferGeometry();
+  const attribute = (name: string, size: number, of: (p: Placement, i: number) => number[]): void => {
+    geometry.setAttribute(name, new BufferAttribute(new Float32Array(heads.flatMap(of)), size));
+  };
+  attribute('position', 3, (p) => [p.x, 0, p.z]);
+  attribute('aYaw', 1, (p) => [p.yaw]);
+  attribute('aGroup', 2, (p) => p.group!);
+  attribute('aPed', 1, (_, i) => [i < signals.length ? 0 : 1]);
+  const material = new ShaderMaterial({
+    uniforms: {
+      uNight: uniforms.uNight,
+      uTime: uniforms.uTime,
+      // the middle of each lamp's face
+      uLamp: { value: lamps.map((l) => l.box.getCenter(new Vector3()).setZ(l.box.max.z)) },
+      uColour: { value: lamps.map((l) => l.colour) },
+      // of the picture, in pixels
+      uHeight: { value: 720 },
+    },
+    transparent: true,
+    depthWrite: false,
+    blending: AdditiveBlending,
+    vertexShader: /* glsl */ `
+      attribute float aYaw;
+      attribute float aPed;
+      attribute vec2 aGroup;
+      uniform float uNight;
+      uniform float uTime;
+      uniform float uHeight;
+      uniform vec3 uLamp[5];
+      uniform vec3 uColour[5];
+      varying vec4 vHalo;
+      varying float vLens;
+      ${SIGNAL_GLSL}
+      ${PED_LAMP_GLSL}
+      void main() {
+        bool ped = aPed > 0.5;
+        int lit = ped ? pedLamp(uTime, aGroup.x, aGroup.y) : aGroup.y < 0.0 ? 0 : signalState(uTime, aGroup.x, aGroup.y);
+        vec3 lamp = uLamp[max(lit, 0)];
+        vec3 facing = vec3(sin(aYaw), 0.0, cos(aYaw));
+        vec3 at = position + vec3(facing.z * lamp.x + facing.x * lamp.z, lamp.y, facing.z * lamp.z - facing.x * lamp.x);
+        vec3 toEye = cameraPosition - at;
+        float away = length(toEye);
+        // the lamps are hooded: nothing from the side or behind, nor in the dark half of a blink
+        float seen = lit < 0 ? 0.0 : smoothstep(0.2, 0.6, dot(facing, toEye / away));
+        seen *= 1.0 - (ped ? smoothstep(90.0, 140.0, away) : smoothstep(220.0, 320.0, away));
+        // drawn a little towards the eye, clear of the lamp's own hood
+        vec4 view = viewMatrix * vec4(at + toEye / away * 0.6, 1.0);
+        gl_Position = seen > 0.0 ? projectionMatrix * view : vec4(2.0, 2.0, 2.0, 1.0);
+        float lampPixels = (ped ? 0.36 : 0.31) * uHeight * projectionMatrix[1][1] / (-2.0 * view.z);
+        // never less than a few pixels
+        gl_PointSize = clamp(lampPixels * (ped ? 3.5 : 3.0), uHeight / 100.0, uHeight / (ped ? 30.0 : 16.0));
+        // faint up close, where the lamp itself reads; a walker's none at all, so that the figure stays clear
+        float strength = ped ? smoothstep(9.0, 18.0, away) * mix(0.4, 0.9, smoothstep(18.0, 40.0, away))
+                             : mix(0.2, 1.0, smoothstep(12.0, 80.0, away));
+        // a walker's stays low enough to keep its colour; the eye takes red for darker than green
+        float glare = ped ? mix(1.0, 1.3, uNight) * (lit == 4 ? 1.7 : 1.0) : mix(0.9, 2.5, uNight);
+        vHalo = vec4(uColour[max(lit, 0)] * glare, seen * strength * mix(0.7, 1.0, uNight));
+        vLens = ped ? 0.5 * lampPixels / gl_PointSize : 0.0;
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      varying vec4 vHalo;
+      varying float vLens;
+      void main() {
+        float r = length(gl_PointCoord - 0.5);
+        float fall = max(1.0 - 2.0 * r, 0.0);
+        float hole = vLens > 0.0 ? mix(0.3, 1.0, smoothstep(0.5 * vLens, 1.5 * vLens, r)) : 1.0;
+        gl_FragColor = vec4(vHalo.rgb, fall * (vLens > 0.0 ? fall : sqrt(fall)) * vHalo.a * hole);
+      }
+    `,
+  });
+  const halos = new Points(geometry, material);
+  // the lamps are metres from the points that place them
+  halos.frustumCulled = false;
+  const size = new Vector2();
+  halos.onBeforeRender = (renderer) => void (material.uniforms.uHeight.value = renderer.getDrawingBufferSize(size).y);
+  return halos;
+}
+
 export class Props {
   readonly group = new Group();
   private readonly chunks: Chunk[] = [];
@@ -160,7 +277,12 @@ export class Props {
   private readonly closeups: InstancedMesh[] = [];
   private readonly seenFrom = { x: Infinity, z: Infinity };
 
-  constructor(models: Object3D, data: WorldData['props'], uniforms: SharedUniforms, traffic: Pick<TrafficData, 'groups' | 'signals'>) {
+  constructor(
+    models: Object3D,
+    data: WorldData['props'],
+    uniforms: SharedUniforms,
+    traffic: Pick<TrafficData, 'groups' | 'signals' | 'pedSignals'>,
+  ) {
     const lit = new MeshLambertMaterial({ vertexColors: true });
     patchMaterial(lit, uniforms, {
       key: 'prop',
@@ -204,15 +326,20 @@ export class Props {
 
     const shell = (): Color => SHELLS[Math.floor(shade() * SHELLS.length)];
 
-    const signals = oriented(data.signal);
-    signals.forEach((p, i) => (p.group = traffic.groups[traffic.signals[i]] ?? [0, -1]));
+    /** Signals of either kind, each with the lights of its group in `groups`. */
+    const wired = (flat: number[], groups: number[]): Placement[] =>
+      oriented(flat).map((p, i) => ({ ...p, group: traffic.groups[groups[i]] ?? [0, -1] }));
+    const signals = wired(data.signal, traffic.signals);
+    const posts = wired(data.signal_ped, traffic.pedSignals);
 
     const kinds: [string, Placement[], number, MeshBasicMaterial][] = [
       ['tree_a', trees.tree_a, 420, bright],
       ['tree_b', trees.tree_b, 420, bright],
       ['lamp', oriented(data.lamp), 420, bright],
       ['vending', oriented(data.vending, shell), 220, shelves],
-      ['signal', signals, 320, signal],
+      // by the chunk's middle, which may be 155 m from a signal in it: far enough that no halo glows on its own
+      ['signal', signals, 480, signal],
+      ['signal_ped', posts, 320, signal],
     ];
 
     const rotation = new Quaternion();
@@ -281,6 +408,9 @@ export class Props {
         this.chunks.push({ x: (i + 0.5) * CHUNK, z: (j + 0.5) * CHUNK, range, meshes });
       }
     }
+
+    const halos = createHalos(models, signals, posts, uniforms);
+    if (halos) this.group.add(halos);
   }
 
   update(x: number, z: number): void {
