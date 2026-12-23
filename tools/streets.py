@@ -152,16 +152,16 @@ def ground_layers(road, deck, buildings, passage) -> dict:
     return {"road": road, "path": path, "park": park, "water": water, "concourse": concourse, "sidewalk": sidewalk}
 
 
-def partition(layers: dict, tile: float) -> dict:
+def partition(layers: dict, tile: float, holes) -> dict:
     """The ground layers re-cut into polygons that share every edge and vertex, so no crack can show between them.
 
     All boundaries and the `tile` lines (tiles are kind to triangulation and culling) are noded together on the
-    vertex grid; each face of that drawing then goes to one layer.
+    vertex grid; each face of that drawing then goes to one layer, or to none inside the `holes`.
     """
     x0, z0, x1, z1 = BOUNDS
     cuts = [shapely.LineString([(x, z0), (x, z1)]) for x in np.arange(x0 + tile, x1, tile)]
     cuts += [shapely.LineString([(x0, z), (x1, z)]) for z in np.arange(z0 + tile, z1, tile)]
-    edges = [part.boundary for geom in layers.values() for part in polygons(geom)]  # a layer may be a mixed collection
+    edges = [part.boundary for geom in [*layers.values(), holes] for part in polygons(geom)]  # a layer may be a mixed collection
     noded = shapely.union_all(edges + cuts, grid_size=GRID)
     faces = shapely.get_parts(shapely.polygonize(shapely.get_parts(noded)))
     inside = shapely.point_on_surface(faces)
@@ -169,6 +169,8 @@ def partition(layers: dict, tile: float) -> dict:
     for name in reversed(LAYER_ORDER):
         shapely.prepare(layers[name])
         owner[shapely.contains(layers[name], inside)] = name
+    shapely.prepare(holes)
+    owner[shapely.contains(holes, inside)] = None
     return {name: faces[owner == name].tolist() for name in layers}
 
 

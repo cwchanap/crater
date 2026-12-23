@@ -11,19 +11,22 @@ import maps
 import monuments
 import places
 import scatter
+import station
 import streets
 import traffic
 import walks
 from area import BOUNDS, OUT, WORK
-from common import PLAIN, polygons, rings, write_atomic, write_json
+from common import PARAPET_HEIGHT, PLAIN, polygons, rings, write_atomic, write_json
 from grid import WalkGrid
-from shinjuku import GATE, PASSAGE
+from shinjuku import GATE, PASSAGE, STATION_CUTS
 
 TILE = 200.0
 SIMPLIFY = 0.3
 PARAPET = 0.35
 # collision height of pond water: stops people, but not the camera
 WATER_HEIGHT = 0.1
+# of the frame over a stairwell's entrance
+FRAME_HEIGHT = 3.2
 
 
 def log(message: str) -> None:
@@ -70,6 +73,12 @@ def without_holes(geom) -> list:
 
 
 def main() -> None:
+    under = station.build()
+    station.write(under)
+    log(f"station: {len(under.sheets)} sheets, {len(under.exits)} ways out")
+    holes = shapely.union_all(under.holes)
+    aprons = shapely.union_all(under.aprons)
+    cut = shapely.union_all([PASSAGE, *STATION_CUTS])
     solids, hand = buildings.load_solids()
     roads = streets.vehicle_roads()
     log(f"{len(solids)} solids, {len(roads)} road pieces")
@@ -80,7 +89,7 @@ def main() -> None:
     rails = streets.rail_lines()
     deck = streets.deck_area(rails)
     solids = buildings.place_on_deck(solids, deck)
-    solids = simplified(buildings.cut_passage(solids))
+    solids = simplified(buildings.cut_passage(solids, shapely.union_all([cut, aprons, holes.buffer(0.5, join_style="mitre")])))
     log(f"{len(solids)} solids after streets, deck and passage")
 
     cocoon, cocoon_plan = monuments.cocoon(hand["cocoon"])
@@ -91,13 +100,13 @@ def main() -> None:
     footprint = shapely.union(buildings.ground_union(solids), shapely.union_all([g for g, _ in standing]))
 
     road = streets.road_area(roads)
-    layers = streets.ground_layers(road, deck, footprint, PASSAGE)
-    ground = streets.partition(layers, TILE)
+    layers = streets.ground_layers(road, deck, footprint, cut)
+    ground = streets.partition(layers, TILE, holes)
     log("ground layers")
     paint = streets.markings(roads, layers["road"])
     gate = guide.ichibangai_gate(footprint)
     gate_blocks = monuments.gate_posts(gate, 1.0)
-    keep_clear = shapely.union_all([PASSAGE, *gate_blocks])
+    keep_clear = shapely.union_all([cut, holes.buffer(1.0), aprons, *gate_blocks])
     pillars = streets.columns(deck, layers["road"], footprint, keep_clear)
     gyoen_gate, gyoen_solids = monuments.gyoen_gate(footprint)
     log(f"{len(paint)} markings, {len(pillars)} deck columns")
@@ -109,8 +118,11 @@ def main() -> None:
     collision += [(post, 7.0) for post in gate_blocks]
     collision += [(piece, WATER_HEIGHT) for pond in polygons(layers["water"], 1.0)
                   for piece in without_holes(pond.simplify(0.35))]
-    obstacles = [g for g, _ in collision]
-    obstacle_union = shapely.union(footprint, shapely.union_all(obstacles[len(ground_solids):] + [shrine_eaves]))
+    # nobody walks or plants anything on a stairwell; its parapets are thin, and go into collision.json as they are
+    fences = [(p, PARAPET_HEIGHT) for p in under.parapets]
+    obstacles = [g for g, _ in collision + fences] + under.holes
+    obstacle_union = shapely.union_all([footprint, *obstacles[len(ground_solids):], shrine_eaves,
+                                        holes.buffer(1.0, join_style="mitre"), aprons])
 
     walk_lines = kerbs.keep_to_the_kerb(walks.build_walks(roads, obstacles), roads, obstacles)
     log(f"{len(walk_lines)} walk lines")
@@ -129,6 +141,7 @@ def main() -> None:
     # everything a sign could stick into: courtyards count as filled, as in collision.json; roofs may carry a parapet
     in_the_way = [(shapely.Polygon(s["geom"].exterior), s["y0"], s["y1"] + 0.9) for s in solids]
     in_the_way += [(g, 0.0, h) for g, h in collision[len(ground_solids):] if h > WATER_HEIGHT]
+    in_the_way += [(hole, 0.0, FRAME_HEIGHT) for hole in under.holes]
     in_the_way += [(slab, streets.DECK_UNDER, streets.DECK_TOP + 1.1) for slab in polygons(deck)]
     # the gate's sign panel spans from post to post
     in_the_way.append((shapely.LineString([post.centroid for post in gate_blocks]).buffer(0.6), 5.5, 11.5))
@@ -139,10 +152,11 @@ def main() -> None:
     grid = WalkGrid(obstacles)
     marks = guide.landmarks(grid, layers["road"], gate)
     obstacle_union = shapely.union(obstacle_union, guide.view_clearance(marks, gate))
+    marks += guide.station_landmarks(under.sheets)
     park = layers["park"]
     paths = shapely.union(layers["path"], shapely.union_all([shapely.LineString(np.reshape(w, (-1, 2))).buffer(0.6)
                                                              for w in walk_lines]))
-    surfaces = shapely.union_all([layers["road"], layers["water"], layers["path"], PASSAGE])
+    surfaces = shapely.union_all([layers["road"], layers["water"], layers["path"], cut])
     poles, pole_groups = scatter.signals(obstacle_union, roads, layers["road"], network.approaches)
     props = {
         "tree": scatter.trees(shapely.union(obstacle_union, deck), roads, surfaces, park, paths,
@@ -184,7 +198,7 @@ def main() -> None:
     })
     write_json(OUT / "collision.json", {"polygons": [
         [round(float(h), 1), *np.round(np.asarray(g.exterior.coords)[:-1], 1).ravel().tolist()]
-        for g, h in ((g.simplify(0.35), h) for g, h in collision)]})
+        for g, h in [(g.simplify(0.35), h) for g, h in collision] + fences]})
     write_json(OUT / "world.json", world)
     write_atomic(OUT / "glow.png", maps.glow(props["lamp"], signs, edges, layers["concourse"], buildings.in_nightlife))
     footprints = [(sol["geom"], sol["y1"]) for sol in ground_solids] + standing

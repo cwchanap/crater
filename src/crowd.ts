@@ -14,11 +14,11 @@ import {
   ShaderMaterial,
   Vector3,
 } from 'three';
-import type { CollisionWorld, Point } from './collision';
+import type { Point } from './collision';
 import { clamp, mulberry32 } from './math';
 import { flattenModel } from './props';
-import { patchMaterial, type SharedUniforms } from './shading';
-import { Walkers, type Road, type Viewer } from './walkers';
+import { patchMaterial, ROOM_GLSL, type SharedUniforms } from './shading';
+import { Walkers, type Obstacles, type Road, type Viewer } from './walkers';
 
 const VARIANTS = ['person_a', 'person_b', 'person_c', 'person_d'];
 /** Coats and tops: mostly Tokyo's blacks, navies and beiges with the odd bright one. */
@@ -88,6 +88,12 @@ function blobMesh(count: number): InstancedMesh {
   return mesh;
 }
 
+/** For a crowd below ground: the floor under each walk line, and the colour of the lamps overhead. */
+export interface Below {
+  floor(walk: number[], x: number, z: number): number;
+  room: { value: Color };
+}
+
 export class Crowd {
   readonly group = new Group();
   readonly walkers: Walkers;
@@ -97,18 +103,21 @@ export class Crowd {
   private readonly trousers: InstancedBufferAttribute[] = [];
   private readonly blobs: InstancedMesh;
   private readonly random = mulberry32(2024);
+  private readonly below?: Below;
 
   constructor(
     models: Object3D,
     walks: readonly number[][],
-    collision: CollisionWorld,
+    collision: Obstacles | ((walk: number[]) => Obstacles),
     uniforms: SharedUniforms,
     count: number,
-    road?: Road,
+    /** The traffic of a crowd in the street, or what is below ground for one that is there. */
+    { road, below }: { road?: Road; below?: Below },
   ) {
-    const material = new MeshLambertMaterial({ vertexColors: true });
-    patchMaterial(material, uniforms, {
-      key: 'pedestrian',
+    this.below = below;
+    const material = new MeshLambertMaterial({ vertexColors: true, fog: !below });
+    patchMaterial(material, below ? { ...uniforms, uRoom: below.room } : uniforms, {
+      key: below ? 'pedestrian-room' : 'pedestrian',
       // aRig is props.glb's (limb, clothing): limbs 1-2 are the arms and 3-4 the legs, clothing 1 is
       // the top and 2 the trousers, 0 keeps the model's colour. The joint heights are tools/people.py's.
       vertexPars: /* glsl */ `
@@ -140,13 +149,14 @@ export class Crowd {
         }
         transformed.y += abs(cos(aGait.x)) * 0.06 * aGait.y;
       `,
-      fragmentPars: 'varying float vShown;',
+      fragmentPars: `varying float vShown;${below ? ROOM_GLSL : ''}`,
       after: {
         // a screen-door fade needs no sorting
         clipping_planes_fragment: 'if (hash21(gl_FragCoord.xy) >= vShown) discard;',
         emissivemap_fragment: /* glsl */ `
           totalEmissiveRadiance += diffuseColor.rgb * lifted(glowAt(vWorld.xz) * 2.0 + 0.08, 1.3) * uNight;
         `,
+        ...(below && { envmap_fragment: 'outgoingLight = roomLit(diffuseColor.rgb);' }),
       },
     });
 
@@ -200,7 +210,8 @@ export class Crowd {
     attribute.needsUpdate = true;
   }
 
-  update(dt: number, view: Viewer, player: Vector3, firstPerson: boolean): void {
+  /** `ground` is the floor under the player, whose shadow blob this crowd then draws; null leaves it to another. */
+  update(dt: number, view: Viewer, player: Vector3, firstPerson: boolean, ground: number | null = 0): void {
     this.walkers.update(dt, view, player);
     const variants = this.meshes.length;
     const matrix = new Matrix4();
@@ -213,20 +224,22 @@ export class Crowd {
       const variant = index % variants;
       const slot = Math.floor(index / variants);
       let shown = 0;
+      let floor = 0;
       if (w.walk) {
+        floor = this.below?.floor(w.walk, w.x, w.z) ?? 0;
         shown = visibility(w.x, w.z, view, player, firstPerson);
         this.gaits[variant].setXYZ(slot, w.phase, 0.55 * clamp((w.speed * w.pace) / 1.2, 0, 1), shown);
         rotation.setFromAxisAngle(up, w.yaw + Math.PI);
       }
       // a zero scale also takes away the shadow of someone faded right out
       const drawn = shown > 0.02 ? w.size : 0;
-      this.meshes[variant].setMatrixAt(slot, matrix.compose(at.set(w.x, 0, w.z), rotation, scale.setScalar(drawn)));
+      this.meshes[variant].setMatrixAt(slot, matrix.compose(at.set(w.x, floor, w.z), rotation, scale.setScalar(drawn)));
       const blob = drawn * shown * DRAW_RADIUS * 3;
-      this.blobs.setMatrixAt(index, matrix.compose(at.set(w.x, 0.07, w.z), rotation.identity(), scale.set(blob, 1, blob)));
+      this.blobs.setMatrixAt(index, matrix.compose(at.set(w.x, floor + 0.07, w.z), rotation.identity(), scale.set(blob, 1, blob)));
     });
 
-    at.set(player.x, 0.07, player.z);
-    const size = firstPerson ? 0 : DRAW_RADIUS * 3.4 * Math.max(0.5, 1 - player.y * 0.5);
+    at.set(player.x, (ground ?? 0) + 0.07, player.z);
+    const size = firstPerson || ground === null ? 0 : DRAW_RADIUS * 3.4 * Math.max(0.5, 1 - (player.y - ground) * 0.5);
     this.blobs.setMatrixAt(this.walkers.list.length, matrix.compose(at, rotation.identity(), scale.set(size, 1, size)));
     this.blobs.instanceMatrix.needsUpdate = true;
     for (let v = 0; v < variants; v++) {

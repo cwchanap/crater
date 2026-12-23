@@ -1,7 +1,7 @@
-// Meshopt-compress city.glb. Usage: bun compress.mjs in.glb out.glb
+// Meshopt-compress city.glb or station.glb. Usage: bun compress.mjs in.glb out.glb
 //
-// The building chunks lose their normals: the game shades them flat. Only their positions, the other normals and the
-// colours are quantised. UVs stay float32 (metres up to hundreds
+// The building chunks lose their normals: the game shades them flat. Only their positions, those of the station's
+// tiles, the other normals and the colours are quantised. UVs stay float32 (metres up to hundreds
 // and style + seed must survive exactly), and ground positions stay float32 so the 2 cm layering survives.
 import { NodeIO } from '@gltf-transform/core';
 import { ALL_EXTENSIONS, EXTMeshoptCompression, KHRMeshQuantization } from '@gltf-transform/extensions';
@@ -17,7 +17,7 @@ const document = await io.read(input);
 const chunks = document
   .getRoot()
   .listNodes()
-  .filter((node) => node.getName().startsWith('buildings_'));
+  .filter((node) => /^(buildings|station|stairwell)_/.test(node.getName()));
 for (const node of chunks) for (const primitive of node.getMesh().listPrimitives()) primitive.setAttribute('NORMAL', null);
 
 await document.transform(

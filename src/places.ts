@@ -1,0 +1,355 @@
+/**
+ * Where the player can be: the street, or one sheet of the station (docs/station.md). The place gives collision,
+ * floor height and what the camera may do there, and walking alone decides which place it is.
+ */
+import type { Surroundings } from './camera';
+import { CollisionWorld, CoverMask, type Bounds, type Levels, type Point } from './collision';
+import { clamp } from './math';
+import type { SheetData, StationArea, StationData } from './world';
+
+/** A position and the sheet it is on; null is the street, whose floor is 0. */
+export interface Spot extends Point {
+  sheet: number | null;
+}
+
+/**
+ * Floors this far apart are a step: walking takes you from one to the other. It is more than the 0.45 m at which
+ * tools/station_floor.py joins the survey's floors, to cover the slope across a seam between two sheets.
+ */
+const STEP = 0.6;
+/** The hairline gap a sheet's triangles are forgiven, and the widest seam between two places. */
+const HAIR = 0.15;
+const SEAM = 0.5;
+/** Walls are lines in station.json: this is half the thickness they are given. */
+const HALF_WALL = 0.05;
+/**
+ * A wall stops those whose floor is this near the one it stands on, so that a flight passing over or under it goes
+ * free. A long sloping wall is cut into lengths that climb at most RUN.
+ */
+const WALL_REACH = 1;
+const RUN = 0.4;
+/** m: no closed outline wider than this is a pillar. */
+const PILLAR = 4;
+/** Higher than anything, so a wall blocks at every depth. */
+const WALL_HEIGHT = 100;
+/** The camera stays this far under a ceiling: on a stair the drawn one dips a little below the sheet's headroom. */
+const UNDER = 0.4;
+/** The drawn steps of a stair stand up to this far over the floor walked on. */
+const TREADS = 0.35;
+/** No ceiling of the station comes nearer the street than this (CEILING_MAX in tools/station_mesh.py). */
+const UNDER_STREET = -0.4;
+/** The camera's height below the rail deck and overhangs outdoors. */
+const LOW_CEILING = 4.45;
+/** What the camera does outdoors and deep below ground, with a blend between over the first DEPTH metres. */
+const OUTDOORS = { reach: 18, pivot: 1.6, shoulder: 0.55 };
+const INDOORS = { reach: 3.6, pivot: 1.45, shoulder: 0.3 };
+const DEPTH = 2.5;
+/** m: the cells of a sheet's triangle index. */
+const CELL = 4;
+
+export function inRing(ring: readonly number[], x: number, z: number): boolean {
+  let inside = false;
+  for (let i = 0, j = ring.length - 2; i < ring.length; j = i, i += 2) {
+    const zi = ring[i + 1];
+    const zj = ring[j + 1];
+    if (zi > z !== zj > z && x < ((ring[j] - ring[i]) * (z - zi)) / (zj - zi) + ring[i]) inside = !inside;
+  }
+  return inside;
+}
+
+/**
+ * The wall outlines of a sheet, standing on the heights of `floors`: each segment as a thin footprint, long enough to
+ * close the corners. A small closed outline is a pillar, and solid all through: nobody may be put down inside one.
+ */
+export function wallWorld(walls: readonly (readonly number[])[], floors: readonly (readonly number[])[], bounds: Bounds): CollisionWorld {
+  const polygons: number[][] = [];
+  const levels: Levels[] = [];
+  const add = (polygon: number[], heights: readonly number[]): void => {
+    polygons.push([WALL_HEIGHT, ...polygon]);
+    levels.push([Math.min(...heights) - WALL_REACH, Math.max(...heights) + WALL_REACH]);
+  };
+  walls.forEach((wall, n) => {
+    const xs = wall.filter((_, i) => i % 2 === 0);
+    const zs = wall.filter((_, i) => i % 2 === 1);
+    const closed = xs.length > 3 && xs[0] === xs[xs.length - 1] && zs[0] === zs[zs.length - 1];
+    if (closed && Math.max(...xs) - Math.min(...xs) < PILLAR && Math.max(...zs) - Math.min(...zs) < PILLAR)
+      add(wall.slice(0, -2), floors[n]);
+    for (let k = 0; k + 1 < xs.length; k++) {
+      const [dx, dz, dy] = [xs[k + 1] - xs[k], zs[k + 1] - zs[k], floors[n][k + 1] - floors[n][k]];
+      const length = Math.hypot(dx, dz);
+      if (length < 1e-6) continue;
+      const tx = (dx / length) * HALF_WALL;
+      const tz = (dz / length) * HALF_WALL;
+      const runs = Math.max(1, Math.ceil(Math.abs(dy) / RUN));
+      for (let i = 0; i < runs; i++) {
+        const [ax, az, ay] = [xs[k] + (dx * i) / runs, zs[k] + (dz * i) / runs, floors[n][k] + (dy * i) / runs];
+        const [bx, bz] = [ax + dx / runs, az + dz / runs];
+        add(
+          [ax - tx - tz, az - tz + tx, bx + tx - tz, bz + tz + tx, bx + tx + tz, bz + tz - tx, ax - tx + tz, az - tz - tx],
+          [ay, ay + dy / runs],
+        );
+      }
+    }
+  });
+  return new CollisionWorld(polygons, bounds, 8, levels);
+}
+
+export class Sheet {
+  readonly collision: CollisionWorld;
+  readonly headroom: number;
+  /** Nine numbers, three corners of x, y, z, per triangle. */
+  private readonly corners: Float64Array;
+  private readonly cells = new Map<number, number[]>();
+
+  constructor(data: SheetData, bounds: Bounds) {
+    this.headroom = data.headroom;
+    this.collision = wallWorld(data.walls, data.wallFloors, bounds);
+    this.corners = Float64Array.from(
+      { length: data.triangles.length * 3 },
+      (_, i) => data.points[data.triangles[(i / 3) | 0] * 3 + (i % 3)],
+    );
+    const c = this.corners;
+    for (let t = 0; t < c.length; t += 9) {
+      const span = (axis: number): [number, number] => [
+        Math.floor((Math.min(c[t + axis], c[t + axis + 3], c[t + axis + 6]) - SEAM * 2) / CELL),
+        Math.floor((Math.max(c[t + axis], c[t + axis + 3], c[t + axis + 6]) + SEAM * 2) / CELL),
+      ];
+      const [i0, i1] = span(0);
+      const [j0, j1] = span(2);
+      for (let i = i0; i <= i1; i++) {
+        for (let j = j0; j <= j1; j++) {
+          const key = (i + 4096) * 8192 + (j + 4096);
+          const list = this.cells.get(key);
+          if (list) list.push(t);
+          else this.cells.set(key, [t]);
+        }
+      }
+    }
+  }
+
+  /** Floor height at (x, z): of the triangle there, or of the nearest within `reach` (at most 1 m), else null. */
+  floorAt(x: number, z: number, reach = HAIR): number | null {
+    const c = this.corners;
+    let nearest = reach * reach;
+    let height: number | null = null;
+    for (const t of this.cells.get((Math.floor(x / CELL) + 4096) * 8192 + (Math.floor(z / CELL) + 4096)) ?? []) {
+      const ax = c[t];
+      const az = c[t + 2];
+      const bx = c[t + 3] - ax;
+      const bz = c[t + 5] - az;
+      const cx = c[t + 6] - ax;
+      const cz = c[t + 8] - az;
+      const area = bx * cz - cx * bz;
+      if (Math.abs(area) > 1e-9) {
+        const u = ((x - ax) * cz - (z - az) * cx) / area;
+        const v = ((z - az) * bx - (x - ax) * bz) / area;
+        if (u >= -1e-6 && v >= -1e-6 && u + v <= 1 + 1e-6) return c[t + 1] + u * (c[t + 4] - c[t + 1]) + v * (c[t + 7] - c[t + 1]);
+      }
+      for (let e = 0; e < 3; e++) {
+        const from = t + e * 3;
+        const to = t + ((e + 1) % 3) * 3;
+        const dx = c[to] - c[from];
+        const dz = c[to + 2] - c[from + 2];
+        const along = clamp(((x - c[from]) * dx + (z - c[from + 2]) * dz) / (dx * dx + dz * dz || 1), 0, 1);
+        const d = (x - c[from] - dx * along) ** 2 + (z - c[from + 2] - dz * along) ** 2;
+        if (d < nearest) {
+          nearest = d;
+          height = c[from + 1] + (c[to + 1] - c[from + 1]) * along;
+        }
+      }
+    }
+    return height;
+  }
+}
+
+export class Places {
+  readonly sheets: Sheet[];
+  private readonly holes: { ring: number[]; minX: number; maxX: number; minZ: number; maxZ: number }[];
+  private readonly areas: StationArea[];
+
+  constructor(
+    readonly street: CollisionWorld,
+    station: StationData,
+    /** Where something hangs low over the street. */
+    private readonly cover = new CoverMask(),
+  ) {
+    this.sheets = station.sheets.map((sheet) => new Sheet(sheet, street.bounds));
+    this.areas = station.areas;
+    this.holes = station.holes.map((ring) => {
+      const xs = ring.filter((_, i) => i % 2 === 0);
+      const zs = ring.filter((_, i) => i % 2 === 1);
+      return { ring, minX: Math.min(...xs), maxX: Math.max(...xs), minZ: Math.min(...zs), maxZ: Math.max(...zs) };
+    });
+  }
+
+  collisionOf(sheet: number | null): CollisionWorld {
+    return sheet === null ? this.street : this.sheets[sheet].collision;
+  }
+
+  floor(sheet: number | null, x: number, z: number): number {
+    return sheet === null ? 0 : (this.sheets[sheet].floorAt(x, z, 1) ?? 0);
+  }
+
+  inHole(x: number, z: number): boolean {
+    return this.holes.some((h) => x >= h.minX && x <= h.maxX && z >= h.minZ && z <= h.maxZ && inRing(h.ring, x, z));
+  }
+
+  /** True within `within` metres of the box round an open stairwell. */
+  holeNear(x: number, z: number, within: number): boolean {
+    return this.holes.some((h) => Math.hypot(Math.max(h.minX - x, 0, x - h.maxX), Math.max(h.minZ - z, 0, z - h.maxZ)) < within);
+  }
+
+  areaAt(x: number, z: number): StationArea | undefined {
+    return this.areas.find((area) => inRing(area.ring, x, z));
+  }
+
+  /** The place someone walking from `from` to `to` is in there, or null if there is no floor to step onto. */
+  private arrive(from: Spot, to: Point): Spot | null {
+    const at = (sheet: number | null): Spot => ({ x: to.x, z: to.z, sheet });
+    if (from.sheet === null) {
+      if (!this.inHole(to.x, to.z)) return at(null);
+      // down a stairwell: onto the sheet under it whose floor is a step from the street
+      let found: number | null = null;
+      let gap = STEP;
+      let deeper = false;
+      for (let i = 0; i < this.sheets.length; i++) {
+        const y = this.sheets[i].floorAt(to.x, to.z);
+        if (y === null) continue;
+        if (Math.abs(y) <= gap) {
+          gap = Math.abs(y);
+          found = i;
+        } else deeper = true;
+      }
+      return found !== null ? at(found) : deeper ? null : at(null);
+    }
+    const own = this.sheets[from.sheet];
+    const height = own.floorAt(from.x, from.z, 1) ?? 0;
+    // a sheet may come back beside itself at another depth: that is a drop, not its floor carrying on
+    const ahead = own.floorAt(to.x, to.z);
+    if (ahead !== null && Math.abs(ahead - height) <= STEP) return at(from.sheet);
+    for (const reach of [HAIR, SEAM]) {
+      let found: Spot | null = null;
+      let gap = STEP;
+      for (let i = 0; i < this.sheets.length; i++) {
+        const y = this.sheets[i].floorAt(to.x, to.z, reach);
+        if (y !== null && Math.abs(y - height) <= gap) {
+          gap = Math.abs(y - height);
+          found = at(i);
+        }
+      }
+      // the street, when it is a better fit than any sheet and really is there
+      if (Math.abs(height) < gap && !this.inHole(to.x, to.z)) return at(null);
+      if (found) return found;
+    }
+    return null;
+  }
+
+  /**
+   * As `arrive`, but only where the walls of another place leave room: from inside one, the walker would be thrown
+   * clear of it, however far that is. A few centimetres of difference between two outlines are pushed out as usual.
+   */
+  private onto(from: Spot, to: Point, r: number): Spot | null {
+    const next = this.arrive(from, to);
+    if (!next || next.sheet === from.sheet) return next;
+    return this.collisionOf(next.sheet).isClear(next.x, next.z, r - HAIR, this.floor(next.sheet, next.x, next.z)) ? next : null;
+  }
+
+  /** Walks a circle by (dx, dz), sliding along walls, from place to place. */
+  move(from: Spot, dx: number, dz: number, r: number): Spot {
+    const steps = Math.max(1, Math.ceil(Math.hypot(dx, dz) / (r * 0.5)));
+    let at = from;
+    for (let i = 0; i < steps; i++) {
+      const to = this.collisionOf(at.sheet).move(at, dx / steps, dz / steps, r, this.floor(at.sheet, at.x, at.z));
+      // where there is nowhere to be, the edge of the floor is a wall to slide along
+      const next = this.onto(at, to, r) ?? this.onto(at, { x: to.x, z: at.z }, r) ?? this.onto(at, { x: at.x, z: to.z }, r);
+      if (!next) break;
+      at = next;
+    }
+    return at;
+  }
+
+  /** The nearest usable spot to (x, z) in that place. */
+  findFree(x: number, z: number, sheet: number | null, r: number): Spot {
+    if (sheet === null) return { ...this.street.findFree(x, z, r), sheet };
+    const own = this.sheets[sheet];
+    // look around for a spot that is on the floor and clear of the walls there
+    for (let radius = 0; radius < 60; radius += 0.25) {
+      const n = Math.max(1, Math.ceil(radius * 8));
+      for (let k = 0; k < n; k++) {
+        const px = x + Math.cos((k / n) * Math.PI * 2) * radius;
+        const pz = z + Math.sin((k / n) * Math.PI * 2) * radius;
+        const floor = own.floorAt(px, pz);
+        if (floor !== null && own.collision.isClear(px, pz, r, floor)) return { x: px, z: pz, sheet };
+      }
+    }
+    return { x, z, sheet };
+  }
+
+  /** What the camera has to deal with around someone at `at` whose floor there is at `ground`. */
+  surroundings(sheet: number | null, at: Point, ground: number): Surroundings {
+    const { street, cover } = this;
+    if (sheet === null) {
+      const low = (x: number, z: number): number => (cover.covers(x, z) ? LOW_CEILING : Infinity);
+      return {
+        raycast: (...ray) => street.raycast(...ray),
+        wallDistance: (x, z, reach) => street.wallDistance(x, z, reach),
+        floor: () => 0,
+        ceiling: low,
+        cap: low(at.x, at.z),
+        ...OUTDOORS,
+      };
+    }
+
+    const own = this.sheets[sheet];
+    /**
+     * The sheet seen at (x, z) from here: this one, unless it only passes far below, or one that carries on from it.
+     * Another's floor counts within 2.5 m: as high as a stair climbs behind a camera trailing 3.6 m, and still less
+     * than one level lies over another.
+     */
+    const under = (x: number, z: number): { sheet: Sheet; floor: number } | null => {
+      const mine = own.floorAt(x, z, SEAM);
+      if (mine !== null && Math.abs(mine - ground) < 3) return { sheet: own, floor: mine };
+      for (const other of this.sheets) {
+        const floor = other === own ? null : other.floorAt(x, z);
+        if (floor !== null && Math.abs(floor - ground) < 2.5) return { sheet: other, floor };
+      }
+      return null;
+    };
+    // off every floor near the head of a stair is the street; deeper down it is what lies behind a wall
+    const outside = (x: number, z: number): boolean => ground > -1.5 || (ground > -4 && this.holeNear(x, z, 2));
+    const depth = clamp(-ground / DEPTH, 0, 1);
+    const blend = (key: keyof typeof OUTDOORS): number => OUTDOORS[key] + (INDOORS[key] - OUTDOORS[key]) * depth;
+    return {
+      raycast: (ax, ay, az, bx, by, bz) => {
+        // the station's walls end under the street: a line wholly above it meets the city's walls only
+        if (ay > 0 && by > 0) return street.raycast(ax, ay, az, bx, by, bz);
+        // the walls of the player's level and of those the line climbs or falls to
+        const far = under(bx, bz)?.floor ?? ground;
+        const levels = [ground, (ground + far) / 2, far];
+        // of every sheet: at the foot of a stair the walls of the sheet beside this one stand along the line too
+        let free = 1;
+        for (const { collision } of this.sheets) {
+          for (const level of levels) free = Math.min(free, collision.raycast(ax, ay, az, bx, by, bz, level));
+        }
+        return free;
+      },
+      wallDistance: (_x, _z, reach) => reach,
+      floor: (x, z) => {
+        const y = under(x, z)?.floor ?? (outside(x, z) ? 0 : ground);
+        // higher than the player is up a stair, and the view from there has to clear its steps
+        return y > ground + 0.2 ? y + TREADS : y;
+      },
+      ceiling: (x, z) => {
+        if (this.inHole(x, z)) return Infinity;
+        const seen = under(x, z);
+        if (!seen) return outside(x, z) ? Infinity : ground + own.headroom - UNDER;
+        // never up into the slab under the street, though the player's head may be above it on a stair
+        return Math.min(seen.floor + seen.sheet.headroom, UNDER_STREET) - UNDER;
+      },
+      cap: Infinity,
+      reach: blend('reach'),
+      pivot: blend('pivot'),
+      shoulder: blend('shoulder'),
+    };
+  }
+}

@@ -1,6 +1,5 @@
 /** Third-person orbit camera with wall pull-in, and the first-person alternative. */
 import { PerspectiveCamera, Vector3 } from 'three';
-import type { CollisionWorld, CoverMask } from './collision';
 import { clamp, damp, forwardFromYaw, rightFromYaw } from './math';
 
 const MIN_PITCH = -1.25;
@@ -9,7 +8,6 @@ const MIN_DISTANCE = 2;
 const MAX_DISTANCE = 18;
 /** Stay this far in front of whatever blocked the view. */
 const SKIN = 0.3;
-const LOW_CEILING = 4.45;
 /**
  * collision.json knows nothing of the canopies, awnings and eaves of tools/relief.py: beside a wall the camera stays
  * below this height, so that they do not come between it and the player.
@@ -18,9 +16,27 @@ const UNDER_EAVES = 3.1;
 /** The player is beside a wall up to BESIDE from it and in the open from CLEAR, with a blend between. */
 const BESIDE = 1.2;
 const CLEAR = 1.8;
-const PIVOT_HEIGHT = 1.6;
 const LOWEST = 0.55;
+/** Along the line from the player to the camera, where it must clear the floor and ceiling. */
+const SAMPLES = [0.25, 0.5, 0.75, 1];
 const EYE_HEIGHT = 1.62;
+
+/** What is around the camera, as the place the player is in sees it (places.ts). */
+export interface Surroundings {
+  /** Fraction (0..1) of the segment a->b that is unobstructed. */
+  raycast(ax: number, ay: number, az: number, bx: number, by: number, bz: number): number;
+  /** Distance to the nearest wall that has something hanging from it, at most `reach`. */
+  wallDistance(x: number, z: number, reach: number): number;
+  floor(x: number, z: number): number;
+  /** The highest the camera may be over (x, z). */
+  ceiling(x: number, z: number): number;
+  /** The highest it may be at all, wherever it stands. */
+  cap: number;
+  /** The furthest it may trail, the height above the floor it looks at and how far it stands to the side. */
+  reach: number;
+  pivot: number;
+  shoulder: number;
+}
 
 export class CameraRig {
   readonly camera = new PerspectiveCamera(60, 1, 0.2, 5000);
@@ -33,6 +49,8 @@ export class CameraRig {
   private lift = 0;
   /** 0 in the open to 1 beside a wall, eased; null takes the next value as it is. */
   private beside: number | null = null;
+  /** The place's limits, eased from one place to the next; null likewise. */
+  private tuning: { reach: number; pivot: number; shoulder: number; top: number } | null = null;
 
   look(dyaw: number, dpitch: number): void {
     this.yaw += dyaw;
@@ -48,6 +66,7 @@ export class CameraRig {
     this.reach = this.distance;
     this.lift = 0;
     this.beside = null;
+    this.tuning = null;
   }
 
   resize(width: number, height: number): void {
@@ -63,9 +82,10 @@ export class CameraRig {
     return this.firstPerson || this.reach < 0.85;
   }
 
-  update(dt: number, player: Vector3, collision: CollisionWorld, ceiling: CoverMask): void {
+  /** `hop` is how far the player's feet are above the floor. */
+  update(dt: number, player: Vector3, hop: number, around: Surroundings): void {
     // follow hops only half way, so the view does not bounce
-    this.lift = damp(this.lift, player.y * 0.55, 14, dt);
+    this.lift = damp(this.lift, hop * 0.55, 14, dt);
     const [fx, fz] = forwardFromYaw(this.yaw);
 
     if (this.firstPerson) {
@@ -74,41 +94,79 @@ export class CameraRig {
       return;
     }
 
+    const ground = player.y - hop;
+    const limit = Math.min(around.reach, MAX_DISTANCE);
+    const tuning = (this.tuning ??= { reach: limit, pivot: around.pivot, shoulder: around.shoulder, top: MAX_DISTANCE * 2 });
+    tuning.reach = damp(tuning.reach, limit, 3, dt);
+    tuning.pivot = damp(tuning.pivot, around.pivot, 4, dt);
+    tuning.shoulder = damp(tuning.shoulder, around.shoulder, 4, dt);
+
     const [rx, rz] = rightFromYaw(this.yaw);
-    const eye = new Vector3(player.x, PIVOT_HEIGHT + this.lift, player.z);
-    const shoulder = 0.55 * clamp((11 - this.distance) / 7, 0, 1);
+    const eye = new Vector3(player.x, ground + tuning.pivot + this.lift, player.z);
+    const shoulder = tuning.shoulder * clamp((11 - this.distance) / 7, 0, 1);
     // the shoulder offset gives way first, so the pivot keeps its margin from a wall on that side
     const probe = shoulder + SKIN;
-    const side = collision.raycast(eye.x, eye.y, eye.z, eye.x + rx * probe, eye.y, eye.z + rz * probe);
+    const side = around.raycast(eye.x, eye.y, eye.z, eye.x + rx * probe, eye.y, eye.z + rz * probe);
     const offset = Math.max(0, side * probe - SKIN);
     const pivot = new Vector3(eye.x + rx * offset, eye.y, eye.z + rz * offset);
 
     const flat = Math.cos(this.pitch);
     const back = new Vector3(-fx * flat, -Math.sin(this.pitch), -fz * flat);
-    const wanted = this.distance;
+    const wanted = Math.min(this.distance, tuning.reach);
     const to = pivot.clone().addScaledVector(back, wanted);
-    // looking up keeps the camera above the pavement and lets the character sink out of frame
-    to.y = Math.max(to.y, LOWEST);
+    // looking up keeps the camera above the floor and lets the character sink out of frame
+    to.y = Math.max(to.y, around.floor(to.x, to.z) + LOWEST);
     let free = 1;
     for (const offset of [-SKIN, 0, SKIN]) {
-      free = Math.min(free, collision.raycast(pivot.x, pivot.y, pivot.z, to.x + rx * offset, to.y, to.z + rz * offset));
+      free = Math.min(free, around.raycast(pivot.x, pivot.y, pivot.z, to.x + rx * offset, to.y, to.z + rz * offset));
     }
     // beside a wall, looking down brings the camera closer instead of lifting it over what hangs there
-    const near = clamp((CLEAR - collision.wallDistance(player.x, player.z, CLEAR)) / (CLEAR - BESIDE), 0, 1);
+    const near = clamp((CLEAR - around.wallDistance(player.x, player.z, CLEAR)) / (CLEAR - BESIDE), 0, 1);
     this.beside = this.beside === null ? near : damp(this.beside, near, 3, dt);
     const rise = Math.sin(-this.pitch);
-    const under = rise > 0 ? Math.max(MIN_DISTANCE, (UNDER_EAVES - PIVOT_HEIGHT) / rise) : Infinity;
+    const under = rise > 0 ? Math.max(MIN_DISTANCE, (UNDER_EAVES - tuning.pivot) / rise) : Infinity;
     const capped = wanted - Math.max(wanted - under, 0) * this.beside;
-    const allowed = Math.min(capped, free >= 1 ? wanted : Math.max(0.35, free * wanted - SKIN));
+    let allowed = Math.min(capped, free >= 1 ? wanted : Math.max(0.35, free * wanted - SKIN));
+
+    /** The heights the camera may have `d` metres behind the pivot so that its view clears floor and ceiling. */
+    const heights = (d: number): [lowest: number, highest: number] => {
+      let lowest = -Infinity;
+      let highest = around.cap;
+      for (const f of SAMPLES) {
+        const x = pivot.x + back.x * d * f;
+        const z = pivot.z + back.z * d * f;
+        lowest = Math.max(lowest, pivot.y + (around.floor(x, z) + (f < 1 ? 0.15 : LOWEST) - pivot.y) / f);
+        highest = Math.min(highest, pivot.y + (around.ceiling(x, z) - pivot.y) / f);
+      }
+      return [lowest, highest];
+    };
+    const fits = (d: number): boolean => {
+      const [lowest, highest] = heights(d);
+      return lowest <= highest;
+    };
+    // no height will do where the floor behind rises above the ceiling in between, as on stairs: come closer
+    if (!fits(allowed)) {
+      let short = 0.35;
+      for (let i = 0; i < 7; i++) {
+        const middle = (short + allowed) / 2;
+        if (fits(middle)) short = middle;
+        else allowed = middle;
+      }
+      allowed = short;
+    }
     // pull in at once so nothing ever clips, ease back out gently
     this.reach = allowed < this.reach ? allowed : damp(this.reach, allowed, 5, dt);
 
     const position = pivot.clone().addScaledVector(back, this.reach);
-    position.y = Math.max(position.y, LOWEST);
+    const [lowest, highest] = heights(this.reach);
+    // a ceiling that lifts, at the mouth of a stairwell, is eased into
+    const top = Math.min(highest - ground, MAX_DISTANCE * 2);
+    tuning.top = top < tuning.top ? top : damp(tuning.top, top, 4, dt);
+    const wantedY = position.y;
+    position.y = Math.max(Math.min(position.y, ground + tuning.top), lowest);
     let pitch = this.pitch;
-    const covered = [player, to, position].some((p) => ceiling.covers(p.x, p.z));
-    if (covered && position.y > LOW_CEILING) {
-      position.y = LOW_CEILING;
+    // looking up from the floor lets the player sink out of frame; being moved otherwise keeps them in it
+    if (position.y < wantedY - 1e-3 || (position.y > wantedY + 1e-3 && position.y > pivot.y)) {
       pitch = Math.atan2(pivot.y - position.y, Math.hypot(position.x - pivot.x, position.z - pivot.z));
     }
     this.camera.position.copy(position);

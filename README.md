@@ -1,8 +1,8 @@
 # crater
 
 A walkable Shinjuku in the browser: real building footprints and heights, streets and shop names from open
-data, turned into a night (or day) city you can stroll through. TypeScript, Three.js and Vite; the world files
-are built with Blender's Python module.
+data, turned into a night (or day) city you can stroll through, with the underground halls of Shinjuku Station
+below it. TypeScript, Three.js and Vite; the world files are built with Blender's Python module.
 
 ## Run it
 
@@ -92,6 +92,7 @@ Source data that `dvc pull` did not bring is downloaded into `data/`.
 - Building footprints and heights: PLATEAU 2023, MLIT Japan (CC BY 4.0), via Pacific Spatial Solutions.
 - Map data: © OpenStreetMap contributors (ODbL), via Overture Maps Foundation.
 - Shop names: Overture Maps Places (CDLA-Permissive 2.0).
+- Underground station: PLATEAU 2025 underground model, MLIT Japan (CC BY 4.0).
 
 The same lines are shown in the game's Places panel, from `world.json`. Facades, painted boards and street
 furniture are procedural or modelled for this project; the painted boards carry everyday words (居酒屋, 喫茶,

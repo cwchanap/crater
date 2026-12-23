@@ -1,4 +1,4 @@
-import { ACESFilmicToneMapping, PCFShadowMap, Scene, Vector3, WebGLRenderer } from 'three';
+import { ACESFilmicToneMapping, Group, PCFShadowMap, Scene, Vector3, WebGLRenderer } from 'three';
 import { createWordAtlas } from './boards';
 import { CameraRig } from './camera';
 import { CollisionWorld } from './collision';
@@ -6,6 +6,7 @@ import { Crowd } from './crowd';
 import { element, Hud, type Pose } from './hud';
 import { Input, type Action } from './input';
 import { angleDelta, clamp, forwardFromYaw } from './math';
+import { Places } from './places';
 import { Player, PLAYER_RADIUS } from './player';
 import { Post } from './post';
 import { createBeacons, Props } from './props';
@@ -15,6 +16,7 @@ import { createSharedUniforms } from './shading';
 import { Signs } from './signs';
 import { Sky, type TimeOfDay } from './sky';
 import { FLEET, Traffic } from './traffic';
+import { Underground } from './underground';
 import { Vehicles } from './vehicles';
 import { loadWorld, type Landmark } from './world';
 
@@ -27,7 +29,8 @@ declare global {
 /** Hooks for automated testing. */
 interface CraterDebug {
   ready: Promise<void>;
-  setPose(x: number, z: number, yaw: number, pitch?: number, distance?: number): void;
+  /** `sheet` puts the player on that sheet of station.json instead of the street. */
+  setPose(x: number, z: number, yaw: number, pitch?: number, distance?: number, sheet?: number): void;
   setTime(time: TimeOfDay): void;
   step(dt: number): void;
   renderOnce(): void;
@@ -115,28 +118,33 @@ async function boot(): Promise<CraterDebug> {
   const scene = new Scene();
   const collision = new CollisionWorld(world.polygons, data.bounds);
   const anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
-  const city = buildCity(world.city, data.bounds, uniforms, createWordAtlas(anisotropy));
+  const words = createWordAtlas(anisotropy);
+  const city = buildCity(world.city, data.bounds, uniforms, words);
+  const places = new Places(collision, world.station, city.ceiling);
+  const underground = new Underground(world, places, uniforms, words, { people: phone ? 70 : 170, anisotropy });
   const sky = new Sky(scene, uniforms, phone ? 1024 : 2048);
   const player = new Player(world.character, uniforms);
   const props = new Props(world.props, data.props, uniforms, data.traffic);
   const traffic = new Traffic(data.traffic, FLEET, data.walks);
   const vehicles = new Vehicles(world.props, traffic, uniforms);
-  const crowd = new Crowd(world.props, data.walks, collision, uniforms, phone ? 110 : 260, traffic);
+  const crowd = new Crowd(world.props, data.walks, collision, uniforms, phone ? 110 : 260, { road: traffic });
   const rig = new CameraRig();
 
   const first = data.landmarks[0];
   const [startX, startZ, startYaw] = first ? first.spawn : [0, 0, 0];
   const signs = new Signs(data.signs, uniforms, { pageSize: phone ? 1024 : 2048, maxPages: 12, anisotropy }, startX, startZ);
-  scene.add(
+  // everything that goes out of sight together when the player is down in the station
+  const outdoors = new Group();
+  outdoors.add(
     city.group,
-    sky.group,
-    player.object,
     props.group,
     crowd.group,
     vehicles.group,
     signs.group,
     createBeacons(world.polygons, uniforms),
+    underground.street,
   );
+  scene.add(outdoors, sky.group, player.object, underground.inside);
 
   const post = new Post(renderer, phone ? 2 : 4);
   // a 2x screen has four times the pixels of a 1x one: start at 1.5, and let a fast desktop climb
@@ -163,37 +171,38 @@ async function boot(): Promise<CraterDebug> {
     z: player.position.z,
     heading: rig.yaw,
     facing: rig.firstPerson ? rig.yaw : player.yaw,
+    below: player.ground < -1.5 ? player.sheet : null,
   });
 
   /** Cars are solid: moves the player out of any, sliding along walls rather than into them. */
   const clearOfCars = (): void => {
+    if (player.sheet !== null) return;
     const push = traffic.pushOut(player.position.x, player.position.z, PLAYER_RADIUS);
-    if (!push) return;
-    const at = collision.move(player.position, push.x, push.z, PLAYER_RADIUS);
-    player.position.x = at.x;
-    player.position.z = at.z;
-    player.object.position.copy(player.position);
+    if (push) player.push(push.x, push.z, places);
   };
 
-  const teleport = (x: number, z: number, yaw: number): void => {
-    player.teleport(x, z, yaw, collision);
+  const teleport = (x: number, z: number, yaw: number, sheet: number | null = null): void => {
+    player.teleport(x, z, yaw, places, sheet);
     clearOfCars();
     rig.yaw = yaw;
     rig.snap();
     crowd.reset();
+    underground.reset();
   };
   const travel = (landmark: Landmark): void => {
     const [x, z, yaw] = landmark.spawn;
-    const at = collision.withRoomBehind(x, z, yaw, 4.5, PLAYER_RADIUS);
-    teleport(at.x, at.z, yaw);
+    const sheet = landmark.sheet ?? null;
+    const free = places.findFree(x, z, sheet, PLAYER_RADIUS);
+    const room = sheet === null ? 4.5 : 3.5;
+    const at = places.collisionOf(sheet).withRoomBehind(free.x, free.z, yaw, room, PLAYER_RADIUS, places.floor(sheet, free.x, free.z));
+    // stepping forward for the camera must not step off the sheet
+    const stay = sheet !== null && places.sheets[sheet].floorAt(at.x, at.z) === null;
+    teleport(stay ? free.x : at.x, stay ? free.z : at.z, yaw, sheet);
     // tall places are best met looking up
-    rig.pitch = clamp(
-      Math.atan2(landmark.height * 0.45, Math.hypot(landmark.x - landmark.spawn[0], landmark.z - landmark.spawn[1]) + 10),
-      -0.06,
-      0.6,
-    );
+    const lookUp = clamp(Math.atan2(landmark.height * 0.45, Math.hypot(landmark.x - x, landmark.z - z) + 10), -0.06, 0.6);
+    rig.pitch = sheet === null ? lookUp : -0.06;
   };
-  const hud = new Hud(data, world.minimap, travel);
+  const hud = new Hud(data, world.minimap, travel, world.station, places);
 
   const setTime = (time: TimeOfDay, instant = false): void => {
     sky.set(time, instant);
@@ -239,9 +248,11 @@ async function boot(): Promise<CraterDebug> {
 
     const movement = input.movement();
     const jump = input.takeJump();
-    player.update(dt, { ...movement, jump }, rig.yaw, rig.firstPerson, collision);
-    for (const w of crowd.walkers.list) if (w.walk) traffic.person(w.x, w.z);
-    traffic.person(player.position.x, player.position.z);
+    player.update(dt, { ...movement, jump }, rig.yaw, rig.firstPerson, places);
+    underground.light(dt, player.position.x, player.position.z, player.room.value);
+    // the traffic runs on over the station, but the crowd up there stands still: no car should wait for it
+    if (outdoors.visible) for (const w of crowd.walkers.list) if (w.walk) traffic.person(w.x, w.z);
+    if (player.sheet === null) traffic.person(player.position.x, player.position.z);
     traffic.update(dt, elapsed, player.position);
     clearOfCars();
     if (player.speed > 0.5) {
@@ -252,7 +263,7 @@ async function boot(): Promise<CraterDebug> {
         rig.yaw += angleDelta(rig.yaw, player.yaw) * Math.min(1, dt * 0.7);
       }
     }
-    rig.update(dt, player.position, collision, city.ceiling);
+    rig.update(dt, player.position, player.hop, places.surroundings(player.sheet, player.position, player.ground));
     player.object.visible = !rig.hidesPlayer;
     sky.update(dt, player.position.x, player.position.z);
     props.update(player.position.x, player.position.z);
@@ -261,13 +272,19 @@ async function boot(): Promise<CraterDebug> {
     const camera = rig.camera;
     const halfFov = Math.atan(Math.tan((camera.fov * Math.PI) / 360) * camera.aspect);
     const view = { x: camera.position.x, z: camera.position.z, fx, fz, cosHalf: Math.cos(halfFov + 0.25) };
-    crowd.update(dt, view, player.position, rig.firstPerson);
-    vehicles.update(view, camera.position, player.position, rig.firstPerson);
+    const wasShown = outdoors.visible;
+    if (underground.show(scene, sky, outdoors, player.sheet, player.ground, camera.position)) {
+      // whoever was left standing when the city went out of sight may be far behind by now
+      if (!wasShown) crowd.reset();
+      crowd.update(dt, view, player.position, rig.firstPerson, player.sheet === null ? player.ground : null);
+      vehicles.update(view, camera.position, player.position, rig.firstPerson);
+    }
+    underground.update(dt, view, player.position, rig.firstPerson, player.sheet === null ? null : player.ground);
   };
 
   const render = (): void => {
     renderer.info.reset();
-    post.render(scene, rig.camera, 0.55 * uniforms.uNight.value);
+    post.render(scene, rig.camera, underground.bloom(rig.camera.position.y, uniforms.uNight.value));
   };
 
   let frame = 0;
@@ -329,12 +346,12 @@ async function boot(): Promise<CraterDebug> {
 
   return {
     ready: Promise.resolve(),
-    setPose(x, z, yaw, pitch = -0.06, distance = 5.5) {
+    setPose(x, z, yaw, pitch = -0.06, distance = 5.5, sheet) {
       enter();
       title.hidden = true;
       rig.pitch = pitch;
       rig.distance = distance;
-      teleport(x, z, yaw);
+      teleport(x, z, yaw, sheet ?? null);
       simulate(0);
       hud.refresh(pose());
     },
@@ -370,6 +387,7 @@ async function boot(): Promise<CraterDebug> {
         player: { x: player.position.x, y: player.position.y, z: player.position.z, yaw: player.yaw, speed: player.speed },
         camera: new Vector3().copy(rig.camera.position).toArray(),
         firstPerson: rig.firstPerson,
+        place: player.sheet === null ? 'street' : world.station.sheets[player.sheet].id,
         cars: traffic.cars.length,
         carsDrawn: vehicles.drawn,
         carsRescued: traffic.rescued,

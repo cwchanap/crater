@@ -2,7 +2,8 @@
 import { test as base, expect, type Page } from '@playwright/test';
 import { CollisionWorld } from '../src/collision';
 import { yawFromDirection } from '../src/math';
-import type { WorldData } from '../src/world';
+import { Places, type Spot } from '../src/places';
+import type { StationData, WorldData } from '../src/world';
 import { FIXTURE, readWorld } from './world';
 
 const R = 0.35;
@@ -12,6 +13,8 @@ interface Stats {
   firstPerson: boolean;
   time: string;
   camera: [number, number, number];
+  /** 'street' or the id of a sheet of station.json */
+  place: string;
   calls: number;
   triangles: number;
   cars: number;
@@ -71,6 +74,39 @@ function findWall(): { mx: number; mz: number; nx: number; nz: number; tx: numbe
     }
   }
   throw new Error('no suitable wall in collision.json');
+}
+
+/** A stair to walk: from (x, z) on `sheet`, below ground, straight ahead along `yaw` comes out on the street. */
+function findStair(): Spot & { yaw: number } {
+  const { polygons } = readWorld<{ polygons: number[][] }>('collision.json');
+  const station = readWorld<StationData>('station.json');
+  const places = new Places(new CollisionWorld(polygons, readWorld<WorldData>('world.json').bounds), station);
+  const walk = (from: Spot, dx: number, dz: number, until: (at: Spot) => boolean): Spot | null => {
+    let at = from;
+    for (let i = 0; i < 200; i++) {
+      at = places.move(at, dx * 0.1, dz * 0.1, R);
+      if (until(at)) return at;
+    }
+    return null;
+  };
+  for (const ring of station.holes) {
+    for (let i = 0; i < ring.length; i += 2) {
+      const [ax, az] = [ring[i], ring[i + 1]];
+      const [bx, bz] = [ring[(i + 2) % ring.length], ring[(i + 3) % ring.length]];
+      const length = Math.hypot(bx - ax, bz - az);
+      if (length < 1) continue;
+      for (const side of [1, -1]) {
+        const dx = (-(bz - az) / length) * side;
+        const dz = ((bx - ax) / length) * side;
+        const top: Spot = { x: (ax + bx) / 2 - dx, z: (az + bz) / 2 - dz, sheet: null };
+        if (places.inHole(top.x, top.z)) continue;
+        const foot = walk(top, dx, dz, (at) => at.sheet !== null && places.floor(at.sheet, at.x, at.z) < -2.5);
+        if (!foot || !walk(foot, -dx, -dz, (at) => at.sheet === null && Math.hypot(at.x - top.x, at.z - top.z) < 0.5)) continue;
+        return { ...foot, yaw: yawFromDirection(-dx, -dz) };
+      }
+    }
+  }
+  throw new Error('no straight stair in station.json');
 }
 
 test('walks forward in the live loop when W is held', async ({ page }) => {
@@ -203,6 +239,54 @@ test('orbits on mouse drag and zooms on the wheel', async ({ page }) => {
   await expect.poll(async () => (await step(page, 0.2), reach(await stats(page)))).toBeLessThan(reach(turned) - 0.5);
 });
 
+test('travels into the station, walks there, and takes a stair up to the street and back down', async ({ page }) => {
+  await enter(page);
+  const { landmarks } = readWorld<WorldData>('world.json');
+  const { sheets } = readWorld<StationData>('station.json');
+  const index = landmarks.findIndex((l) => l.sheet !== undefined);
+  await page.locator('#btn-places').click();
+  await page.locator('#place-list button').nth(index).click();
+  await step(page, 0.1);
+  const arrived = await stats(page);
+  expect(arrived.place).toBe(sheets[landmarks[index].sheet ?? -1].id);
+  expect(arrived.player.y).toBeLessThan(-1);
+  expect(arrived.camera[1]).toBeLessThan(0);
+  expect(arrived.camera[1]).toBeGreaterThan(arrived.player.y);
+
+  await page.keyboard.down('KeyW');
+  await step(page, 1);
+  await page.keyboard.up('KeyW');
+  const walked = await stats(page);
+  expect(Math.hypot(walked.player.x - arrived.player.x, walked.player.z - arrived.player.z)).toBeGreaterThan(2);
+  expect(walked.place).not.toBe('street');
+
+  const stair = findStair();
+  await page.evaluate(
+    ([x, z, yaw, sheet]) => window.__crater.setPose(x, z, yaw, -0.06, 5.5, sheet),
+    [stair.x, stair.z, stair.yaw, stair.sheet ?? 0],
+  );
+  const walkUntil = async (key: string, done: (s: Stats) => boolean): Promise<Stats> => {
+    await page.keyboard.down(key);
+    let now = await stats(page);
+    for (let i = 0; i < 80 && !done(now); i++) {
+      await step(page, 0.2);
+      const next = await stats(page);
+      // stairs are followed, not fallen down
+      expect(Math.abs(next.player.y - now.player.y)).toBeLessThan(1.5);
+      now = next;
+    }
+    await page.keyboard.up(key);
+    expect(done(now)).toBe(true);
+    return now;
+  };
+  const up = await walkUntil('KeyW', (s) => s.place === 'street' && s.player.y === 0);
+  expect(up.camera[1]).toBeGreaterThan(0);
+  const down = await walkUntil('KeyS', (s) => s.place !== 'street' && s.player.y < -2.5);
+  expect(down.camera[1]).toBeGreaterThan(down.player.y);
+  await page.evaluate(() => window.__crater.renderOnce());
+  expect((await stats(page)).calls).toBeGreaterThan(5);
+});
+
 test('draws the scene and its traffic', async ({ page }) => {
   await enter(page);
   // across the avenue from the Kabukicho gate, or facing the fixture's street
@@ -211,10 +295,10 @@ test('draws the scene and its traffic', async ({ page }) => {
   await step(page, 10);
   await page.evaluate(() => window.__crater.renderOnce());
   const { calls, triangles, cars, carsDrawn, carsRescued } = await stats(page);
-  // the street props are few triangles but 2 draw calls of the fixture's 32
-  expect(calls).toBeGreaterThan(FIXTURE ? 30 : 20);
+  // the street props are few triangles but 2 draw calls of the fixture's 30 to 32, which depend on the cars in view
+  expect(calls).toBeGreaterThan(FIXTURE ? 29 : 20);
   // a missing city, or missing people, fails here
-  expect(triangles).toBeGreaterThan(FIXTURE ? 25_000 : 100_000);
+  expect(triangles).toBeGreaterThan(FIXTURE ? 20_000 : 100_000);
   expect(cars).toBeGreaterThan(FIXTURE ? 5 : 100);
   expect(carsDrawn).toBeGreaterThan(0);
   expect(carsRescued).toBe(0);

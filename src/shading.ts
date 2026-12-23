@@ -75,6 +75,18 @@ float train(float x, float period, float a, float b, float w) {
 }
 `;
 
+/**
+ * Light below ground, on whatever is not part of the station itself (characters): from the lamps overhead, the same by
+ * day and night. `uRoom` is their colour.
+ */
+export const ROOM_GLSL = /* glsl */ `
+uniform vec3 uRoom;
+vec3 roomLit(vec3 albedo) {
+  vec3 n = normalize(cross(dFdx(vWorld), dFdy(vWorld)));
+  return albedo * uRoom * (0.62 + 0.3 * n.y + 0.14 * abs(n.x));
+}
+`;
+
 interface Patch {
   /** Distinguishes programs that differ only in the injected code. */
   key: string;

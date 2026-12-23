@@ -47,6 +47,7 @@ const nodes = document
       const uv = primitive.getAttribute('TEXCOORD_0');
       const volume = [0, 0, 0];
       const plan = []; // x, z of the corners of every upward triangle of a ground layer
+      const corners = []; // x, y, z of the corners of the station's triangles
       let downward = 0;
       let wallVError = 0;
       const world = (i) => {
@@ -62,6 +63,7 @@ const nodes = document
         for (let k = 0; k < 3; k++) volume[k] += (area[k] * (a[k] + b[k] + c[k])) / 3;
         const length = Math.hypot(...area);
         if (length < 1e-6) continue;
+        if (info.material?.startsWith('station_')) corners.push(...a, ...b, ...c);
         if (area[1] / length < -0.9) downward++;
         if (area[1] / length > 0.9 && GROUND_LAYERS.has(info.material)) plan.push(a[0], a[2], b[0], b[2], c[0], c[2]);
         if (uv && Math.abs(area[1] / length) < 0.05) {
@@ -76,6 +78,7 @@ const nodes = document
       }
       Object.assign(info, { volume, downward, wallVError });
       if (plan.length) info.plan = plan;
+      if (corners.length) info.corners = corners;
       // every distinct integer part of TEXCOORD_1.x (the facade style) and the largest fraction (the seed)
       const data = primitive.getAttribute('TEXCOORD_1');
       // models without it use TEXCOORD_0 as exact tags: each distinct "u,v" and the x and z ranges of its vertices

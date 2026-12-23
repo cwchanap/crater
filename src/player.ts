@@ -1,8 +1,8 @@
 /** The walking character: movement against collision, hopping, and code-driven animation. */
-import { Group, Mesh, MeshLambertMaterial, Object3D, Vector3, type BufferGeometry } from 'three';
-import type { CollisionWorld } from './collision';
+import { Color, Group, Mesh, MeshLambertMaterial, Object3D, Vector3, type BufferGeometry } from 'three';
 import { angleDelta, clamp, damp, forwardFromYaw, rightFromYaw, yawFromDirection } from './math';
-import { patchMaterial, type SharedUniforms } from './shading';
+import type { Places } from './places';
+import { patchMaterial, ROOM_GLSL, type SharedUniforms } from './shading';
 
 export const PLAYER_RADIUS = 0.35;
 const WALK_SPEED = 3.5;
@@ -59,6 +59,14 @@ export class Player {
   yaw = 0;
   /** Ground speed actually achieved, which is lower than intended when pushing into a wall. */
   speed = 0;
+  /** The sheet of the station the player is on, or null on the street. */
+  sheet: number | null = null;
+  /** Height of the floor under the player, and of the feet above it. */
+  ground = 0;
+  hop = 0;
+  /** Lighting: 0 by the sky to 1 by the station's lamps, whose colour is `room`. */
+  private readonly indoor = { value: 0 };
+  readonly room = { value: new Color(1, 1, 1) };
   private vx = 0;
   private vz = 0;
   private vy = 0;
@@ -70,14 +78,21 @@ export class Player {
 
   constructor(model: Object3D, uniforms: SharedUniforms) {
     const material = new MeshLambertMaterial({ vertexColors: true });
-    patchMaterial(material, uniforms, {
-      key: 'character',
-      after: {
-        emissivemap_fragment: /* glsl */ `
+    patchMaterial(
+      material,
+      { ...uniforms, uIndoor: this.indoor, uRoom: this.room },
+      {
+        key: 'character',
+        fragmentPars: `uniform float uIndoor;\n${ROOM_GLSL}`,
+        after: {
+          emissivemap_fragment: /* glsl */ `
           totalEmissiveRadiance += diffuseColor.rgb * lifted(glowAt(vWorld.xz) * 2.4 + 0.16, 1.4) * uNight;
         `,
+          // below ground the sun, its shadows and the street's night lights give way to the room's
+          envmap_fragment: 'outgoingLight = mix(outgoingLight, roomLit(diffuseColor.rgb), uIndoor);',
+        },
       },
-    });
+    );
     model.traverse((child) => {
       if (child instanceof Mesh) {
         child.material = material;
@@ -108,11 +123,13 @@ export class Player {
     this.object.add(this.rig);
   }
 
-  teleport(x: number, z: number, yaw: number, collision: CollisionWorld): void {
-    const at = collision.findFree(x, z, PLAYER_RADIUS);
-    this.position.set(at.x, 0, at.z);
+  teleport(x: number, z: number, yaw: number, places: Places, sheet: number | null = null): void {
+    const at = places.findFree(x, z, sheet, PLAYER_RADIUS);
+    this.sheet = at.sheet;
+    this.ground = places.floor(at.sheet, at.x, at.z);
+    this.position.set(at.x, this.ground, at.z);
     this.yaw = yaw;
-    this.vx = this.vz = this.vy = this.speed = 0;
+    this.vx = this.vz = this.vy = this.speed = this.hop = 0;
     this.sync();
   }
 
@@ -120,7 +137,7 @@ export class Player {
    * `heading` is the camera yaw that input is relative to. `lockFacing` keeps the body pointing
    * that way (first person).
    */
-  update(dt: number, intent: MoveIntent, heading: number, lockFacing: boolean, collision: CollisionWorld): void {
+  update(dt: number, intent: MoveIntent, heading: number, lockFacing: boolean, places: Places): void {
     const [fx, fz] = forwardFromYaw(heading);
     const [rx, rz] = rightFromYaw(heading);
     let dx = fx * intent.y + rx * intent.x;
@@ -135,21 +152,23 @@ export class Player {
     this.vx = damp(this.vx, dx * top, rate, dt);
     this.vz = damp(this.vz, dz * top, rate, dt);
 
-    const before = { x: this.position.x, z: this.position.z };
-    const after = collision.move(before, this.vx * dt, this.vz * dt, PLAYER_RADIUS);
-    this.position.x = after.x;
-    this.position.z = after.z;
-    this.speed = dt > 0 ? Math.hypot(after.x - before.x, after.z - before.z) / dt : 0;
+    const moved = this.go(this.vx * dt, this.vz * dt, places);
+    this.speed = dt > 0 ? moved / dt : 0;
 
-    if (intent.jump && this.position.y === 0) this.vy = HOP_SPEED;
-    if (this.vy !== 0 || this.position.y > 0) {
+    // the feet stay on the floor, up and down stairs; the small jump between two places is taken as a quick step
+    const most = (this.speed + 2) * dt;
+    this.ground += clamp(places.floor(this.sheet, this.position.x, this.position.z) - this.ground, -most, most);
+
+    if (intent.jump && this.hop === 0) this.vy = HOP_SPEED;
+    if (this.vy !== 0 || this.hop > 0) {
       this.vy -= GRAVITY * dt;
-      this.position.y += this.vy * dt;
-      if (this.position.y <= 0) {
-        this.position.y = 0;
+      this.hop += this.vy * dt;
+      if (this.hop <= 0) {
+        this.hop = 0;
         this.vy = 0;
       }
     }
+    this.position.y = this.ground + this.hop;
 
     if (lockFacing) this.yaw = heading;
     else if (length > 0.01) this.yaw += angleDelta(this.yaw, yawFromDirection(dx, dz)) * (1 - Math.exp(-12 * dt));
@@ -168,7 +187,7 @@ export class Player {
     this.idle += dt;
 
     const swing = Math.sin(this.phase) * moving * (0.62 + running * 0.4);
-    const air = Math.min(1, this.position.y / 0.3);
+    const air = Math.min(1, this.hop / 0.3);
     const breathe = Math.sin(this.idle * 1.8) * 0.025 * (1 - moving);
     const { body, head, arm_l, arm_r, leg_l, leg_r } = this.parts;
     // hips reach further forwards than back
@@ -194,7 +213,24 @@ export class Player {
     this.folds.arm_r(elbow(-Math.sin(this.phase)));
   }
 
+  /** Moves out of the way by (dx, dz), sliding along walls. */
+  push(dx: number, dz: number, places: Places): void {
+    this.go(dx, dz, places);
+    this.sync();
+  }
+
+  /** Walks by (dx, dz) as far as the walls allow, from place to place. Returns the metres covered. */
+  private go(dx: number, dz: number, places: Places): number {
+    const { x, z } = this.position;
+    const after = places.move({ x, z, sheet: this.sheet }, dx, dz, PLAYER_RADIUS);
+    this.sheet = after.sheet;
+    this.position.x = after.x;
+    this.position.z = after.z;
+    return Math.hypot(after.x - x, after.z - z);
+  }
+
   private sync(): void {
+    this.indoor.value = clamp((-this.ground - 0.4) / 1.6, 0, 1);
     this.object.position.copy(this.position);
     this.object.rotation.y = this.yaw + Math.PI;
   }

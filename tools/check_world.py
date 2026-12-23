@@ -1,4 +1,4 @@
-"""Assert that public/world/ honours the contract in docs/design.md. Exits non-zero on any failure."""
+"""Assert that public/world/ honours the contracts in docs/design.md and docs/station.md. Exits non-zero on any failure."""
 import graphlib
 import json
 import math
@@ -10,6 +10,7 @@ import numpy as np
 import shapely
 from PIL import Image
 
+import check_station
 import relief
 from area import BOUNDS, OUT, ROOT
 from common import PLAIN
@@ -55,19 +56,25 @@ def read_collision() -> tuple[list, np.ndarray]:
 
 
 def check_ground(nodes: dict) -> None:
-    """Every point inside the bounds has a ground layer under it, and pond water cannot be walked on."""
+    """Every point inside the bounds has a ground layer under it, except in the stairwells, and pond water cannot be
+    walked on."""
     layers = {n: shapely.polygons(np.reshape(nodes[n]["primitives"][0]["plan"], (-1, 3, 2))) for n in GROUND_LAYERS}
     triangles = np.concatenate(list(layers.values()))
     tree = shapely.STRtree(triangles)
     x0, z0, x1, z1 = BOUNDS
+    wells = shapely.union_all(check_station.holes(check_station.read()))
+    # the middle of a stairwell, well inside its rim
+    inner = wells.buffer(-0.1, join_style="mitre")
+    covered = sum(shapely.intersection(t, inner).area for t in triangles[tree.query(inner, predicate="intersects")])
+    check(covered < 0.5, f"{covered:.2f} m2 of ground lies over the stairwells")
     bare = 0.0
     for x in np.arange(x0, x1, 100.0):
         for z in np.arange(z0, z1, 100.0):
             tile = shapely.box(x, z, min(x + 100.0, x1), min(z + 100.0, z1))
             near = triangles[tree.query(tile, predicate="intersects")]
             # a much finer grid than the vertices: rounding on theirs would open slivers that are not in the mesh
-            bare += tile.difference(shapely.union_all(near, grid_size=GRID / 16)).area
-    check(bare < 1.0, f"{bare:.2f} m2 of the area inside the bounds has no ground under it")
+            bare += tile.difference(shapely.union_all([*near, wells], grid_size=GRID / 16)).area
+    check(bare < 1.0, f"{bare:.2f} m2 of the area outside the stairwells has no ground under it")
     blocked = shapely.union_all(read_collision()[1]).buffer(0.45)
     shapely.prepare(blocked)
     water = layers["water"][shapely.area(layers["water"]) > 0.5]
@@ -483,7 +490,7 @@ def check_world() -> None:
     check(home == grid.main, "default spawn is on the main walkable area")
     carriageway = road_area([r for r in vehicle_roads() if r.cls in CARS])
     lanes = shapely.union_all([shapely.LineString(np.reshape(l["p"], (-1, 2))) for l in world["traffic"]["lanes"]])
-    for mark in marks:
+    for mark in [m for m in marks if "sheet" not in m]:
         x, z, yaw = mark["spawn"]
         spot = shapely.Point(x, z)
         off = lanes.distance(spot) >= 2.5 and not carriageway.intersects(spot)
@@ -501,6 +508,8 @@ def check_world() -> None:
     odd = [s["name"] for s in world["streets"] if ";" in s["name"] or not STREET_NAME.search(s["name"])]
     check(not odd, f"street names are names of streets {odd[:5]}")
     check(len(world["streets"]) > 20 and len(world["areas"]) >= 8, f"{len(world['streets'])} street lines")
+    print("check_station")
+    check_station.check_station(check, inspect("station.glb"), [m for m in marks if "sheet" in m], grid, home)
 
 
 def main() -> None:

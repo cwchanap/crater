@@ -8,6 +8,7 @@ PYTHON="${PYTHON:-python3}"
 mkdir -p data/raw data/work public/world
 "$PYTHON" tools/fetch_overture.py
 "$PYTHON" tools/fetch_plateau.py
+"$PYTHON" tools/fetch_station.py
 [ -d tools/node_modules ] || bun install --cwd tools --frozen-lockfile
 
 "$PYTHON" tools/prepare.py
@@ -15,4 +16,6 @@ mkdir -p data/raw data/work public/world
 grep '^\[build' data/work/blender.log
 bun tools/compress.mjs data/work/city.glb data/work/city.packed.glb
 mv data/work/city.packed.glb public/world/city.glb
+"$PYTHON" tools/build_station.py > data/work/station.log || { tail -40 data/work/station.log; exit 1; }
+bun tools/compress.mjs data/work/station.glb public/world/station.glb
 "$PYTHON" tools/check_world.py
