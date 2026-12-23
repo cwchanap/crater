@@ -44,7 +44,8 @@ function findWall(): { mx: number; mz: number; nx: number; nz: number; tx: numbe
         const nz = tx * s;
         let clear = true;
         for (let out = 0.4; out <= 5 && clear; out += 0.3) {
-          for (let along = -5; along <= 7 && clear; along += 0.5) clear = world.isClear(mx + nx * out + tx * along, mz + nz * out + tz * along, R);
+          for (let along = -5; along <= 7 && clear; along += 0.5)
+            clear = world.isClear(mx + nx * out + tx * along, mz + nz * out + tz * along, R);
         }
         if (clear) return { mx, mz, nx, nz, tx, tz };
       }
@@ -67,7 +68,10 @@ describe.runIf(process.env.SMOKE)('the built game in a browser', () => {
     await build({ logLevel: 'error' });
     server = await preview({ preview: { port: 0, host: '127.0.0.1' }, logLevel: 'error' });
     url = server.resolvedUrls?.local[0] ?? '';
-    browser = await chromium.launch({ executablePath: CHROME, args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--no-sandbox'] });
+    browser = await chromium.launch({
+      executablePath: CHROME,
+      args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--no-sandbox'],
+    });
     page = await browser.newPage({ viewport: { width: 640, height: 360 } });
     page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
     page.on('pageerror', (e) => errors.push(e.message));
@@ -250,7 +254,10 @@ describe.runIf(process.env.SMOKE)('the built game in a browser', () => {
       const stick = { x: 80, y: 550, id: 1 };
       await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ ...stick, y: 600 }] });
       await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [stick] });
-      await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [stick, { x: box.x + box.width / 2, y: box.y + box.height / 2, id: 2 }] });
+      await cdp.send('Input.dispatchTouchEvent', {
+        type: 'touchStart',
+        touchPoints: [stick, { x: box.x + box.width / 2, y: box.y + box.height / 2, id: 2 }],
+      });
     };
     await press('#btn-jump');
     await phone.evaluate(() => window.__crater.step(0.25));

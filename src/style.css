@@ -6,8 +6,8 @@
   --exit: #ffd400;
   --night: #0b0e1a;
   --edge: max(12px, env(safe-area-inset-left));
-  --ja: "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic", "Noto Sans JP", "Noto Sans CJK JP", IPAGothic, sans-serif;
-  --latin: "Helvetica Neue", Helvetica, Arial, "Noto Sans", sans-serif;
+  --ja: 'Hiragino Sans', 'Hiragino Kaku Gothic ProN', 'Yu Gothic', 'Noto Sans JP', 'Noto Sans CJK JP', IPAGothic, sans-serif;
+  --latin: 'Helvetica Neue', Helvetica, Arial, 'Noto Sans', sans-serif;
   color-scheme: dark;
 }
 
@@ -275,7 +275,7 @@ kbd {
   opacity: 0.88;
 }
 
-#pad button[aria-pressed="true"] {
+#pad button[aria-pressed='true'] {
   background: var(--exit);
 }
 

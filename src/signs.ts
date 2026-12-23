@@ -266,9 +266,12 @@ export class Signs {
     texture.needsUpdate = true;
 
     const material = new MeshLambertMaterial();
-    patchMaterial(material, { ...this.uniforms, uAtlas: { value: texture } }, {
-      key: 'sign',
-      vertexPars: /* glsl */ `
+    patchMaterial(
+      material,
+      { ...this.uniforms, uAtlas: { value: texture } },
+      {
+        key: 'sign',
+        vertexPars: /* glsl */ `
         attribute vec2 aAtlas;
         attribute vec3 aFg;
         attribute vec3 aBg;
@@ -278,22 +281,23 @@ export class Signs {
         varying vec3 vBg;
         varying vec2 vGlow;
       `,
-      vertex: 'vAtlas = aAtlas; vFg = aFg; vBg = aBg; vGlow = aGlow;',
-      fragmentPars: /* glsl */ `
+        vertex: 'vAtlas = aAtlas; vFg = aFg; vBg = aBg; vGlow = aGlow;',
+        fragmentPars: /* glsl */ `
         uniform sampler2D uAtlas;
         varying vec2 vAtlas;
         varying vec3 vFg;
         varying vec3 vBg;
         varying vec2 vGlow;
       `,
-      after: {
-        color_fragment: /* glsl */ `
+        after: {
+          color_fragment: /* glsl */ `
           float ink = texture2D(uAtlas, vAtlas, -0.4).r;
           diffuseColor.rgb = mix(vBg, vFg, ink) * mix(0.95, 0.1, uNight);
         `,
-        emissivemap_fragment: 'totalEmissiveRadiance += mix(vBg * vGlow.x, vFg * vGlow.y, ink) * uNight;',
+          emissivemap_fragment: 'totalEmissiveRadiance += mix(vBg * vGlow.x, vFg * vGlow.y, ink) * uNight;',
+        },
       },
-    });
+    );
 
     const mesh = new Mesh(this.geometry(page), material);
     mesh.matrixAutoUpdate = false;
@@ -328,7 +332,11 @@ export class Signs {
             [-1, 1, u0, v0],
           ];
           for (const [a, b, u, v] of corners) {
-            position.push(c[0] + r[0] * a * hw + up[0] * b * hh, c[1] + r[1] * a * hw + up[1] * b * hh, c[2] + r[2] * a * hw + up[2] * b * hh);
+            position.push(
+              c[0] + r[0] * a * hw + up[0] * b * hh,
+              c[1] + r[1] * a * hw + up[1] * b * hh,
+              c[2] + r[2] * a * hw + up[2] * b * hh,
+            );
             normal.push(n[0], n[1], n[2]);
             atlas.push(art ? u : 0, art ? v : 0);
             const f = art ? look.fg : edge;

@@ -1,14 +1,5 @@
 /** Turns the loaded city model into the scene: materials per node and the deck footprint. */
-import {
-  BufferGeometry,
-  Group,
-  Mesh,
-  MeshLambertMaterial,
-  PlaneGeometry,
-  Vector3,
-  type Material,
-  type Texture,
-} from 'three';
+import { BufferGeometry, Group, Mesh, MeshLambertMaterial, PlaneGeometry, Vector3, type Material, type Texture } from 'three';
 import { CoverMask, type Bounds } from './collision';
 import { createBuildingMaterial, prepareBuildingGeometry } from './facade';
 import { createGroundMaterial, SURFACES, type Surface } from './ground';

@@ -14,7 +14,10 @@ const software = process.env.SOFTWARE ? ['--use-angle=swiftshader', '--enable-un
 
 const server = await preview({ preview: { port: 4185 } });
 const uncap = ['--disable-frame-rate-limit', '--disable-gpu-vsync'];
-for (const [label, flags] of [['capped', []], ['uncapped', uncap]]) {
+for (const [label, flags] of [
+  ['capped', []],
+  ['uncapped', uncap],
+]) {
   const browser = await chromium.launch({ executablePath, args: ['--headless=new', '--enable-gpu', ...flags, ...software] });
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2 });
   page.on('pageerror', (e) => console.log('page error:', e.message));
@@ -32,34 +35,41 @@ for (const [label, flags] of [['capped', []], ['uncapped', uncap]]) {
   // the same pixels for every figure, not whatever the game would have adapted to
   await page.evaluate(() => window.__crater.holdResolution(2));
   // frame times over the next `ms`, counting from just before the jump to `pose` if one is given
-  const measure = (ms, pose) => page.evaluate(([ms, pose]) => new Promise((resolve) => {
-    const times = [];
-    let last = performance.now();
-    if (pose) {
-      const [[x, z, yaw], time] = pose;
-      window.__crater.setPose(x, z, yaw, 0.1);
-      window.__crater.setTime(time);
-    }
-    const end = performance.now() + ms;
-    const tick = (now) => {
-      times.push(now - last);
-      last = now;
-      if (now < end) requestAnimationFrame(tick);
-      else resolve(times);
-    };
-    requestAnimationFrame(tick);
-  }), [ms, pose]);
+  const measure = (ms, pose) =>
+    page.evaluate(
+      ([ms, pose]) =>
+        new Promise((resolve) => {
+          const times = [];
+          let last = performance.now();
+          if (pose) {
+            const [[x, z, yaw], time] = pose;
+            window.__crater.setPose(x, z, yaw, 0.1);
+            window.__crater.setTime(time);
+          }
+          const end = performance.now() + ms;
+          const tick = (now) => {
+            times.push(now - last);
+            last = now;
+            if (now < end) requestAnimationFrame(tick);
+            else resolve(times);
+          };
+          requestAnimationFrame(tick);
+        }),
+      [ms, pose],
+    );
   const landmarks = await page.evaluate(async () => (await (await fetch('./world/world.json')).json()).landmarks);
   for (const time of ['night', 'day']) {
     for (const { id, spawn } of landmarks) {
-      const settle = Math.max(...await measure(500, [spawn, time]));
+      const settle = Math.max(...(await measure(500, [spawn, time])));
       await page.keyboard.down('w');
       const times = (await measure(SECONDS * 1000)).sort((a, b) => a - b);
       const { calls, triangles, pixelRatio } = await page.evaluate(() => window.__crater.stats());
       await page.keyboard.up('w');
       const fps = 1000 / (times.reduce((s, t) => s + t, 0) / times.length);
       const p95 = times[Math.floor(times.length * 0.95)];
-      console.log(`${time.padEnd(6)}${id.padEnd(18)}${fps.toFixed(0).padStart(5)} fps  p95 ${p95.toFixed(1)} ms  worst ${times.at(-1).toFixed(0)} ms  settle ${settle.toFixed(0)} ms  ratio ${pixelRatio.toFixed(2)}  ${calls} calls  ${(triangles / 1000).toFixed(0)}k tris`);
+      console.log(
+        `${time.padEnd(6)}${id.padEnd(18)}${fps.toFixed(0).padStart(5)} fps  p95 ${p95.toFixed(1)} ms  worst ${times.at(-1).toFixed(0)} ms  settle ${settle.toFixed(0)} ms  ratio ${pixelRatio.toFixed(2)}  ${calls} calls  ${(triangles / 1000).toFixed(0)}k tris`,
+      );
     }
   }
   await browser.close();

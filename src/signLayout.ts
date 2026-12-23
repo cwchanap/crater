@@ -103,7 +103,13 @@ function splitLines(text: string): [string, string] | null {
   const breaks = chars.map((c, i) => (/[\s・･\/／|｜]/.test(c) ? i : -1)).filter((i) => i > 0 && i < chars.length - 1);
   if (breaks.length) {
     const at = breaks.sort((a, b) => Math.abs(a - middle) - Math.abs(b - middle))[0];
-    return [chars.slice(0, at).join('').trim(), chars.slice(at + 1).join('').trim()];
+    return [
+      chars.slice(0, at).join('').trim(),
+      chars
+        .slice(at + 1)
+        .join('')
+        .trim(),
+    ];
   }
   // latin words are not broken; CJK may break anywhere
   if (chars.every(isAsciiLike)) return null;

@@ -29,13 +29,9 @@ export interface MoveIntent {
 export function hinge(geometry: BufferGeometry, joint: number): (angle: number) => void {
   const attributes = [geometry.getAttribute('position'), geometry.getAttribute('normal')];
   // y and z of every vertex and normal as modelled, to bend from
-  const rest = attributes.map((a) =>
-    Float32Array.from({ length: a.count * 2 }, (_, i) => (i % 2 ? a.getZ(i >> 1) : a.getY(i >> 1))),
-  );
+  const rest = attributes.map((a) => Float32Array.from({ length: a.count * 2 }, (_, i) => (i % 2 ? a.getZ(i >> 1) : a.getY(i >> 1))));
   // how much each vertex follows: all of it below the joint, none above, blended across it
-  const weight = Float32Array.from({ length: attributes[0].count }, (_, i) =>
-    clamp((joint + 0.05 - attributes[0].getY(i)) / 0.1, 0, 1),
-  );
+  const weight = Float32Array.from({ length: attributes[0].count }, (_, i) => clamp((joint + 0.05 - attributes[0].getY(i)) / 0.1, 0, 1));
   let bent = 0;
   return (angle) => {
     if (Math.abs(angle - bent) < 0.002) return;

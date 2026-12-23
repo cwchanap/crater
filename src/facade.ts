@@ -598,15 +598,19 @@ export function prepareBuildingGeometry(geometry: BufferGeometry): void {
 
 export function createBuildingMaterial(uniforms: SharedUniforms, words: Texture): MeshStandardMaterial {
   const material = new MeshStandardMaterial({ vertexColors: true, flatShading: true });
-  patchMaterial(material, { ...uniforms, uWords: { value: words } }, {
-    key: 'building',
-    vertexPars: VERTEX_PARS,
-    vertex: VERTEX,
-    fragmentPars: FRAGMENT_PARS,
-    after: {
-      normal_fragment_maps: FRAGMENT_SURFACE,
-      emissivemap_fragment: 'totalEmissiveRadiance += facadeEmit;',
+  patchMaterial(
+    material,
+    { ...uniforms, uWords: { value: words } },
+    {
+      key: 'building',
+      vertexPars: VERTEX_PARS,
+      vertex: VERTEX,
+      fragmentPars: FRAGMENT_PARS,
+      after: {
+        normal_fragment_maps: FRAGMENT_SURFACE,
+        emissivemap_fragment: 'totalEmissiveRadiance += facadeEmit;',
+      },
     },
-  });
+  );
   return material;
 }
