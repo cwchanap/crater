@@ -177,6 +177,9 @@ function follow(free: number, v: number, gap: number, lead: number): number {
   return Math.max(-HARD, free - ACCEL * (wanted / Math.max(gap, 0.3)) ** 2);
 }
 
+/** Whether a car at `v` can still stop within `d` metres without braking hard, which decides what it does at amber. */
+const canStop = (v: number, d: number): boolean => (v * v) / (2 * AMBER_BRAKE) <= d;
+
 /** Acceleration to come to rest `gap` metres ahead. */
 function stop(v: number, gap: number): number {
   const need = (v * v) / (2 * Math.max(gap, 0.1));
@@ -460,10 +463,10 @@ export class Traffic {
     // the stop lines ahead
     d = lane.length - car.s;
     let from = lane;
-    car.yielding &&= v < 1;
-    // one that was let in but has stopped for somebody short of the line, all of it, asks again once its green is over
-    const stopped = v < 0.5 && car.accel <= 0;
-    if (stopped && route[0] && car.held[0] === route[0] && this.barred(car, lane, 0, this.through(car, 0), d)) this.withdraw(car);
+    // one that was let in but is still short of the line, all of it, has to stop when its green ends, if it still can
+    const letIn = !!route[0] && car.held[0] === route[0];
+    if (letIn && canStop(v, d) && this.barred(car, lane, 0, this.through(car, 0), d)) this.withdraw(car);
+    car.yielding &&= v < 1 || letIn;
     for (let i = 0; i < AHEAD && d < reach; i++) {
       const next = route[i];
       if (!next) break;
@@ -531,7 +534,7 @@ export class Traffic {
     let at = from;
     for (let i = first + 1; !at.group && i < last; i += 2) at = car.route[i]!;
     const light = this.state(at);
-    if (light === GREEN || (light === AMBER && (car.speed * car.speed) / (2 * AMBER_BRAKE) > d)) return false;
+    if (light === GREEN || (light === AMBER && !canStop(car.speed, d))) return false;
     // one who has waited at the line for the oncoming traffic clears the junction as the lights change
     const [offset, phase] = at.group as [number, number];
     return !(car.yielding && redFor(this.time, offset, phase) < 2.5);
@@ -666,7 +669,7 @@ export class Traffic {
       // the lights over its stop line, which is at the end of the lane that leads on to `way`
       const at = depth === 0 ? lane : (car.route[depth - 1] as Lane);
       const light = this.state(at);
-      if (light === RED || (light === AMBER && (car.speed * car.speed) / (2 * AMBER_BRAKE) <= dist)) continue;
+      if (light === RED || (light === AMBER && canStop(car.speed, dist))) continue;
       // standing traffic only counts if it is about to start
       if (dist / Math.max(car.speed, 4) < SOON && (car.speed > 1 || this.hasRoom(car, way))) return true;
     }
