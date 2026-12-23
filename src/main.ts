@@ -240,7 +240,7 @@ async function boot(): Promise<CraterDebug> {
     const movement = input.movement();
     const jump = input.takeJump();
     player.update(dt, { ...movement, jump }, rig.yaw, rig.firstPerson, collision);
-    for (const w of crowd.walkers.list) if (w.walk && w.road) traffic.person(w.x, w.z);
+    for (const w of crowd.walkers.list) if (w.walk) traffic.person(w.x, w.z);
     traffic.person(player.position.x, player.position.z);
     traffic.update(dt, elapsed, player.position);
     clearOfCars();
