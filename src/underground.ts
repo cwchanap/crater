@@ -27,7 +27,7 @@ export class Underground {
   /** Parapets and entrance signs, which belong to the city. */
   readonly street = new Group();
   private readonly crowd: Crowd;
-  private readonly room = { value: new Color(1, 1, 1) };
+  private readonly room = { value: new Color(...LAMPS[0]).multiplyScalar(ON_PEOPLE) };
   private crowdShown = false;
 
   constructor(
@@ -66,13 +66,18 @@ export class Underground {
     this.crowd.reset();
   }
 
-  /** The colour of the lamps where the player stands, for lighting characters. */
+  /**
+   * The colour of the lamps where the player stands, for lighting characters. It is eased from hall to hall; a `dt` of
+   * Infinity takes the hall's own at once.
+   */
   light(dt: number, x: number, z: number, into: Color): void {
     const hall = this.places.areaAt(x, z);
-    if (!hall) return;
-    const [r, g, b] = LAMPS[zoneOf(hall.name)];
-    into.setRGB(damp(into.r, r * ON_PEOPLE, 3, dt), damp(into.g, g * ON_PEOPLE, 3, dt), damp(into.b, b * ON_PEOPLE, 3, dt));
-    this.room.value.copy(into);
+    const room = this.room.value;
+    if (hall) {
+      const [r, g, b] = LAMPS[zoneOf(hall.name)];
+      room.setRGB(damp(room.r, r * ON_PEOPLE, 3, dt), damp(room.g, g * ON_PEOPLE, 3, dt), damp(room.b, b * ON_PEOPLE, 3, dt));
+    }
+    into.copy(room);
   }
 
   /**

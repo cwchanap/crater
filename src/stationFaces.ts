@@ -111,6 +111,12 @@ function overlap(a: Upright, b: Upright): number {
   return Math.min(Math.max(...u), Math.max(...v)) - Math.max(Math.min(...u), Math.min(...v));
 }
 
+/** Do two triangles reach the same height, and not lie one above the other as the walls of two levels do? */
+function level(a: Upright, b: Upright): boolean {
+  const [u, v] = [a, b].map((t) => t.corners.map((c) => c[1]));
+  return Math.min(Math.max(...u), Math.max(...v)) - Math.max(Math.min(...u), Math.min(...v)) > -TOUCH;
+}
+
 /**
  * For every upright triangle of the meshes, per corner: (0, metres along its flat face, that face's length, a number
  * of the face's own). Triangles in one plane that touch are one face, so that nothing laid out on it is cut off. The
@@ -129,7 +135,8 @@ export function measureFaces(meshes: readonly Float32Array[]): Float32Array[] {
     for (let head = 0; head < face.length; head++) {
       const a = face[head];
       for (const b of near(a)) {
-        if (taken.has(b) || seed.nx * b.nx + seed.nz * b.nz < 0.99 || !inPlane(a, b, 0.05) || overlap(a, b) < -TOUCH) continue;
+        if (taken.has(b) || seed.nx * b.nx + seed.nz * b.nz < 0.99) continue;
+        if (!inPlane(a, b, 0.05) || overlap(a, b) < -TOUCH || !level(a, b)) continue;
         taken.add(b);
         face.push(b);
       }

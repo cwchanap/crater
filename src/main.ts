@@ -188,6 +188,7 @@ async function boot(): Promise<CraterDebug> {
     rig.snap();
     crowd.reset();
     underground.reset();
+    underground.light(Infinity, player.position.x, player.position.z, player.room.value);
   };
   const travel = (landmark: Landmark): void => {
     const [x, z, yaw] = landmark.spawn;

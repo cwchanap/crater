@@ -66,8 +66,8 @@ class Network:
                 continue
             sheet = int(self.grid.sheet[node])
             floor = self.sheets[sheet].height(*p)
-            if floor is None or any(abs((self.sheets[sheet].height(*(p + axis * d)) or floor) - floor) > 0.4
-                                    for d in (-0.8, 0.8)):
+            beside = [self.sheets[sheet].height(*(p + axis * d)) for d in (-0.8, 0.8)]
+            if floor is None or any(y is not None and abs(y - floor) > 0.4 for y in beside):
                 continue
             left, right = self.reach(sheet, p, lateral), self.reach(sheet, p, -lateral)
             if left + right < width + 0.2:
