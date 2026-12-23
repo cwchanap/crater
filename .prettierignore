@@ -7,3 +7,4 @@ bun.lock
 e2e/.world/
 playwright-report/
 test-results/
+coverage/

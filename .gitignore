@@ -8,4 +8,5 @@ __pycache__/
 /public
 /e2e/.world/
 /test-results/
+/coverage/
 /playwright-report/
