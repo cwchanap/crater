@@ -53,6 +53,6 @@ describe('the ground', () => {
     const materials = SURFACES.map((surface) => createGroundMaterial(surface, uniforms));
     expect(new Set(materials.map((m) => m.color.getHex())).size).toBe(SURFACES.length);
     expect(new Set(materials.map((m) => m.customProgramCacheKey())).size).toBe(SURFACES.length);
-    expect(compile(materials[0]).uniforms.uGlow).toBe(uniforms.uGlow);
+    for (const material of materials) expect(compile(material).uniforms.uGlow).toBe(uniforms.uGlow);
   });
 });

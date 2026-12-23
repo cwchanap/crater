@@ -17,6 +17,7 @@ interface Draw {
   size: [number, number] | null;
   material: ShaderMaterial | null;
   source?: Texture;
+  finer?: Texture;
   bloom?: Texture | null;
   strength?: number;
   threshold?: number;
@@ -37,6 +38,7 @@ function fakeRenderer() {
         size: target && [target.width, target.height],
         material,
         source: u?.source?.value,
+        finer: u?.finer?.value,
         bloom: u?.bloom?.value,
         strength: u?.strength?.value,
         threshold: u?.threshold?.value,
@@ -79,6 +81,15 @@ describe('drawing a frame', () => {
     const down = draws.slice(1, 6);
     expect(down.map((d) => d.source)).toEqual(draws.slice(0, 5).map((d) => d.target!.texture));
     expect(down.map((d) => d.threshold! > 0)).toEqual([true, false, false, false, false]);
+    // each step up adds the one before it to the step down of its own size
+    const up = draws.slice(6, 10);
+    expect(up.map((d) => d.source)).toEqual(draws.slice(5, 9).map((d) => d.target!.texture));
+    expect(up.map((d) => d.finer)).toEqual(
+      draws
+        .slice(1, 5)
+        .reverse()
+        .map((d) => d.target!.texture),
+    );
     const screen = draws.at(-1)!;
     expect([screen.source, screen.bloom, screen.strength]).toEqual([hdr.texture, draws[9].target!.texture, 0.5]);
   });
