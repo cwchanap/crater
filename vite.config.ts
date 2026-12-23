@@ -1,3 +1,4 @@
+/// <reference types="vitest/config" />
 import { defineConfig } from 'vite';
 
 export default defineConfig({
@@ -8,4 +9,6 @@ export default defineConfig({
     chunkSizeWarningLimit: 900,
   },
   server: { host: '127.0.0.1' },
+  // e2e/ is Playwright's
+  test: { include: ['test/**/*.test.ts'] },
 });
