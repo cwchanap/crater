@@ -255,6 +255,24 @@ describe('pedestrians and the drawn road', () => {
     expect(furthest).toBeLessThan(0.3);
   });
 
+  it('shoved from the middle of a crossing, nobody is drawn back towards the player', () => {
+    const surface = { covers: (_: number, z: number) => Math.abs(z) < 10 };
+    const road = { crossings: [0, 50, 70, -1], mayCross: () => true };
+    const walkers = new Walkers([[0, -60, 0, 60]], open, 1, undefined, road, surface);
+    const [w] = walkers.list;
+    for (let frame = 0; frame < 120 / DT && !(w.walk && w.road && Math.abs(w.z) < 5); frame++) {
+      walkers.update(DT, looking, { x: 90, z: 90 });
+    }
+    expect(w.road).toBe(true);
+    // just inside the edge of the paint, with the player right beside them
+    w.dx = 1.35 - (w.x - w.dx);
+    walkers.update(DT, looking, { x: 90, z: 90 });
+    const x = w.x;
+    expect(x).toBeGreaterThan(1.3);
+    walkers.update(DT, looking, { x: x - 0.1, z: w.z });
+    expect(w.x).toBeGreaterThan(x - 0.03);
+  });
+
   it('waits on the pavement at a skewed kerb, and crosses it within the paint without a jump', () => {
     // a road 20 m wide running at some 40 degrees to the walk, which is on it from 50 m to 70 m along
     const surface = { covers: (x: number, z: number) => Math.abs(z - 0.8 * x) < 10 };
