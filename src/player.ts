@@ -6,7 +6,7 @@ import { patchMaterial, ROOM_GLSL, type SharedUniforms } from './shading';
 
 export const PLAYER_RADIUS = 0.35;
 const WALK_SPEED = 3.5;
-const RUN_SPEED = 8;
+export const RUN_SPEED = 8;
 const HOP_SPEED = 3.9;
 const GRAVITY = 13;
 /** A shop's cool white, for its customers. */

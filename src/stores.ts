@@ -26,9 +26,12 @@ import type { StoreSpot } from './world';
 
 /** m from the camera to the middle of a store: nearer ones are drawn in full. */
 const NEAR = 45;
-/** m from the middle of a doorway at which its leaves slide apart, and the seconds that takes. */
-const OPENS = 2.2;
-const SWING = 0.4;
+/**
+ * m from the middle of a doorway at which its leaves slide apart, and the seconds that takes: together early enough that
+ * they are out of the way of someone who comes at a run.
+ */
+const OPENS = 3.1;
+const SWING = 0.3;
 /** rad: how far the clerk turns from the till to watch the customer. */
 const TURN = 1.2;
 /**

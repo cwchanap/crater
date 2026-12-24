@@ -12,6 +12,7 @@ import {
 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { beforeToneMapping } from '../src/filmic';
+import { PLAYER_RADIUS, RUN_SPEED } from '../src/player';
 import { StoreRooms } from '../src/storeRooms';
 import { Stores } from '../src/stores';
 import type { StoresData } from '../src/world';
@@ -146,6 +147,29 @@ describe('the doors', () => {
     expect(leaves(stores, 1)[0]).toBeCloseTo(20);
     run(stores, STREET);
     expect(leaves(stores)[0]).toBeCloseTo(0);
+  });
+
+  it.each([
+    ['in', 60, -1],
+    ['in', 30, -1],
+    ['out', 60, 1],
+    ['out', 30, 1],
+  ])('are out of the way of someone who runs %s along the edge of the doorway, at %i frames a second', (_, rate, way) => {
+    const [x0, x1] = data.door;
+    // the leaves hang just behind the front, and meet in the middle
+    const [hung, middle] = [-0.12, (x0 + x1) / 2];
+    for (const lx of [x0 + PLAYER_RADIUS, x1 - PLAYER_RADIUS]) {
+      const stores = make();
+      let nearest = Infinity;
+      for (let z = -5 * way; Math.abs(z) <= 5; z += (way * RUN_SPEED) / rate) {
+        const runner = new Vector3(lx, 0, z);
+        stores.update(1 / rate, runner, true, runner);
+        if (Math.abs(z - hung) > PLAYER_RADIUS) continue;
+        const [left, right] = leaves(stores);
+        nearest = Math.min(nearest, lx - (middle + left), middle + right - lx);
+      }
+      expect(nearest).toBeGreaterThan(PLAYER_RADIUS - 0.01);
+    }
   });
 
   it('stay open between the player and the camera', () => {
