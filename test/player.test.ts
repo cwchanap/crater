@@ -177,6 +177,28 @@ describe('the character', () => {
     expect(player.position.distanceTo(at)).toBe(0);
   });
 
+  it("is lit by a shop's lamps inside a store, and by the sky again outside", () => {
+    const { player, part } = walker();
+    const { uniforms: lighting } = compile(part('body').material as MeshLambertMaterial);
+    /** What lights the player after `frames` in or out of a store. */
+    const after = (frames: number, inside: boolean): [number, number] => {
+      for (let i = 0; i < frames; i++) {
+        // as each frame starts: on the street, with white light in the room below
+        player.update(DT, still, 0, false, town);
+        player.room.value.setRGB(1, 1, 1);
+        player.shopLight(DT, inside);
+      }
+      return [lighting.uIndoor.value as number, player.room.value.r];
+    };
+    expect(after(1, false)).toEqual([0, 1]);
+    const [entering] = after(6, true);
+    expect(entering).toBeGreaterThan(0.2);
+    expect(entering).toBeLessThan(0.8);
+    expect(after(120, true)).toEqual([expect.closeTo(1), expect.closeTo(0.9)]);
+    expect(after(6, false)[0]).toBeLessThan(0.8);
+    expect(after(120, false)).toEqual([expect.closeTo(0), expect.closeTo(1)]);
+  });
+
   it('follows the stair down into the station, where the lamps there light it instead of the sky', () => {
     const places = new Places(stairStreet(), station);
     const { player, run, part } = walker(places);

@@ -513,9 +513,8 @@ def _chilled_case(p: Paint) -> None:
     for z, way, inward in ((z0, BACK, 0.02), (z1, FRONT, -0.02)):
         p.face([(x, y, z) for x, y in outline], IVORY, way)
         p.face([(x, y, z + inward) for x, y in outline], IVORY, -way, light=0.8)
-        p.face([(wall, 0.25, z), (front, 0.25, z), (front, 0.33, z), (wall, 0.33, z)] if way is FRONT else
-               [(wall, 0.25, z - 0.001), (front, 0.25, z - 0.001), (front, 0.33, z - 0.001), (wall, 0.33, z - 0.001)],
-               TEAL, way)
+        stripe = z + 0.003 * way[2]
+        p.face([(wall, 0.25, stripe), (front, 0.25, stripe), (front, 0.33, stripe), (wall, 0.33, stripe)], TEAL, way)
 
 
 def _gondolas(p: Paint) -> None:

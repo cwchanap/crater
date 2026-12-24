@@ -27,6 +27,14 @@ describe('a colour drawn for the tone mapping', () => {
     expect(seen.b).toBeCloseTo(b, 3);
   });
 
+  it('is that of full light for anything brighter', () => {
+    const full = beforeToneMapping(new Color(1, 1, 1));
+    const over = beforeToneMapping(new Color(3, 3, 3));
+    expect(full.toArray().every((v) => Number.isFinite(v) && v > 1)).toBe(true);
+    // white stays white under the mapping, give or take its rounding
+    expect(over.r / full.r).toBeCloseTo(1, 1);
+  });
+
   it('is never negative, however pure', () => {
     const { r, g, b } = beforeToneMapping(new Color().setRGB(0, 0, 0.8));
     expect(Math.min(r, g, b)).toBeGreaterThanOrEqual(0);

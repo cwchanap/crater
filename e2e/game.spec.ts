@@ -452,6 +452,13 @@ test.describe('on a touch screen', () => {
     await step(page, 0.1);
     await expect(page.locator('#purse-basket')).toBeVisible();
     await checkApart();
+
+    // a small phone held sideways: the screen stands at the right edge and leaves the shelf in view
+    await page.setViewportSize({ width: 568, height: 320 });
+    await page.locator('#use').tap();
+    const sheet = await page.locator('#shop').boundingBox();
+    expect(sheet?.width).toBe(430);
+    expect(sheet && sheet.x + sheet.width).toBe(560);
   });
 
   test('walks with the left thumb and looks with the right', async ({ page }) => {

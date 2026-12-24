@@ -451,6 +451,8 @@ body.touch #use kbd {
 @media (max-height: 520px) {
   .shop {
     margin: auto 8px auto auto;
+    width: min(430px, calc(100vw - 16px));
+    max-width: none;
     max-height: calc(100dvh - 16px);
   }
 
