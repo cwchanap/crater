@@ -400,7 +400,8 @@ export class Walkers {
       z = cz - ux * w.side + w.dz;
     }
     // over a crossing they keep to the paint, and draw in to their line where the far kerb leaves them in the road
-    const across = w.side + w.dx * uz - w.dz * ux;
+    // (as of where they are now: a shove from this frame shows from the next one on)
+    const across = (x - cx) * uz - (z - cz) * ux;
     const width = w.late ? 0 : PAINT;
     if (w.road && Math.abs(across) > width) {
       const back = Math.sign(across) * Math.min(Math.abs(across) - width, STEP_BACK * dt);

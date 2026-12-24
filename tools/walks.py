@@ -163,16 +163,17 @@ def build_walks(roads: list[Road], obstacles: list, road) -> list[list[float]]:
     tree = shapely.STRtree(blocked)
     inside = bounds_box(-3.0)
 
-    def clear(line) -> list:
+    def clear(line, shortest=1.0) -> list:
         hits = tree.query(line, predicate="intersects")
         if len(hits):
             line = line.difference(shapely.union_all([blocked[i] for i in hits]))
-        return [p for p in lines(line.intersection(inside)) if p.length > 1.0]
+        return [p for p in lines(line.intersection(inside)) if p.length > shortest]
 
     kerbs = Kerbs(road, roads, shapely.union_all(blocked))
     pieces = [q for line in _sources(roads, kerbs.blocked) for p in clear(line) for r in kerbs.off_crosswalks(p)
               for q in kerbs.keep_off(r)]
-    crosswalks = [p for line in kerbs.crosswalks for p in clear(line)]
+    # the joints between the halves of a crosswalk start at half a metre
+    crosswalks = [p for line in kerbs.crosswalks for p in clear(line, 0.5)]
     crosswalks, pieces = _stitch(crosswalks, pieces, kerbs)
     out = []
     for chain in _join(crosswalks + pieces, len(crosswalks)):
