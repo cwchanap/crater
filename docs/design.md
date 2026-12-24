@@ -14,7 +14,7 @@ no state library, no plugin system.
 `station.json` and `data/work/station_mesh.json`), which `tools/build_station.py` turns into `station.glb`.
 
 `public/world/` is the only contract between the pipeline and the game. The game knows nothing about OSM or PLATEAU.
-`tools/build.sh` runs the whole pipeline, with `tools/test_scatter.py` before and `tools/check_world.py` at the end of it.
+`tools/build.sh` runs the whole pipeline, with `tools/test_scatter.py` and `tools/test_walks.py` before and `tools/check_world.py` at the end of it.
 
 Moving to another district takes more than the bounding box:
 

@@ -191,7 +191,7 @@ export class Walkers {
   /** Whether someone at (ox, oz) from (x, z) on their line has a foot over the kerb on that side. */
   private overKerb(x: number, z: number, ox: number, oz: number): boolean {
     const out = 1 + SHOULDER / Math.max(Math.hypot(ox, oz), 0.01);
-    return this.surface.covers(x + ox * out, z + oz * out);
+    return this.surface.covers(x + ox, z + oz) || this.surface.covers(x + ox * out, z + oz * out);
   }
 
   /** Forget everyone, so the next update fills the streets around the new position. */

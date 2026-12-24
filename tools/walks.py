@@ -125,13 +125,21 @@ def _join(parts: list, turners: int = 0) -> list:
     for i, c in enumerate(coords):
         ends[key(c[0])].append((i, False))
         ends[key(c[-1])].append((i, True))
+
+    def beside(p) -> list:
+        """The ends in the cell of `p`, and those right by it over the edge of the cell."""
+        x, z = key(p)
+        near = [e for dx in (-1, 0, 1) for dz in (-1, 0, 1) if dx or dz for e in ends.get((x + dx, z + dz), ())]
+        return ends.get((x, z), []) + [(i, at_end) for i, at_end in near
+                                       if np.linalg.norm(coords[i][-1 if at_end else 0] - p) <= 0.5]
+
     used = [False] * len(coords)
 
     def extend(chain, last):
         while True:
             tail, heading = chain[-1], chain[-1] - chain[-2]
             best, best_cos = None, -0.5 if last < turners else 0.0
-            for i, at_end in ends[key(tail)]:
+            for i, at_end in beside(tail):
                 if used[i]:
                     continue
                 c = coords[i][::-1] if at_end else coords[i]

@@ -344,7 +344,11 @@ def crosswalks(roads: list[Road], road, beyond: float = 0.0) -> list:
                 continue
             over = b - a
             gap = np.linalg.norm(over)
-            if gap > 0.5:
+            if gap <= 0.5:
+                # two that meet at an angle, like the corners of a scramble, each go on to their own kerb
+                if u @ v >= -0.5:
+                    continue
+            else:
                 # in line across a wide gap; across a narrow one the halves may also be staggered, even side by side
                 # for a metre or two, or bend
                 in_line = u @ over > 0.9 * gap and -(v @ over) > 0.9 * gap
