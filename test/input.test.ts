@@ -295,12 +295,17 @@ describe('the thumbs on a touch screen', () => {
     finger('pointermove', 1, 200, 400);
     pointer('pointerdown', 9, 600, 100);
     pointer('pointermove', 9, 640, 100);
+    // a pinch, leaving zoom queued
+    finger('pointerdown', 2, 700, 300);
+    finger('pointerdown', 3, 800, 300);
+    finger('pointermove', 3, 900, 300);
     input.jump();
     input.release();
     expect(stick.hidden).toBe(true);
     expect(input.movement()).toEqual({ x: 0, y: 0, run: false });
     expect([input.takeJump(), input.takeZoom(), input.takeLook()]).toEqual([false, 0, [0, 0]]);
     pointer('pointermove', 9, 700, 100);
-    expect(input.takeLook()).toEqual([0, 0]);
+    finger('pointermove', 3, 950, 300);
+    expect([input.takeZoom(), input.takeLook()]).toEqual([0, [0, 0]]);
   });
 });
