@@ -45,8 +45,8 @@ describe('loading the world', () => {
     const { world } = await load();
     expect(world.data.landmarks.map((l) => l.id)).toEqual(['shops', 'block', 'tower', 'hall']);
     expect(world.station.sheets.map((s) => s.id)).toEqual(['stair', 'hall', 'deep']);
-    // three buildings and three walls of the parapet
-    expect(world.polygons).toHaveLength(6);
+    // the buildings and the walls of the parapet
+    expect(world.polygons).toEqual(JSON.parse(new TextDecoder().decode(files.get('collision.json'))).polygons);
     expect(world.city.getObjectByName('road')).toBeDefined();
     expect(world.stationModel.getObjectByName('stairwell_0_0')).toBeDefined();
     expect(world.props.getObjectByName('car_bus_far')).toBeDefined();

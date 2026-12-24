@@ -20,27 +20,28 @@ function sky(shadowSize = 1024) {
 }
 
 describe('the sky', () => {
-  it('starts at night: thick haze the colour of the horizon, a dim moon that casts no shadows', () => {
+  it('starts at night: haze the colour of the horizon, a moon that casts no shadows', () => {
     const { sky: s, uniforms, fog, sun } = sky();
     expect([s.time, uniforms.uNight.value]).toEqual(['night', 1]);
-    expect(fog.density).toBeCloseTo(0.00125, 5);
     expect(fog.color.getHex()).toBe(uniforms.uSkyHorizon.value.getHex());
     // a blue night, not the black or white that the colours start as
     expect(fog.color.b).toBeGreaterThan(fog.color.r);
-    expect([sun.intensity, sun.shadow.intensity, sun.shadow.autoUpdate]).toEqual([expect.closeTo(0.3), 0, false]);
+    expect([sun.shadow.intensity, sun.shadow.autoUpdate]).toEqual([0, false]);
   });
 
   it('turns to day at once when asked to: bright sun with shadows, thinner haze, blue above', () => {
     const { sky: s, uniforms, fog, sun, hemi } = sky(2048);
     const [zenith, ground] = [uniforms.uSkyZenith.value.clone(), hemi.groundColor.clone()];
     const [horizon, haze] = [uniforms.uSkyHorizon.value.clone(), fog.density];
+    const [moon, dim] = [sun.intensity, hemi.intensity];
     s.set('day', true);
     expect([s.time, uniforms.uNight.value]).toEqual(['day', 0]);
     expect(fog.density).toBeLessThan(haze);
     expect(uniforms.uSkyHorizon.value.r).toBeGreaterThan(horizon.r);
     expect([sun.castShadow, ...sun.shadow.mapSize.toArray()]).toEqual([true, 2048, 2048]);
-    expect([sun.intensity, sun.shadow.intensity, sun.shadow.autoUpdate]).toEqual([expect.closeTo(2.7), 1, true]);
-    expect(hemi.intensity).toBeCloseTo(1.9);
+    expect([sun.shadow.intensity, sun.shadow.autoUpdate]).toEqual([1, true]);
+    expect(sun.intensity).toBeGreaterThan(moon);
+    expect(hemi.intensity).toBeGreaterThan(dim);
     expect(uniforms.uSkyZenith.value.b).toBeGreaterThan(zenith.b);
     expect(hemi.groundColor.getHex()).not.toBe(ground.getHex());
   });

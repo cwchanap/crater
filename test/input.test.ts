@@ -190,7 +190,7 @@ describe('looking with the mouse', () => {
     expect(input.takeLook()).toEqual([0, 0]);
     lockPointer();
     mouseMove(10, -5);
-    expect(input.takeLook()).toEqual([expect.closeTo(-0.024), expect.closeTo(0.011)]);
+    expect(input.takeLook()).toEqual([expect.closeTo(-0.024, 4), expect.closeTo(0.011, 4)]);
     // a press does not start a drag then
     pointer('pointerdown', 1, 100, 100);
     pointer('pointermove', 1, 200, 100);
@@ -267,7 +267,7 @@ describe('the thumbs on a touch screen', () => {
     expect(input.movement()).toEqual({ x: 0, y: 0, run: false });
   });
 
-  it('looks with the right thumb, the opposite way to a mouse drag as the view is pulled along', () => {
+  it('looks with the right thumb, turning the way it moves, where a mouse drag pulls the view along', () => {
     finger('pointerdown', 2, 800, 300);
     expect(stick.hidden).toBe(true);
     finger('pointermove', 2, 810, 320);

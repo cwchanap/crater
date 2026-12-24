@@ -85,14 +85,18 @@ describe('drawing the cars', () => {
   });
 
   it('draws cars close by in full, further ones as stand-ins, and the distant ones not at all', () => {
-    const { vehicles, full, lamps, stand, traffic } = fleet([
+    const { vehicles, full, lamps, stand, shadows, pools, traffic } = fleet([
       [SEDAN, 0, -20],
       [SEDAN, 0, -200],
       [SEDAN, 0, -600],
     ]);
+    const sent = (): number[] => [full(SEDAN), stand(SEDAN), shadows, pools].map((m) => m.instanceMatrix.version);
     // the same frame after frame
     for (let frame = 0; frame < 2; frame++) {
+      const before = sent();
       vehicles.update(view, lens, player, false);
+      // and sent to the GPU each time
+      sent().forEach((version, i) => expect(version).toBeGreaterThan(before[i]));
       expect([vehicles.drawn, count(full(SEDAN)), count(lamps(SEDAN)), count(stand(SEDAN))]).toEqual([2, 1, 1, 1]);
     }
     expect(placed(full(SEDAN)).at).toEqual([0, 0, -20]);

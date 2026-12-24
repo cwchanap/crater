@@ -12,7 +12,7 @@ export default defineConfig({
   // e2e/ is Playwright's
   test: {
     include: ['test/**/*.test.ts'],
-    // the traffic simulations take several seconds each with coverage on
+    // the slower simulations take several seconds each with coverage on
     testTimeout: 30_000,
     coverage: {
       include: ['src/**/*.ts'],
