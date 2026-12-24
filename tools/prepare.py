@@ -178,7 +178,7 @@ def main() -> None:
         "signal_ped": ped_poles,
     }
     log("props: " + ", ".join(f"{k} {len(v) // 3}" for k, v in props.items()))
-    log(f"pedestrian signals: no room at {ped_skipped} ends of crossings")
+    log(f"pedestrian signals: none at {ped_skipped} ends of crossings")
 
     world = {
         "bounds": {"minX": BOUNDS[0], "maxX": BOUNDS[2], "minZ": BOUNDS[1], "maxZ": BOUNDS[3]},

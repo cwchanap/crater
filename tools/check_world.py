@@ -19,7 +19,7 @@ from crosswalks import StopLines
 from grid import WalkGrid
 from meshes import Mesh
 from places import BLOCKED
-from scatter import lit_crossings, painted_crossings
+from scatter import lit_crossings, painted_crossings, split_crossings
 from shinjuku import LANDMARKS, OPEN_LINES, WALKABLE
 from streets import GRID, STREET_NAME, crossing_lines, road_area, vehicle_roads
 from roadgraph import CARS
@@ -499,11 +499,16 @@ def check_ped_signals(world: dict, obstacles) -> None:
                                ("painted crosswalks at lit stop lines", painted_crossings(paint, road, traffic), 0.8)):
         served = 0
         for a, b, groups in found:
-            lights = {tuple(traffic["groups"][g]) for g in groups if g is not None}
-            served += faced(a, b, lights) and faced(b, a, lights)
+            # one light must hold all its cars, or no signal can speak for it
+            lights = {None if g is None else tuple(traffic["groups"][g]) for g in groups}
+            served += len(lights) == 1 and faced(a, b, lights) and faced(b, a, lights)
         check(len(found) > 100 and served > least * len(found),
               f"{served} of {len(found)} {what} ({100 * served / max(len(found), 1):.1f} %) have a pedestrian signal "
               "facing each end")
+    timings = {tuple(g) for g in traffic["groups"]}
+    misled = sum(faced(end, beyond, timings - {near}) and not faced(median, kerb, {near})
+                 for kerb, median, near, beyond, end in split_crossings(world["walks"], traffic["crossings"], traffic["groups"]))
+    check(misled == 0, f"{misled} places where only the light of the far half of a road shows")
 
 
 def check_world() -> None:

@@ -6,6 +6,7 @@ import shapely
 
 from common import bounds_box, lines as line_parts, overture, rng
 from crosswalks import AT_STOP, StopLines
+from kerbs import MEDIAN
 from streets import MAJOR, Road
 
 MAX_TREES = 3900
@@ -264,6 +265,25 @@ def lit_crossings(walks: list, crossings: list, road) -> list[tuple]:
     return out
 
 
+def split_crossings(walks: list, crossings: list, groups: list) -> list[tuple]:
+    """(kerb, median, timing, median, kerb) of each way onto a road whose halves go by different lights: the ends of
+    the near half, the timing of its cars (None without lights), and the ends of the far one.
+
+    `crossings` and `groups` are those of world.json."""
+    spans = list(zip(*[iter(crossings)] * 4))
+    out = []
+    for (walk, start, end, group), (other, *beyond, far_group) in zip(spans, spans[1:]):
+        near, far = (tuple(groups[g]) if g >= 0 else None for g in (group, far_group))
+        if walk != other or near == far or beyond[0] - end >= MEDIAN:
+            continue
+        line = shapely.LineString(np.reshape(walks[walk], (-1, 2)))
+        a, b, c, d = (np.array(line.interpolate(s).coords[0]) for s in (start, end, *beyond))
+        # round a corner, the other one is out of sight of this one
+        if (b - a) @ (d - c) > 0.8 * math.dist(a, b) * math.dist(c, d):
+            out += [(a, b, near, c, d), (d, c, far, b, a)]
+    return out
+
+
 def _to_kerb(p, u, road):
     """`p` moved along `u` until it is off the road; `p` itself where the road goes on and on."""
     for s in np.arange(0.0, TO_KERB, 0.25):
@@ -316,8 +336,8 @@ def ped_signals(buildings, keep_clear, road_surface, traffic: dict, walks: list,
 
     Nothing stands in `keep_clear`, and only `buildings` hide a signal. `traffic` is that of world.json, `paint` are the
     centrelines of the painted crosswalks, `poles` the vehicle signals and `signs` what hangs on the walls, as in
-    `trees`. Returns the posts, the group of the cars each one's crossing stops, and the number of ends with no room
-    for one."""
+    `trees`. Returns the posts, the group of the cars each one's crossing stops, and the number of ends left without
+    one."""
     spots = Spots(keep_clear)
     shapely.prepare(buildings)
     for x, z in np.reshape(poles, (-1, 3))[:, :2]:
@@ -368,5 +388,16 @@ def ped_signals(buildings, keep_clear, road_surface, traffic: dict, walks: list,
         for end, far in ((a, b), (b, a)):
             if not facing(end, far, 10.0) and not stand(end, far, min(lights)):
                 skipped += 1
+    # whoever sees only the light of the far half of a road takes it for that of the near one: better none at all
+    split = split_crossings(walks, traffic["crossings"], groups)
+    count = None
+    while count != len(posts):  # without that one, the next road's may be the only one in sight
+        count = len(posts)
+        for kerb, median, timing, beyond, end in split:
+            if timing not in facing(median, kerb, 10.0):
+                u = (beyond - end) / np.linalg.norm(beyond - end)
+                posts = [(q, f, g) for q, f, g in posts
+                         if math.dist(q, end) >= 10.2 or u @ f <= 0.78 or tuple(groups[g]) == timing]
+        skipped += count - len(posts)
     flat = [round(float(v), n) for q, u, _ in posts for v, n in ((q[0], 1), (q[1], 1), (math.atan2(*u), 2))]
     return flat, [group for _, _, group in posts], skipped
