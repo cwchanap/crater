@@ -44,7 +44,7 @@ jobs:
       - run: bun run test:coverage
       - uses: codecov/codecov-action@v7
         # a run that missed the threshold is the one whose report is wanted
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && hashFiles('coverage/lcov.info') != '' }}
         with:
           use_oidc: true
           files: coverage/lcov.info
