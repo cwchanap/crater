@@ -8,7 +8,7 @@ import { station } from './station.fixture';
 
 const html = readFileSync('index.html', 'utf8');
 /** The game's own markup, without the script that would start it. */
-const BODY = html.slice(html.indexOf('<body>') + 6, html.indexOf('</body>')).replace(/<script.*<\/script>/s, '');
+const BODY = html.slice(html.indexOf('<body>') + 6, html.indexOf('</body>')).replace(/<script\b[^>]*>[\s\S]*?<\/script>/g, '');
 
 const place = (name: string, nameJa: string, x: number, z: number): WorldData['landmarks'][number] => ({
   id: name,
