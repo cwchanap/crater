@@ -6,6 +6,7 @@ cd "$(dirname "$0")/.."
 PYTHON="${PYTHON:-python3}"
 
 mkdir -p data/raw data/work public/world
+"$PYTHON" tools/test_scatter.py
 "$PYTHON" tools/fetch_overture.py
 "$PYTHON" tools/fetch_plateau.py
 "$PYTHON" tools/fetch_station.py

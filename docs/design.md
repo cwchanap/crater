@@ -14,7 +14,7 @@ no state library, no plugin system.
 `station.json` and `data/work/station_mesh.json`), which `tools/build_station.py` turns into `station.glb`.
 
 `public/world/` is the only contract between the pipeline and the game. The game knows nothing about OSM or PLATEAU.
-`tools/build.sh` runs the whole pipeline and `tools/check_world.py` at the end of it.
+`tools/build.sh` runs the whole pipeline, with `tools/test_scatter.py` before and `tools/check_world.py` at the end of it.
 
 Moving to another district takes more than the bounding box:
 
@@ -164,12 +164,13 @@ works out where a car can go (`tools/traffic.py`, with `roadgraph` for the netwo
   pavement at an end of a lit crossing, beside the crosswalk and facing back across the road, so that it is read from
   the other side. The walk lines' crossings get theirs first (one post serves those that run side by side), then the
   painted crosswalks just past a stop line that still have none. There is none where there is no room (a median is
-  painted as road), nor for a painted crosswalk whose cars do not all go by the same lights (`tools/scatter.py`;
+  painted as road), nor for a painted crosswalk whose cars do not all go by the same lights, nor where the far half of a
+  road has other lights than the near one and the near one's would not show (`tools/scatter.py`;
   `tools/check_world.py` counts how many crossings of either kind have one facing each end).
 - `crossings`: where a walk line runs over a carriageway: the walk's index, metres along it where the carriageway starts
   and ends, and the group of the cars it stops (-1: none, look before you cross), four numbers each. Two lit stretches
-  of one walk with the same timing and only a median between them (under 12 m, straight on, 40 m in all at most) are one, so that nobody is left standing
-  on it (`tools/kerbs.py`).
+  of one walk with the same timing and only a median between them (under 12 m, straight on, 40 m in all at most) are
+  one, so that nobody is left standing on it (`tools/kerbs.py`).
 - Lanes only begin (no lane leads there) and end (`next` is empty) at the edge of the play area. The network is closed:
   a car that leaves comes back in at another edge.
 
