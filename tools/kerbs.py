@@ -10,6 +10,7 @@ from shapely.ops import substring
 from common import lines, polygons
 from crosswalks import StopLines
 from roadgraph import CARS, at, heading, left_of, lengths, unit
+from scramble import painted
 from streets import Road, crosswalks
 from traffic import Network
 
@@ -80,13 +81,15 @@ def _without(line, spans: list) -> list:
 class Kerbs:
     """The drawn road and its crossings, as the walk lines meet them."""
 
-    def __init__(self, road, roads: list[Road], blocked):
+    def __init__(self, road, roads: list[Road], blocked, scrambles: list):
         self.on_road = Area(road)
         wider = road.buffer(KEEP, quad_segs=3)
         self.margin = Area(wider)
         # each carried on to the pavement it leads to
-        self.crosswalks = crosswalks(roads, wider, beyond=0.65)
-        self.painted = Area(shapely.union_all([c.buffer(ON_PAINT, cap_style="flat") for c in self.crosswalks]))
+        self.crosswalks = crosswalks(roads, wider, scrambles, beyond=0.65)
+        # the lines over a scramble are laid by `scramble.walk_lines`
+        self.painted = Area(shapely.union_all([*(c.buffer(ON_PAINT, cap_style="flat") for c in self.crosswalks),
+                                               *painted(scrambles)]))
         self.small = [r.line for r in roads if r.cls not in CARS]
         self.streets = shapely.STRtree(self.small)
         self.carriageways = shapely.union_all([r.line.buffer(r.half) for r in roads if r.cls in CARS])
@@ -166,6 +169,7 @@ def crossings(network: Network, walks: list, road) -> list:
     `from` and `to` are metres along the walk; `group` is that of the cars there at a junction with lights."""
     shapes = [line.buffer(half, quad_segs=3) for line, half, _ in network.roads]
     shapes += [shapely.LineString(lane["pts"]).buffer(1.6, quad_segs=2) for lane in network.lanes if "turn" in lane]
+    shapes += [s.ground for s, _ in network.scrambles]
     cars = shapely.union_all(shapes)
     # turn lanes may sweep a little beyond the road as drawn: cars are there all the same
     area = Area(shapely.union(road, cars))
@@ -174,6 +178,7 @@ def crossings(network: Network, walks: list, road) -> list:
     tree = shapely.STRtree([line for line, _, _ in network.roads])
     ways = [shapely.LineString(lane["pts"]) for lane in network.lanes]
     stops, ways = StopLines(network.lanes, ways), shapely.STRtree(ways)
+    walking = {group for _, (_, _, group, _) in network.scrambles}
     out = []
     for index, walk in enumerate(walks):
         pts = np.reshape(walk, (-1, 2))
@@ -185,7 +190,8 @@ def crossings(network: Network, walks: list, road) -> list:
             group = next((g for ground, g in network.zones if ground.intersects(stretch)), None)
             if group is None:
                 group = _group_at(network, tree, pts, (start + end) / 2) if cars.intersects(stretch) else -1
-            if group >= 0:
+            # at a scramble people have lights of their own, anywhere else they go by those of the cars
+            if group >= 0 and group not in walking:
                 group = _group_of_cars(network, stops, ways, stretch, group)
             out += [index, round(start, 2), round(end, 2), group]
     return _over_medians(out, walks, network.groups)

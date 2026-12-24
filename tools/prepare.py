@@ -6,12 +6,16 @@ import shapely
 
 import buildings
 import busy
+import expressway
+import forest
 import guide
+import handmade
 import kerbs
 import maps
 import monuments
 import places
 import scatter
+import scramble
 import station
 import stores
 import streets
@@ -21,6 +25,7 @@ import tiling
 from area import BOUNDS, CHUNK, OUT, TILE, WORK
 from common import PARAPET_HEIGHT, PLAIN, polygons, rings, write_atomic, write_json
 from grid import WalkGrid
+from districts import district_modules
 from districts.shinjuku import GATE, PASSAGE, STATION_CUTS
 
 SIMPLIFY = 0.3
@@ -113,7 +118,8 @@ def main() -> None:
     solids, hand = buildings.load_solids()
     roads = streets.vehicle_roads()
     road = streets.road_area(roads)
-    network = traffic.build(roads, road)
+    scrambles = scramble.scrambles(road)
+    network = traffic.build(roads, road, scrambles)
     log(f"{len(solids)} solids, {len(roads)} road pieces, {len(network.lanes)} lanes")
 
     corridors = [(r.line, max(2.2, r.half - 0.6)) for r in roads if r.cls != "service"]
@@ -122,19 +128,29 @@ def main() -> None:
     rails = streets.rail_lines()
     deck = streets.deck_area(rails)
     solids = buildings.place_on_deck(solids, deck)
+    highways = expressway.centre_lines()
+    flyover = expressway.deck(highways)
+    solids = expressway.cut_under(solids, flyover)
     solids = simplified(buildings.cut_passage(solids, shapely.union_all([cut, aprons, holes.buffer(0.5, join_style="mitre")])))
     solids = traffic.clear_lanes(solids, network)
     log(f"{len(solids)} solids after streets, deck and passage")
+    site = handmade.Site(solids, roads, deck)
+    made = [m for module in district_modules("monuments") for m in module.plan(site)]
+    solids = handmade.make_way(solids, made)
+    made_solids = [solid for m in made for solid in m.solids]
 
     cocoon, cocoon_plan = monuments.cocoon(hand["cocoon"])
     docomo, docomo_plan = monuments.docomo(hand["docomo"])
     shrine, torii, shrine_solids, shrine_eaves = monuments.shrine(hand["shrine"]["outline"])
     towers = [(cocoon_plan, cocoon["height"]), (docomo_plan, docomo["height"])]
-    standing = towers + shrine_solids[:1]
+    standing = towers + shrine_solids[:1] + made_solids
     footprint = shapely.union(buildings.ground_union(solids), shapely.union_all([g for g, _ in standing]))
 
-    layers = streets.ground_layers(road, deck, footprint, cut)
-    paint = streets.markings(roads, layers["road"])
+    paved = shapely.union_all([m.paved for m in made if m.paved is not None])
+    forests = forest.closed_forests()
+    grounds = forest.shrine_grounds(forests)
+    layers = streets.ground_layers(road, deck, footprint, cut, paved, grounds)
+    paint = streets.markings(roads, layers["road"], scrambles) + scramble.zebras(scrambles, layers["road"])
     gate = guide.ichibangai_gate(footprint)
     gate_blocks = monuments.gate_posts(gate, 1.0)
     keep_clear = shapely.union_all([cut, holes.buffer(1.0), aprons, *gate_blocks])
@@ -142,21 +158,37 @@ def main() -> None:
     gyoen_gate, gyoen_solids = monuments.gyoen_gate(footprint)
     log(f"{len(paint)} markings, {len(pillars)} deck columns")
 
+    paint += scramble.stop_lines(network.scrambles, network.lanes)
+    kept_clear = [m.clear for m in made if m.clear is not None]
+    taken = expressway.occupied(flyover, roads, scrambles, network.lanes, footprint, deck, [keep_clear, *kept_clear])
+    legs, beams = expressway.piers(highways, flyover, taken)
+    under_lamps = expressway.lamps(highways)
+    log(f"expressways: {flyover.area:.0f} m2 of deck, {len(legs)} pillars, {len(under_lamps)} lamps")
+
+    ways = forest.paths_through(forests)
+    # what else the treetops, and the trunks in front of them, keep clear of
+    others = [deck, flyover, layers["road"], layers["water"], paved, *kept_clear]
+    wood = forest.canopy(forests, ways, footprint, [area.buffer(4) for area in others])
+    wood_trees = forest.edge_trees(wood, ways, footprint, [area.buffer(1) for area in others])
+    log(f"closed forests: {sum(w.area for w in wood) / 1e4:.1f} ha of canopy, {len(wood_trees) // 3} trees along it")
 
     ground_solids = [sol for sol in solids if sol["collide"]]
     collision = [(filled(sol["geom"]), sol["y1"]) for sol in ground_solids]
-    collision += [(filled(g), h) for g, h in towers + shrine_solids + gyoen_solids]
+    collision += [(filled(g), h) for g, h in towers + shrine_solids + gyoen_solids + made_solids]
     collision += [(monuments.box_at(x, z, 0.8), streets.DECK_UNDER) for x, z in pillars]
+    collision += [(shapely.Point(x, z).buffer(r, quad_segs=2), expressway.UNDER) for x, z, r in legs]
     collision += [(post, 7.0) for post in gate_blocks]
+    collision += [(piece, forest.HEIGHT) for w in wood for piece in without_holes(w.simplify(0.35))]
     collision += [(piece, WATER_HEIGHT) for pond in polygons(layers["water"], 1.0)
                   for piece in without_holes(pond.simplify(0.35))]
     # nobody walks or plants anything on a stairwell; its parapets are thin, and go into collision.json as they are
     fences = [(p, PARAPET_HEIGHT) for p in under.parapets]
     obstacles = [g for g, _ in collision + fences] + under.holes
     obstacle_union = shapely.union_all([footprint, *obstacles, shrine_eaves, holes.buffer(1.0, join_style="mitre"),
-                                        aprons])
+                                        aprons, *kept_clear])
 
-    walk_lines = walks.build_walks(roads, obstacles, layers["road"])
+    walk_lines = walks.build_walks(roads, obstacles, layers["road"], scrambles)
+    walk_lines += scramble.walk_lines(scrambles, walk_lines, obstacles, layers["road"])
     log(f"{len(walk_lines)} walk lines")
     lanes = traffic.records(network)
     log(f"{len(lanes)} lanes, {len(network.groups)} light groups; one-way road no car can use: "
@@ -181,11 +213,12 @@ def main() -> None:
     in_the_way += [(g, 0.0, h) for g, h in collision[len(ground_solids):] if h > WATER_HEIGHT]
     in_the_way += [(hole, 0.0, FRAME_HEIGHT) for hole in under.holes]
     in_the_way += [(slab, streets.DECK_UNDER, streets.DECK_TOP + 1.1) for slab in polygons(deck)]
+    in_the_way += [(part, expressway.UNDER - 0.5, expressway.TOP + expressway.PARAPET) for part in polygons(flyover)]
     # the gate's sign panel spans from post to post
     in_the_way.append((shapely.LineString([post.centroid for post in gate_blocks]).buffer(0.6), 5.5, 11.5))
     forecourts = [stores.forecourt(site) for site in sites]
     in_the_way += [(g, 0.0, stores.SIGN_Y + 1.0) for g in forecourts]
-    fixed = gate_signs + places.station_boards(edges)
+    fixed = gate_signs + [sign for m in made for sign in m.signs] + places.station_boards(edges)
     fixed += [stores.sign(site) for site in sites]
     signs, stacked, facing = places.build_signs(edges, in_the_way, fixed, stores.place_ids(sites))
     log(f"{len(edges)} street-facing walls, {len(signs)} signs, stacks on {stacked} of {facing} buildings "
@@ -196,24 +229,32 @@ def main() -> None:
     ped_clear = shapely.union_all([obstacle_union, guide.view_clearance(marks, None, 1.5), *forecourts])
     obstacle_union = shapely.union_all([obstacle_union, guide.view_clearance(marks, gate), *forecourts])
     marks += guide.station_landmarks(under.sheets)
+    park = layers["park"]
+    paved_ground = shapely.union(layers["path"], layers["gravel"])
     walked = [shapely.LineString(np.reshape(w, (-1, 2))) for w in walk_lines]
-    paths = shapely.union(layers["path"], shapely.union_all(shapely.buffer(walked, 0.6)))
-    surfaces = shapely.union_all([layers["road"], layers["water"], layers["path"], cut])
-    poles, pole_groups = scatter.signals(obstacle_union, roads, layers["road"], network.approaches)
+    paths = shapely.union(paved_ground, shapely.union_all(shapely.buffer(walked, 0.6)))
+    surfaces = shapely.union_all([layers["road"], layers["water"], paved_ground, cut])
+    corner_poles = scramble.corners(scrambles, [(a, b, axis) for _, (a, b, _, axis) in network.scrambles])
+    poles, pole_groups = scatter.signals(obstacle_union, roads, layers["road"], network.approaches, corner_poles)
     crossings = kerbs.crossings(network, walk_lines, layers["road"])
     boards = places.sign_plans(signs)
+    # at a scramble the posts stand beside the zebras, not where everybody steps off them
+    ped_clear = shapely.union_all([ped_clear, *scramble.painted(scrambles, beyond=4.0)])
     ped_poles, ped_groups, ped_skipped = scatter.ped_signals(
         footprint, ped_clear, layers["road"], {"lanes": lanes, "groups": network.groups, "crossings": crossings}, walk_lines,
-        streets.crosswalks(roads, layers["road"]), poles, boards)
+        streets.crosswalks(roads, layers["road"], scrambles), poles, boards)
     # everything else steers round their posts, and tree crowns round their heads
     ped_points = shapely.points(np.reshape(ped_poles, (-1, 3))[:, :2])
     ped_ground = shapely.union_all(shapely.buffer(ped_points, 0.8))
     heads = [(p.buffer(0.3), scatter.PED_LOW, scatter.PED_TOP) for p in ped_points]
     clear = shapely.union(obstacle_union, ped_ground)
+    shaded = shapely.union(clear, flyover)  # nothing grows, and no lamp stands, up into a deck
+    # the parks whole, with their paths; the shrine's approaches are gaps in the green that is mapped there
+    parks = shapely.union(streets.park_area(), grounds)
     props = {
-        "tree": scatter.trees(shapely.union(clear, deck), roads, surfaces, layers["park"], paths, in_the_way,
-                              boards + heads),
-        "lamp": scatter.lamps(clear, roads, layers["road"], streets.park_area(), layers["path"], walked),
+        "tree": scatter.trees(shapely.union(shaded, deck), roads, surfaces, park.difference(forests), paths, in_the_way,
+                              boards + heads) + wood_trees,
+        "lamp": scatter.lamps(shaded, roads, layers["road"], parks, paved_ground, walked),
         "vending": scatter.vending(clear, edges, layers["road"]),
         "signal": poles,
         "signal_ped": ped_poles,
@@ -246,6 +287,8 @@ def main() -> None:
         "markings": paint,
         "deck": [{"r": rings(p), "i": parapet_ring(p)} for p in polygons(deck)],
         "columns": pillars,
+        "viaduct": {"decks": [{"r": rings(p), "i": parapet_ring(p)} for p in polygons(flyover)],
+                    "legs": legs, "beams": beams, "lamps": under_lamps},
         "tracks": streets.tracks(rails, deck),
         "cocoon": cocoon,
         "docomo": docomo,
@@ -253,12 +296,16 @@ def main() -> None:
         "torii": torii,
         "shrine": shrine,
         "gyoen_gate": gyoen_gate,
+        "monuments": [m.record for m in made],
+        "canopy": [rings(w) for w in wood],
     })
     write_json(OUT / "collision.json", {"polygons": collision_rows(collision, fences, sites)})
     write_json(OUT / "world.json", world)
-    write_atomic(OUT / "glow.png", maps.glow(props["lamp"], signs, edges, layers["concourse"], buildings.in_nightlife, sites))
+    screens = [screen for m in made for screen in m.spec.get("screens", ())]
+    lit = props["lamp"] + [v for x, z in under_lamps for v in (x, z, 0.0)]
+    write_atomic(OUT / "glow.png", maps.glow(lit, signs, screens, edges, layers["concourse"], buildings.in_nightlife, sites))
     footprints = [(sol["geom"], sol["y1"]) for sol in ground_solids] + standing
-    write_atomic(OUT / "minimap.png", maps.minimap(layers, deck, footprints))
+    write_atomic(OUT / "minimap.png", maps.minimap(layers, shapely.union(deck, flyover), footprints))
     log("done")
 
 

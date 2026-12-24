@@ -1,6 +1,6 @@
 # Convenience stores you can walk into
 
-The city has 86 convenience stores where the map has one. Each is a real room in its real building: the doors
+The city has 186 convenience stores where the map has one. Each is a real room in its real building: the doors
 slide open, you walk in without a cut or a loading screen, pick things off the shelves into a basket, and pay at the
 till. The street stays in view through the window, and the shop is lit up seen from outside.
 

@@ -21,12 +21,15 @@ AVENUE_LAMPS, STREET_LAMPS, PARK_LAMPS = 23.0, 18.0, 23.0
 # m off the kerb, or the edge of a park's path, that a lamp may stand, best first, and how far from the lines people
 # walk along
 LAMP_OFFSETS, PASSING = (0.6, 0.3, 1.8), 0.6
-# m beside a walk through a park that the edge of its path is looked for; out on a square, an edge is taken to be this near
+# m beside a walk through a park that the edge of its path is looked for, far enough for the shrine's approaches, whose
+# gravel and verges reach 14 m from the walk; out on a square, an edge is taken to be this near
 PATH_REACH, SQUARE_EDGE = 20.0, 1.0
 # an edge this far from the walk is too far off to light it alone: such a path has lamps down both sides
 FAR_EDGE = 8.0
 # metres of street-facing wall to each vending machine besides the mapped ones
 WALL_PER_VENDING = 800.0
+# an expressway is up on its viaduct, and its kerbs are nowhere to stand anything
+OVERHEAD = "motorway"
 CELL = 16.0  # must be at least the largest spacing asked for
 # the heights the head of a pedestrian signal (models.py) starts and ends at
 PED_LOW, PED_TOP = 2.3, 3.2
@@ -118,7 +121,7 @@ def trees(obstacles, roads: list[Road], walk_surface, park, paths, walls: list, 
             add(p.x, p.y, 2.5, rng("tree", row["id"]).uniform(0.85, 1.2))
     g = rng("avenue-trees")
     for road in roads:
-        if road.cls not in MAJOR:
+        if road.cls not in MAJOR or road.cls == OVERHEAD:
             continue
         for side in ((1,) if road.oneway else (1, -1)):
             for p, u in _along(road.line, AVENUE_STEP, 6.0):
@@ -171,7 +174,7 @@ def lamps(obstacles, roads: list[Road], road_surface, parks, paved, walks: list)
 
     order = sorted(roads, key=lambda r: (r.cls not in MAJOR, -r.line.length))
     for road in order:
-        if road.cls == "service":
+        if road.cls in ("service", OVERHEAD):
             continue
         major = road.cls in MAJOR
         for side in (1, -1) if major and not road.oneway else (1,):
@@ -225,10 +228,12 @@ def vending(obstacles, edges: list[dict], road_surface) -> list[float]:
     return [v for machine in out for v in machine]
 
 
-def signals(obstacles, roads: list[Road], road_surface, stops: list[dict]) -> tuple[list[float], list[int]]:
-    """Poles on the left kerb beside each mapped signal, facing the traffic they stop, and one at every stop line
-    with lights that has none. `stops` are the lit approaches of traffic.py. Returns the poles and the light group
-    each one shows (-1: no junction of the cars', so it stays green)."""
+def signals(obstacles, roads: list[Road], road_surface, stops: list[dict],
+            corners: list) -> tuple[list[float], list[int]]:
+    """Poles on the left kerb beside each mapped signal, facing the traffic they stop, one at every stop line with
+    lights that has none, and those at the `corners` (spot, heading, group) of the scrambles' zebras. `stops` are the
+    lit approaches of traffic.py. Returns the poles and the light group each one shows (-1: no junction of the cars',
+    so it stays green)."""
     spots = Spots(obstacles)
     shapely.prepare(road_surface)
     out, groups = [], []
@@ -285,6 +290,8 @@ def signals(obstacles, roads: list[Road], road_surface, stops: list[dict]) -> tu
                 q = at - u * back + _left(u) * (stop["half"] + extra)
                 if math.hypot(*(q - at)) <= 24.0 and add(q, u, 1.5, stop):
                     break
+    for q, u, group in corners:
+        add(q, u, 2.5, {"group": group})
     return [v for signal in out for v in signal], groups
 
 

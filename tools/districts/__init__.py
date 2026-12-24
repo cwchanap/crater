@@ -2,12 +2,16 @@
 
 What only one place has (Shinjuku's gate, shrine and station) is imported from its own file.
 
-Adding a district takes: its file here and its line in DISTRICTS (the boxes together cover the bounds in area.py), and
-its row in AT_LEAST of check_world.py.
+Adding a district takes: its file here and its line in DISTRICTS (the boxes together cover the bounds in area.py);
+`monuments_<name>.py` and `landmarks_<name>.py`, found by their names, if it has models made by hand; its row in
+AT_LEAST of check_world.py; and its stop in index.html.
 """
-from districts import shinjuku
+import importlib
+import importlib.util
 
-DISTRICTS = [shinjuku]
+from districts import harajuku, shibuya, shinjuku
+
+DISTRICTS = [shinjuku, harajuku, shibuya]
 
 
 def _list(name: str) -> list:
@@ -29,6 +33,18 @@ EXTRA_TOWERS = _list("EXTRA_TOWERS")
 REPAINT = _list("REPAINT")
 NIGHTLIFE = _list("NIGHTLIFE")
 BAR_ALLEYS = _list("BAR_ALLEYS")
+
+CLOSED_FORESTS = _list("CLOSED_FORESTS")
+PATH_WIDTHS = _table("PATH_WIDTHS")
+NO_RAIL = _list("NO_RAIL")
+NO_LAWN = _list("NO_LAWN")
+SCRAMBLES = _list("SCRAMBLES")
+
+
+def district_modules(kind: str) -> list:
+    """The `<kind>_<district>.py` of every district that has one, north to south."""
+    names = [f"{kind}_{district.__name__.rpartition('.')[2]}" for district in DISTRICTS]
+    return [importlib.import_module(name) for name in names if importlib.util.find_spec(name)]
 
 
 def district_of(x: float, z: float):

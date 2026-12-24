@@ -230,22 +230,31 @@ class Passages:
     def __init__(self, sheets: list[Sheet], walls: list):
         """`walls` per sheet, polylines of (x, floor y, z)."""
         segments = np.array([pair for found in walls for line in found for pair in zip(line[:-1], line[1:])])
-        self.ends, self.sheets = segments, sheets
+        self.ends = segments
         self.tree = shapely.STRtree(shapely.linestrings(segments[:, :, [0, 2]]))
+        # the sheets with floor in each cell of their indices: only those need to be asked
+        self.near: dict = {}
+        for sheet in sheets:
+            for cell in sheet.cells:
+                self.near.setdefault(cell, []).append(sheet)
 
     def floors(self, x: float, z: float) -> list[float]:
-        return [y for s in self.sheets if (y := s.height(x, z)) is not None]
+        cell = (int(x // Sheet.CELL), int(z // Sheet.CELL))
+        return [y for s in self.near.get(cell, ()) if (y := s.height(x, z)) is not None]
 
     def levels(self, p: np.ndarray, out: np.ndarray) -> list[float]:
         """The floors on which one walks through plan point `p` along `out`: no wall of that level stands there."""
+        ahead = self.floors(*(p + out * 0.2))
+        behind = self.floors(*(p - out * 0.2)) if ahead else []
+        through = [y for y in ahead if any(abs(y - other) < STEP for other in behind)]
+        if not through:  # most faces stand where the floor ends, and then the walls need not be looked up
+            return []
         near = self.tree.query(shapely.Point(p), predicate="dwithin", distance=0.2)
         a, b = self.ends[near, 0], self.ends[near, 1]
         d = b[:, [0, 2]] - a[:, [0, 2]]
         t = np.clip(((p - a[:, [0, 2]]) * d).sum(axis=1) / np.maximum((d * d).sum(axis=1), 1e-12), 0, 1)
         walls = a[:, 1] + (b[:, 1] - a[:, 1]) * t
-        behind = self.floors(*(p - out * 0.2))
-        return [y for y in self.floors(*(p + out * 0.2))
-                if any(abs(y - other) < STEP for other in behind) and (np.abs(walls - y) > WALL_REACH).all()]
+        return [y for y in through if (np.abs(walls - y) > WALL_REACH).all()]
 
     def cut(self, face: list) -> list[list]:
         """What is left of an upright face, as faces."""

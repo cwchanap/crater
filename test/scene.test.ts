@@ -144,7 +144,7 @@ describe('tiles of the city', () => {
 });
 
 describe('the models turned into the scene', () => {
-  /** A building over a passage, two stretches of road, their paint, and a piece of the rail deck. */
+  /** A building over a passage, two stretches of road, their paint, a piece of the rail deck and a canopy. */
   function tile(): { model: Group; meshes: Mesh[] } {
     const flat = (): BufferGeometry => new PlaneGeometry(4, 4).rotateX(-Math.PI / 2);
     const under = (x: number): BufferGeometry => new PlaneGeometry(6, 6).rotateX(Math.PI / 2).translate(x, 5, 0);
@@ -154,6 +154,8 @@ describe('the models turned into the scene', () => {
       node('road', flat()),
       node('marking', flat()),
       node('rail_deck', under(30)),
+      node('canopy', under(60)),
+      node('viaduct', flat()),
     ];
     // as in the files, the meshes hang under nodes that may stand anywhere
     const model = new Group().add(new Group().add(...meshes));
@@ -202,6 +204,8 @@ describe('the models turned into the scene', () => {
       [false, true],
       [false, true],
       [true, true],
+      [true, true],
+      [true, true],
     ]);
     // the facade shader reads the wall coordinates under names of its own
     expect(Object.keys(building.geometry.attributes)).toEqual(expect.arrayContaining(['aWall', 'aStyle']));
@@ -223,10 +227,11 @@ describe('the models turned into the scene', () => {
 
   it('knows where the camera has to stay low: under the deck and over passages', () => {
     const scene = city();
-    const low = (): boolean[] => [10, 40, 25].map((x) => scene.ceiling.covers(x, 0));
-    expect(low()).toEqual([false, false, false]);
+    const low = (): boolean[] => [10, 40, 25, 70].map((x) => scene.ceiling.covers(x, 0));
+    expect(low()).toEqual([false, false, false, false]);
     showAll(scene, '0_0', tile().model);
-    expect(low()).toEqual([true, true, false]);
+    // not under a canopy, which the camera may pass through
+    expect(low()).toEqual([true, true, false, false]);
   });
 
   it('has the shader of every ground surface made ready at the start, on a triangle that is not seen', () => {
@@ -236,17 +241,14 @@ describe('the models turned into the scene', () => {
     const meshes = SURFACES.map((surface) => node(surface));
     showAll(scene, '0_0', new Group().add(...meshes));
     expect(samples.children).toHaveLength(SURFACES.length);
-    SURFACES.forEach((_, i) => {
+    SURFACES.forEach((surface, i) => {
       const sample = samples.children[i] as Mesh;
       // a shader goes by the material, the shadow and the attributes of what it draws
       expect(sample.material).toBe(meshes[i].material);
       expect([sample.castShadow, sample.receiveShadow]).toEqual([meshes[i].castShadow, meshes[i].receiveShadow]);
       expect(sample.customDepthMaterial instanceof MeshDepthMaterial).toBe(sample.castShadow);
       const attributes = Object.entries(sample.geometry.attributes).map(([name, attribute]) => [name, attribute.itemSize]);
-      expect(attributes).toEqual([
-        ['position', 3],
-        ['normal', 3],
-      ]);
+      expect(attributes).toEqual([['position', 3], surface === 'canopy' ? ['color', 4] : ['normal', 3]]);
     });
   });
 

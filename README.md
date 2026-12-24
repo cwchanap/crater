@@ -1,8 +1,8 @@
 # crater
 
-A walkable Shinjuku in the browser: real building footprints and heights, streets and shop names from open
-data, turned into a night (or day) city you can stroll through, with the underground halls of Shinjuku Station
-below it. TypeScript, Three.js and Vite; the world files are built with Blender's Python module.
+A walkable Tokyo in the browser, from Shinjuku through Harajuku to Shibuya: real building footprints and heights,
+streets and shop names from open data, turned into a night (or day) city you can stroll through, with the underground
+halls of Shinjuku Station below it. TypeScript, Three.js and Vite; the world files are built with Blender's Python module.
 
 ## Run it
 
@@ -23,7 +23,7 @@ The dev server listens on this machine only. To try it on a phone on the same ne
     bun run test:e2e     # builds the game and plays it in headless Chromium (Playwright)
     bun run lint         # ESLint
     bun run format       # Prettier; format:check only reports
-    bun run bench        # frame rate and hitches at every landmark on this computer (after bun run build)
+    bun run bench        # frame rate and hitches at landmarks and on a long run, on this computer (after bun run build)
 
 Keep the `run`: bare `bun test` and `bun build` are Bun's own test runner and bundler, not these scripts.
 
@@ -79,30 +79,32 @@ The files in `public/world/` are generated; their format is the contract in [doc
     python -m unittest discover -s tools # the pipeline's own tests, in a second
 
 This needs Python 3.13 with `tools/requirements.txt` (which includes Blender as the `bpy` module) and Bun.
-Source data that `dvc pull` did not bring is downloaded into `data/`, about 185 MB of it PLATEAU GeoPackages.
+Source data that `dvc pull` did not bring is downloaded into `data/`, about 350 MB of it PLATEAU GeoPackages.
 
-`build.sh` runs the pipeline's tests, empties `public/world/` and takes these steps, about 4 minutes in all on 4 cores
+`build.sh` runs the pipeline's tests, empties `public/world/` and takes these steps, about 8 minutes in all on 4 cores
 without a GPU, downloads aside:
 
 | Step | Makes | Time |
 |---|---|---|
 | `fetch_overture.py`, `fetch_plateau.py`, `fetch_station.py` | what is missing in `data/raw/` | download |
-| `prepare.py`, the station | `station.json`, `data/work/station_mesh.json` | 1.5 min |
-| `prepare.py`, the city | `data/work/city.json`, `world.json`, `collision.json`, `glow.png`, `minimap.png` | 1 min |
-| `build_world.py` | the tiles and the skyline (in `data/work/`), `props.glb`, `character.glb`, `store.glb` | 0.5 min |
+| `prepare.py`, the station | `station.json`, `data/work/station_mesh.json` | 2.3 min |
+| `prepare.py`, the city | `data/work/city.json`, `world.json`, `collision.json`, `glow.png`, `minimap.png` | 2.5 min |
+| `build_world.py` | the tiles and the skyline (in `data/work/`), `props.glb`, `character.glb`, `store.glb` | 1.3 min |
 | `compress.mjs`, `build_station.py` | `tiles/`, `skyline.glb`, `station.glb` | 10 s |
-| `check_world.py` | nothing: it holds the result against the contract | 1 min |
+| `check_world.py` | nothing: it holds the result against the contract | 1.5 min |
 
-The city comes to about 14 MB: the 16 tiles 7.6 MB (the largest 1 MB), `world.json` 1.1 MB, `props.glb` and `glow.png`
-nearly 1 MB each, the skyline and `collision.json` 0.7 MB each.
+The city comes to about 36 MB: the 40 tiles 24 MB (the largest 1 MB), `glow.png` 2.5 MB, `world.json` 2.3 MB, the
+skyline and `collision.json` 2 MB each, and `minimap.png` 1 MB.
 
 To add a district, grow the box and bounds in `tools/area.py` (with the PLATEAU wards they touch), delete `data/raw/`
-so that it is downloaded again, and write `tools/districts/<name>.py` after `shinjuku.py`: its box, areas, landmarks
+so that it is downloaded again, and write `tools/districts/<name>.py` after its neighbours: its box, areas, landmarks
 and their spawn points, how many signs it gets, and what the data gets wrong there (`KNOWN_HEIGHT`, `KNOWN_LOOK`,
 `PLATEAU_CLAMP` for a tower drawn as wide as its podium, `NOT_SIGNS`, `BUSY`). Add it to `DISTRICTS` in
 `tools/districts/__init__.py`, north to south. Read the sign texts it brings (`world.json`) before publishing:
-they are real names, and the game shows no people, clinics, offices or religious or adult businesses.
-`tools/check_world.py` wants its row in `AT_LEAST`. See [docs/design.md](docs/design.md).
+they are real names, and the game shows no people, clinics, offices or religious or adult businesses. What is modelled
+by hand goes in `tools/monuments_<name>.py` and `tools/landmarks_<name>.py`, which the pipeline finds by their
+names, see [docs/design.md](docs/design.md). `tools/check_world.py` wants its row in `AT_LEAST`, and `index.html` its
+stop.
 
 ## Layout
 

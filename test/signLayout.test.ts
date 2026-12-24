@@ -54,6 +54,18 @@ describe('vertical layout', () => {
     inside('地鶏焼とりや新宿西口本店', 100, 200);
   });
 
+  it('keeps a name in one column where two would not letter it much larger', () => {
+    const { items } = layoutVertical('歌舞伎町', 100, 186, measure);
+    expect(items.map((item) => item.x)).toEqual([50, 50, 50, 50]);
+  });
+
+  it('sets small kana up and to the right of their place in a column', () => {
+    const { items, fontPx } = layoutVertical('しゅ', 60, 200, measure);
+    const [full, small] = items;
+    expect(small.x).toBeGreaterThan(full.x);
+    expect(small.y - full.y).toBeLessThan(fontPx);
+  });
+
   it('fits whatever it is given', () => {
     inside('A', 40, 200);
     inside('カラオケ館 Karaoke Kan 新宿歌舞伎町本店', 40, 200);
@@ -71,6 +83,16 @@ describe('horizontal layout', () => {
   it('wraps at a space when one line would be tiny', () => {
     const layout = layoutHorizontal('地鶏焼とりや 新宿本店', 250, 120, measure);
     expect(layout.items.map((i) => i.text)).toEqual(['地鶏焼とりや', '新宿本店']);
+  });
+
+  it('wraps a long name at the space nearest its middle', () => {
+    const { items } = layoutHorizontal('ああ いい うう ええ', 200, 100, measure);
+    expect(items.map((item) => item.text)).toEqual(['ああ いい', 'うう ええ']);
+  });
+
+  it('leaves a name on one line where two would not letter it much larger', () => {
+    const name = 'ああああああああああああ い';
+    expect(layoutHorizontal(name, 200, 100, measure).items.map((item) => item.text)).toEqual([name]);
   });
 
   it('never overflows the board', () => {

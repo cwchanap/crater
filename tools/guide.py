@@ -6,6 +6,7 @@ import shapely
 
 from common import lines, overture, primary_name
 from grid import WalkGrid
+from handmade import between_walls
 from districts import AREAS, DISTRICTS
 from districts.shinjuku import GATE, ID, STATION_LANDMARKS
 
@@ -29,14 +30,7 @@ def ichibangai_gate(buildings) -> dict:
     u /= np.linalg.norm(u)
     if u[1] > 0:
         u = -u  # point north, up the street
-    side = np.array((-u[1], u[0]))
-    centre = np.array((mouth.x, mouth.y))
-    reach = []
-    for sign in (1, -1):
-        ray = shapely.LineString([centre, centre + side * sign * 10])
-        hit = ray.intersection(buildings)
-        reach.append(10.0 if hit.is_empty else hit.distance(shapely.Point(centre)))
-    centre = centre + side * (reach[0] - reach[1]) / 2
+    centre, reach = between_walls(buildings, np.array((mouth.x, mouth.y)), u, 10.0)
     width = round(float(min(max(sum(reach) - 0.8, 7.0), 13.0)), 2)
     return {"x": round(float(centre[0]), 2), "z": round(float(centre[1]), 2),
             "ux": round(float(u[0]), 4), "uz": round(float(u[1]), 4), "width": width,

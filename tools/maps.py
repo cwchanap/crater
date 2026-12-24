@@ -13,6 +13,8 @@ from districts.shinjuku import CONCOURSE
 SCALE = 0.5
 # of the minimap's palette
 COLOURS = 56
+# the light a big screen throws, as a whole moving picture: cool white
+SCREEN_COLOUR = (190, 205, 255)
 # the light each colour of the game's sign palette (src/signs.ts) casts
 SIGN_COLORS = [(255, 70, 92), (255, 148, 40), (255, 222, 86), (96, 255, 148),
                (70, 214, 255), (96, 130, 255), (255, 72, 170), (255, 244, 232)]
@@ -31,9 +33,9 @@ def _png(image: Image.Image) -> bytes:
     return out.getvalue()
 
 
-def glow(lamps: list, signs: list, edges: list, concourse, in_nightlife, stores: list) -> bytes:
-    """Additive soft lights from lamps, signs, shopfronts, convenience stores and the concourse, tone mapped to
-    8 bits."""
+def glow(lamps: list, signs: list, screens: list, edges: list, concourse, in_nightlife, stores: list) -> bytes:
+    """Additive soft lights from lamps, signs, big screens, shopfronts, convenience stores and the concourse, tone
+    mapped to 8 bits."""
     width, height, px = image_size()
     light = np.zeros((height, width, 3), np.float32)
 
@@ -53,6 +55,11 @@ def glow(lamps: list, signs: list, edges: list, concourse, in_nightlife, stores:
         splat(x, z, (255, 176, 96), 0.42, 11.0)
     for s in signs:
         splat(s["x"] + s["nx"] * 2.0, s["z"] + s["nz"] * 2.0, SIGN_COLORS[s["c"]], 0.08 + 0.008 * s["w"] * s["h"], 9.0)
+    for s in screens:
+        # the larger the picture, the further out its light reaches
+        size = (s["w"] * s["h"]) ** 0.5
+        for out, strength, radius in ((0.6, 0.55, size), (1.6, 0.3, 2.2 * size)):
+            splat(s["x"] + s["nx"] * size * out, s["z"] + s["nz"] * size * out, SCREEN_COLOUR, strength, radius)
     g = rng("shopfronts")
     for e in edges:
         for along in np.arange(min(3.0, e["len"] / 2), e["len"], 6.0):
@@ -103,6 +110,7 @@ def minimap(layers: dict, deck, footprints: list) -> bytes:
     fill(layers["park"], (30, 66, 46))
     fill(layers["water"], (34, 66, 108))
     fill(layers["path"], (58, 58, 66))
+    fill(layers["gravel"], (96, 92, 82))
     fill(layers["road"], (92, 100, 120))
     fill(deck, (84, 72, 62))
     for geom, top in footprints:

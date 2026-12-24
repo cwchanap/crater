@@ -1,7 +1,8 @@
 /**
  * Measures the built game on this computer's graphics card: `bun run build && bun run bench`.
- * At every landmark it stands for half a second after jumping there (`settle`: the worst frame of that, which shows
- * hitches from the jump itself), then walks, and prints the frame rate with and without the display's frame cap.
+ * At every landmark it stands for half a second after jumping there (`jump`: the worst frame of that, which shows
+ * hitches from the jump itself), waits for the city there, then walks, and prints the frame rate with and without the
+ * display's frame cap. Last it runs in a straight line through several tiles, for the hitches of loading on the way.
  */
 import { existsSync } from 'node:fs';
 import { chromium } from '@playwright/test';
@@ -10,6 +11,8 @@ import { preview } from 'vite';
 const MAC_CHROME = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 const executablePath = process.env.CHROME ?? (existsSync(MAC_CHROME) ? MAC_CHROME : '/usr/bin/google-chrome');
 const SECONDS = Number(process.env.SECONDS ?? 2);
+/** The straight run: south from (x, z), `metres` long, a good deal faster than anyone runs. */
+const RUN = { x: 100, z: 300, metres: 1800, speed: 30 };
 const software = process.env.SOFTWARE ? ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] : [];
 
 const server = await preview({ preview: { port: 4185 } });
@@ -60,7 +63,8 @@ for (const [label, flags] of [
   const landmarks = await page.evaluate(async () => (await (await fetch('./world/world.json')).json()).landmarks);
   for (const time of ['night', 'day']) {
     for (const { id, spawn, sheet = null } of landmarks) {
-      const settle = Math.max(...(await measure(500, [spawn, time, sheet])));
+      const jump = Math.max(...(await measure(500, [spawn, time, sheet])));
+      await page.evaluate(() => window.__crater.settled());
       await page.keyboard.down('w');
       const times = (await measure(SECONDS * 1000)).sort((a, b) => a - b);
       const { calls, triangles, pixelRatio } = await page.evaluate(() => window.__crater.stats());
@@ -68,10 +72,37 @@ for (const [label, flags] of [
       const fps = 1000 / (times.reduce((s, t) => s + t, 0) / times.length);
       const p95 = times[Math.floor(times.length * 0.95)];
       console.log(
-        `${time.padEnd(6)}${id.padEnd(18)}${fps.toFixed(0).padStart(5)} fps  p95 ${p95.toFixed(1)} ms  worst ${times.at(-1).toFixed(0)} ms  settle ${settle.toFixed(0)} ms  ratio ${pixelRatio.toFixed(2)}  ${calls} calls  ${(triangles / 1000).toFixed(0)}k tris`,
+        `${time.padEnd(6)}${id.padEnd(18)}${fps.toFixed(0).padStart(5)} fps  p95 ${p95.toFixed(1)} ms  worst ${times.at(-1).toFixed(0)} ms  jump ${jump.toFixed(0)} ms  ratio ${pixelRatio.toFixed(2)}  ${calls} calls  ${(triangles / 1000).toFixed(0)}k tris`,
       );
     }
   }
+  await page.evaluate(({ x, z }) => {
+    window.__crater.setPose(x, z, Math.PI);
+    window.__crater.setTime('night');
+    return window.__crater.settled();
+  }, RUN);
+  const run = await page.evaluate(
+    ({ x, z, metres, speed }) =>
+      new Promise((resolve) => {
+        const times = [];
+        let start = null;
+        let last = 0;
+        const tick = (now) => {
+          if (start === null) start = now;
+          else times.push(now - last);
+          last = now;
+          const gone = Math.min(metres, ((now - start) / 1000) * speed);
+          window.__crater.glide(x, z + gone, Math.PI);
+          if (gone < metres) requestAnimationFrame(tick);
+          else resolve(times);
+        };
+        requestAnimationFrame(tick);
+      }),
+    RUN,
+  );
+  console.log(
+    `run of ${RUN.metres} m at ${RUN.speed} m/s: ${run.length} frames, worst ${Math.max(...run).toFixed(0)} ms, ${run.filter((t) => t > 25).length} over 25 ms`,
+  );
   await browser.close();
 }
 await server.close();

@@ -5,7 +5,7 @@
  */
 import type { Surroundings } from './camera';
 import { CollisionWorld, CoverMask, type Bounds, type Levels, type Point } from './collision';
-import { clamp } from './math';
+import { cellKey, clamp } from './math';
 import type { StoreRooms } from './storeRooms';
 import type { SheetData, StationArea, StationData } from './world';
 
@@ -130,7 +130,7 @@ export class Sheet {
       const [j0, j1] = span(2);
       for (let i = i0; i <= i1; i++) {
         for (let j = j0; j <= j1; j++) {
-          const key = (i + 4096) * 8192 + (j + 4096);
+          const key = cellKey(i, j);
           const list = this.cells.get(key);
           if (list) list.push(t);
           else this.cells.set(key, [t]);
@@ -144,7 +144,7 @@ export class Sheet {
     const c = this.corners;
     let nearest = reach * reach;
     let height: number | null = null;
-    for (const t of this.cells.get((Math.floor(x / CELL) + 4096) * 8192 + (Math.floor(z / CELL) + 4096)) ?? []) {
+    for (const t of this.cells.get(cellKey(Math.floor(x / CELL), Math.floor(z / CELL))) ?? []) {
       const ax = c[t];
       const az = c[t + 2];
       const bx = c[t + 3] - ax;

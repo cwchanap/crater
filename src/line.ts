@@ -1,6 +1,7 @@
 /**
- * The line through the city with a stop for each district: as the tabs of the Places panel and on the travel board. A
- * city of one district shows none. The look is `.route` and `.stop` in style.css.
+ * The line through the city with a stop for each district: on the title sign, as the tabs of the Places panel and on
+ * the travel board. The title shows before world.json is there, so its stops stand in index.html. The look is `.route`
+ * and `.stop` in style.css.
  */
 import { make } from './dom';
 import type { District } from './world';

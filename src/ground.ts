@@ -1,8 +1,21 @@
-/** Ground and infrastructure materials, one per node name in city.glb, detailed from world position. */
+/** Ground and infrastructure materials, one per node name in the tiles, detailed from world position. */
 import { Color, MeshLambertMaterial } from 'three';
 import { patchMaterial, type SharedUniforms } from './shading';
 
-export const SURFACES = ['road', 'sidewalk', 'marking', 'path', 'park', 'water', 'rail_deck', 'rail_track', 'concourse'] as const;
+export const SURFACES = [
+  'road',
+  'sidewalk',
+  'marking',
+  'path',
+  'gravel',
+  'park',
+  'water',
+  'rail_deck',
+  'rail_track',
+  'concourse',
+  'viaduct',
+  'canopy',
+] as const;
 
 export type Surface = (typeof SURFACES)[number];
 
@@ -11,22 +24,36 @@ const COLORS: Record<Surface, number> = {
   sidewalk: 0x77736d,
   marking: 0xd8d6cc,
   path: 0x8d8578,
+  gravel: 0xaaa18c,
   park: 0x3d5a34,
   water: 0x1c3340,
   rail_deck: 0x6f6b66,
   rail_track: 0x463c35,
   concourse: 0xa8a296,
+  viaduct: 0x8a877f,
+  // the colours are the vertices'
+  canopy: 0xffffff,
 };
 
 /**
  * The ground layers are at most a few cm apart, below depth precision far away, so these are also drawn nearer by a
  * polygon offset of so many steps. Pavement goes over paint, as a stripe can run a little under its edge.
  */
-const NEARER: Partial<Record<Surface, number>> = { marking: 1, sidewalk: 2, path: 2, park: 2, water: 2, concourse: 2, rail_track: 3 };
+const NEARER: Partial<Record<Surface, number>> = {
+  marking: 1,
+  sidewalk: 2,
+  path: 2,
+  gravel: 2,
+  park: 2,
+  water: 2,
+  concourse: 2,
+  rail_track: 3,
+};
 
 const FRAGMENT_PARS = /* glsl */ `
 uniform vec3 uSkyZenith;
 uniform vec3 uSkyHorizon;
+varying vec2 vSurfaceUv;
 vec3 surfaceEmit = vec3(0.0);
 
 float detail(float scale, float footprint) {
@@ -86,6 +113,14 @@ const DETAIL: Record<Surface, string> = {
     diffuseColor.rgb *= 1.0 - 0.35 * joints(q, brick, 0.012, fw);
     surfaceEmit += wetStreaks(p, foot) * 0.5 * uNight;
   `,
+  gravel: /* glsl */ `
+    // pale stones a few cm across, with darker ones strewn among them, over the drifts that treading and raking leave;
+    // each size fades to its mean before it can shimmer
+    float stones = grain(p, 0.045, foot);
+    float dark = smoothstep(0.66, 0.82, grain(p + 31.0, 0.07, foot)) * detail(0.07, foot);
+    diffuseColor.rgb *= 0.56 + 0.56 * stones + 0.2 * grain(p, 0.16, foot) + 0.08 * grain(p, 1.3, foot) + 0.04 * grain(p, 8.0, foot);
+    diffuseColor.rgb *= 1.04 - 0.38 * dark;
+  `,
   park: /* glsl */ `
     float clumps = grain(p, 4.0, foot);
     diffuseColor.rgb *= 0.55 + 0.45 * clumps + 0.35 * grain(p, 0.45, foot) + 0.3 * grain(p, 0.09, foot);
@@ -125,6 +160,42 @@ const DETAIL: Record<Surface, string> = {
   rail_track: /* glsl */ `
     diffuseColor.rgb *= 0.45 + 0.8 * grain(p, 0.09, foot) + 0.3 * grain(p, 1.1, foot);
   `,
+  viaduct: /* glsl */ `
+    vec3 facing = normalize(cross(dFdx(vWorld), dFdy(vWorld)));
+    float y = vWorld.y;
+    diffuseColor.rgb *= 0.86 + 0.2 * grain(p, 2.6, foot) + 0.12 * grain(p, 0.12, foot);
+    if (vSurfaceUv.y > 50.0) {
+      // a lamp under the deck, by the metres from its middle: the fitting and its light on the ceiling around it
+      vec2 d = vSurfaceUv - vec2(0.0, 100.0);
+      float fitting = (1.0 - step(0.6, abs(d.x))) * (1.0 - step(0.22, abs(d.y)));
+      diffuseColor.rgb *= 0.8 - 0.3 * fitting;
+      surfaceEmit += vec3(1.0, 0.7, 0.4) * (fitting * (0.3 + 3.2 * uNight) + exp(-dot(d, d) * 1.7) * 0.6 * uNight);
+    } else if (abs(facing.y) < 0.5) {
+      // pillars and the long sides: pour joints, rain streaks, and the shadow line between edge beam and parapet
+      float u = vSurfaceUv.x;
+      float streak = smoothstep(0.55, 0.85, vnoise(vec2(u * 1.6, y * 0.22)));
+      diffuseColor.rgb *= 1.0 - 0.32 * train(u, 12.0, 0.0, 0.09, fwidth(u)) - 0.2 * streak * detail(1.5, foot);
+      diffuseColor.rgb *= 1.0 - 0.45 * span(y, 11.2, 11.42, fwidth(y)) - 0.15 * span(y, 10.0, 10.25, fwidth(y));
+    } else if (facing.y < 0.0) {
+      // the ceiling over the street: shuttering panels, dim by day, lit from below by night
+      diffuseColor.rgb *= 0.82 - 0.22 * joints(p, vec2(3.6), 0.1, fw);
+      surfaceEmit += diffuseColor.rgb * (0.16 - 0.08 * uNight);
+    } else {
+      diffuseColor.rgb *= 0.6;
+    }
+  `,
+  canopy: /* glsl */ `
+    vec3 facing = normalize(cross(dFdx(vWorld), dFdy(vWorld)));
+    // leaves in two sizes, seen from above on the tops and from the side on the front; both fade out before they shimmer
+    vec2 q = abs(facing.y) > 0.6 ? vWorld.xz : vec2(vWorld.x + vWorld.z, vWorld.y * 1.3);
+    float near = max(max(fwidth(q.x), fwidth(q.y)), 1e-3);
+    float leaves = grain(q, 0.28, near);
+    float clumps = grain(q, 1.4, near);
+    diffuseColor.rgb *= 0.35 + 0.75 * leaves + 0.55 * clumps;
+    diffuseColor.rgb *= 1.0 - 0.45 * smoothstep(0.62, 0.8, grain(q + 13.0, 0.6, near)) * detail(0.6, near);
+    // under the moon the tops catch a cold light and the fronts stay dark
+    surfaceEmit += diffuseColor.rgb * vec3(0.16, 0.2, 0.34) * max(facing.y, 0.0) * uNight;
+  `,
   concourse: /* glsl */ `
     vec2 tile = vec2(0.9);
     diffuseColor.rgb *= 0.9 + 0.16 * mix(0.5, hash21(floor(p / tile)), detail(0.9, foot));
@@ -136,13 +207,16 @@ const DETAIL: Record<Surface, string> = {
 };
 
 export function createGroundMaterial(surface: Surface, uniforms: SharedUniforms): MeshLambertMaterial {
-  const material = new MeshLambertMaterial({ color: new Color(COLORS[surface]) });
+  const leafy = surface === 'canopy';
+  const material = new MeshLambertMaterial({ color: new Color(COLORS[surface]), vertexColors: leafy, flatShading: leafy });
   const steps = NEARER[surface] ?? 0;
   material.polygonOffset = steps > 0;
   material.polygonOffsetFactor = -steps;
   material.polygonOffsetUnits = -4 * steps;
   patchMaterial(material, uniforms, {
     key: `ground-${surface}`,
+    vertexPars: 'varying vec2 vSurfaceUv;',
+    vertex: 'vSurfaceUv = uv;',
     fragmentPars: FRAGMENT_PARS,
     after: {
       color_fragment: /* glsl */ `

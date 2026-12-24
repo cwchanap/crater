@@ -24,7 +24,7 @@ import type { WorldData } from './world';
 /** m: the height of the bare soil, just under the ground layers. */
 const SOIL = -0.08;
 /** What stands high enough to throw a shadow, besides buildings. */
-const CASTS_SHADOW: readonly string[] = ['rail_deck'];
+const CASTS_SHADOW: readonly string[] = ['rail_deck', 'canopy', 'viaduct'];
 
 /** Marks the ground under whatever hangs low over it: the rail deck, and building bases above passages. */
 export function addCover(mask: CoverMask, mesh: Mesh): void {
@@ -181,16 +181,18 @@ export class City {
 
   /**
    * One unseen triangle of every ground material, so that their shaders are compiled with everything else at the
-   * start, not when the first tile with that surface comes up. A shader goes by the attributes and the shadow of
-   * what it draws, so each is as tools/build_world.py exports it.
+   * start, not when the first tile with a canopy or a viaduct comes up. A shader goes by the attributes and the
+   * shadow of what it draws, so each is as tools/build_world.py exports that surface.
    */
   private samples(): Group {
     const samples = new Group();
     samples.visible = false;
     for (const surface of SURFACES) {
+      // the canopy has colours of its own, with an alpha, and is shaded flat; the rest of the ground has normals
+      const [name, size] = surface === 'canopy' ? ['color', 4] : ['normal', 3];
       const triangle = new BufferGeometry()
         .setAttribute('position', new BufferAttribute(new Float32Array(9), 3))
-        .setAttribute('normal', new BufferAttribute(new Float32Array(9), 3));
+        .setAttribute(name, new BufferAttribute(new Float32Array(3 * size), size));
       const mesh = new Mesh(triangle, this.materials.get(surface));
       this.shade(mesh, surface);
       // three builds a shadow shader for whichever caster happens to need one first: a material of its own sees that

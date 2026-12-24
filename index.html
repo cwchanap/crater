@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="theme-color" content="#05071a" />
-    <title>新宿 Shinjuku · a walk</title>
+    <title>新宿 → 渋谷 · Shinjuku to Shibuya, a walk</title>
     <link
       rel="icon"
       href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23f6f4ee'/%3E%3Crect y='20' width='32' height='6' fill='%238fc31f'/%3E%3C/svg%3E"
@@ -13,7 +13,11 @@
     <link rel="stylesheet" href="./src/shop.css" />
   </head>
   <body>
-    <canvas id="view" tabindex="0" aria-label="3D view of Shinjuku. Drag to look around, W A S D to walk."></canvas>
+    <canvas
+      id="view"
+      tabindex="0"
+      aria-label="3D view of the walk from Shinjuku through Harajuku to Shibuya. Drag to look around, W A S D to walk."
+    ></canvas>
 
     <div id="hud" hidden>
       <section id="plate" aria-label="Where you are">
@@ -116,7 +120,7 @@
         <h1><span lang="ja">新宿</span></h1>
         <p class="latin">Shinjuku</p>
         <div
-          class="line"
+          class="route"
           id="progress"
           role="progressbar"
           aria-label="Loading the city"
@@ -124,14 +128,15 @@
           aria-valuemax="100"
           aria-valuenow="0"
         >
-          <i id="progress-fill"></i><b>SJ</b>
+          <div class="stop on"><b>SJ</b><span lang="ja">新宿</span><small>Shinjuku</small></div>
+          <div class="stop"><b>HR</b><span lang="ja">原宿・代々木</span><small>Harajuku &amp; Yoyogi</small></div>
+          <div class="stop"><b>SB</b><span lang="ja">渋谷</span><small>Shibuya</small></div>
         </div>
-        <p class="neighbours" aria-hidden="true"><span lang="ja">← 西新宿</span><span lang="ja">歌舞伎町 →</span></p>
       </div>
       <p id="status" role="status">Loading the city…</p>
       <button id="start" type="button" hidden><span lang="ja">街へ出る</span><small>Start walking</small></button>
       <button id="retry" type="button" hidden>Try again</button>
-      <p class="about">A night walk through Shinjuku, built from open map data.</p>
+      <p class="about">A walk from Shinjuku through Harajuku to Shibuya, built from open map data.</p>
     </main>
 
     <noscript><p class="noscript">This walk needs JavaScript and WebGL.</p></noscript>

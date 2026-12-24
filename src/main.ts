@@ -6,6 +6,7 @@ import { Crowd } from './crowd';
 import { element } from './dom';
 import { Hud, type Pose } from './hud';
 import { Input, onPress, type Action } from './input';
+import { fillLine } from './line';
 import { angleDelta, clamp, forwardFromYaw } from './math';
 import { Places } from './places';
 import { Player, PLAYER_RADIUS } from './player';
@@ -60,9 +61,9 @@ const title = element('title');
 const status = element('status');
 
 function showProgress(fraction: number): void {
-  const percent = Math.round(fraction * 100);
-  element('progress').setAttribute('aria-valuenow', String(percent));
-  element('progress-fill').style.width = `${percent}%`;
+  const line = element('progress');
+  line.setAttribute('aria-valuenow', String(Math.round(fraction * 100)));
+  fillLine(line, fraction);
 }
 
 function fail(message: string, retry: boolean): void {
@@ -100,6 +101,8 @@ function createRenderer(canvas: HTMLCanvasElement): WebGLRenderer {
 }
 
 async function boot(): Promise<CraterDebug> {
+  // draws the title's line before any of the download is in
+  showProgress(0);
   const canvas = element<HTMLCanvasElement>('view');
   let renderer: WebGLRenderer;
   try {

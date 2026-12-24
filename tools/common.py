@@ -17,7 +17,8 @@ from area import BBOX, BOUNDS, ORIGIN, PLATEAU_WARDS, RAW
 
 # facade styles, as written into TEXCOORD_1 (see docs/design.md)
 # LIT is "lit trim": it glows in its own colour at night, TEXCOORD_0.x saying how strongly.
-ROOF, GLASS, OFFICE, APARTMENT, SHOP, HOUSE, PLAIN, LIT = range(8)
+# SCREEN is a moving picture: TEXCOORD_0 runs 0..1 across and up it, TEXCOORD_1.y is its width over its height.
+ROOF, GLASS, OFFICE, APARTMENT, SHOP, HOUSE, PLAIN, LIT, SCREEN = range(9)
 # m: the parapet round an open stairwell of the station, as it is drawn and as it stops people
 PARAPET_HEIGHT = 1.05
 
