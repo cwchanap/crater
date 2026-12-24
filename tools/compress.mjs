@@ -1,8 +1,8 @@
 // Meshopt-compress a model, or every one in a folder. Usage: bun compress.mjs in.glb out.glb | in-folder out-folder
 //
-// The building chunks lose their normals: the game shades them flat. Only their positions, those of the station's tiles,
-// the other normals and the colours are quantised. UVs stay float32 (metres up to hundreds and style + seed must survive
-// exactly), and ground positions stay float32 so the 2 cm layering survives.
+// The building chunks and the forests' canopy lose their normals: the game shades them flat. Only their positions,
+// those of the station's tiles, the other normals and the colours are quantised. UVs stay float32 (metres up to hundreds
+// and style + seed must survive exactly), and ground positions stay float32 so the 2 cm layering survives.
 import { mkdir, readdir, stat } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 import { NodeIO } from '@gltf-transform/core';
@@ -21,7 +21,7 @@ async function compress(input, output) {
   const chunks = document
     .getRoot()
     .listNodes()
-    .filter((node) => /^(buildings|skyline|station|stairwell)_/.test(node.getName()));
+    .filter((node) => /^((buildings|skyline|station|stairwell)_|canopy$)/.test(node.getName()));
   for (const node of chunks) for (const primitive of node.getMesh().listPrimitives()) primitive.setAttribute('NORMAL', null);
 
   await document.transform(

@@ -18,6 +18,7 @@ from shapely.ops import substring
 import check_station
 import maps
 import relief
+import scramble
 import stores
 import tiling
 from area import BOUNDS, CHUNK, OUT, ROOT, TILE, WORK
@@ -32,8 +33,8 @@ from scatter import lit_crossings, painted_crossings, split_crossings
 from streets import GRID, STREET_NAME, crosswalks, park_area, road_area, vehicle_roads
 from roadgraph import CARS
 
-GROUND_LAYERS = ["sidewalk", "road", "path", "park", "water", "concourse"]
-GROUND_NODES = GROUND_LAYERS + ["marking", "rail_deck", "rail_track"]
+GROUND_LAYERS = ["sidewalk", "road", "path", "gravel", "park", "water", "concourse"]
+GROUND_NODES = GROUND_LAYERS + ["marking", "rail_deck", "rail_track", "viaduct", "canopy"]
 # the vehicles' length, width without mirrors and height (m)
 VEHICLES = {"car_taxi": (4.4, 1.7, 1.75), "car_sedan": (4.5, 1.75, 1.45), "car_kei": (3.4, 1.48, 1.75),
             "car_van": (4.7, 1.7, 2.0), "car_truck": (6.2, 2.0, 2.9), "car_bus": (10.5, 2.45, 3.0)}
@@ -45,13 +46,15 @@ PROP_NODES = sorted([*PROP_TRIANGLES, "person_a", "person_b", "person_c", "perso
 CHARACTER_NODES = ["body", "head", "arm_l", "arm_r", "leg_l", "leg_r"]
 MAX_PERSON_TRIANGLES, MAX_CHARACTER_TRIANGLES = 900, 3000
 MAX_TILE_BYTES, MAX_TILE_TRIANGLES = 1_200_000, 220_000
-MAX_SKYLINE_BYTES, MAX_TOTAL_BYTES = 1_000_000, 18_000_000
-MAX_MINIMAP_BYTES = 500_000
-PROP_COUNTS = {"tree": (2500, 4000), "lamp": (2000, 3500), "vending": (170, 330)}
+MAX_SKYLINE_BYTES, MAX_TOTAL_BYTES = 2_200_000, 45_000_000
+MAX_MINIMAP_BYTES = 1_500_000
+PROP_COUNTS = {"tree": (7000, 11000), "lamp": (5000, 9000), "vending": (500, 900)}
 # the least each district has in its box, about two thirds of what is there, so that one which comes out half empty
 # shows (its signs are held to the budget in its own file): km of lanes, walks, light groups, lamps, names of streets
 AT_LEAST = {
     "shinjuku": (80, 1000, 100, 1950, 50),
+    "harajuku": (35, 700, 40, 1650, 15),
+    "shibuya": (40, 800, 55, 1350, 30),
 }
 # a spawn needs this much free of anything higher than VIEW_HEIGHT (m): for the camera behind, for the eye ahead
 VIEW_BEHIND, VIEW_AHEAD, VIEW_HEIGHT = 3.5, 5.0, 2.5
@@ -172,14 +175,14 @@ def check_tiles() -> None:
     check_ground({name: shapely.polygons(np.reshape(
         [v for n in ground if n["name"] == name for v in n["primitives"][0]["plan"]], (-1, 3, 2)))
         for name in GROUND_LAYERS})
-    flat = [n for n in ground if n["name"] != "rail_deck"]
+    flat = [n for n in ground if n["name"] not in ("rail_deck", "viaduct", "canopy")]
     down = sum(n["primitives"][0]["downward"] for n in flat)
     check(down == 0, f"{down} downward-facing triangles in the ground layers")
 
     check_buildings([n for _, n in chunks], "tiles")
     prims = [p for _, n in chunks for p in n["primitives"]]
     styles = sorted({s for p in prims for s in p["styles"]})
-    check(styles == list(range(8)), f"styles {styles}")
+    check(styles == list(range(9)), f"styles {styles} (8, the big screens, need not be in every tile)")
 
     size = (OUT / "skyline.glb").stat().st_size
     check(size <= MAX_SKYLINE_BYTES, f"skyline.glb is {size / 1e6:.2f} MB")
@@ -215,8 +218,11 @@ def check_buildings(nodes: list, label: str) -> None:
     check(u0[0] > -1.5 and 20 < u0[1] < 2000, f"{label}: uv0.x is metres along a wall {u0}")
     floor = min(p["floors"][0] for p in prims), max(p["floors"][1] for p in prims)
     check(2.4 <= floor[0] and floor[1] <= 5.1, f"{label}: uv1.y is a floor height {floor}")
+    shapes = [v for p in prims for v in p["screens"]]
+    check(all(0.3 < v < 20 for v in shapes), f"{label}: on big screens uv1.y is their width over their height "
+          f"({min(shapes, default=0):.2f}..{max(shapes, default=0):.2f})")
     styles = sorted({s for p in prims for s in p["styles"]})
-    check(set(styles) <= set(range(8)), f"{label}: styles {styles}")
+    check(set(styles) <= set(range(9)), f"{label}: styles {styles}")
     seed = max(p["maxSeed"] for p in prims)
     check(seed < 0.99, f"{label}: largest seed {seed:.4f}")
     errors = max(p["wallVError"] for p in prims)
@@ -374,9 +380,49 @@ def check_images() -> None:
 
 
 def moving(group: list) -> np.ndarray:
-    """Whether traffic may move on a light group (green or amber), each tenth of a second of a cycle."""
+    """Whether traffic may move on a light group (green or amber), each tenth of a second of the longest cycle."""
     start, green, cycle = group
-    return (np.arange(0.05, 52.0, 0.1) - start) % cycle < green + 3.0
+    return (np.arange(0.05, 104.0, 0.1) - start) % cycle < green + 3.0
+
+
+@functools.cache
+def scrambles() -> list:
+    return scramble.scrambles(road_area(vehicle_roads()))
+
+
+def check_scrambles(traffic: dict, walks: list, spans: list) -> set[int]:
+    """At a scramble all cars stand while people cross every way. Returns the light groups of the people there."""
+    groups, walking = traffic["groups"], set()
+    for number, found in enumerate(scrambles()):
+        over = [(line, g) for w, a, b, g in spans for line in (shapely.LineString(np.reshape(walks[w], (-1, 2))),)
+                if found.ground.intersection(substring(line, a, b)).length > 2]
+        obeyed = {g for _, g in over}
+        # all the lanes under its lights, wherever they end
+        ends = [(l["group"], shapely.Point(l["p"][-2:])) for l in traffic["lanes"]
+                if "group" in l and groups[l["group"]][2] == scramble.CYCLE]
+        ends = [(g, p) for g, p in ends if found.zone.distance(p) < 40.0]
+        stopped = [g for g, _ in ends]
+        zebras = scramble.painted([found])
+        short = [shapely.union_all(zebras).distance(p) for _, p in ends] or [math.inf]
+        # nearer than a metre, the stop line would lie on the zebra
+        check(1.0 < min(short) and max(short) < 6.0,
+              f"scramble {number}: the lanes wait right behind its zebras, {min(short):.1f} to {max(short):.1f} m short")
+        check(len(obeyed) == 1 and min(obeyed) >= 0 and not obeyed & set(stopped),
+              f"scramble {number}: the walks over its carriageways obey one light of their own {sorted(obeyed)}")
+        # one walk may cross the ground in several stretches
+        side_by_side = [sum(line.intersection(zebra).length > 0.7 * math.dist(a, b) for line in {line for line, _ in over})
+                        for (a, b), zebra in zip(found.sides + found.diagonals, zebras)]
+        check(min(side_by_side) >= 2, f"scramble {number}: {side_by_side} walk lines along its zebras")
+        for walk in obeyed - {-1}:
+            people = ~moving(groups[walk])
+            both = sum(bool((moving(groups[g]) & people).any()) for g in stopped)
+            check(len(set(stopped)) in (1, 2) and both == 0 and people.sum() / 10 > 30,
+                  f"scramble {number}: {len(stopped)} lanes wait, {both} may move while people cross for "
+                  f"{people.sum() / 10:.0f} s")
+            idle = ~people & ~np.any([moving(groups[g]) for g in set(stopped)], axis=0)
+            check(idle.sum() / 10 < 10, f"scramble {number}: nobody may go for {idle.sum() / 10:.0f} s of its cycle")
+        walking |= obeyed
+    return walking
 
 
 def check_traffic() -> None:
@@ -391,7 +437,7 @@ def check_traffic() -> None:
     poles = np.reshape(world["props"]["signal"], (-1, 3))
     valid = (all(j in count for l in lanes for key in ("next", "cross", "yield") for j in l.get(key, ()))
              and all(l.get("group", 0) in range(len(groups)) for l in lanes)
-             and all(c == 52 and 0 <= start < c and 0 < green < c - 3 for start, green, c in groups)
+             and all(c in (52, 104) and 0 <= start < c and 0 < green < c - 3 for start, green, c in groups)
              and len(signals) == len(poles) and all(g in range(-1, len(groups)) for g in signals)
              and all(len(l["p"]) >= 4 and len(l["p"]) % 2 == 0 and 3 < l["v"] < 20 for l in lanes))
     check(valid, f"{len(lanes)} lanes, {len(groups)} light groups, {len(poles)} poles; all indices are valid")
@@ -497,8 +543,10 @@ def check_traffic() -> None:
 
     flat = traffic["crossings"]
     spans = [flat[k:k + 4] for k in range(0, len(flat), 4)]
+    walking = check_scrambles(traffic, walks, spans)
     long = [shapely.LineString(np.reshape(w, (-1, 2))).length for w in walks]
-    check(len(flat) % 4 == 0 and all(w in range(len(walks)) and 0 <= a < b <= long[w] + 0.1 and b - a < 40
+    check(len(flat) % 4 == 0 and all(w in range(len(walks)) and 0 <= a < b <= long[w] + 0.1
+                                     and b - a < (60 if g in walking else 40)
                                      and g in range(-1, len(groups)) for w, a, b, g in spans)
           and all(p[0] < q[0] or (p[0] == q[0] and p[2] < q[1]) for p, q in zip(spans, spans[1:])),
           f"{len(spans)} crossings of walks over carriageways, {sum(g >= 0 for *_, g in spans)} of them lit")
@@ -533,6 +581,9 @@ def check_traffic() -> None:
                 found = [g for a, b, g in listed[w] if a - 0.5 <= s <= b + 0.5]
                 if not found:
                     unlisted += 1
+                elif found[0] in walking:
+                    cars = lanes[before[i][0] if "turn" in lanes[i] else i].get("group")
+                    wrong += cars is not None and clash(cars, found[0])
                 elif found[0] >= 0:
                     # a stop line of the road crossed, this side of the junction or the other, shows the same light
                     wrong += not any(timing == tuple(groups[found[0]]) and math.dist(end, p) < 60
@@ -593,8 +644,8 @@ def check_pavements() -> None:
     roads = vehicle_roads()
 
     # the crosswalks as they are painted, to the kerb as drawn
-    zebras = crosswalks(roads, road.buffer(KEEP, quad_segs=3), beyond=1.0)
-    paint = shapely.union_all([c.buffer(1.0, cap_style="flat") for c in zebras])
+    zebras = crosswalks(roads, road.buffer(KEEP, quad_segs=3), scrambles(), beyond=1.0)
+    paint = shapely.union_all([*scramble.painted(scrambles()), *(c.buffer(1.0, cap_style="flat") for c in zebras)])
     shapely.prepare(paint)
     small = np.array([r.line for r in roads if r.cls not in CARS], dtype=object)
     by_line = shapely.STRtree(small)
@@ -678,7 +729,7 @@ def check_ped_signals(world: dict, obstacles) -> None:
         return any(t in lights and math.dist(p[:2], end) < 10.0 and u @ f > 0.8 for p, f, t in zip(posts, facing, timing))
 
     walked = [(a, b, {g}) for a, b, g in lit_crossings(world["walks"], traffic["crossings"], road)]
-    paint = crosswalks(roads, road)
+    paint = crosswalks(roads, road, scrambles())
     for what, found, least in (("lit crossings of the walk lines", walked, 0.9),
                                ("painted crosswalks at lit stop lines", painted_crossings(paint, road, traffic), 0.8)):
         served = 0
@@ -723,7 +774,8 @@ def check_districts(world: dict) -> None:
 
 
 def check_park_lamps(world: dict) -> None:
-    """The paths through the parks are lit: the walk lines on paths within the mapped green."""
+    """The paths through the parks are lit: the walk lines on the gravel of the shrine's grounds, and those on paths
+    within the mapped green."""
     lines = [shapely.LineString(np.reshape(w, (-1, 2))) for w in world["walks"]]
     # a point every 2 m of walk
     points = np.array([line.interpolate(s) for line in lines for s in np.arange(1.0, line.length, 2.0)])
@@ -737,11 +789,11 @@ def check_park_lamps(world: dict) -> None:
 
     parks = park_area()
     shapely.prepare(parks)
-    points = points[on("path") & shapely.contains(parks, points)]
+    points = points[on("gravel") | (on("path") & shapely.contains(parks, points))]
     lamps = shapely.STRtree(shapely.points(np.reshape(world["props"]["lamp"], (-1, 3))[:, :2]))
     lit = len(np.unique(lamps.query(points, predicate="dwithin", distance=PARK_REACH)[0]))
     km = len(points) * 2 / 1000
-    check(km > 6 and lit >= PARK_LIT * len(points),
+    check(km > 15 and lit >= PARK_LIT * len(points),
           f"{100 * lit / max(len(points), 1):.0f} % of {km:.1f} km of paths through parks have a lamp within "
           f"{PARK_REACH:.0f} m")
 
@@ -882,7 +934,7 @@ def check_stores() -> None:
           and all(set(s) == {"id", "kind", "x", "z", "w", "d"} and abs(s["x"]) + s["w"] / 2 < width / 2
                   and -depth < s["z"] - s["d"] / 2 and s["z"] + s["d"] / 2 < 0 for s in spots),
           f"{len(spots)} spots: the six shelves, the till and the cash machine")
-    check(len(sites) >= 60 and all(set(s) == {"name", "x", "z", "yaw"} and s["name"] for s in sites),
+    check(len(sites) >= 130 and all(set(s) == {"name", "x", "z", "yaw"} and s["name"] for s in sites),
           f"{len(sites)} convenience stores")
 
     rooms = [f.rect(-width / 2 - stores.WALL, width / 2 + stores.WALL, -depth - stores.WALL, 0.0) for f in frames]

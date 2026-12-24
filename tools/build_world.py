@@ -1,6 +1,7 @@
 """Blender (bpy) step: data/work/city.json -> data/work/tiles/*.glb and skyline.glb (uncompressed), props.glb,
 character.glb and store.glb."""
 import json
+import math
 import os
 import shutil
 import subprocess
@@ -10,6 +11,9 @@ import time
 import numpy as np
 import shapely
 
+import canopy
+import expressway
+import forest
 import landmarks
 import relief
 import tiling
@@ -19,6 +23,7 @@ from landmarks import snap, uv1
 from meshes import Mesh, export_glb, linear, material, reset_scene
 from models import build_street_props
 from people import build_character, build_pedestrians
+from districts import district_modules
 from districts.shinjuku import CROWNED, MASTED
 from shrine import shrine
 from store import build_store
@@ -31,9 +36,11 @@ ROOFS = [(96, 98, 102), (118, 116, 112), (84, 90, 88), (134, 128, 120), (104, 10
 
 # ground layers and their heights (m); they do not overlap in plan, only paint lies on top of road. The game gives
 # them their colours by material name, as it does the paint, deck and rails.
-GROUND = {"road": 0.0, "sidewalk": 0.02, "path": 0.02, "park": 0.02, "water": 0.02, "concourse": 0.02}
+GROUND = {"road": 0.0, "sidewalk": 0.02, "path": 0.02, "gravel": 0.02, "park": 0.02, "water": 0.02, "concourse": 0.02}
 MARKING_Y = 0.015
-# Buildings and hand-made towers from this height (m) stand in for a tile that is not loaded; the outlines of the
+# The models that monuments_*.py place, by name.
+BUILDERS = {name: build for module in district_modules("landmarks") for name, build in module.BUILDERS.items()}
+# Buildings and hand-made models from this height (m) stand in for a tile that is not loaded; the outlines of the
 # buildings are simplified by this much.
 SKYLINE_FROM, SKYLINE_SIMPLIFY = 18.0, 1.0
 
@@ -50,7 +57,9 @@ class Parts:
 
     def of(self, tile: tuple[int, int], name: str) -> Mesh:
         painted = name.startswith("buildings_")
-        return self.tiles[tile].setdefault(name, Mesh(uvs=painted, colors=painted))
+        # the expressways' UVs say where their sides have joints and their ceilings lamps
+        return self.tiles[tile].setdefault(name, Mesh(uvs=painted or name == "viaduct",
+                                                      colors=painted or name == "canopy"))
 
     def chunk(self, x: float, z: float) -> Mesh:
         """The building chunk at (x, z)."""
@@ -63,9 +72,10 @@ class Parts:
         for tile, meshes in self.tiles.items():
             reset_scene()
             for name, mesh in sorted(meshes.items()):
-                if name.startswith("buildings_"):
+                if name.startswith("buildings_") or name == "canopy":
                     # welds corners that share every attribute; compress.mjs drops the normals, so nothing else changes
-                    mesh.object(name, building_material(), smooth=180)
+                    mat = building_material() if mesh.has_uvs else material(name, vertex_colored=True)
+                    mesh.object(name, mat, smooth=180)
                 elif not mesh.empty:
                     mesh.object(name, material(name))
             export_glb(folder / f"{tiling.tile_name(tile)}.glb")
@@ -219,6 +229,15 @@ def towers(chunk, city: dict) -> None:
     landmarks.docomo(chunk(*np.mean(spire, axis=0)), city["docomo"])
 
 
+def monuments(chunk, city: dict, lowest: float = 0.0) -> None:
+    """The models of monuments_*.py that reach up to `lowest` metres or more."""
+    for m in city["monuments"]:
+        model = Mesh(uvs=True, colors=True)
+        BUILDERS[m["model"]](model, m["spec"])
+        if model.top >= lowest:
+            chunk(m["x"], m["z"]).add(model)
+
+
 def build_chunks(parts: Parts, city: dict) -> None:
     town = relief.Town(city, json.loads((OUT / "world.json").read_text()))
     chunk = parts.chunk
@@ -227,6 +246,7 @@ def build_chunks(parts: Parts, city: dict) -> None:
         building(mesh, rec, town)
         rooftop_landmark(mesh, rec)
     towers(chunk, city)
+    monuments(chunk, city)
     landmarks.ichibangai_gate(chunk(city["gate"]["x"], city["gate"]["z"]), city["gate"])
     landmarks.torii(chunk(city["torii"]["x"], city["torii"]["z"]), city["torii"])
     shrine(chunk(city["shrine"]["x"], city["shrine"]["z"]), city["shrine"])
@@ -249,6 +269,8 @@ def build_skyline(city: dict) -> None:
         mesh.flat([ring], top, roof_tint, roof)
         rooftop_landmark(mesh, rec)
     towers(chunk, city)
+    monuments(chunk, city, SKYLINE_FROM)
+    forest_prisms(chunk, city)
     reset_scene()
     for tile, mesh in meshes.items():
         if not mesh.empty:
@@ -338,6 +360,41 @@ def build_rail(parts: Parts, city: dict) -> None:
                                 (q[0] + edge[0], y, q[1] + edge[1]), (p[0] + edge[0], y, p[1] + edge[1])])
 
 
+def build_viaduct(parts: Parts, city: dict) -> None:
+    """The expressway decks with their edge beams and parapets, what carries them, and the lamps underneath."""
+    under, top = expressway.UNDER, expressway.TOP
+    road = city["viaduct"]
+    for slab in road["decks"]:
+        build_slab(parts, "viaduct", slab, under, top, top + expressway.PARAPET)
+    beam = 1.2
+    for x, z, r in road["legs"]:
+        # eight sides, counter-clockwise from above
+        ring = [(x + r * math.cos(t), z - r * math.sin(t)) for t in np.linspace(0, 2 * math.pi, 8, endpoint=False)]
+        parts.at(x, z, "viaduct").prism(ring, 0.0, under - beam)
+    for ax, az, bx, bz in road["beams"]:
+        mid, length = middle((ax, az), (bx, bz)), math.dist((ax, az), (bx, bz))
+        parts.at(*mid, "viaduct").box((mid[0], under - beam, mid[1]), (length, beam, 1.8),
+                                      yaw=math.atan2(az - bz, bx - ax), bottom=True)
+    reach = 1.6
+    for x, z in road["lamps"]:
+        # a sheet just under the ceiling: the game paints the fitting and its glow by the metres from its middle
+        corners = [(-reach, -reach), (reach, -reach), (reach, reach), (-reach, reach)]
+        parts.at(x, z, "viaduct").face([(x + dx, under - 0.06, z + dz) for dx, dz in corners],
+                                       uv0=[(dx, 100.0 + dz) for dx, dz in corners])
+
+
+def forest_prisms(chunk, city: dict) -> None:
+    """The canopy as the skyline has it: dark green prisms of the same outlines."""
+    top, tint = forest.HEIGHT, linear((46, 70, 38))
+    for outline in city["canopy"]:
+        for _, piece in tiling.cut(shapely.Polygon(outline[0], outline[1:]).simplify(4.0)):
+            mesh = chunk(*piece.representative_point().coords[0])
+            walls = rings(piece)
+            for ring in walls:
+                facade_walls(mesh, ring, 0.0, top, tint, uv1(PLAIN, "canopy", 4.0))
+            mesh.flat(walls, top, tint, uv1(PLAIN, "canopy", 4.0))
+
+
 def build_props(path) -> None:
     """props.glb: one node per instanced model."""
     reset_scene()
@@ -367,7 +424,10 @@ def main() -> None:
     log("buildings")
     build_ground(parts, city)
     build_rail(parts, city)
-    log("ground and rail")
+    build_viaduct(parts, city)
+    for outline in city["canopy"]:
+        canopy.build(lambda x, z: parts.at(x, z, "canopy"), outline)
+    log("ground, rail, expressways and forests")
     parts.export(WORK / "tiles")
     log("tiles exported")
     build_skyline(city)

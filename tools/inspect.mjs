@@ -4,7 +4,9 @@ import { NodeIO } from '@gltf-transform/core';
 import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
 import { MeshoptDecoder } from 'meshoptimizer';
 
-const GROUND_LAYERS = new Set(['sidewalk', 'road', 'path', 'park', 'water', 'concourse']);
+const GROUND_LAYERS = new Set(['sidewalk', 'road', 'path', 'gravel', 'park', 'water', 'concourse']);
+// the facade style of a big screen, whose texture coordinates measure the picture and not the wall
+const SCREEN = 8;
 
 await MeshoptDecoder.ready;
 const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'meshopt.decoder': MeshoptDecoder });
@@ -43,6 +45,7 @@ function describe(node) {
     const position = primitive.getAttribute('POSITION');
     const uv = primitive.getAttribute('TEXCOORD_0');
     const facade = primitive.getAttribute('TEXCOORD_1');
+    const styleOf = (i) => (facade ? Math.floor(facade.getElement(i, [])[0]) : 0);
     const volume = [0, 0, 0];
     const plan = []; // x, z of the corners of every upward triangle of a ground layer
     const corners = []; // x, y, z of the corners of the station's triangles
@@ -65,7 +68,7 @@ function describe(node) {
       if (info.material?.startsWith('station_')) corners.push(...a, ...b, ...c);
       if (area[1] / length < -0.9) downward++;
       if (area[1] / length > 0.9 && GROUND_LAYERS.has(info.material)) plan.push(a[0], a[2], b[0], b[2], c[0], c[2]);
-      if (uv && Math.abs(area[1] / length) < 0.05) {
+      if (uv && Math.abs(area[1] / length) < 0.05 && styleOf(ids[0]) !== SCREEN) {
         for (const [i, point] of [
           [ids[0], a],
           [ids[1], b],
@@ -96,10 +99,11 @@ function describe(node) {
       }
     }
     // every distinct integer part of TEXCOORD_1.x (the style), the largest fraction (the seed), and the range of
-    // TEXCOORD_1.y (the floor height)
+    // TEXCOORD_1.y on walls (the floor height) and on screens (width over height)
     if (facade) {
       const styles = new Set();
       const floors = [Infinity, -Infinity];
+      const screens = [Infinity, -Infinity];
       let seed = 0;
       const element = [];
       for (let i = 0; i < facade.getCount(); i++) {
@@ -107,10 +111,11 @@ function describe(node) {
         const style = Math.floor(element[0]);
         styles.add(style);
         seed = Math.max(seed, element[0] - style);
-        floors[0] = Math.min(floors[0], element[1]);
-        floors[1] = Math.max(floors[1], element[1]);
+        const range = style === SCREEN ? screens : floors;
+        range[0] = Math.min(range[0], element[1]);
+        range[1] = Math.max(range[1], element[1]);
       }
-      Object.assign(info, { styles: [...styles].sort(), maxSeed: seed, floors });
+      Object.assign(info, { styles: [...styles].sort(), maxSeed: seed, floors, screens: styles.has(SCREEN) ? screens : [] });
     }
     out.primitives.push(info);
   }

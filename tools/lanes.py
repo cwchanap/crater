@@ -11,6 +11,7 @@ from shapely.ops import substring
 
 from common import lines
 from roadgraph import CLASS_RANK, TURN, Way, angle, at, axis_gap, heading, left_of, lengths, unit
+from scramble import side_lines
 from streets import Road, crossing_lines
 
 # the radius a left and a right turn aim for
@@ -118,10 +119,13 @@ def lane_points(way: Way, index: int) -> np.ndarray:
     return np.array(keep)
 
 
-def trim_ends(ways: list[Way], cluster: dict, roads: list[Road]) -> None:
+def trim_ends(ways: list[Way], cluster: dict, roads: list[Road], scrambles: list) -> None:
     """Where each way stops short of its junctions: clear of the crossing streets, and behind the crosswalk."""
-    paint = shapely.union_all(crossing_lines(roads, shapely.STRtree([r.line for r in roads])))
+    sides = side_lines(scrambles)
+    paint = shapely.union_all([*crossing_lines(roads, shapely.STRtree([r.line for r in roads]), scrambles), *sides])
     shapely.prepare(paint)
+    # a scramble's zebras hold the cars back however far out they are
+    zebras = shapely.union_all(sides)
     arms = defaultdict(list)  # junction -> (heading at the junction, carriageway)
     for way in ways:
         for node, is_tail in ((way.tail, True), (way.head, False)):
@@ -159,6 +163,11 @@ def trim_ends(ways: list[Way], cluster: dict, roads: list[Road]) -> None:
             hits = shapely.get_parts(line.intersection(paint))
             found = [line.project(p) for p in hits if p.geom_type == "Point"]
             found = [s for s in found if s < clear + 14.0]
+            # where one lies aslant, an outer lane reaches it sooner than the middle of the road does
+            full = replace(way, start=0.0, end=0.0)
+            lanes = shapely.union_all([shapely.LineString(lane_points(full, k)) for k in range(way.lanes)])
+            reached = shapely.get_coordinates(lanes.intersection(zebras))
+            found += [s for s in (line.project(shapely.Point(p)) for p in reached) if s < 45.0]
             if found:
                 clear = max(clear, max(found) + (2.5 if is_tail else 3.9))
             if is_tail:

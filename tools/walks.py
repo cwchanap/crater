@@ -6,7 +6,8 @@ import numpy as np
 import shapely
 from shapely.ops import substring
 
-from common import bounds_box, lines, primary_name, rounded_line
+from common import bounds_box, lines, overture, primary_name, rounded_line
+from districts import PATH_WIDTHS
 from kerbs import Kerbs
 from roadgraph import at, heading, left_of, lengths
 from streets import MAJOR, Road, segments
@@ -28,10 +29,12 @@ STUB = 8.0
 
 
 def _feet() -> list:
-    feet = []
+    # the widest are bridges and avenues that the map puts on other levels: walked as they are drawn
+    feet = [r["geom"] for r in overture("segment") if r["class"] in FOOT and primary_name(r) in PATH_WIDTHS]
     for row, line in segments("road", FOOT):
-        inside_station = "駅;" in (primary_name(row) or "")  # platforms and concourses, mapped as footways
-        if inside_station or row["subclass"] == "crosswalk":
+        name = primary_name(row) or ""
+        inside_station = "駅;" in name  # platforms and concourses, mapped as footways
+        if inside_station or name in PATH_WIDTHS or row["subclass"] == "crosswalk":
             continue
         # a way may go upstairs for only part of its length
         up = [substring(row["geom"], *(r["between"] or (0.0, 1.0)), normalized=True)
@@ -178,9 +181,9 @@ def _join(parts: list, turners: int = 0) -> list:
     return chains
 
 
-def build_walks(roads: list[Road], obstacles: list, road) -> list[list[float]]:
+def build_walks(roads: list[Road], obstacles: list, road, scrambles: list) -> list[list[float]]:
     """Flat [x, z, x, z, ...] polylines that stay clear of every obstacle polygon, and off the drawn `road` polygon
-    but where they cross it."""
+    but where they cross it; the lines over the `scrambles` are not among them."""
     blocked = [shapely.buffer(o, CLEARANCE, quad_segs=2) for o in obstacles]
     tree = shapely.STRtree(blocked)
     inside = bounds_box(-3.0).bounds
@@ -193,7 +196,7 @@ def build_walks(roads: list[Road], obstacles: list, road) -> list[list[float]]:
         # is tied to a pavement just behind it
         return [p for p in lines(shapely.clip_by_rect(line, *inside)) if p.length > shortest]
 
-    kerbs = Kerbs(road, roads, shapely.union_all(blocked))
+    kerbs = Kerbs(road, roads, shapely.union_all(blocked), scrambles)
     pieces = [q for line in _sources(roads, kerbs.blocked) for p in clear(line) for r in kerbs.off_crosswalks(p)
               for q in kerbs.keep_off(r)]
     # the joints between the halves of a crosswalk start at half a metre

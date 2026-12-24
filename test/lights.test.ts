@@ -43,7 +43,7 @@ describe('the pedestrian lights', () => {
       ...Array(8).fill(BLINK),
       ...Array(2).fill(DONT_WALK),
     ]);
-    // a longer cycle
+    // at a scramble: all the cars' greens are one, and its red is the walkers'
     expect(states([0, 57, 104])).toEqual([
       ...Array(61).fill(DONT_WALK),
       ...Array(33).fill(WALK),

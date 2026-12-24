@@ -19,6 +19,8 @@ CLASS_RANK = {"trunk": 3, "primary": 2, "secondary": 1, "tertiary": 0}
 CLUSTER_EDGE, CLUSTER_SPAN = 34.0, 60.0
 # where only the number of lanes changes is no intersection, and part of one only if it is this close
 WIDENING_EDGE = 15.0
+# m from a scramble's ground within which a U-turn bay counts as beside it
+BAY_REACH = 20.0
 # a tunnel or ramp that starts this close before the next road is bridged: the ground here is flat. Two
 # carriageways that end side by side and closer than this turn round into each other instead
 BRIDGE, TURNAROUND = 35.0, 16.0
@@ -334,8 +336,9 @@ def _clusters(ways: list[Way], junction: set, widenings: set, where: dict) -> di
     return {n: i for i, m in enumerate(groups) for n in m}
 
 
-def _movements(edges, ways: list[Way], cluster: dict) -> list[tuple]:
-    """(approach, exit, turn, angle) for every way across a junction, along its inner stretches."""
+def _movements(edges, ways: list[Way], cluster: dict) -> tuple[list[tuple], set]:
+    """(approach, exit, turn, angle) for every way across a junction, along its inner stretches, and the chains of the
+    stretches so taken."""
     for way in ways:
         way.internal = (way.tail in cluster and cluster.get(way.head) == cluster[way.tail]
                         and way.length <= CLUSTER_SPAN)
@@ -348,11 +351,11 @@ def _movements(edges, ways: list[Way], cluster: dict) -> list[tuple]:
             return False
         return x.head[0] != "cross" or edges[x.arcs[-1][0]].part == edges[y.arcs[0][0]].part
 
-    out = []
+    out, taken = [], set()
     for approach in ways:
         if approach.internal or approach.head not in cluster:
             continue
-        queue, seen, found = [approach], {approach}, {}
+        queue, came, found = [approach], {approach: None}, {}
         for way in queue:
             for after in leaving[way.head]:
                 if not follows(way, after):
@@ -366,11 +369,15 @@ def _movements(edges, ways: list[Way], cluster: dict) -> list[tuple]:
                     total = angle(approach.u_out(), after.u_out()) if bay else turn
                     if abs(turn) < (BACK if same else U_TURN) and abs(total) < U_TURN:
                         found[after] = turn
-                elif after not in seen:
-                    seen.add(after)
+                        inner = way
+                        while inner is not approach:
+                            taken.add(inner.chain)
+                            inner = came[inner]
+                elif after not in came:
+                    came[after] = way
                     queue.append(after)
         out += [(approach, exit_, 0 if abs(a) <= TURN else (-1 if a > 0 else 1), a) for exit_, a in found.items()]
-    return out
+    return out, taken
 
 
 def _on_top(way: Way, ways: list[Way]) -> bool:
@@ -381,8 +388,12 @@ def _on_top(way: Way, ways: list[Way]) -> bool:
                for other in ways)
 
 
-def road_graph(roads: list[Road]):
-    """Edges, ways, junctions and movements once every dead end is gone, and the directed edges that remain."""
+def road_graph(roads: list[Road], scrambles: list):
+    """Edges, ways, junctions and movements once every dead end is gone, and the directed edges that remain.
+
+    Beside one of the `scrambles`, a stretch inside a junction that no car takes, a U-turn bay between two carriageways,
+    is gone too: it would take the forks at its ends into that junction, and the stop lines far behind the zebras."""
+    beside = shapely.union_all([s.zone for s in scrambles]).buffer(BAY_REACH)
     edges = _split_crossings(_edges(roads))
     bridges = _bridges(edges)
     edges += bridges + _turnarounds(edges, bridges)
@@ -392,10 +403,11 @@ def road_graph(roads: list[Road]):
         arcs = _prune(edges, arcs)
         ways, junction, widenings = _ways(edges, arcs)
         cluster = _clusters(ways, junction, widenings, where)
-        moves = _movements(edges, ways, cluster)
+        moves, taken = _movements(edges, ways, cluster)
         fed = {m[1] for m in moves}
         leads = {m[0] for m in moves}
-        dead = [w for w in ways if _on_top(w, ways) or not w.internal
+        bays = {w for w in ways if w.internal and w.chain not in taken and beside.intersects(shapely.LineString(w.pts))}
+        dead = [w for w in ways if w in bays or _on_top(w, ways) or not w.internal
                 and ((w.tail[0] != "edge" and w not in fed) or (w.head[0] != "edge" and w not in leads))]
         if not dead:
             return edges, ways, cluster, moves, arcs, where

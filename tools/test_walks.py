@@ -19,7 +19,7 @@ ROAD = shapely.box(-8.0, -8.0, 8.0, 8.0)
 def painted(*lines) -> list:
     """The ends of the crosswalks over `ROAD` that are mapped as `lines`."""
     with mock.patch.object(streets, "crossing_lines", return_value=[shapely.LineString(c) for c in lines]):
-        found = streets.crosswalks([], ROAD)
+        found = streets.crosswalks([], ROAD, [])
     return sorted([tuple(np.round(p, 1).tolist()) for p in (c.coords[0], c.coords[-1])] for c in found)
 
 

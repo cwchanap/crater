@@ -6,6 +6,7 @@
  */
 import { MeshStandardMaterial, type BufferGeometry, type Texture } from 'three';
 import { WORDS_GLSL } from './boards';
+import { SCREEN_GLSL } from './screens';
 import { patchMaterial, type SharedUniforms } from './shading';
 
 const VERTEX_PARS = /* glsl */ `
@@ -22,6 +23,7 @@ vStyle = aStyle;
 
 const FRAGMENT_PARS = /* glsl */ `
 ${WORDS_GLSL}
+${SCREEN_GLSL}
 uniform vec3 uSkyZenith;
 uniform vec3 uSkyHorizon;
 varying vec2 vWallUv;
@@ -87,6 +89,14 @@ float roomShade(vec2 p, vec2 size, float depth, vec3 d, float id, float clutter)
     shade = 0.5;
   }
   return shade * (1.0 - 0.3 * clamp(q.z / depth, 0.0, 1.0));
+}
+
+/* Bronze and very pale glass give the sky back in their own colour, ordinary glass as it is. */
+vec3 glassMirror(vec3 sky, vec3 tint) {
+  vec3 luma = vec3(0.2126, 0.7152, 0.0722);
+  float lum = max(dot(tint, luma), 1e-3);
+  float own = max(smoothstep(0.12, 0.25, tint.r - tint.b), smoothstep(0.62, 0.72, lum));
+  return mix(sky, dot(sky, luma) * 1.25 * tint / lum, own);
 }
 
 /* The front of a tiny bar or noodle counter: timber lattice, patrons on stools, red paper lanterns. */
@@ -504,8 +514,29 @@ vec3 facadeEmit = vec3(0.0);
   vec3 ray = vec3(dot(toFragment, along), toFragment.y, dot(toFragment, wn));
   float near = 1.0 - smoothstep(0.035, 0.12, max(fw.x, fw.y));
   vec3 tint = diffuseColor.rgb;
+  // before the branches: derivatives are only defined where every pixel of a quad asks for them
+  vec2 screenFw = max(fwidth(vWallUv), vec2(1e-5)) * vec2(vStyle.y, 1.0);
+  vec2 metreFw = fwidth(vec2(dot(vWorld.xz, along.xz), vWorld.y));
 
-  if (style > 6.5) {
+  if (style > 7.5) {
+    // a big screen: uv0 runs 0..1 across and up it, uv1.y is its width over its height
+    float aspect = vStyle.y;
+    vec2 p = vec2(vWallUv.x * aspect, vWallUv.y);
+    vec3 picture = bigScreen(p, aspect, seed, uTime, screenFw);
+    // the grid of its pixels, where it is near enough to be made out
+    vec2 cell = vec2(dot(vWorld.xz, along.xz), vWorld.y) / 0.09;
+    vec2 cellFw = max(metreFw / 0.09, vec2(1e-3));
+    float resolved = 1.0 - smoothstep(0.25, 0.6, max(cellFw.x, cellFw.y));
+    float gaps = max(train(cell.x, 1.0, 0.0, 0.16, cellFw.x), train(cell.y, 1.0, 0.0, 0.16, cellFw.y));
+    picture *= 1.0 + resolved * (0.12 - 0.45 * gaps);
+    // dark bezel
+    float inset = min(min(p.x, aspect - p.x), min(p.y, 1.0 - p.y));
+    picture *= smoothstep(0.016 - screenFw.y, 0.016 + screenFw.y, inset);
+    diffuseColor.rgb = vec3(0.012);
+    roughnessFactor = 0.45;
+    metalnessFactor = 0.0;
+    facadeEmit += picture * mix(0.72, 1.12, uNight);
+  } else if (style > 6.5) {
     // lit trim: bulbs, lanterns and lightbox edges glow in their own colour, as strongly as uv0.x says
     roughnessFactor = 0.6;
     metalnessFactor = 0.0;
@@ -575,6 +606,7 @@ vec3 facadeEmit = vec3(0.0);
     // at street level or at arm's length those dark blocks read as shadows of nothing: all but lose them
     float crisp = smoothstep(3.5, 12.0, uv.y) * smoothstep(6.0, 30.0, distance(vWorld, cameraPosition));
     mirrored = mix(sky * 0.75, mirrored, 0.12 + 0.88 * crisp);
+    if (style < 1.5) mirrored = glassMirror(mirrored, tint);
     facadeEmit += mirrored * f.glass * f.shine * (0.22 + 0.78 * fresnel) * (0.7 + 0.3 * crisp);
 
     facadeEmit += f.light * mix(0.1, 1.55, uNight);

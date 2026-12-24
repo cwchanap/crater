@@ -1026,6 +1026,8 @@ export class Traffic {
       const lights = this.groups[group];
       if (pedState(this.time, lights) !== WALK || untilGreen(this.time, lights) < duration + 0.5) return false;
     }
+    // at a scramble nobody sets off before the last car is out of the junction
+    if (this.network.boxes[crossing]?.some((way) => way.holders.length)) return false;
     // with lights, only one who can no longer stop matters; without, anyone who would get there before we are over
     const within = lit ? 0 : duration + 1.5;
     for (const { lane, s } of this.network.hits[crossing] ?? []) if (this.threatened(lane, s, within)) return false;

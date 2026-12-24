@@ -9,7 +9,9 @@ from shapely.ops import substring
 
 from area import BOUNDS
 from common import bounds_box, lines, near, overture, polygons, primary_name
+from districts import NO_LAWN, NO_RAIL, PATH_WIDTHS
 from districts.shinjuku import CONCOURSE
+from scramble import painted
 
 DECK_TOP, DECK_UNDER = 6.0, 4.8
 # The flat city has no footbridge or deck to dive under: a shorter "tunnel" (m) of a railway or main road stays open.
@@ -33,8 +35,10 @@ STREET_NAME = re.compile(
 GRID = 1 / 16
 # A planting bed of a few parking places (m2) reads as a carpet on the pavement, unless a lawn is this close (m).
 SMALL_BED, BESIDE = 60.0, 4.0
+# Where paths are of gravel, a narrower strip (m) between them and green is gravel too, not a kerb of pavement.
+VERGE = 8.0
 # Which layer wins where two claim the same face of the cut-up ground.
-LAYER_ORDER = ("road", "concourse", "path", "water", "park")
+LAYER_ORDER = ("road", "concourse", "path", "gravel", "water", "park")
 
 
 @dataclass
@@ -125,7 +129,9 @@ def road_area(roads: list[Road]):
 
 
 def rail_lines() -> list:
-    return [line for _, line in segments("rail", ("standard_gauge", "narrow_gauge", "light_rail"))]
+    left_out = shapely.union_all([shapely.box(*box) for box in NO_RAIL])
+    rails = [line for _, line in segments("rail", ("standard_gauge", "narrow_gauge", "light_rail"))]
+    return [line for line in rails if not line.intersection(bounds_box()).within(left_out)]
 
 
 def deck_area(rails: list):
@@ -140,7 +146,7 @@ def park_area():
     green = [r["geom"] for r in overture("land_use") if r["class"] in ("park", "garden", "grass", "playground", "flowerbed")]
     green += [r["geom"] for r in overture("land") if r["class"] in ("forest", "scrub", "shrubbery")]
     green = shapely.union_all([g for g in shapely.make_valid(np.array(green, dtype=object)) if g.area > 1])
-    return green.intersection(bounds_box())
+    return green.difference(shapely.union_all([shapely.box(*area) for area in NO_LAWN])).intersection(bounds_box())
 
 
 def _water_area():
@@ -155,8 +161,9 @@ def _without_small_beds(green):
     return shapely.union_all(parts[large | shapely.dwithin(parts, shapely.union_all(parts[large]), BESIDE)])
 
 
-def ground_layers(road, deck, buildings, passage) -> dict:
-    """Non-overlapping ground polygons per material name; `buildings` is the union of ground footprints."""
+def ground_layers(road, deck, buildings, passage, paved, gravelled) -> dict:
+    """Non-overlapping ground polygons per material name; `buildings` is the union of ground footprints, `paved` what
+    is laid out as a path besides the mapped ones; within `gravelled` paths are of gravel."""
     box = bounds_box()
     park = park_area()
     water = _water_area().intersection(box)
@@ -164,14 +171,22 @@ def ground_layers(road, deck, buildings, passage) -> dict:
     walkways = [line.buffer(PATH_HALF[row["class"]], quad_segs=2) for row, line in segments("road", PATH_HALF)]
     walkways += [line.buffer(1.3, quad_segs=2) for row, line in segments("road", ("footway", "steps"))
                  if line.intersects(park)]
+    # the widest are bridges and avenues that the map puts on other levels
+    walkways += [r["geom"].buffer(PATH_WIDTHS[name] / 2, quad_segs=2) for r in overture("segment")
+                 if r["subtype"] == "road" and (name := primary_name(r)) in PATH_WIDTHS]
     walkways += [r["geom"] for r in overture("land_use")
                  if r["class"] in ("pedestrian", "plaza") and r["geom"].geom_type.endswith("Polygon")]
     concourse = shapely.union(deck.intersection(shapely.box(*CONCOURSE)), passage).difference(road)
-    path = shapely.union_all(walkways).intersection(box).difference(road).difference(concourse)
-    water = water.difference(road).difference(path).difference(concourse)
-    park = _without_small_beds(park.difference(road).difference(path).difference(water).difference(concourse))
-    sidewalk = box.difference(shapely.union_all([road, path, park, water, concourse]))
-    return {"road": road, "path": path, "park": park, "water": water, "concourse": concourse, "sidewalk": sidewalk}
+    walked = shapely.union_all([*walkways, paved]).intersection(box).difference(road).difference(concourse)
+    water = water.difference(road).difference(walked).difference(concourse)
+    park = _without_small_beds(park.difference(road).difference(walked).difference(water).difference(concourse))
+    bare = box.difference(shapely.union_all([road, walked, park, water, concourse]))
+    gravel = walked.intersection(gravelled)
+    closed = shapely.union(gravel, park.intersection(gravelled))
+    closed = closed.buffer(VERGE / 2, quad_segs=2).buffer(-VERGE / 2, quad_segs=2)
+    verge = closed.intersection(bare).intersection(gravel.buffer(VERGE, quad_segs=2))
+    return {"road": road, "path": walked.difference(gravelled), "gravel": shapely.union(gravel, verge), "park": park,
+            "water": water, "concourse": concourse, "sidewalk": bare.difference(verge)}
 
 
 def partition(layers: dict, tile: float, holes) -> dict:
@@ -307,8 +322,9 @@ def _sparse(quads: list, gap: float) -> list:
     return out
 
 
-def crossing_lines(roads: list[Road], tree) -> list:
-    """Mapped crosswalks, plus a line across the road for each crossing point that has none."""
+def crossing_lines(roads: list[Road], tree, scrambles: list) -> list:
+    """Mapped crosswalks, plus a line across the road for each crossing point that has none. What is mapped at one of
+    the `scrambles` is left out: it has zebras of its own."""
     walks = [line for row, line in segments("road", ("footway",)) if row["subclass"] == "crosswalk"]
     mapped = shapely.union_all(walks)
     for row in overture("infrastructure"):
@@ -323,7 +339,8 @@ def crossing_lines(roads: list[Road], tree) -> list:
         c = road.line.interpolate(s)
         n = np.array((-u[1], u[0])) * road.half
         walks.append(shapely.LineString([(c.x - n[0], c.y - n[1]), (c.x + n[0], c.y + n[1])]))
-    return walks
+    zones = shapely.union_all([s.zone for s in scrambles])
+    return [w for w in walks if not zones.contains(w.interpolate(0.5, normalized=True))]
 
 
 def _carried_on(line, road, ends, beyond: float):
@@ -335,6 +352,7 @@ def _carried_on(line, road, ends, beyond: float):
             continue
         u = pts[end] - pts[inner]
         u /= np.linalg.norm(u) or 1.0
+        # a corner of a scramble is some 10 m on
         for d in np.arange(0.25, 12.0, 0.25):
             if not road.intersects(shapely.Point(pts[end] + u * d)):
                 pts[end] += u * (d + beyond)
@@ -342,12 +360,12 @@ def _carried_on(line, road, ends, beyond: float):
     return shapely.LineString(pts)
 
 
-def crosswalks(roads: list[Road], road, beyond: float = 0.0) -> list:
-    """The crosswalks as they are painted and walked: one mapped twice counts once, halves that face each other over a
-    median are joined, and every other end is carried on to the kerb of `road`."""
+def crosswalks(roads: list[Road], road, scrambles: list, beyond: float = 0.0) -> list:
+    """The crosswalks, but for those of the `scrambles`, as they are painted and walked: one mapped twice counts once, halves
+    that face each other over a median are joined, and every other end is carried on to the kerb of `road`."""
     kept = []
     tree = shapely.STRtree([r.line for r in roads])
-    for line in sorted(crossing_lines(roads, tree), key=lambda c: -c.length):
+    for line in sorted(crossing_lines(roads, tree, scrambles), key=lambda c: -c.length):
         near = shapely.union_all([k.buffer(1.0) for k in kept if k.distance(line) < 1.0])
         if line.difference(near).length > 1.0:
             kept.append(line)
@@ -366,7 +384,7 @@ def crosswalks(roads: list[Road], road, beyond: float = 0.0) -> list:
             over = b - a
             gap = np.linalg.norm(over)
             if gap <= 0.5:
-                # two that meet at an angle each go on to their own kerb
+                # two that meet at an angle, like the corners of a scramble, each go on to their own kerb
                 if u @ v >= -0.5:
                     continue
             else:
@@ -396,25 +414,30 @@ def _zebra(walk, roads: list[Road], tree) -> list:
     return [_quad((p.x, p.y), np.array((-way[1], way[0])) if askew else along, 3.6, 0.45) for p, along, way in found]
 
 
-def markings(roads: list[Road], road_poly) -> list:
+def markings(roads: list[Road], road_poly, scrambles: list) -> list:
     """Painted quads: lane lines away from junctions, and the zebra stripes and stop lines of the crosswalks."""
     major = [r for r in roads if r.cls in MAJOR]
     paint = [q for r in major for q in _paint(r)]
     centres = shapely.points([np.mean(q, axis=0) for q in paint])
     junctions = shapely.union_all([shapely.Point(x, z).buffer(rad, quad_segs=3) for x, z, rad in _junctions(roads)])
     tree = shapely.STRtree([r.line for r in roads])
-    crossings = crossing_lines(roads, tree)
-    zebra_zone = shapely.union_all([c.buffer(3.0, cap_style="flat") for c in crossings])
+    crossings = crossing_lines(roads, tree, scrambles)
+    zebra_zone = shapely.union_all([*(c.buffer(3.0, cap_style="flat") for c in crossings),
+                                    *(s.bare for s in scrambles)])
+    # a long line that only reaches into one of a scramble's zebras goes too
+    zebras = shapely.union_all(painted(scrambles))
     shapely.prepare(junctions)
     shapely.prepare(zebra_zone)
+    shapely.prepare(zebras)
     drop = shapely.contains(junctions, centres) | shapely.contains(zebra_zone, centres)
+    drop |= shapely.intersects(zebras, [shapely.Polygon(q) for q in paint])
     major_tree = shapely.STRtree([r.line for r in major])
     paint = [q for q, d in zip(paint, drop) if not d and not _crossed(q, major, major_tree)]
 
     shapely.prepare(road_poly)
     stripes = []
     # the paint reaches as far as people walk
-    for walk in crosswalks(roads, road_poly):
+    for walk in crosswalks(roads, road_poly, scrambles):
         stripes += _zebra(walk, roads, tree)
     for walk in crossings:
         mid = walk.interpolate(0.5, normalized=True)

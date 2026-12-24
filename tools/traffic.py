@@ -13,6 +13,7 @@ import numpy as np
 import shapely
 from shapely.ops import substring
 
+import scramble
 from common import bounds_box, overture, polygons
 from crosswalks import fold_into_junctions, signalled
 from lanes import TOUCH, at_the_edge, connect, lane_points, make_room, smooth, squeeze, thin, trim_ends, turn_curve
@@ -30,6 +31,8 @@ SIGNAL_REACH = 30.0
 SITE, TIMED = 25.0, 150.0
 # a green wave: each junction's lights start as much later as this speed needs to reach it
 WAVE, CYCLE, GREEN = 11.0, 52.0, 20.0
+# s of green, amber and all red before the other direction starts
+AMBER, ALL_RED = 3.0, 3.0
 
 
 @dataclass
@@ -52,17 +55,26 @@ def _wave(p, axis) -> float:
     return round(float(p @ axis) / WAVE % CYCLE, 1) % CYCLE
 
 
-def _group(start: float) -> list:
-    """A light group as world.json has it: green from `start` s into the cycle, then amber and red."""
-    return [round(float(start) % CYCLE, 1), GREEN, CYCLE]
+def _group(start: float, green: float = GREEN, cycle: float = CYCLE) -> list:
+    """A light group as world.json has it: green from `start` s into the cycle for `green` s, then amber and red."""
+    return [round(float(start) % cycle, 1), green, cycle]
 
 
-def _lights(cluster, moves, where, signals, held, alone) -> tuple[list[Junction], list, dict]:
-    """The junctions, the light groups, and way -> [(stop line, clear, group)] for the crossings in mid block.
+def _scramble_groups(start: float) -> list:
+    """The groups of a scramble's two directions, one after the other, and the walkers': theirs is green while any
+    car may move, and they cross while it is red."""
+    half = scramble.GREEN + AMBER + ALL_RED
+    return [_group(start, scramble.GREEN, scramble.CYCLE), _group(start + half, scramble.GREEN, scramble.CYCLE),
+            _group(start, half + scramble.GREEN + AMBER, scramble.CYCLE)]
+
+
+def _lights(cluster, moves, where, signals, held, alone, found) -> tuple[list[Junction], list, dict, list]:
+    """The junctions, the light groups, way -> [(stop line, clear, group)] for the crossings in mid block, and per
+    scramble of `found` its (first, second, walking group, direction of the first).
 
     A junction where streets cross gets two groups, one per direction, if a signal is mapped near it, if the roads
     are big both ways or if it has a signalled crosswalk (`held`). A signalled crosswalk where no street crosses, in
-    a junction or `alone` on a way, gets one group for all directions."""
+    a junction or `alone` on a way, gets one group for all directions. A junction in a scramble is lit in any case."""
     junctions = [Junction([]) for _ in range(max(cluster.values(), default=-1) + 1)]
     for node, c in cluster.items():
         junctions[c].nodes.append(where[node])
@@ -71,6 +83,7 @@ def _lights(cluster, moves, where, signals, held, alone) -> tuple[list[Junction]
     for move in moves:
         approaches[cluster[move[0].head]].add(move[0])
     single = []  # crossings without a cross street: (way, stop line, clear, junction if in one)
+    scrambled: list = [None] * len(found)
     for c, junction in enumerate(junctions):
         coming = sorted(approaches[c], key=lambda w: (-CLASS_RANK[w.cls], -w.half_end, w.chain))
         junction.reach = max((w.end for w in coming), default=0.0) + 8.0
@@ -78,6 +91,14 @@ def _lights(cluster, moves, where, signals, held, alone) -> tuple[list[Junction]
         if not coming or not all(inner.contains(shapely.Point(p)) for p in junction.nodes):
             continue
         axis = coming[0].u_in()
+        here = [k for k, s in enumerate(found) if any(s.zone.contains(shapely.Point(p)) for p in junction.nodes)]
+        if here:
+            axis = _forward(axis)
+            triple = _scramble_groups(_wave(np.mean(junction.nodes, axis=0), axis))
+            junction.axis, junction.groups = axis, (len(groups), len(groups) + 1)
+            scrambled[here[0]] = (len(groups), len(groups) + 1, len(groups) + 2, axis)
+            groups += triple
+            continue
         across = [w for w in coming if axis_gap(w.u_in(), axis) > math.pi / 4]
         if not across:
             if c in held:
@@ -95,7 +116,9 @@ def _lights(cluster, moves, where, signals, held, alone) -> tuple[list[Junction]
     for way, spans in alone.items():
         single += [(way, stop, clear, None) for stop, clear in spans
                    if all(inner.contains(shapely.Point(at(way.pts, s))) for s in (stop, clear))]
-    return junctions, groups, _crossing_groups(single, groups, junctions, cluster, moves)
+    if None in scrambled:
+        raise ValueError(f"no junction at scramble {scrambled.index(None)}")
+    return junctions, groups, _crossing_groups(single, groups, junctions, cluster, moves), scrambled
 
 
 def _crossing_groups(single: list, groups: list, junctions: list, cluster: dict, moves: list) -> dict:
@@ -197,7 +220,8 @@ class Network:
     approaches: list = field(default_factory=list)  # for the signal poles: one per lit stop line
     roads: list = field(default_factory=list)       # carriageways with their junctions, for the crossings
     junctions: list = field(default_factory=list)
-    zones: list = field(default_factory=list)       # (ground, group) of the crossings in mid block
+    zones: list = field(default_factory=list)       # (ground, group) of the crossings in mid block and at scrambles
+    scrambles: list = field(default_factory=list)   # (Scramble, (first, second, walking group, direction of first))
     dropped: list = field(default_factory=list)     # (name, class, metres) of one-way road length cars cannot use
 
     def pruned(self) -> list:
@@ -208,22 +232,23 @@ class Network:
         return [(name, cls, length) for (name, cls), length in sorted(total.items(), key=lambda t: -t[1])]
 
 
-def build(roads: list[Road], road) -> Network:
-    """The whole network of lanes on the drawn `road`; `lanes[i]["pts"]` is turned into the contract's "p" by
-    `records`."""
-    edges, ways, cluster, moves, arcs, where = road_graph(roads)
+def build(roads: list[Road], road, scrambles: list) -> Network:
+    """The whole network of lanes on the drawn `road` with its `scrambles`; `lanes[i]["pts"]` is turned into the
+    contract's "p" by `records`."""
+    edges, ways, cluster, moves, arcs, where = road_graph(roads, scrambles)
     for way in ways:
         smooth(way)
     squeeze(ways)
-    trim_ends(ways, cluster, roads)
+    trim_ends(ways, cluster, roads, scrambles)
     connections = connect(moves)
     _room(ways, cluster, connections)  # first: crosswalks are judged by where the lanes end
     signals = shapely.MultiPoint([r["geom"].centroid for r in overture("infrastructure")
                                   if r["class"] == "traffic_signals"])
     shapely.prepare(signals)
-    held, alone = fold_into_junctions(cluster, signalled(ways, roads, road, signals, SIGNAL_REACH))
-    junctions, groups, crossings = _lights(cluster, moves, where, signals, held, alone)
-    network = Network([], groups, junctions=junctions)
+    held, alone = fold_into_junctions(cluster, signalled(ways, roads, road, scrambles, signals, SIGNAL_REACH))
+    junctions, groups, crossings, scrambled = _lights(cluster, moves, where, signals, held, alone, scrambles)
+    network = Network([], groups, junctions=junctions, scrambles=list(zip(scrambles, scrambled)))
+    network.zones = [(s.ground, walking) for s, (_, _, walking, _) in network.scrambles]
 
     lanes, box = network.lanes, bounds_box()
     shapes = _room(ways, cluster, connections)  # again: a junction with a crosswalk has grown
@@ -235,6 +260,7 @@ def build(roads: list[Road], road) -> Network:
 
     # the lane that leads away from a way's tail and the one that ends at its head: two where a crossing cuts it
     first, last = {}, {}
+    scrambled = {first_group for _, (first_group, _, _, _) in network.scrambles}
     for (way, i), pts in shapes.items():
         junction = junctions[cluster[way.head]] if way.head in cluster else None
         if way.tail[0] == "edge" or way.head[0] == "edge":
@@ -255,9 +281,15 @@ def build(roads: list[Road], road) -> Network:
         last[way, i] = len(lanes)
         lanes.append({"pts": pts, "v": v, "next": []})
         if junction and junction.groups:
-            lanes[-1]["group"] = junction.group(way.u_in())
+            # a scramble holds cars far back, where their road may not yet have turned in: there it counts where they wait
+            waiting = heading(way.pts, way.length - way.end) if junction.groups[0] in scrambled else way.u_in()
+            lanes[-1]["group"] = junction.group(waiting)
             if i == 0:
                 stop_line(way, way.length - way.end, lanes[-1]["group"])
+    for _, (first_group, second_group, _, _) in network.scrambles:
+        if not any(lane.get("group") == second_group for lane in lanes):  # only one direction has cars
+            start = groups[first_group][0]
+            groups[first_group] = _group(start, 2 * scramble.GREEN + AMBER + ALL_RED, scramble.CYCLE)
     for way, spans in crossings.items():
         for stop, clear, group in spans:
             ground = substring(shapely.LineString(way.pts), stop, clear).buffer(way.half_end + 1.0, cap_style="flat")

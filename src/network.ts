@@ -172,12 +172,20 @@ export class Network {
   readonly lanes: Lane[];
   /** Where each pedestrian crossing runs over the lanes. */
   readonly hits: Hit[][] = [];
+  /**
+   * For a crossing of a scramble: every way across its junction, all of which the walkers want empty of cars. Empty for
+   * any other crossing.
+   */
+  readonly boxes: (readonly Lane[])[] = [];
   /** Lane segments by ground cell, as (lane, point index) pairs. */
   private readonly grid = new Map<number, number[]>();
   private readonly blocks = new Map<number, Lane[]>();
   private searches = 0;
 
+  private readonly groups: readonly LightGroup[];
+
   constructor(data: TrafficData, walks: readonly (readonly number[])[]) {
+    this.groups = data.groups;
     this.lanes = data.lanes.map(
       (l, i) => new Lane(i, l.p, l.v, l.turn, l.group === undefined || l.group < 0 ? null : data.groups[l.group]),
     );
@@ -221,6 +229,7 @@ export class Network {
     }
     this.index();
     this.findCrossings(data.crossings, walks);
+    this.findBoxes(data.crossings);
   }
 
   /** The lane segments passing near (x, z), as (lane, point index) pairs. */
@@ -269,6 +278,21 @@ export class Network {
         }
       }
     }
+  }
+
+  /** At a scramble the walks obey a group of their own, which no lane has: their crossings share one junction. */
+  private findBoxes(c: readonly number[]): void {
+    const cars = new Set(this.lanes.map((lane) => lane.group));
+    const boxes = new Map<number, Set<Lane>>();
+    for (let k = 0; k + 3 < c.length; k += 4) {
+      const group = c[k + 3];
+      if (group < 0 || cars.has(this.groups[group])) continue;
+      const box = boxes.get(group) ?? new Set<Lane>();
+      for (const { lane } of this.hits[k / 4]) if (lane.isTurn) box.add(lane);
+      boxes.set(group, box);
+    }
+    const lists = new Map([...boxes].map(([group, box]) => [group, [...box]]));
+    for (let k = 0; k + 3 < c.length; k += 4) this.boxes.push(lists.get(c[k + 3]) ?? []);
   }
 
   /** Where each pedestrian crossing runs over the lanes. */

@@ -12,8 +12,9 @@ for (const path of all().filter((p) => p.endsWith('.glb'))) {
 }
 
 const SUMMARY =
-  'A 3D walking game set in Shinjuku, Tokyo, built from open city data. Walk, run and hop through neon streets at night or by day, ' +
-  'and open Places to jump to landmarks such as Kabukicho, Golden Gai and the Tokyo Metropolitan Government Building. ' +
+  'A 3D walking game set in Tokyo, built from open city data: one city from Shinjuku through Yoyogi and Harajuku to Shibuya. ' +
+  'Walk, run and hop through neon streets at night or by day, and open Places to jump to landmarks such as Kabukicho, ' +
+  'the Tokyo Metropolitan Government Building, Meiji Shrine, Takeshita Street and the Shibuya Scramble Crossing. ' +
   'Low-poly third-person or first-person city explorer that runs in the browser.';
 const page = readFileSync(`${out}/index.html`, 'utf8');
 writeFileSync(`${out}/index.html`, page.replace('</title>', `</title>\n    <meta name="claude:search" content="${SUMMARY}">`));

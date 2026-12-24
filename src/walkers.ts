@@ -507,7 +507,7 @@ export class Walkers {
         // away from each other, and a little round, so people meeting head on can get past
         const nx = gap > 1e-3 ? x / gap : 1;
         const nz = gap > 1e-3 ? z / gap : 0;
-        // faster where they would otherwise walk into each other, as where streams cross
+        // faster where they would otherwise walk into each other, as where streams cross at a scramble
         const by = gap < SHOULDERS ? step * 2.5 : step;
         const px = (nx - nz) * by;
         const pz = (nz + nx) * by;

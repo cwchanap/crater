@@ -1,7 +1,8 @@
-# Crater: walkable Shinjuku in the browser
+# Crater: walkable Tokyo in the browser
 
-A hobby game: walk around a recognisable, atmospheric Shinjuku built from open data. Priorities, in order:
-it feels good to walk in, it looks like Shinjuku (dense, neon, towers to the west), it is easy to extend to other
+A hobby game: walk around a recognisable, atmospheric Tokyo built from open data, from Shinjuku through Yoyogi and
+Harajuku to Shibuya in one continuous city. Priorities, in order: it feels good to walk in, it looks like the place
+(dense, neon, towers in Nishi-Shinjuku, forest at Meiji Shrine, the Scramble Crossing), it is easy to extend to other
 districts, it is cheap to run (static files, no server). KISS and YAGNI apply everywhere: no ECS, no physics engine,
 no state library, no plugin system.
 
@@ -19,7 +20,7 @@ no state library, no plugin system.
 `tools/build.sh` runs the whole pipeline, with its unit tests (`tools/test_*.py`) before and `tools/check_world.py` at
 the end of it.
 
-The city is one map, made to grow. Everything heavy (meshes, sign lettering, moving cars) is there only around
+The city is one map, and it only grows. Everything heavy (meshes, sign lettering, moving cars) is there only around
 the player, so the size of the map costs download space, not frame rate. To add a district:
 
 - `tools/area.py`: grow the bounding box and play bounds, add the PLATEAU wards it touches. Delete `data/raw`, so the
@@ -28,18 +29,26 @@ the player, so the size of the map costs download space, not frame rate. To add 
   spawn points, building overrides (podium and tower heights, clamps, colours), nightlife boxes and alleys, how many
   signs it gets, its sign hot spots, streets with stacked signs and names that are no shop's, how busy its streets are,
   and the places `check_world.py` walks to. `tools/districts/__init__.py` joins them, and the pipeline reads the joined
-  lists. Shinjuku's also places its gate, shrine, park gate and station, whose models (`monuments.py`, `landmarks.py`,
-  `shrine.py`) `prepare.py` and `build_world.py` call by name.
-- `AT_LEAST` in `tools/check_world.py`: how much of everything the district has at least.
+  lists. Shinjuku's also places its gate, shrine, park gate and station.
+- `tools/monuments_<district>.py` plans what is modelled by hand there (where it stands, which buildings it replaces,
+  what is solid) and `tools/landmarks_<district>.py` builds it in Blender, both found by their names.
+  `tools/handmade.py` is what the plans share and `tools/drawing.py` what the builders do; a large model has a file of
+  its own beside them (`meiji.py`, `gymnasium.py`, `townscape.py`).
+- `AT_LEAST` in `tools/check_world.py`: how much of everything the district has at least. `index.html`: its stop on the
+  title's line.
 
 Coordinates everywhere after `prepare.py`: metres, +X east, +Y up, -Z north, origin at Shinjuku Station
-(`ORIGIN` in `tools/area.py`). Play bounds x -1130..860, z -1000..665, about 3.3 km2.
+(`ORIGIN` in `tools/area.py`). Play bounds x -1130..860, z -1000..4000, about 10 km2.
 
-Simplifications: the ground is flat (y = 0). The west exit's two-level streets are out of scope; the station halls
-under the ground are in, see [station.md](station.md). JR/Odakyu/Keio tracks become one elevated deck (top y = 6,
-underside 4.8) that the player walks beneath; this keeps east and west connected everywhere and matches how the real
-concourses sit under the tracks. Koshu-kaido passes under it too. With no cutting there is no bridge over one: a railway
-tunnel of up to 30 m, or one of a main road of up to 60 m, stays open. Subway platforms and trains are not modelled.
+Simplifications: the ground is flat (y = 0), so Shibuya's valley and slopes do not show. The west exit's two-level
+streets are out of scope; the station halls under Shinjuku are in, see [station.md](station.md). JR/Odakyu/Keio tracks
+become one elevated deck (top y = 6, underside 4.8) that the player walks beneath, also through Harajuku, where the
+real line runs in a cutting; this keeps east and west connected everywhere and matches how the real concourses sit
+under the tracks. Koshu-kaido passes under it too. With no cutting there is no bridge over one: a railway tunnel of up
+to 30 m, or one of a main road of up to 60 m, stays open. A line that shows for a few hundred metres only has no deck
+(`NO_RAIL`, the Inokashira Line). The expressways are viaducts higher up, without their ramps. Subway platforms and
+trains are not modelled. The inside of the Meiji Shrine forest is closed to visitors, as it is in reality: a solid
+canopy, with single trees along its paths and edges.
 
 ## Data
 
@@ -51,7 +60,7 @@ tunnel of up to 30 m, or one of a main road of up to 60 m, stays open. Subway pl
 | PLATEAU 2025 underground model (MLIT), LOD4 | the station halls and stairs (`data/raw/station.parquet`) | CC BY 4.0 / PLATEAU site policy |
 
 Overture deletes a release after 60 days, so `tools/fetch_overture.py` keeps only what the pipeline reads (the
-bounding box plus a small margin, and the columns it uses) and those layer files, `data/raw/*.parquet`, about 2.4 MB,
+bounding box plus a small margin, and the columns it uses) and those layer files, `data/raw/*.parquet`, about 5.7 MB,
 are kept with DVC, like the finished `public/world/` (see the README). A file that exists is not fetched again. The
 PLATEAU GeoPackages stay available, so they are not stored and `tools/fetch_plateau.py` downloads them.
 
@@ -63,13 +72,15 @@ Rules:
   file: a named building whose height is missing or wrong (`KNOWN_HEIGHT`), added from the map where PLATEAU has
   nothing, and a tower that LOD1 draws as wide as its podium, with its own outline (`PLATEAU_CLAMP`).
 - PLATEAU footprints mostly over the rail deck (platform roofs, station halls) sit ON the deck, no collision below.
-- In the bar alleys (Golden Gai, Omoide Yokocho) low buildings are style 5, small mixed-use, at their measured height.
+- In the bar alleys (Golden Gai, Omoide Yokocho, Nonbei Yokocho) low buildings are style 5, small mixed-use, at their
+  measured height.
 - Hanazono Shrine's main hall is not extruded: an original shrine model stands on its footprint.
 - Signs: only confident places (>= 0.75) of public-facing kinds: food, drink, shops, karaoke, arcades, cinemas, hotels,
   convenience stores, banks. Never people, clinics, lawyers/accountants, religious or adult businesses,
   offices, or things that are not shops (bare building names, smoking areas, ticket stands).
-- Buildings along the sign streets (Kabukicho's main streets) carry blade signs stacked from 4 m to near the roof. No
-  sign may pass into a building, and the same name does not repeat within 18 m. 4,500 signs in all.
+- Buildings along the sign streets (Kabukicho's main streets, Takeshita Street, Center-gai) carry blade signs stacked
+  from 4 m to near the roof. No sign may pass into a building, and the same name does not repeat within 18 m. 8,600
+  signs in all.
 - Street labels use real street names only: mapped ways named after taxi ranks, station exits, bridges or passages
   are left out.
 - Relief (`tools/relief.py`) gives the painted walls depth: canopies, awnings and tiled eaves, balconies, fascias,
@@ -89,25 +100,30 @@ stairwell (its parapets are in `collision.json`), and a landmark below ground ca
 - `tiles/<i>_<j>.glb` — the city cut into squares of 500 m (`i` counts east from `minX`, `j` south from `minZ`),
   meshopt-compressed, all in the city's own coordinates. The game holds those around the player and drops the others.
   Whatever lies across an edge belongs to the tile its middle is in. Buildings are merged into 250 m chunks for culling
-  (node names `buildings_<a>_<b>`), material `building`. Attributes: `TEXCOORD_0` = (metres along the wall, metres above
-  ground), `COLOR_0` = facade tint, `TEXCOORD_1` = (style + seed, floor height in m) where style is an int and seed is
-  in [0, 0.99). Styles: 0 roof, 1 glass office, 2 concrete/tile office, 3 apartments, 4 shop/entertainment, 5
-  house/small mixed, 6 plain (no windows: decks, plant rooms, monuments), 7 lit trim (bulbs, lanterns, billboard panels:
-  glows in its vertex colour, and `TEXCOORD_0.x` is the glow strength instead of a distance). No normals: the chunks are
-  shaded flat, and corners that share every attribute are welded, so the two sides of a thin sheet stand a little apart.
-  A face that looks down is drawn as a soffit with downlights, except in style 0, which stays matte.
+  (node names `buildings_<a>_<b>`), material `building`. Attributes: `TEXCOORD_0` = (metres along the wall, metres
+  above ground), `COLOR_0` = facade tint, `TEXCOORD_1` = (style + seed, floor height in m) where style is an int and
+  seed is in [0, 0.99). Styles: 0 roof, 1 glass office, 2 concrete/tile office, 3 apartments, 4 shop/entertainment,
+  5 house/small mixed, 6 plain (no windows: decks, plant rooms, monuments), 7 lit trim (bulbs, lanterns, billboard
+  panels: glows in its vertex colour, and `TEXCOORD_0.x` is the glow strength instead of a distance), 8 big screen (a
+  moving picture: `TEXCOORD_0` runs 0..1 across and up it, and `TEXCOORD_1.y` is its width over its height). No
+  normals: the chunks are shaded flat, and corners that share every attribute are welded, so the two sides of a thin
+  sheet stand a little apart. A face that looks down is drawn as a soffit with downlights, except in style 0, which
+  stays matte.
   Ground and infrastructure nodes, at most one per material name and tile: `sidewalk`, `road`, `marking`, `path`,
-  `park`, `water`, `rail_deck`, `rail_track` and `concourse` (floor under the station's part of the deck). The ground is
-  nearly level: road at y = 0, paint 15 mm above it, everything beside the road 20 mm up behind its kerb; the rails
-  stand 16 cm above the deck. The depth buffer cannot tell such layers apart far away, so the game also gives them fixed
-  polygon offsets. The layers are cut from one drawing on a 1/16 m grid, so neighbours share their edges, across tiles
-  too, and every point inside the bounds has ground under it, but for the stairwells and the stores, whose floor is in
-  `store.glb`. Budget for a tile: 1.2 MB and 220,000 triangles.
+  `gravel` (the paths of Meiji Shrine's grounds), `park`, `water`, `rail_deck`, `rail_track`, `concourse` (floor under
+  Shinjuku Station's part of the deck), `viaduct` (the expressways: slab, parapets and pillars, with `TEXCOORD_0` for the
+  joints along their edges and the lamps underneath) and `canopy` (the closed forest: treetops as one lumpy surface, with
+  `COLOR_0`). The ground is nearly level:
+  road at y = 0, paint 15 mm above it, everything beside the road 20 mm up behind its kerb; the rails stand 16 cm above
+  the deck. The depth buffer cannot tell such layers apart far away, so the game also gives them fixed polygon offsets.
+  The layers are cut from one drawing on a 1/16 m grid, so neighbours share their edges, across tiles too, and every
+  point inside the bounds has ground under it, but for the stairwells and the stores, whose floor is in `store.glb`.
+  Budget for a tile: 1.2 MB and 220,000 triangles.
 - `skyline.glb` — what stands in for the tiles that are not loaded, always there: one node `skyline_<i>_<j>` per tile
   with material `building` and the same attributes. Every building from about 18 m up as a plain prism with the walls,
   tint, style, seed and floors it has in its tile, so that the windows stay where they are when one takes over from the
-  other; the towers made by hand, as they are. No ground: the game lays a plain square under a tile that is not there.
-  At most 1 MB.
+  other; every model made by hand that is as high, as it is; the canopy as a low prism. No ground: the game lays a plain
+  square under a tile that is not there. At most 2.2 MB.
 - `props.glb` — small instanced models modelled in Blender, one node each, origin at the base, facing +Z, vertex-coloured
   with plain materials; emissive parts use a material whose name starts with `glow_`: `tree_a` (zelkova), `tree_b`
   (ginkgo), `lamp`, `vending`, `signal`, `signal_ped`, `person_a` .. `person_d`, `car_*` (see Traffic). A node
@@ -129,8 +145,9 @@ stairwell (its parapets are in `collision.json`), and a landmark below ground ca
   Includes deck columns, gate posts and, at height 0.1, pond water (paths and bridges across it are cut out). Outer
   rings only. Nothing the player should walk under.
 - `glow.png` — top-down night light map covering the bounds at 0.5 px a metre: warm street lamps, coloured light spilled
-  from signs and shopfronts, brightest in Kabukicho, Shinjuku-dori and the west exit camera shops. The game samples it
-  by world xz to light ground, lower walls and characters at night. This replaces thousands of real lights.
+  from signs, shopfronts and big screens, brightest in Kabukicho, Shinjuku-dori, the west exit camera shops and around
+  the Scramble Crossing. The game samples it by world xz to light ground, lower walls and characters at night. This
+  replaces thousands of real lights.
 - `minimap.png` — north-up map covering the bounds at 0.5 px a metre, dark theme, no text, with a palette to keep it
   small.
 - `world.json`:
@@ -176,6 +193,12 @@ along those lines.
   direction.
 - The pedestrian light of a crossing goes by the cars it stops: the green walking figure from 1 s after their red
   begins, flashing (2 a second) from 10 s before their green, the red standing figure from 2 s before it until then.
+- At a scramble crossing (`SCRAMBLES` in a district's file) the cars of both directions stop together while people walk
+  every way, diagonals included. Its cycle is twice as long, so that crowds gather, and its walks obey a group of their
+  own that is green from the first direction's start to the second one's end: its red is when people go. Nobody sets off
+  before the last car is out of the junction. Where only one direction has cars, it has the time of both.
+- At a scramble every waiting lane ends right behind the zebra of its arm, has a stop line, and takes its phase from its
+  heading there. A slip road mapped on top of a carriageway is left out, as is an unused U-turn bay beside a scramble.
 - Cars stop short of the paint as people walk it, so a diagonal's stop lines lie further back, and one that would lie on
   another crosswalk is moved off it. A change in the number of lanes belongs to a junction only within 15 m of it.
 - A crosswalk is signalled if a signal is mapped within 30 m of it, or if it runs over a trunk or primary road with two
@@ -185,13 +208,13 @@ along those lines.
   over it. If the same road has a lit junction within 150 m, the two are green together.
 - `signals`: the group each pole of `props.signal` shows, in the same order; -1 for one that belongs to no lights
   (steady green). Every lit stop line has a pole that faces it.
-- `pedSignals`: for each post of `props.signal_ped`, the group of the cars its crossing stops. A post stands on the
-  pavement at an end of a lit crossing, beside the crosswalk and facing back across the road, so that it is read from
-  the other side. The walk lines' crossings get theirs first (one post serves those that run side by side), then the
-  painted crosswalks just past a stop line that still have none. There is none where there is no room (a median is
-  painted as road), nor for a painted crosswalk whose cars do not all go by the same lights, nor where the far half of a
-  road has other lights than the near one and the near one's would not show (`tools/scatter.py`; `tools/check_world.py`
-  counts how many crossings of either kind have one facing each end).
+- `pedSignals`: for each post of `props.signal_ped`, the group of the cars its crossing stops, at a scramble that of its
+  walks. A post stands on the pavement at an end of a lit crossing, beside the crosswalk and facing back across the
+  road, so that it is read from the other side. The walk lines' crossings get theirs first (one post serves those that
+  run side by side), then the painted crosswalks just past a stop line that still have none. There is none where there
+  is no room (a median is painted as road), nor for a painted crosswalk whose cars do not all go by the same lights,
+  nor where the far half of a road has other lights than the near one and the near one's would not show
+  (`tools/scatter.py`; `tools/check_world.py` counts how many crossings of either kind have one facing each end).
 - `crossings`: where a walk line runs over the road (see Walks): the walk's index, metres along it where the road starts
   and ends, and the group of the cars it stops (-1: look before you cross, as there are no lights or the cars come by
   two different ones), four numbers each. The mouths of small streets are among them, though they have no lanes. Two lit
@@ -224,16 +247,19 @@ mouth of a small street (not tertiary or up) that a pavement carries on across, 
 `check_world.py` holds the walk lines to this, and `test/walkers.world.test.ts` the crowd.
 
 - `tools/walks.py` lays the lines: mapped footways, pedestrian streets and paths, but for what goes upstairs for more
-  than 30 m (a shorter stretch is a bridge in a garden, drawn flat); a pavement beside the roads of class tertiary and
-  up; and one just off each edge of residential, living and unclassified streets, about 1 m out, less where walls are
-  close, none where there is no room. Nobody walks in such a street where neither side has any. Buildings are solid
-  across their courtyards, as in `collision.json`.
+  than 30 m (a shorter stretch is a bridge in a garden, drawn flat; the avenues of `PATH_WIDTHS` are walked whatever
+  level the map gives them); a pavement beside the roads of class tertiary and up; and one just off each edge of
+  residential, living and unclassified streets, about 1 m out, less where walls are close, none where there is no room.
+  Nobody walks in such a street where neither side has any. Buildings are solid across their courtyards, as in
+  `collision.json`.
 - `tools/kerbs.py` joins the crosswalks to those, and moves what would run along the road to its kerb or cuts it, so no
   line begins or ends on the road; one that reaches a road without a crosswalk ends there. No crossing is longer than
   40 m, as nobody gets further within one red, or turns a corner out on the road, where no one light speaks for all
   the cars.
 - A line over a crosswalk goes on along the pavement it leads to, and shares it where another line has it already. One
   that still comes to less than 20 m is left out, and nobody uses that crosswalk.
+- `tools/scramble.py` lays the lines over a scramble side by side, far enough inside the edges of each zebra that
+  whoever strays from their line is still on the paint.
 - The paint of a crosswalk reaches the kerbs, over a median too, and two that meet at a corner each go on to the
   pavement. Its stripes lie along the road, or across the walk where that runs too far from square to the road for
   stripes along it to stay apart.
@@ -253,7 +279,7 @@ docs/station.md), `underground` (the station in the running game, drawn by `stat
 `camera`, `collision`, `roadSurface`, `crowd` (draws the `walkers`), `vehicles` (draws the `traffic`, which runs on
 the `network`), `lights`, `sky` (day/night), `post` (bloom), `quality`, `input` (keyboard/mouse + touch), `hud` (with
 `plan`, the minimap below ground, and `placesPanel`), `wayfinding` (which area, street and district one is in), `line`
-(the line with a stop for each district, on the Places panel and the travel board), `travel` (the dark
+(the line with a stop for each district, on the title, the Places panel and the travel board), `travel` (the dark
 between two places), `dom`, `task` and `math`, and for the stores `stores` (with `storeRooms`), `shop` (with `goods`) and
 `shopPanel` (with `packs`).
 
@@ -267,12 +293,13 @@ between two places), `dom`, `task` and `math`, and for the stores `stores` (with
 - Fast travel goes dark for a moment, under the name of the place, until what is around the new spot is there, but
   for 12 s at most.
 - Night is the default mood; day is a toggle. Night: lit windows, shopfront glow at street level, neon signs, glow map, bloom.
-- A crowd of instanced pedestrians on the walk lines, as dense as `busy` says: packed in Kabukicho and before the east
-  exit, a few people in the back streets.
+- A crowd of instanced pedestrians on the walk lines, as dense as `busy` says: packed on Takeshita Street and at the
+  Scramble Crossing, a few people in the back streets.
 - HUD: district code and area number, area and street name (Japanese + English), round minimap with heading (landmarks
-  out of its reach show at its rim up to 1 km away), fast travel from a Places panel with a tab for each district (none
-  while there is only one), controls hint, attribution. One is in the area one is deepest inside, whichever district
-  lists it, and the code is that district's; whoever arrives at a landmark that is named like an area is in it.
+  out of its reach show at its rim up to 1 km away), fast travel from a Places panel with a tab for each district,
+  controls hint, attribution. One is in the area one is deepest inside, whichever district lists it, and the code is
+  that district's; whoever arrives at a landmark that is named like an area is in it. The title's stops are written out
+  in `index.html`, as it shows before `world.json` is there.
 - Works on a laptop at 60 fps and on a phone with touch controls.
 - Served as static files from any relative path (`base: './'`), and has to run inside a sandboxed iframe with a strict
   CSP: no external requests at all, pointer lock may be refused (drag-to-look must always work), localStorage may throw.

@@ -51,10 +51,10 @@ class StopLines:
                 for group, since in self.behind(k, self.ways[k].length, reach - t)]
 
 
-def signalled(ways: list[Way], roads: list[Road], road, signals, reach: float) -> dict:
+def signalled(ways: list[Way], roads: list[Road], road, scrambles: list, signals, reach: float) -> dict:
     """way -> [(stop line, clear)], metres along it, for its signalled crosswalks as painted and walked on the drawn
-    `road`; `signals` are the mapped ones."""
-    paint = crosswalks(roads, road)
+    `road`, but for the zebras of the `scrambles`; `signals` are the mapped ones."""
+    paint = crosswalks(roads, road, scrambles)
     tree = shapely.STRtree(paint)
     out = {}
     for way in ways:
