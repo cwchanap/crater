@@ -98,6 +98,18 @@ describe('leaving a store', () => {
     expect(element('toast').classList.contains('shown')).toBe(false);
   });
 
+  it('closes the shelf or the till that is still open, but not the bag', () => {
+    panel.update(0, DRINKS);
+    panel.use();
+    tap(takes()[0]!);
+    panel.update(null, null);
+    expect([panel.open, shop.basket.size, shown('purse'), shown('use')]).toEqual([false, 0, false, false]);
+    panel.update(0, null);
+    panel.bag();
+    panel.update(null, null);
+    expect(panel.open).toBe(true);
+  });
+
   it('says nothing about an empty basket', () => {
     panel.update(0, null);
     panel.update(null, null);

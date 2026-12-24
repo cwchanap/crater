@@ -120,12 +120,16 @@ export class ShopPanel {
     else this.present(() => this.contents(), true);
   }
 
-  /** Keeps the prompt and the purse to where the player is. Leaving a store puts the basket back. */
+  /** Keeps the prompt and the purse to where the player is. Leaving a store ends its screens and puts the basket back. */
   update(inside: number | null, spot: StoreSpot | null): void {
-    if (this.inside !== null && inside !== this.inside && this.shop.putAllBack())
-      this.tell('かごの商品は棚に戻しました', 'Your basket went back on the shelves.');
+    const left = this.inside !== null && inside !== this.inside;
     this.inside = inside;
     this.spot = spot;
+    if (left) {
+      // whoever opened a screen at a run can still slide out of the door
+      if (this.open && !this.bagShown) this.dialog.close();
+      if (this.shop.putAllBack()) this.tell('かごの商品は棚に戻しました', 'Your basket went back on the shelves.');
+    }
     this.show();
   }
 
