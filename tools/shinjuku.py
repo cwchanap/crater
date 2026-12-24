@@ -257,6 +257,11 @@ HOT = [
 SIGN_STREETS = ("歌舞伎町一番街通り", "歌舞伎町さくら通り", "区役所通り", "セントラルロード")
 SIGN_STREETS_BOX = (-20, -700, 330, -395)
 
+# ---- convenience stores (stores.py)
+
+# Shops under a chain's name that are none to walk into from the street: Metro's station kiosks, and a pub filed as one.
+NOT_STORES = ("メトロス", "塚田農場")
+
 # ---- check_world.py
 
 # Straight lines that must be free for their whole length: (label, start, end)

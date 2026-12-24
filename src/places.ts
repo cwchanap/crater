@@ -1,10 +1,12 @@
 /**
  * Where the player can be: the street, or one sheet of the station (docs/station.md). The place gives collision,
- * floor height and what the camera may do there, and walking alone decides which place it is.
+ * floor height and what the camera may do there, and walking alone decides which place it is. A store is a room of the
+ * street (docs/stores.md): nothing about walking changes there, only what the camera may do.
  */
 import type { Surroundings } from './camera';
 import { CollisionWorld, CoverMask, type Bounds, type Levels, type Point } from './collision';
 import { clamp } from './math';
+import type { StoreRooms } from './storeRooms';
 import type { SheetData, StationArea, StationData } from './world';
 
 /** A position and the sheet it is on; null is the street, whose floor is 0. */
@@ -39,6 +41,15 @@ const LOW_CEILING = 4.45;
 /** What the camera does outdoors and deep below ground, with a blend between over the first DEPTH metres. */
 const OUTDOORS = { reach: 18, pivot: 1.6, shoulder: 0.55 };
 const INDOORS = { reach: 3.6, pivot: 1.45, shoulder: 0.3 };
+/**
+ * m: from this near a store's door the view comes down and in behind the player, to be where it is inside by the time
+ * they are through; further out it may be as high as OPEN_SKY, more than it ever is.
+ */
+const DOORSTEP = 2.2;
+/** m: in a store the camera trails no further than to FRONT_GAP behind its front, though always SHOP_REACH. */
+const FRONT_GAP = 0.45;
+const SHOP_REACH = 2;
+const OPEN_SKY = 24;
 const DEPTH = 2.5;
 /** m: the cells of a sheet's triangle index. */
 const CELL = 4;
@@ -173,6 +184,7 @@ export class Places {
     station: StationData,
     /** Where something hangs low over the street. */
     private readonly cover = new CoverMask(),
+    private readonly rooms?: StoreRooms,
   ) {
     this.sheets = station.sheets.map((sheet) => new Sheet(sheet, street.bounds));
     this.areas = station.areas;
@@ -300,20 +312,48 @@ export class Places {
     return stands ? { ...at, sheet } : { x, z, sheet };
   }
 
+  /** The camera's limits around someone in the street, which includes the inside of a store. */
+  private outdoors(at: Point): Surroundings {
+    const { street, cover, rooms } = this;
+    const low = (x: number, z: number): number => (cover.covers(x, z) ? LOW_CEILING : Infinity);
+    const open: Surroundings = {
+      raycast: (...ray) => street.raycast(...ray),
+      wallDistance: (x, z, reach) => street.wallDistance(x, z, reach),
+      floor: () => 0,
+      ceiling: low,
+      cap: low(at.x, at.z),
+      ...OUTDOORS,
+    };
+    if (!rooms) return open;
+
+    // collision.json has no roof over a store's room, so the camera has to be kept under its ceiling
+    const top = rooms.height - UNDER;
+    const ceiling = (x: number, z: number): number => (rooms.at(x, z) === null ? low(x, z) : top);
+    const room = rooms.at(at.x, at.z);
+    if (room === null) {
+      const step = rooms.doorstep(at.x, at.z, DOORSTEP) / DOORSTEP;
+      if (step >= 1) return { ...open, ceiling };
+      return { ...open, ceiling, cap: Math.min(open.cap, top + (OPEN_SKY - top) * step * step), shoulder: open.shoulder * step };
+    }
+    return {
+      ...open,
+      ...INDOORS,
+      // from beside the player, the front would cut off the view of someone coming in close to a side of the door
+      shoulder: 0,
+      // trailing further than the front of the shop, the view would jump in at the first step to the side of the door
+      reach: clamp(rooms.depth(room, at.x, at.z) - FRONT_GAP, SHOP_REACH, INDOORS.reach),
+      ceiling,
+      // wherever it stands, also out in the street looking in: from any higher it would see over the shopfront
+      cap: top,
+      // no eaves in here
+      wallDistance: (_x, _z, reach) => reach,
+    };
+  }
+
   /** What the camera has to deal with around someone at `at` whose floor there is at `ground`. */
   surroundings(sheet: number | null, at: Point, ground: number): Surroundings {
-    const { street, cover } = this;
-    if (sheet === null) {
-      const low = (x: number, z: number): number => (cover.covers(x, z) ? LOW_CEILING : Infinity);
-      return {
-        raycast: (...ray) => street.raycast(...ray),
-        wallDistance: (x, z, reach) => street.wallDistance(x, z, reach),
-        floor: () => 0,
-        ceiling: low,
-        cap: low(at.x, at.z),
-        ...OUTDOORS,
-      };
-    }
+    if (sheet === null) return this.outdoors(at);
+    const { street } = this;
 
     const own = this.sheets[sheet];
     /**

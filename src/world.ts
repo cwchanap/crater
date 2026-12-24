@@ -68,6 +68,36 @@ export interface TrafficData {
   crossings: number[];
 }
 
+/** A place in a store to use: a shelf of goods.ts by its id, the till or the cash machine. */
+export interface StoreSpot {
+  id: string;
+  kind: 'shelf' | 'till' | 'atm';
+  /** The middle of the strip of floor to use it from, in the store's own frame, and its size along x and z. */
+  x: number;
+  z: number;
+  w: number;
+  d: number;
+}
+
+export interface StoreSite {
+  name: string;
+  /** The middle of the front, on the wall line. */
+  x: number;
+  z: number;
+  /** About Y: local +Z, out to the street, becomes (sin yaw, cos yaw). */
+  yaw: number;
+}
+
+/** The convenience stores, see docs/stores.md. */
+export interface StoresData {
+  /** Width, depth and height of the room inside, m. */
+  size: [number, number, number];
+  /** The way in, x0 to x1 on z = 0. */
+  door: [number, number];
+  spots: StoreSpot[];
+  sites: StoreSite[];
+}
+
 export interface WorldData {
   bounds: Bounds;
   attribution: string[];
@@ -78,6 +108,7 @@ export interface WorldData {
   props: Record<'tree' | 'lamp' | 'vending' | 'signal' | 'signal_ped', number[]>;
   walks: number[][];
   traffic: TrafficData;
+  stores: StoresData;
 }
 
 /** A walkable floor of the underground station, see docs/station.md. */
@@ -132,6 +163,7 @@ export interface World {
   polygons: number[][];
   city: Group;
   props: Object3D;
+  store: Object3D;
   character: Object3D;
   glow: Texture;
   minimap: ImageBitmap;
@@ -145,6 +177,7 @@ const FILES = {
   'station.glb': 8,
   'collision.json': 8,
   'props.glb': 3,
+  'store.glb': 2,
   'character.glb': 1,
   'glow.png': 6,
   'minimap.png': 3,
@@ -218,13 +251,14 @@ export async function loadWorld(base: string, onProgress: (fraction: number) => 
   const gltf = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
   const model = async (buffer: ArrayBuffer): Promise<Group> => (await gltf.parseAsync(buffer, base)).scene;
 
-  const [data, city, station, stationModel, collision, props, character, glowImage, minimap] = await Promise.all([
+  const [data, city, station, stationModel, collision, props, store, character, glowImage, minimap] = await Promise.all([
     get('world.json', json<WorldData>),
     get('city.glb', model),
     get('station.json', json<StationData>),
     get('station.glb', model),
     get('collision.json', json<{ polygons: number[][] }>),
     get('props.glb', model),
+    get('store.glb', model),
     get('character.glb', model),
     get('glow.png', image),
     get('minimap.png', image),
@@ -237,5 +271,5 @@ export async function loadWorld(base: string, onProgress: (fraction: number) => 
   glow.minFilter = LinearFilter;
   glow.needsUpdate = true;
 
-  return { data, station, stationModel, polygons: collision.polygons, city, props, character, glow, minimap };
+  return { data, station, stationModel, polygons: collision.polygons, city, props, store, character, glow, minimap };
 }

@@ -1,4 +1,6 @@
-// Decode a GLB (meshopt included) and print per-node facts as JSON. Usage: bun inspect.mjs file.glb
+// Decode a GLB (meshopt included) and print per-node facts as JSON. Usage: bun inspect.mjs file.glb [rays.json]
+// With rays, a list of [ox, oy, oz, dx, dz, length] running level, it prints which of them meet a building.
+import { readFileSync } from 'node:fs';
 import { NodeIO } from '@gltf-transform/core';
 import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
 import { MeshoptDecoder } from 'meshoptimizer';
@@ -8,6 +10,63 @@ const GROUND_LAYERS = new Set(['sidewalk', 'road', 'path', 'park', 'water', 'con
 await MeshoptDecoder.ready;
 const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'meshopt.decoder': MeshoptDecoder });
 const document = await io.read(process.argv[2]);
+
+// Which rays cross a triangle of the building chunks (Moller-Trumbore)
+function cast(rays) {
+  const hit = rays.map(() => false);
+  const spans = rays.map(([x, , z, dx, dz, length]) => [
+    Math.min(x, x + dx * length),
+    Math.max(x, x + dx * length),
+    Math.min(z, z + dz * length),
+    Math.max(z, z + dz * length),
+  ]);
+  const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+  const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+  const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+  for (const node of document.getRoot().listNodes()) {
+    if (!node.getName().startsWith('buildings_')) continue;
+    const m = node.getWorldMatrix();
+    for (const primitive of node.getMesh().listPrimitives()) {
+      const position = primitive.getAttribute('POSITION');
+      const indices = primitive.getIndices();
+      const points = new Float64Array(position.getCount() * 3);
+      for (let i = 0; i < position.getCount(); i++) {
+        const [x, y, z] = position.getElement(i, []);
+        for (let k = 0; k < 3; k++) points[i * 3 + k] = m[k] * x + m[4 + k] * y + m[8 + k] * z + m[12 + k];
+      }
+      const corner = (t) => Array.from(points.subarray(indices.getScalar(t) * 3, indices.getScalar(t) * 3 + 3));
+      for (let t = 0; t < indices.getCount(); t += 3) {
+        const [a, b, c] = [corner(t), corner(t + 1), corner(t + 2)];
+        const x0 = Math.min(a[0], b[0], c[0]);
+        const x1 = Math.max(a[0], b[0], c[0]);
+        const z0 = Math.min(a[2], b[2], c[2]);
+        const z1 = Math.max(a[2], b[2], c[2]);
+        for (let r = 0; r < rays.length; r++) {
+          const [left, right, near, far] = spans[r];
+          if (hit[r] || x1 < left || x0 > right || z1 < near || z0 > far) continue;
+          const [ox, oy, oz, dx, dz, length] = rays[r];
+          const d = [dx, 0, dz];
+          const [u, v] = [sub(b, a), sub(c, a)];
+          const p = cross(d, v);
+          const det = dot(u, p);
+          if (Math.abs(det) < 1e-9) continue;
+          const from = sub([ox, oy, oz], a);
+          const s = dot(from, p) / det;
+          const q = cross(from, u);
+          const w = dot(d, q) / det;
+          const along = dot(v, q) / det;
+          if (s >= -1e-6 && w >= -1e-6 && s + w <= 1 + 1e-6 && along >= 0 && along <= length) hit[r] = true;
+        }
+      }
+    }
+  }
+  return hit;
+}
+
+if (process.argv[3]) {
+  process.stdout.write(JSON.stringify(cast(JSON.parse(readFileSync(process.argv[3], 'utf8')))));
+  process.exit(0);
+}
 
 const nodes = document
   .getRoot()

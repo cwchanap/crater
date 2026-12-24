@@ -75,7 +75,8 @@ Rules:
 
 ## Contract: `public/world/`
 
-`station.glb` and `station.json` are described in [station.md](station.md). The ground has a hole over each open
+`station.glb` and `station.json` are described in [station.md](station.md), `store.glb` and the `stores` of `world.json`
+(convenience stores one can walk into) in [stores.md](stores.md). The ground has a hole over each open
 stairwell (its parapets are in `collision.json`), and a landmark below ground carries `"sheet"`.
 
 - `city.glb` — meshopt-compressed. Buildings merged into ~250 m chunks (node names `buildings_<i>_<j>`), material
@@ -108,7 +109,8 @@ stairwell (its parapets are in `collision.json`), and a landmark below ground ca
   code animation: `body`, `head`, `arm_l`, `arm_r`, `leg_l`, `leg_r`. Arm and leg pivots at the same heights as the
   pedestrians'; the game folds them at the elbow (y = 1.125) and knee (0.48), so the mesh has rings there. At most
   3,000 triangles.
-- `collision.json` — `{ polygons: [[height, x0, z0, x1, z1, ...], ...] }` solid footprints from the ground (metres, 1 decimal).
+- `collision.json` — `{ polygons: [[height, x0, z0, x1, z1, ...], ...] }` solid footprints from the ground (metres, 1 decimal, 2 round
+  the stores).
   Includes deck columns, gate posts and, at height 0.1, pond water (paths and bridges across it are cut out). Outer
   rings only. Nothing the player should walk under.
 - `glow.png` — 1024 px wide top-down night light map covering the bounds: warm street lamps, coloured light spilled from signs and
@@ -219,7 +221,8 @@ materials), `facade` and `ground` (their shaders), `shading` (shared uniforms), 
 `props`, `places` (the street and the station's floors: where one can be, see docs/station.md), `underground` (the station
 in the running game, drawn by `station` and `stationSigns`), `player`, `camera`, `collision`, `roadSurface`, `crowd`
 (draws the `walkers`), `vehicles` (draws the `traffic`, which runs on the `network`), `lights`, `sky` (day/night), `post`
-(bloom), `quality`, `input` (keyboard/mouse + touch), `hud` (with `plan`, the minimap below ground), `math`.
+(bloom), `quality`, `input` (keyboard/mouse + touch), `hud` (with `plan`, the minimap below ground), `math`, and for the
+stores `stores` (with `storeRooms`), `shop` (with `goods`) and `shopPanel` (with `packs`).
 
 - Third-person by default, first-person toggle. Walk, run, hop. Slides along walls. Camera never ends up inside a building.
   Within about 1.2 m of a wall, tilting down brings it closer instead of higher, so it stays near 3.1 m, under the

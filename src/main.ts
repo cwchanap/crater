@@ -3,7 +3,7 @@ import { createWordAtlas } from './boards';
 import { CameraRig } from './camera';
 import { CollisionWorld } from './collision';
 import { Crowd } from './crowd';
-import { element, Hud, type Pose } from './hud';
+import { element, Hud, onPress, type Pose } from './hud';
 import { Input, type Action } from './input';
 import { angleDelta, clamp, forwardFromYaw } from './math';
 import { Places } from './places';
@@ -14,8 +14,12 @@ import { AdaptiveResolution } from './quality';
 import { RoadSurface } from './roadSurface';
 import { buildCity } from './scene';
 import { createSharedUniforms } from './shading';
+import { count, Shop } from './shop';
+import { ShopPanel } from './shopPanel';
 import { Signs } from './signs';
 import { Sky, type TimeOfDay } from './sky';
+import { StoreRooms } from './storeRooms';
+import { Stores } from './stores';
 import { FLEET, Traffic } from './traffic';
 import { Underground } from './underground';
 import { Vehicles } from './vehicles';
@@ -58,17 +62,6 @@ function fail(message: string, retry: boolean): void {
   button.hidden = !retry;
   button.addEventListener('click', () => location.reload());
   title.classList.remove('leaving', 'ready');
-}
-
-/** Acts as the finger lands: a second finger is sent no click while the first one holds the stick. */
-function onPress(button: HTMLElement, act: (button: HTMLElement) => void): void {
-  button.addEventListener('pointerdown', (e) => {
-    if (e.button === 0) act(button);
-  });
-  // a click with no pointer behind it is Enter or Space on the focused button
-  button.addEventListener('click', (e) => {
-    if (e.detail === 0) act(button);
-  });
 }
 
 /** Draws every object once, in view or not, so that nothing is left to hand to the GPU later. */
@@ -123,7 +116,9 @@ async function boot(): Promise<CraterDebug> {
   const surface = RoadSurface.of(world.city);
   const words = createWordAtlas(anisotropy);
   const city = buildCity(world.city, data.bounds, uniforms, words);
-  const places = new Places(collision, world.station, city.ceiling);
+  const rooms = new StoreRooms(data.stores);
+  const places = new Places(collision, world.station, city.ceiling, rooms);
+  const stores = new Stores(world.store, rooms);
   const underground = new Underground(world, places, uniforms, words, { people: phone ? 70 : 170, anisotropy });
   const sky = new Sky(scene, uniforms, phone ? 1024 : 2048);
   const player = new Player(world.character, uniforms);
@@ -144,6 +139,7 @@ async function boot(): Promise<CraterDebug> {
     crowd.group,
     vehicles.group,
     signs.group,
+    stores.group,
     createBeacons(world.polygons, uniforms),
     underground.street,
   );
@@ -175,6 +171,7 @@ async function boot(): Promise<CraterDebug> {
     heading: rig.yaw,
     facing: rig.firstPerson ? rig.yaw : player.yaw,
     below: player.ground < -1.5 ? player.sheet : null,
+    store: stores.inside,
   });
 
   /** Cars are solid: moves the player out of any, sliding along walls rather than into them. */
@@ -211,15 +208,35 @@ async function boot(): Promise<CraterDebug> {
     hud.setTime(time);
   };
 
+  /** A dialog takes over: whatever was held is let go, and the mouse comes back. */
+  const letGo = (): void => {
+    input.release();
+    if (document.pointerLockElement) document.exitPointerLock();
+  };
+  const shop = new Shop();
+  const panel = new ShopPanel(shop, {
+    opening: () => {
+      input.enabled = false;
+      letGo();
+    },
+    closed: () => {
+      input.enabled = started;
+      canvas.focus({ preventScroll: true });
+    },
+  });
+
   const onAction = (action: Action): void => {
-    if (action === 'view') {
+    if (action === 'use') {
+      panel.use();
+    } else if (action === 'bag') {
+      panel.bag();
+    } else if (action === 'view') {
       rig.firstPerson = !rig.firstPerson;
       rig.snap();
     } else if (action === 'time') {
       setTime(sky.time === 'night' ? 'day' : 'night');
     } else {
-      input.release();
-      if (document.pointerLockElement) document.exitPointerLock();
+      letGo();
       hud.togglePlaces(pose());
     }
   };
@@ -227,7 +244,8 @@ async function boot(): Promise<CraterDebug> {
 
   // after a mouse or finger press the keyboard goes back to walking; keyboard users keep their focus
   document.addEventListener('click', (e) => {
-    if (e.detail > 0 && !hud.placesOpen && e.target instanceof Element && e.target.closest('button')) canvas.focus({ preventScroll: true });
+    if (e.detail > 0 && !hud.placesOpen && !panel.open && e.target instanceof Element && e.target.closest('button'))
+      canvas.focus({ preventScroll: true });
   });
   element('btn-places').addEventListener('click', () => onAction('map'));
   element('minimap-button').addEventListener('click', () => onAction('map'));
@@ -267,6 +285,9 @@ async function boot(): Promise<CraterDebug> {
     }
     rig.update(dt, player.position, player.hop, places.surroundings(player.sheet, player.position, player.ground));
     player.object.visible = !rig.hidesPlayer;
+    stores.update(dt, player.position, player.sheet === null, rig.camera.position);
+    player.shopLight(dt, stores.inside !== null);
+    panel.update(stores.inside, stores.spot);
     sky.update(dt, player.position.x, player.position.z);
     props.update(player.position.x, player.position.z);
 
@@ -295,7 +316,7 @@ async function boot(): Promise<CraterDebug> {
     frame = requestAnimationFrame(loop);
     const dt = Math.min((now - last) / 1000, 0.1);
     last = now;
-    input.enabled = started && !hud.placesOpen;
+    input.enabled = started && !hud.placesOpen && !panel.open;
     simulate(dt);
     signs.update(started ? 3 : 14, player.position.x, player.position.z);
     // loading and sign building would read as a slow device. Resizing clears the canvas, so it comes before drawing
@@ -362,7 +383,7 @@ async function boot(): Promise<CraterDebug> {
       simulate(0);
     },
     step(dt) {
-      input.enabled = started && !hud.placesOpen;
+      input.enabled = started && !hud.placesOpen && !panel.open;
       for (let left = dt; left > 1e-6; left -= 1 / 60) simulate(Math.min(left, 1 / 60));
       signs.update(40, player.position.x, player.position.z);
       hud.refresh(pose());
@@ -393,6 +414,11 @@ async function boot(): Promise<CraterDebug> {
         cars: traffic.cars.length,
         carsDrawn: vehicles.drawn,
         carsRescued: traffic.rescued,
+        store: stores.inside,
+        spot: stores.spot?.id ?? null,
+        purse: shop.purse,
+        basket: count(shop.basket),
+        bag: count(shop.bag),
         people: crowd.walkers.list.filter((w) => w.walk).map((w) => [w.x, w.z]),
       };
     },

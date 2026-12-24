@@ -36,12 +36,13 @@ const data: WorldData = {
   props: { tree: [], lamp: [], vending: [], signal: [], signal_ped: [] },
   walks: [],
   traffic: { lanes: [], groups: [], signals: [], crossings: [], pedSignals: [] },
+  stores: { size: [8, 8, 2.9], door: [1, 2.6], spots: [], sites: [{ name: 'Corner Mart', x: 24, z: 12, yaw: 0 }] },
 };
 const map = { width: 512, height: 256 } as ImageBitmap;
 /** A hall east of x = 100 only. */
 const halls = { areaAt: (x: number) => (x > 100 ? { name: 'East Hall', nameJa: '東', level: 'B2', ring: [] } : undefined) };
 
-const pose = (x: number, z: number, more: Partial<Pose> = {}): Pose => ({ x, z, heading: 0, facing: 0, below: null, ...more });
+const pose = (x: number, z: number, more: Partial<Pose> = {}): Pose => ({ x, z, heading: 0, facing: 0, below: null, store: null, ...more });
 const text = (id: string): string => element(id).textContent ?? '';
 const plate = (): string[] => ['area-number', 'area-ja', 'area-en'].map(text);
 
@@ -103,6 +104,11 @@ describe('the place plate', () => {
     hud.update(0, pose(200, 0));
     expect([text('street-ja'), text('street-en')]).toEqual(['Same Road', '']);
     expect(plate()).toEqual(['03', '西新宿', 'Nishi']);
+  });
+
+  it('names the convenience store the player is in instead of the street', () => {
+    hud.update(0, pose(24, 10, { store: 0 }));
+    expect([text('street-ja'), text('street-en'), element('street').hidden]).toEqual(['Corner Mart', 'Convenience store', false]);
   });
 
   it('names the hall and level below ground, or just the station between halls', () => {
@@ -235,6 +241,21 @@ describe('the minimap', () => {
     expect([near.at, near.fillStyle]).toEqual([[expect.closeTo(90), expect.closeTo(60)], '#ffd400']);
     // 93 px out from the middle, towards where it is
     expect([far.at, far.fillStyle]).toEqual([[expect.closeTo(192.68), expect.closeTo(92.28)], '#ffd40088']);
+  });
+
+  it('marks the convenience stores within the rim, in the street only', () => {
+    const canvas = sized();
+    const marks = (): [number, number][] =>
+      canvases
+        .of(canvas)
+        .of('rect')
+        .map((c) => c.at);
+    hud.update(0, pose(0, 0));
+    // 6 px across, its middle 24 m east and 12 m south of the player
+    expect(marks()).toEqual([[expect.closeTo(100 + 20 - 3), expect.closeTo(100 + 10 - 3)]]);
+    hud.update(1, pose(24, 130));
+    hud.update(1, pose(24, 12, { below: 0 }));
+    expect(marks()).toHaveLength(1);
   });
 
   it('turns with the camera, keeping N towards north', () => {

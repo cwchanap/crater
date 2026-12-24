@@ -1,0 +1,257 @@
+// @vitest-environment happy-dom
+import { readFileSync } from 'node:fs';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { element } from '../src/hud';
+import { Shop } from '../src/shop';
+import { ShopPanel } from '../src/shopPanel';
+import type { StoreSpot } from '../src/world';
+
+const html = readFileSync('index.html', 'utf8');
+/** The game's own markup, without the script that would start it. */
+const BODY = html.slice(html.indexOf('<body>') + 6, html.indexOf('</body>')).replace(/<script\b[^>]*>[\s\S]*?<\/script>/g, '');
+
+const at = (id: string, kind: StoreSpot['kind'] = 'shelf'): StoreSpot => ({ id, kind, x: 0, z: 0, w: 0, d: 0 });
+const DRINKS = at('drinks');
+const TILL = at('till', 'till');
+const ATM = at('atm', 'atm');
+
+const text = (id: string): string => (element(id).textContent ?? '').replace(/\s+/g, ' ').trim();
+const shown = (id: string): boolean => !element(id).hidden;
+const dialog = (): HTMLDialogElement => element<HTMLDialogElement>('shop');
+const takes = (): HTMLButtonElement[] => [...dialog().querySelectorAll<HTMLButtonElement>('.take')];
+const backs = (): HTMLButtonElement[] => [...dialog().querySelectorAll<HTMLButtonElement>('.back')];
+const press = (code: string, more: KeyboardEventInit = {}): void => {
+  dialog().dispatchEvent(new KeyboardEvent('keydown', { code, bubbles: true, ...more }));
+};
+/** A tap as the browser sends it: the press, then the click. */
+const tap = (target: HTMLElement): void => {
+  target.dispatchEvent(new PointerEvent('pointerdown', { button: 0, bubbles: true, cancelable: true }));
+  target.dispatchEvent(new MouseEvent('click', { detail: 1, bubbles: true }));
+};
+
+let shop: Shop;
+let panel: ShopPanel;
+let on: { opening: ReturnType<typeof vi.fn<() => void>>; closed: ReturnType<typeof vi.fn<() => void>> };
+
+beforeEach(() => {
+  document.body.innerHTML = BODY;
+  shop = new Shop(() => ({ getItem: () => null, setItem: () => {} }));
+  on = { opening: vi.fn<() => void>(), closed: vi.fn<() => void>() };
+  panel = new ShopPanel(shop, on);
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+describe('the prompt and the purse', () => {
+  it('show what is in front of the player, and only in a store', () => {
+    panel.update(null, null);
+    expect([shown('use'), shown('purse')]).toEqual([false, false]);
+    panel.update(0, null);
+    expect([shown('use'), shown('purse')]).toEqual([false, true]);
+    expect(text('purse-yen')).toBe('¥5,000');
+    const said = [DRINKS, TILL, ATM].map((spot) => {
+      panel.update(0, spot);
+      return shown('use') && text('use-en');
+    });
+    expect(said).toEqual(['Look at the drinks', 'Go to the till', 'Use the cash machine']);
+  });
+
+  it('count the basket while there is something in it', () => {
+    panel.update(0, null);
+    expect(shown('purse-basket')).toBe(false);
+    shop.take('cola');
+    shop.take('green-tea');
+    panel.update(0, null);
+    expect([shown('purse-basket'), text('basket-count'), text('purse-bag')]).toEqual([true, '2', '0']);
+  });
+
+  it('give way to the dialog', () => {
+    panel.update(0, DRINKS);
+    panel.use();
+    expect([shown('use'), shown('purse')]).toEqual([false, false]);
+    dialog().close();
+    expect([shown('use'), shown('purse')]).toEqual([true, true]);
+  });
+
+  it('open their screens when pressed', () => {
+    panel.update(0, DRINKS);
+    element('use').dispatchEvent(new PointerEvent('pointerdown', { button: 0 }));
+    expect(text('shop-title')).toContain('Drinks');
+    dialog().close();
+    element('purse').dispatchEvent(new PointerEvent('pointerdown', { button: 0 }));
+    expect(text('shop-title')).toContain('Your bag');
+  });
+});
+
+describe('leaving a store', () => {
+  it('puts the basket back and says so for a while', () => {
+    vi.useFakeTimers();
+    panel.update(0, null);
+    shop.take('cola');
+    panel.update(null, null);
+    expect(shop.basket.size).toBe(0);
+    expect(text('toast')).toContain('Your basket went back on the shelves.');
+    expect(element('toast').classList.contains('shown')).toBe(true);
+    vi.advanceTimersByTime(4000);
+    expect(element('toast').classList.contains('shown')).toBe(false);
+  });
+
+  it('says nothing about an empty basket', () => {
+    panel.update(0, null);
+    panel.update(null, null);
+    expect(text('toast')).toBe('');
+  });
+});
+
+describe('the dialog', () => {
+  it('needs something in front of the player', () => {
+    panel.update(0, null);
+    panel.use();
+    expect(panel.open).toBe(false);
+    expect(on.opening).not.toHaveBeenCalled();
+  });
+
+  it('takes the keyboard while it is open and gives it back', () => {
+    panel.update(0, DRINKS);
+    panel.use();
+    expect(panel.open).toBe(true);
+    expect(on.opening).toHaveBeenCalledTimes(1);
+    expect(document.activeElement).toBe(takes()[0]);
+    expect(on.closed).not.toHaveBeenCalled();
+    element('shop-close').click();
+    expect(panel.open).toBe(false);
+    expect(on.closed).toHaveBeenCalledTimes(1);
+  });
+
+  it('closes on E, but not on a held one or with a modifier', () => {
+    panel.update(0, DRINKS);
+    panel.use();
+    press('KeyE', { repeat: true });
+    press('KeyE', { ctrlKey: true });
+    press('KeyW');
+    expect(panel.open).toBe(true);
+    press('KeyE');
+    expect(panel.open).toBe(false);
+  });
+
+  it('turns to the bag on B, and closes on the next', () => {
+    panel.update(0, DRINKS);
+    panel.use();
+    press('KeyB');
+    expect([panel.open, text('shop-title')]).toEqual([true, 'レジ袋Your bag']);
+    press('KeyB');
+    expect(panel.open).toBe(false);
+  });
+
+  it('is not chosen from by the tap that opened it', () => {
+    panel.update(0, DRINKS);
+    panel.use();
+    takes()[0].dispatchEvent(new MouseEvent('click', { detail: 1, bubbles: true }));
+    expect(shop.basket.size).toBe(0);
+    tap(takes()[0]);
+    expect(shop.basket.size).toBe(1);
+  });
+
+  it('closes on a tap beside it', () => {
+    panel.update(0, DRINKS);
+    panel.use();
+    tap(dialog());
+    expect(panel.open).toBe(false);
+  });
+});
+
+describe('a shelf', () => {
+  it('fills the basket and takes things back out of it', () => {
+    panel.update(0, DRINKS);
+    panel.use();
+    expect(backs().every((b) => b.hidden)).toBe(true);
+    takes()[0].click();
+    takes()[0].click();
+    expect(shop.basket.get('green-tea')).toBe(2);
+    expect([backs()[0].hidden, backs()[0].textContent]).toEqual([false, '− 2']);
+    expect(text('shop-note')).toBe('かご Basket2 · ¥346');
+    backs()[0].click();
+    backs()[0].focus();
+    backs()[0].click();
+    expect(shop.basket.size).toBe(0);
+    expect(backs()[0].hidden).toBe(true);
+    // the button that had the focus is gone
+    expect(document.activeElement).toBe(takes()[0]);
+    element('shop-go').click();
+    expect(panel.open).toBe(false);
+  });
+});
+
+describe('the till', () => {
+  const pay = (): HTMLButtonElement => element<HTMLButtonElement>('shop-go');
+
+  it('has nothing to charge for an empty basket', () => {
+    panel.update(0, TILL);
+    panel.use();
+    expect([pay().disabled, text('shop-note')]).toEqual([true, 'かごは空です。 Your basket is empty.']);
+  });
+
+  it('lists the basket, sells what is on the counter, and bags it all', () => {
+    shop.take('green-tea');
+    shop.take('green-tea');
+    panel.update(0, TILL);
+    panel.use();
+    expect(text('shop-note')).toBe('2 items');
+    takes()[0].click();
+    const lines = [...dialog().querySelectorAll('.lines li')].map((li) => li.textContent);
+    expect(lines).toHaveLength(2);
+    expect(lines[0]).toContain('× 2¥346');
+    expect(lines[1]).toContain('Fried chicken');
+    expect(text('shop-go')).toBe('支払うPay ¥586');
+    pay().click();
+    expect([shop.purse, shop.basket.size]).toEqual([5000 - 586, 0]);
+    expect([...shop.bag.values()]).toEqual([2, 1]);
+    expect(text('shop-body')).toContain('¥4,414');
+    pay().click();
+    expect(panel.open).toBe(false);
+    expect(text('purse-bag')).toBe('3');
+  });
+
+  it('speaks of one item, and sends the player to the cash machine when the purse is short', () => {
+    shop.take('cola');
+    panel.update(0, TILL);
+    panel.use();
+    expect(text('shop-note')).toBe('1 item');
+    for (let i = 0; i < 30; i++) takes()[0].click();
+    expect(pay().disabled).toBe(true);
+    expect(text('shop-note')).toContain('take more out at the cash machine');
+  });
+});
+
+describe('the cash machine', () => {
+  it('hands out money and stays open', () => {
+    panel.update(0, ATM);
+    panel.use();
+    element('shop-go').click();
+    element('shop-go').click();
+    expect(shop.purse).toBe(15000);
+    expect(text('shop-note')).toBe('お財布 Purse¥15,000');
+    expect(panel.open).toBe(true);
+  });
+});
+
+describe('the bag', () => {
+  it('opens from anywhere, and says when it is empty', () => {
+    panel.update(null, null);
+    panel.bag();
+    expect(text('shop-body')).toContain('Nothing in it yet.');
+    element('shop-go').click();
+    expect(panel.open).toBe(false);
+  });
+
+  it('shows what was bought, without prices', () => {
+    shop.take('cola');
+    shop.pay();
+    panel.bag();
+    expect(text('shop-body')).toContain('Cola');
+    expect(text('shop-body')).not.toContain('¥');
+    expect(text('shop-note')).toContain('¥4,816');
+  });
+});

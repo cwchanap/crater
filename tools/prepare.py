@@ -12,6 +12,7 @@ import monuments
 import places
 import scatter
 import station
+import stores
 import streets
 import traffic
 import walks
@@ -51,14 +52,17 @@ def parapet_ring(geom):
     return rings(inner)
 
 
-def building_records(solids: list[dict]) -> list[dict]:
+def building_records(solids: list[dict], sites: list[dict]) -> list[dict]:
+    openings = {}
+    for site in sites:
+        openings.setdefault(site["key"], []).append(stores.opening(site))
     out = []
     for s in solids:
         tall = s["y1"] - s["y0"]
         roofed = 6.0 <= tall < 140 and s["geom"].area > 30 and s["style"] != PLAIN
         out.append({"r": rings(s["geom"]), "i": parapet_ring(s["geom"]) if roofed else None,
                     "y0": round(s["y0"], 2), "y1": round(s["y1"], 2), "s": s["style"], "t": s["tint"],
-                    "f": s["floor"], "k": s["key"], "name": s["name"]})
+                    "f": s["floor"], "k": s["key"], "name": s["name"], "open": openings.get(s["key"], [])})
     return out
 
 
@@ -70,6 +74,26 @@ def without_holes(geom) -> list:
     x0, z0, x1, z1 = geom.bounds
     halves = (shapely.box(x0, z0, x, z1), shapely.box(x, z0, x1, z1))
     return [piece for half in halves for part in polygons(geom.intersection(half), 1.0) for piece in without_holes(part)]
+
+
+def collision_rows(collision: list, fences: list, sites: list[dict]) -> list[list]:
+    """collision.json's polygons: the footprints, simplified, with the shops' rooms cut out of them, then what stands
+    in the rooms and the stairwells' parapets. The thin walls of the shops need centimetres, the rest decimetres."""
+    notches = shapely.union_all([stores.notch(site) for site in sites])
+    shapely.prepare(notches)
+    rows = []
+    for geom, height in collision:
+        geom = geom.simplify(0.35)
+        if notches.intersects(geom):
+            # snapped to the centimetres that are written, so that rounding cannot make a ring touch itself
+            left = shapely.set_precision(geom.difference(notches), 0.01)
+            rows += [(piece, height, 2) for part in polygons(left, 0.1) for piece in without_holes(part)]
+        else:
+            rows.append((geom, height, 1))
+    rows += [(geom, height, 1) for geom, height in fences]
+    rows += [(geom, height, 2) for site in sites for geom, height in stores.footprints(site)]
+    return [[round(float(h), d), *np.round(np.asarray(g.exterior.coords)[:-1], d).ravel().tolist()]
+            for g, h, d in rows]
 
 
 def main() -> None:
@@ -101,8 +125,6 @@ def main() -> None:
 
     road = streets.road_area(roads)
     layers = streets.ground_layers(road, deck, footprint, cut)
-    ground = streets.partition(layers, TILE, holes)
-    log("ground layers")
     paint = streets.markings(roads, layers["road"])
     gate = guide.ichibangai_gate(footprint)
     gate_blocks = monuments.gate_posts(gate, 1.0)
@@ -138,6 +160,13 @@ def main() -> None:
         nx, nz = -gate["ux"] * k, -gate["uz"] * k
         gate_signs.append({**gate_sign, "x": round(gate["x"] + nx * 0.36, 2), "z": round(gate["z"] + nz * 0.36, 2),
                            "nx": nx, "nz": nz})
+    # walkable ground, for the landmarks and the shops' doors
+    grid = WalkGrid(obstacles)
+    towers_and_halls = [g for g, _ in standing]
+    sites = stores.pick(edges, solids, towers_and_halls, obstacles + [aprons], grid)
+    log(f"{len(sites)} convenience stores")
+    ground = streets.partition(layers, TILE, shapely.union_all([holes, *(stores.floor(s["frame"]) for s in sites)]))
+    log("ground layers")
     # everything a sign could stick into: courtyards count as filled, as in collision.json; roofs may carry a parapet
     in_the_way = [(shapely.Polygon(s["geom"].exterior), s["y0"], s["y1"] + 0.9) for s in solids]
     in_the_way += [(g, 0.0, h) for g, h in collision[len(ground_solids):] if h > WATER_HEIGHT]
@@ -145,15 +174,17 @@ def main() -> None:
     in_the_way += [(slab, streets.DECK_UNDER, streets.DECK_TOP + 1.1) for slab in polygons(deck)]
     # the gate's sign panel spans from post to post
     in_the_way.append((shapely.LineString([post.centroid for post in gate_blocks]).buffer(0.6), 5.5, 11.5))
-    signs, stacked, facing = places.build_signs(edges, in_the_way, gate_signs + [places.station_board(edges)])
+    forecourts = [stores.forecourt(site) for site in sites]
+    in_the_way += [(g, 0.0, stores.SIGN_Y + 1.0) for g in forecourts]
+    fixed = gate_signs + [places.station_board(edges)] + [stores.sign(site) for site in sites]
+    signs, stacked, facing = places.build_signs(edges, in_the_way, fixed, stores.place_ids(sites))
     log(f"{len(edges)} street-facing walls, {len(signs)} signs, stacks on {stacked} of {facing} buildings "
         "along the sign streets")
 
-    grid = WalkGrid(obstacles)
     marks = guide.landmarks(grid, layers["road"], gate)
     # a signal that faces the walker matters more than the view: for those only the ground right at each spawn stays clear
-    ped_clear = shapely.union(obstacle_union, guide.view_clearance(marks, None, 1.5))
-    obstacle_union = shapely.union(obstacle_union, guide.view_clearance(marks, gate))
+    ped_clear = shapely.union_all([obstacle_union, guide.view_clearance(marks, None, 1.5), *forecourts])
+    obstacle_union = shapely.union_all([obstacle_union, guide.view_clearance(marks, gate), *forecourts])
     marks += guide.station_landmarks(under.sheets)
     park = layers["park"]
     lines_walked = shapely.union_all([shapely.LineString(np.reshape(w, (-1, 2))) for w in walk_lines])
@@ -188,13 +219,14 @@ def main() -> None:
         "areas": guide.areas(),
         "signs": signs,
         "props": props,
+        "stores": stores.record(sites),
         "walks": walk_lines,
         "traffic": {"lanes": lanes, "groups": network.groups, "signals": pole_groups, "pedSignals": ped_groups,
                     "crossings": crossings},
     }
 
     write_json(WORK / "city.json", {
-        "buildings": building_records(solids),
+        "buildings": building_records(solids, sites),
         "layers": {name: [rings(face) for face in faces] for name, faces in ground.items()},
         "kerbs": [ring for poly in polygons(shapely.union_all(ground["road"], grid_size=streets.GRID))
                   for ring in rings(poly)],
@@ -209,11 +241,10 @@ def main() -> None:
         "shrine": shrine,
         "gyoen_gate": gyoen_gate,
     })
-    write_json(OUT / "collision.json", {"polygons": [
-        [round(float(h), 1), *np.round(np.asarray(g.exterior.coords)[:-1], 1).ravel().tolist()]
-        for g, h in [(g.simplify(0.35), h) for g, h in collision] + fences]})
+    write_json(OUT / "collision.json", {"polygons": collision_rows(collision, fences, sites)})
     write_json(OUT / "world.json", world)
-    write_atomic(OUT / "glow.png", maps.glow(props["lamp"], signs, edges, layers["concourse"], buildings.in_nightlife))
+    write_atomic(OUT / "glow.png",
+                 maps.glow(props["lamp"], signs, edges, layers["concourse"], buildings.in_nightlife, sites))
     footprints = [(sol["geom"], sol["y1"]) for sol in ground_solids] + standing
     write_atomic(OUT / "minimap.png", maps.minimap(layers, deck, footprints))
     log("done")

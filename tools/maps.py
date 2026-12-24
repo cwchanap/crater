@@ -27,8 +27,8 @@ def _png(image: Image.Image) -> bytes:
     return out.getvalue()
 
 
-def glow(lamps: list, signs: list, edges: list, concourse, in_nightlife) -> bytes:
-    """Additive soft lights from lamps, signs, shopfronts and the concourse, tone mapped to 8 bits."""
+def glow(lamps: list, signs: list, edges: list, concourse, in_nightlife, stores: list) -> bytes:
+    """Additive soft lights from lamps, signs, shopfronts, convenience stores and the concourse, tone mapped to 8 bits."""
     width, height, px = _size()
     light = np.zeros((height, width, 3), np.float32)
 
@@ -57,6 +57,10 @@ def glow(lamps: list, signs: list, edges: list, concourse, in_nightlife) -> byte
                 splat(p[0], p[1], color, 0.13, 7.0)
             else:
                 splat(p[0], p[1], (255, 200, 140), 0.05, 7.0)
+    # the convenience stores pour cool white light over their pavement
+    for store in stores:
+        for x in (-2.5, 0.0, 2.5):
+            splat(*store["frame"].point(x, 1.6), (208, 230, 255), 0.3, 3.5)
     shapely.prepare(concourse)
     x0, z0, x1, z1 = CONCOURSE
     for x, z in np.stack(np.meshgrid(np.arange(x0, x1, 9.0), np.arange(z0, z1, 9.0)), -1).reshape(-1, 2):

@@ -9,6 +9,8 @@ const WALK_SPEED = 3.5;
 const RUN_SPEED = 8;
 const HOP_SPEED = 3.9;
 const GRAVITY = 13;
+/** A shop's cool white, for its customers. */
+const SHOP_LIGHT = new Color(0.9, 0.97, 1.06);
 /** Knee and elbow, as heights below the hip and shoulder joints of character.glb. */
 const KNEE = -0.42;
 const ELBOW = -0.265;
@@ -67,6 +69,8 @@ export class Player {
   /** Lighting: 0 by the sky to 1 by the station's lamps, whose colour is `room`. */
   private readonly indoor = { value: 0 };
   readonly room = { value: new Color(1, 1, 1) };
+  /** 0 outside to 1 inside a store, eased. */
+  private shop = 0;
   private vx = 0;
   private vz = 0;
   private vy = 0;
@@ -175,6 +179,16 @@ export class Player {
 
     this.animate(dt);
     this.sync();
+  }
+
+  /**
+   * Lets a shop's light take over from the sky inside a store and give way again outside. It goes over what the station
+   * has made of `indoor` and `room`, so it comes after those each frame.
+   */
+  shopLight(dt: number, inside: boolean): void {
+    this.shop = damp(this.shop, inside ? 1 : 0, 6, dt);
+    this.indoor.value = Math.max(this.indoor.value, this.shop);
+    this.room.value.lerp(SHOP_LIGHT, this.shop);
   }
 
   private animate(dt: number): void {

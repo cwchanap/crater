@@ -10,6 +10,7 @@
       href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23f6f4ee'/%3E%3Crect y='20' width='32' height='6' fill='%238fc31f'/%3E%3C/svg%3E"
     />
     <link rel="stylesheet" href="./src/style.css" />
+    <link rel="stylesheet" href="./src/shop.css" />
   </head>
   <body>
     <canvas id="view" tabindex="0" aria-label="3D view of Shinjuku. Drag to look around, W A S D to walk."></canvas>
@@ -42,6 +43,8 @@
           <span><kbd>V</kbd> view</span>
           <span><kbd>N</kbd> day / night</span>
           <span><kbd>M</kbd> places</span>
+          <span><kbd>E</kbd> use</span>
+          <span><kbd>B</kbd> bag</span>
         </p>
         <p class="fingers">Left thumb walks (push far to run). Right thumb looks.</p>
       </div>
@@ -53,7 +56,37 @@
         <button id="btn-jump" type="button"><span lang="ja">跳ぶ</span><small>Jump</small></button>
       </div>
       <div id="stick" hidden aria-hidden="true"><i></i></div>
+
+      <button id="purse" type="button" aria-keyshortcuts="B" hidden>
+        <span lang="ja">お財布<small lang="en">Purse</small></span
+        ><b id="purse-yen"></b>
+        <span id="purse-basket" hidden
+          ><span lang="ja">かご<small lang="en">Basket</small></span
+          ><b id="basket-count"></b
+        ></span>
+        <span lang="ja">レジ袋<small lang="en">Bag</small></span
+        ><b id="purse-bag"></b>
+      </button>
+      <button id="use" type="button" aria-keyshortcuts="E" hidden>
+        <kbd aria-hidden="true">E</kbd>
+        <span><span id="use-ja" lang="ja"></span><small id="use-en"></small></span>
+      </button>
+      <p id="toast" role="status"></p>
     </div>
+
+    <dialog id="shop" class="shop" aria-labelledby="shop-title">
+      <div class="sheet">
+        <header>
+          <h2 id="shop-title"></h2>
+          <button id="shop-close" class="close" type="button" aria-label="Close">✕</button>
+        </header>
+        <div id="shop-body" class="scroll"></div>
+        <footer>
+          <p id="shop-note" aria-live="polite"></p>
+          <button id="shop-go" class="go" type="button" aria-describedby="shop-note"></button>
+        </footer>
+      </div>
+    </dialog>
 
     <dialog id="places" aria-labelledby="places-title">
       <div class="sheet">

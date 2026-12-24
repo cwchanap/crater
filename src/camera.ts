@@ -99,7 +99,8 @@ export class CameraRig {
     const tuning = (this.tuning ??= { reach: limit, pivot: around.pivot, shoulder: around.shoulder, top: MAX_DISTANCE * 2 });
     tuning.reach = damp(tuning.reach, limit, 3, dt);
     tuning.pivot = damp(tuning.pivot, around.pivot, 4, dt);
-    tuning.shoulder = damp(tuning.shoulder, around.shoulder, 4, dt);
+    // a place takes it back as the player nears what would be in its way, which does not wait
+    tuning.shoulder = Math.min(around.shoulder, damp(tuning.shoulder, around.shoulder, 4, dt));
 
     const [rx, rz] = rightFromYaw(this.yaw);
     const eye = new Vector3(player.x, ground + tuning.pivot + this.lift, player.z);
