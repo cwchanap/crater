@@ -304,14 +304,21 @@ export class Walkers {
       kerb = this.heed(w, 0, BRISK);
     }
     w.s += step;
-    if (w.s > on.length) {
+    const end = w.at + 2 * w.dir;
+    const last = end + 2 * w.dir < 0 || end + 2 * w.dir >= walk.length;
+    if (w.s > on.length && last && w.road && this.surface.covers(w.x, w.z) && !this.surface.covers(walk[end], walk[end + 1])) {
+      // the line ends behind a kerb that runs aslant and they, off to one side, are still on the road: they draw in to
+      // the line first, and only then turn round
+      w.s = on.length;
+      w.late = true;
+    } else if (w.s > on.length) {
       w.s -= on.length;
       // where the offset to the side pointed, to reach the next segment without a jump
       const ox = on.uz * w.side;
       const oz = -on.ux * w.side;
-      w.at += 2 * w.dir;
+      w.at = end;
       // turning round at the end of the line, stay on the same side of the street
-      if (w.at + 2 * w.dir < 0 || w.at + 2 * w.dir + 1 >= walk.length) {
+      if (last) {
         w.dir = w.dir === 1 ? -1 : 1;
         w.side = -w.side;
         // the line may end right behind a crossing, and going back over it takes leave again

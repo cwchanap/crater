@@ -312,6 +312,34 @@ describe('pedestrians and the drawn road', () => {
     expect(w.x).toBeGreaterThan(x - 0.03);
   });
 
+  it.each([10.2, 10.6])('gets off a skewed road before turning round at the end of a line, %d m out', (end) => {
+    // the line ends just past the kerb, so whoever walks to one side of it is still on the road there
+    const surface = { covers: (x: number, z: number) => Math.abs(z - 1.1 * x) < 10 };
+    const dt = 1 / 30;
+    let t = 0;
+    const road = { crossings: [0, 50, 70, -1], mayCross: () => t % 80 < 20 };
+    const walkers = new Walkers([[0, -60, 0, end]], open, 12, undefined, road, surface);
+    let turns = 0;
+    let furthest = 0;
+    let unasked = 0;
+    for (; t < 600; t += dt) {
+      const before = walkers.list.map(({ walk, x, z, dir, crossing }) => ({ walk, x, z, dir, crossing }));
+      walkers.update(dt, looking, { x: 90, z: 90 });
+      walkers.list.forEach((w, i) => {
+        if (!w.walk || !before[i].walk) return;
+        furthest = Math.max(furthest, Math.hypot(w.x - before[i].x, w.z - before[i].z));
+        if (w.dir === -1 && before[i].dir === 1) {
+          turns++;
+          expect(surface.covers(before[i].x, before[i].z)).toBe(false);
+        }
+        if (w.crossing !== -1 && before[i].crossing === -1 && !road.mayCross()) unasked++;
+      });
+    }
+    expect(turns).toBeGreaterThan(5);
+    expect(unasked).toBe(0);
+    expect(furthest).toBeLessThan(0.3);
+  });
+
   it('waits on the pavement at a skewed kerb, and crosses it within the paint without a jump', () => {
     // a road 20 m wide running at some 40 degrees to the walk, which is on it from 50 m to 70 m along
     const surface = { covers: (x: number, z: number) => Math.abs(z - 0.8 * x) < 10 };

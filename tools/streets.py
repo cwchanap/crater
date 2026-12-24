@@ -361,6 +361,20 @@ def crosswalks(roads: list[Road], road, beyond: float = 0.0) -> list:
                       for n, c in enumerate(kept)]
 
 
+def _zebra(walk, roads: list[Road], tree) -> list:
+    """The stripes of a crosswalk. They lie along the road, or across the way people walk if that is so far from square
+    to the road that stripes along it would run together into a solid line."""
+    found = []
+    for s in np.arange(0.6, walk.length - 0.4, 0.95):
+        p = walk.interpolate(s)
+        road = roads[tree.nearest(p)]
+        if road.line.distance(p) <= road.half + 2 and road.cls != "service":
+            found.append((p, _direction(road.line, road.line.project(p)), _direction(walk, s)))
+    # all of them one way, as the road may bend or be another one along the walk
+    askew = any(abs(float(along @ way)) > 0.75 for _, along, way in found)
+    return [_quad((p.x, p.y), np.array((-way[1], way[0])) if askew else along, 3.6, 0.45) for p, along, way in found]
+
+
 def markings(roads: list[Road], road_poly) -> list:
     """Painted quads: lane lines away from junctions, zebra stripes and stop lines."""
     major = [r for r in roads if r.cls in MAJOR]
@@ -380,16 +394,7 @@ def markings(roads: list[Road], road_poly) -> list:
     stripes = []
     # the paint reaches as far as people walk
     for walk in crosswalks(roads, road_poly):
-        for s in np.arange(0.6, walk.length - 0.4, 0.95):
-            p = walk.interpolate(s)
-            road = roads[tree.nearest(p)]
-            if road.line.distance(p) > road.half + 2 or road.cls == "service":
-                continue
-            along = _direction(road.line, road.line.project(p))
-            # where it runs along the road, the stripes would run together into a solid line
-            if abs(float(along @ _direction(walk, s))) > 0.75:
-                continue
-            stripes.append(_quad((p.x, p.y), along, 3.6, 0.45))
+        stripes += _zebra(walk, roads, tree)
     for walk in crossings:
         mid = walk.interpolate(0.5, normalized=True)
         road = roads[tree.nearest(mid)]
