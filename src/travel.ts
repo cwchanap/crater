@@ -17,9 +17,13 @@ export interface Panel {
   hide(): void;
 }
 
-/** The board in the page: the place's name in both languages, over the line with its district's stop marked. */
+/**
+ * The board in the page: the place's name in both languages, over the line with its district's stop marked. The buttons of
+ * the game under it are out of reach meanwhile, by keyboard too.
+ */
 export function travelBoard(districts: readonly District[]): Panel {
   const board = element('travel');
+  const hud = element('hud');
   const stops = buildLine(element('travel-line'), districts, 'div');
   return {
     show({ nameJa, name, district }) {
@@ -27,9 +31,11 @@ export function travelBoard(districts: readonly District[]): Panel {
       element('travel-en').textContent = name;
       stops.forEach((stop, i) => (stop.ariaCurrent = districts[i].id === district ? 'true' : null));
       board.hidden = false;
+      hud.inert = true;
     },
     hide() {
       board.hidden = true;
+      hud.inert = false;
     },
   };
 }

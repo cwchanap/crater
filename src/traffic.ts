@@ -231,7 +231,7 @@ export class Traffic {
   private readonly persons: number[] = [];
   private readonly peopled: Lane[] = [];
   private readonly groups: TrafficData['groups'];
-  /** s within which every light has been green once. */
+  /** s within which every light has been green once; with no lights, as long as any claim holds. */
   private readonly round: number;
   readonly crossings: readonly number[];
   /** The lanes in use, where the player was when they were last picked, and how many cars they ask for. */
@@ -253,7 +253,7 @@ export class Traffic {
     this.random = mulberry32(seed);
     this.groups = data.groups;
     this.crossings = data.crossings;
-    this.round = Math.max(0, ...data.groups.map(([, , cycle]) => cycle));
+    this.round = Math.max(0.2, ...data.groups.map(([, , cycle]) => cycle));
     this.network = new Network(data, walks);
     this.lanes = this.network.lanes;
   }
