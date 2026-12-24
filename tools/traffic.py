@@ -13,7 +13,7 @@ import numpy as np
 import shapely
 from shapely.ops import substring
 
-from common import bounds_box, overture
+from common import bounds_box, overture, polygons
 from crosswalks import fold_into_junctions, signalled
 from lanes import TOUCH, at_the_edge, connect, lane_points, make_room, smooth, squeeze, thin, trim_ends, turn_curve
 from roadgraph import CLASS_RANK, Way, at, axis_gap, heading, road_graph, unit
@@ -29,7 +29,7 @@ SIGNAL_REACH = 30.0
 # this near along the road
 SITE, TIMED = 25.0, 150.0
 # a green wave: each junction's lights start as much later as this speed needs to reach it
-WAVE, CYCLE = 11.0, 52.0
+WAVE, CYCLE, GREEN = 11.0, 52.0, 20.0
 
 
 @dataclass
@@ -52,7 +52,12 @@ def _wave(p, axis) -> float:
     return round(float(p @ axis) / WAVE % CYCLE, 1) % CYCLE
 
 
-def _lights(ways, cluster, moves, where, signals, held, alone) -> tuple[list[Junction], list, dict]:
+def _group(start: float) -> list:
+    """A light group as world.json has it: green from `start` s into the cycle, then amber and red."""
+    return [round(float(start) % CYCLE, 1), GREEN, CYCLE]
+
+
+def _lights(cluster, moves, where, signals, held, alone) -> tuple[list[Junction], list, dict]:
     """The junctions, the light groups, and way -> [(stop line, clear, group)] for the crossings in mid block.
 
     A junction where streets cross gets two groups, one per direction, if a signal is mapped near it, if the roads
@@ -86,7 +91,7 @@ def _lights(ways, cluster, moves, where, signals, held, alone) -> tuple[list[Jun
         axis = _forward(axis)
         offset = _wave(np.mean(junction.nodes, axis=0), axis)
         junction.axis, junction.groups = axis, (len(groups), len(groups) + 1)
-        groups += [[offset, 0], [offset, 1]]
+        groups += [_group(offset), _group(offset + CYCLE / 2)]
     for way, spans in alone.items():
         single += [(way, stop, clear, None) for stop, clear in spans
                    if all(inner.contains(shapely.Point(at(way.pts, s))) for s in (stop, clear))]
@@ -122,7 +127,7 @@ def _crossing_groups(single: list, groups: list, junctions: list, cluster: dict,
         near = min(filter(None, near), default=None)
         axis = _forward(headings[first])
         g = len(groups)
-        groups.append(list(groups[near[1]]) if near else [_wave(points[first], axis), 0])
+        groups.append(_group(groups[near[1]][0] if near else _wave(points[first], axis)))
         for i in members:
             way, stop, clear, junction = single[i]
             if junction:
@@ -154,16 +159,18 @@ def _neighbour(way, stop, clear, after, before, junctions, cluster) -> tuple[flo
 
 
 def _conflicts(lanes: list[dict], turns: list[int], meta: dict) -> None:
-    """`cross` for turn lanes of one junction that touch, and `yield` for those that go first."""
+    """`cross` for turn lanes that touch, and `yield` for those that go first. Where junctions crowd each other, those
+    of neighbouring ones touch too."""
     shapes = shapely.linestrings([p for i in turns for p in lanes[i]["pts"]],
                                  indices=[n for n, i in enumerate(turns) for _ in lanes[i]["pts"]])
     tree = shapely.STRtree(shapes)
     found = tree.query(shapes, predicate="dwithin", distance=TOUCH)
     for n, m in sorted(zip(*found.tolist())):
         i, k = turns[n], turns[m]
-        source, junction, priority = meta[i]
-        other, at_junction, theirs = meta[k]
-        if i == k or source == other or junction != at_junction:
+        source, priority = meta[i]
+        other, theirs = meta[k]
+        # not one and the other after it
+        if i == k or source == other or lanes[i]["next"][0] == other or lanes[k]["next"][0] == source:
             continue
         lanes[i].setdefault("cross", []).append(k)
         if theirs > priority:
@@ -215,7 +222,7 @@ def build(roads: list[Road], road) -> Network:
                                   if r["class"] == "traffic_signals"])
     shapely.prepare(signals)
     held, alone = fold_into_junctions(cluster, signalled(ways, roads, road, signals, SIGNAL_REACH))
-    junctions, groups, crossings = _lights(ways, cluster, moves, where, signals, held, alone)
+    junctions, groups, crossings = _lights(cluster, moves, where, signals, held, alone)
     network = Network([], groups, junctions=junctions)
 
     lanes, box = network.lanes, bounds_box()
@@ -268,7 +275,7 @@ def build(roads: list[Road], road) -> Network:
         speed = TURN_SPEED.get(turn, min(lanes[source]["v"], lanes[target]["v"]))
         lanes.append({"pts": curve, "v": speed, "next": [target], "turn": turn})
         turns.append(n)
-        meta[n] = (source, cluster[a.head], (CLASS_RANK[a.cls], TURN_RANK[turn], i == j, -n))
+        meta[n] = (source, (CLASS_RANK[a.cls], TURN_RANK[turn], i == j, -n))
     _conflicts(lanes, turns, meta)
 
     # carriageways in use, and which junction (if lit) each end belongs to
@@ -293,6 +300,25 @@ def build(roads: list[Road], road) -> Network:
         if missing:
             network.dropped.append((edge.road.name, edge.road.cls, length * missing))
     return network
+
+
+# m from the middle of a lane to the nearest wall: half a bus, and what collision.json rounds away
+ROOM = 1.4
+
+
+def clear_lanes(solids: list[dict], network: Network) -> list[dict]:
+    """Cut back every wall on the ground that a lane would run through or brush."""
+    lanes = [shapely.LineString(lane["pts"]) for lane in network.lanes]
+    tree = shapely.STRtree(lanes)
+    out = []
+    for solid in solids:
+        near = tree.query(solid["geom"], predicate="dwithin", distance=ROOM) if solid["collide"] else []
+        if not len(near):
+            out.append(solid)
+            continue
+        rest = solid["geom"].difference(shapely.union_all([lanes[i].buffer(ROOM, quad_segs=3) for i in near]))
+        out += [{**solid, "geom": g, "key": f"{solid['key']}/l{j}"} for j, g in enumerate(polygons(rest, 6.0))]
+    return out
 
 
 def records(network: Network) -> list[dict]:

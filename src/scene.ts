@@ -1,16 +1,30 @@
-/** Turns the loaded city model into the scene: materials per node and the deck footprint. */
-import { BufferGeometry, Group, Mesh, MeshLambertMaterial, PlaneGeometry, Vector3, type Material, type Texture } from 'three';
+/** The city in the scene: the skyline, the tiles that are loaded, their materials and the deck footprint. */
+import {
+  BufferAttribute,
+  BufferGeometry,
+  Group,
+  Mesh,
+  MeshDepthMaterial,
+  MeshLambertMaterial,
+  PlaneGeometry,
+  Vector3,
+  type Material,
+  type Object3D,
+  type Texture,
+} from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { CoverMask, type Bounds } from './collision';
 import { createBuildingMaterial, prepareBuildingGeometry } from './facade';
-import { createGroundMaterial, SURFACES, type Surface } from './ground';
-import { patchMaterial, type SharedUniforms } from './shading';
+import { createGroundMaterial, SURFACES } from './ground';
+import { RoadSurface } from './roadSurface';
+import { drawOnce, patchMaterial, type SharedUniforms } from './shading';
+import { tileAt, tileCorner, tileGrid, type TileGrid } from './tiles';
+import type { WorldData } from './world';
 
-export interface City {
-  group: Group;
-  /** Ground under the rail deck and overhanging buildings, where the camera has to stay low. */
-  ceiling: CoverMask;
-}
+/** m: the height of the bare soil, just under the ground layers. */
+const SOIL = -0.08;
+/** What stands high enough to throw a shadow, besides buildings. */
+const CASTS_SHADOW: readonly string[] = ['rail_deck'];
 
 /** Marks the ground under whatever hangs low over it: the rail deck, and building bases above passages. */
 export function addCover(mask: CoverMask, mesh: Mesh): void {
@@ -18,82 +32,172 @@ export function addCover(mask: CoverMask, mesh: Mesh): void {
   const position = geometry.getAttribute('position');
   const index = geometry.index;
   const corners = [new Vector3(), new Vector3(), new Vector3()];
+  const [a, b, c] = corners;
+  const low = (corner: Vector3, at: number): boolean => {
+    corner.fromBufferAttribute(position, index ? index.getX(at) : at).applyMatrix4(mesh.matrixWorld);
+    return corner.y >= 4 && corner.y <= 5.5;
+  };
   const count = index ? index.count : position.count;
   for (let i = 0; i + 2 < count; i += 3) {
-    for (let k = 0; k < 3; k++) {
-      corners[k].fromBufferAttribute(position, index ? index.getX(i + k) : i + k).applyMatrix4(mesh.matrixWorld);
-    }
-    const [a, b, c] = corners;
-    if (Math.min(a.y, b.y, c.y) < 4 || Math.max(a.y, b.y, c.y) > 5.5) continue;
+    // most faces reach the ground or the sky: the first corner out of the band ends the look at them
+    if (!low(a, i) || !low(b, i + 1) || !low(c, i + 2)) continue;
     // only faces looking down: low roofs and piers are not ceilings
     if ((b.x - a.x) * (c.z - a.z) > (c.x - a.x) * (b.z - a.z)) mask.addTriangle(a.x, a.z, b.x, b.z, c.x, c.z);
   }
 }
 
+/** A flat rectangle of ground at y = 0, facing up. */
+function ground(x0: number, z0: number, x1: number, z1: number): BufferGeometry {
+  // subdivided because two kilometre-sized triangles lose enough depth precision near the camera to show through
+  return new PlaneGeometry(x1 - x0, z1 - z0, Math.ceil((x1 - x0) / 60), Math.ceil((z1 - z0) / 60))
+    .rotateX(-Math.PI / 2)
+    .translate((x0 + x1) / 2, 0, (z0 + z1) / 2);
+}
+
 /**
  * A flat frame reaching `margin` beyond the bounds. Inside them the ground layers are complete, except where
- * stairwells go down, which nothing may cover.
+ * stairwells go down, which nothing may cover, and under the stores, which have a floor of their own.
  */
 export function earthFrame(bounds: Bounds, margin: number): BufferGeometry {
   const { minX, maxX, minZ, maxZ } = bounds;
-  // subdivided because two kilometre-sized triangles lose enough depth precision near the camera to show through
-  const piece = (x0: number, z0: number, x1: number, z1: number): BufferGeometry =>
-    new PlaneGeometry(x1 - x0, z1 - z0, Math.ceil((x1 - x0) / 60), Math.ceil((z1 - z0) / 60))
-      .rotateX(-Math.PI / 2)
-      .translate((x0 + x1) / 2, 0, (z0 + z1) / 2);
   return mergeGeometries([
-    piece(minX - margin, minZ - margin, maxX + margin, minZ),
-    piece(minX - margin, maxZ, maxX + margin, maxZ + margin),
-    piece(minX - margin, minZ, minX, maxZ),
-    piece(maxX, minZ, maxX + margin, maxZ),
+    ground(minX - margin, minZ - margin, maxX + margin, minZ),
+    ground(minX - margin, maxZ, maxX + margin, maxZ + margin),
+    ground(minX - margin, minZ, minX, maxZ),
+    ground(maxX, minZ, maxX + margin, maxZ),
   ]);
 }
 
-export function buildCity(source: Group, bounds: Bounds, uniforms: SharedUniforms, words: Texture): City {
-  const group = new Group();
-  const ceiling = new CoverMask();
-  const building = createBuildingMaterial(uniforms, words);
-  const materials = new Map<Surface, Material>();
+/** The meshes of a model, each to be placed on its own where the model has it. */
+function meshesOf(model: Group): Mesh[] {
   const meshes: Mesh[] = [];
-  source.updateMatrixWorld(true);
-  source.traverse((node) => {
+  model.updateMatrixWorld(true);
+  model.traverse((node) => {
     if (node instanceof Mesh) meshes.push(node);
   });
+  return meshes;
+}
 
-  for (const mesh of meshes) {
-    const name = (mesh.material as Material).name;
-    if (name === 'building') {
-      prepareBuildingGeometry(mesh.geometry);
-      mesh.material = building;
-      mesh.castShadow = mesh.receiveShadow = true;
-      addCover(ceiling, mesh);
-    } else {
-      const surface = SURFACES.find((s) => s === name);
-      if (!surface) throw new Error(`city.glb: unknown material "${name}"`);
-      let material = materials.get(surface);
-      if (!material) materials.set(surface, (material = createGroundMaterial(surface, uniforms)));
-      mesh.material = material;
-      mesh.receiveShadow = true;
-      mesh.castShadow = surface === 'rail_deck';
-      if (surface === 'rail_deck') addCover(ceiling, mesh);
+export class City {
+  readonly group = new Group();
+  /** Ground under the rail deck and overhanging buildings, where the camera has to stay low. */
+  readonly ceiling = new CoverMask();
+  /** Where the road runs, as far as it is there. */
+  readonly road: Pick<RoadSurface, 'covers'> = { covers: (x, z) => this.roads.get(tileAt(this.grid, x, z))?.covers(x, z) ?? false };
+  private readonly grid: TileGrid;
+  private readonly roads = new Map<string, RoadSurface>();
+  /** By the name a mesh has its material under in the model files. */
+  private readonly materials = new Map<string, Material>();
+  /** What is there for a tile that is not: its part of the skyline and a square of bare ground. */
+  private readonly standIns = new Map<string, Object3D[]>();
+  private readonly tiles = new Map<string, Mesh[]>();
+  private readonly covered = new Set<string>();
+
+  constructor(skyline: Group, data: Pick<WorldData, 'bounds' | 'tiles'>, uniforms: SharedUniforms, words: Texture) {
+    this.materials.set('building', createBuildingMaterial(uniforms, words));
+    for (const surface of SURFACES) this.materials.set(surface, createGroundMaterial(surface, uniforms));
+
+    const soil = new MeshLambertMaterial({ color: 0x23252a, polygonOffset: true, polygonOffsetFactor: 4, polygonOffsetUnits: 16 });
+    patchMaterial(soil, uniforms, {
+      key: 'earth',
+      after: { emissivemap_fragment: 'totalEmissiveRadiance += diffuseColor.rgb * NIGHT_FILL * uNight;' },
+    });
+    const lay = (geometry: BufferGeometry): Mesh => {
+      const mesh = new Mesh(geometry, soil);
+      mesh.position.y = SOIL;
+      this.group.add(mesh);
+      return mesh;
+    };
+    // bare earth out to the haze, so the edge of the data is never a cliff into the sky
+    lay(earthFrame(data.bounds, 2500));
+    this.grid = tileGrid(data);
+    const { names, size } = this.grid;
+    for (const name of names) {
+      const [x, z] = tileCorner(this.grid, name);
+      this.standIns.set(name, [lay(ground(x, z, Math.min(x + size, data.bounds.maxX), Math.min(z + size, data.bounds.maxZ)))]);
     }
+
+    for (const mesh of meshesOf(skyline)) {
+      this.place(mesh, 'building', 'skyline.glb');
+      this.standIns.get(mesh.name.replace('skyline_', ''))?.push(mesh);
+    }
+    this.group.add(this.samples());
   }
 
-  for (const mesh of meshes) {
+  /**
+   * Puts a tile's model up a mesh per step. What stands in for it makes way with the last one, so that there is never
+   * a gap.
+   */
+  *show(name: string, model: Group): Generator<void> {
+    const meshes = meshesOf(model);
+    const shown: Mesh[] = [];
+    this.tiles.set(name, shown);
+    for (const [i, mesh] of meshes.entries()) {
+      if (i > 0) yield;
+      const { name: kind } = mesh.material as Material;
+      if (kind === 'road') this.roads.set(name, RoadSurface.of(mesh));
+      this.place(mesh, kind, `tiles/${name}.glb`);
+      // the mask keeps what it was told: once is enough, however often a tile comes back
+      if (!this.covered.has(name) && (kind === 'building' || kind === 'rail_deck')) addCover(this.ceiling, mesh);
+      drawOnce(mesh);
+      shown.push(mesh);
+    }
+    this.covered.add(name);
+    this.standIn(name, false);
+  }
+
+  /** Takes a tile down, however much of it is up. */
+  hide(name: string): void {
+    for (const mesh of this.tiles.get(name) ?? []) {
+      this.group.remove(mesh);
+      mesh.geometry.dispose();
+    }
+    this.tiles.delete(name);
+    this.roads.delete(name);
+    this.standIn(name, true);
+  }
+
+  private standIn(name: string, visible: boolean): void {
+    for (const node of this.standIns.get(name) ?? []) node.visible = visible;
+  }
+
+  /** Gives a mesh of a model file its material of the game and adds it to the city. */
+  private place(mesh: Mesh, kind: string, file: string): void {
+    const material = this.materials.get(kind);
+    if (!material) throw new Error(`${file}: unknown material "${kind}"`);
+    if (kind === 'building') prepareBuildingGeometry(mesh.geometry);
+    mesh.material = material;
+    this.shade(mesh, kind);
     mesh.matrixWorld.decompose(mesh.position, mesh.quaternion, mesh.scale);
     mesh.updateMatrix();
     mesh.matrixAutoUpdate = false;
-    group.add(mesh);
+    this.group.add(mesh);
   }
 
-  // bare earth out to the haze, so the edge of the data is never a cliff into the sky
-  const soil = new MeshLambertMaterial({ color: 0x23252a, polygonOffset: true, polygonOffsetFactor: 4, polygonOffsetUnits: 16 });
-  patchMaterial(soil, uniforms, {
-    key: 'earth',
-    after: { emissivemap_fragment: 'totalEmissiveRadiance += diffuseColor.rgb * NIGHT_FILL * uNight;' },
-  });
-  const earth = new Mesh(earthFrame(bounds, 2500), soil);
-  earth.position.y = -0.08;
-  group.add(earth);
-  return { group, ceiling };
+  private shade(mesh: Mesh, kind: string): void {
+    mesh.castShadow = kind === 'building' || CASTS_SHADOW.includes(kind);
+    mesh.receiveShadow = true;
+  }
+
+  /**
+   * One unseen triangle of every ground material, so that their shaders are compiled with everything else at the
+   * start, not when the first tile with that surface comes up. A shader goes by the attributes and the shadow of
+   * what it draws, so each is as tools/build_world.py exports it.
+   */
+  private samples(): Group {
+    const samples = new Group();
+    samples.visible = false;
+    for (const surface of SURFACES) {
+      const triangle = new BufferGeometry()
+        .setAttribute('position', new BufferAttribute(new Float32Array(9), 3))
+        .setAttribute('normal', new BufferAttribute(new Float32Array(9), 3));
+      const mesh = new Mesh(triangle, this.materials.get(surface));
+      this.shade(mesh, surface);
+      // three builds a shadow shader for whichever caster happens to need one first: a material of its own sees that
+      // this one's is among them
+      if (mesh.castShadow) mesh.customDepthMaterial = new MeshDepthMaterial();
+      samples.add(mesh);
+    }
+    return samples;
+  }
 }

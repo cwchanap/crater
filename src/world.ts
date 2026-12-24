@@ -3,9 +3,22 @@ import { LinearFilter, SRGBColorSpace, Texture, type Group, type Object3D } from
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import type { Bounds } from './collision';
+import { nextTask } from './task';
+
+export interface District {
+  id: string;
+  /** Two letters, as on a station sign. */
+  code: string;
+  name: string;
+  nameJa: string;
+  /** minX, minZ, maxX, maxZ */
+  box: [number, number, number, number];
+}
 
 export interface Landmark {
   id: string;
+  /** The id of its district. */
+  district: string;
   name: string;
   nameJa: string;
   x: number;
@@ -57,9 +70,12 @@ export interface LaneData {
   yield?: number[];
 }
 
+/** Green from `start` for `green` seconds of every `cycle`, see lights.ts. */
+export type LightGroup = [start: number, green: number, cycle: number];
+
 export interface TrafficData {
   lanes: LaneData[];
-  groups: [offset: number, phase: number][];
+  groups: LightGroup[];
   /** The group each pole of props.signal shows, -1 for none. */
   signals: number[];
   /** For each post of props.signal_ped, the group of the cars its crossing stops. */
@@ -101,12 +117,18 @@ export interface StoresData {
 export interface WorldData {
   bounds: Bounds;
   attribution: string[];
+  /** The city model's squares, `size` metres wide: the files under tiles/. */
+  tiles: { size: number; names: string[] };
+  /** From north to south. */
+  districts: District[];
   landmarks: Landmark[];
   streets: Street[];
   areas: Area[];
   signs: Sign[];
   props: Record<'tree' | 'lamp' | 'vending' | 'signal' | 'signal_ped', number[]>;
   walks: number[][];
+  /** 0 .. 1 for each walk: how many people are about on it. */
+  busy: number[];
   traffic: TrafficData;
   stores: StoresData;
 }
@@ -161,7 +183,10 @@ export interface World {
   station: StationData;
   stationModel: Group;
   polygons: number[][];
-  city: Group;
+  /** Stands in for the tiles that are not loaded. */
+  skyline: Group;
+  /** Downloads and reads the model of one tile. */
+  loadTile(name: string): Promise<Group>;
   props: Object3D;
   store: Object3D;
   character: Object3D;
@@ -171,19 +196,21 @@ export interface World {
 
 // rough share of the download, so the bar moves evenly before sizes are known
 const FILES = {
-  'world.json': 4,
-  'city.glb': 70,
+  'world.json': 6,
+  'skyline.glb': 7,
   'station.json': 2,
-  'station.glb': 8,
-  'collision.json': 8,
-  'props.glb': 3,
+  'station.glb': 3,
+  'collision.json': 7,
+  'props.glb': 4,
   'store.glb': 2,
   'character.glb': 1,
-  'glow.png': 6,
-  'minimap.png': 3,
+  'glow.png': 8,
+  'minimap.png': 12,
 } as const;
+/** The share of the tiles waited for at the start, however many those are. */
+const TILES = 40;
 
-type FileName = keyof typeof FILES;
+type FileName = keyof typeof FILES | `tiles/${string}.glb`;
 
 class LoadError extends Error {
   constructor(file: string, cause: unknown) {
@@ -226,14 +253,44 @@ function unpack(buffer: ArrayBuffer): ArrayBuffer {
   return bytes.buffer;
 }
 
-export async function loadWorld(base: string, onProgress: (fraction: number) => void): Promise<World> {
-  const names = Object.keys(FILES) as FileName[];
-  const weightSum = names.reduce((s, n) => s + FILES[n], 0);
+/**
+ * MeshoptDecoder, but one buffer view at a time with the event loop running in between, so that reading a model does
+ * not hold up a frame for all of it. Its workers are no help: the page may run where blob: workers are forbidden.
+ */
+function patientDecoder(): typeof MeshoptDecoder {
+  let queue: Promise<unknown> = Promise.resolve();
+  return {
+    ...MeshoptDecoder,
+    decodeGltfBufferAsync(count, size, source, mode, filter) {
+      const decoded = queue.then(async () => {
+        await nextTask();
+        await MeshoptDecoder.ready;
+        const target = new Uint8Array(count * size);
+        MeshoptDecoder.decodeGltfBuffer(target, count, size, source, mode, filter);
+        return target;
+      });
+      queue = decoded.catch(() => undefined);
+      return decoded;
+    },
+  };
+}
+
+/** `firstTiles` names the tiles that are waited for and counted in the progress, once world.json is there to say. */
+export async function loadWorld(
+  base: string,
+  onProgress: (fraction: number) => void,
+  firstTiles: (data: WorldData) => readonly string[],
+): Promise<World> {
+  const names = Object.keys(FILES) as (keyof typeof FILES)[];
+  const weightSum = names.reduce((s, n) => s + FILES[n], TILES);
   const done = new Map<FileName, number>();
+  let tiles: FileName[] | null = null;
   const report = (name: FileName, f: number): void => {
     done.set(name, f);
+    const files = names.reduce((s, n) => s + FILES[n] * (done.get(n) ?? 0), 0);
+    const share = tiles ? tiles.reduce((s, n) => s + (done.get(n) ?? 0), 0) / (tiles.length || 1) : 0;
     // keep the last few percent for parsing
-    onProgress((names.reduce((s, n) => s + FILES[n] * (done.get(n) ?? 0), 0) / weightSum) * 0.92);
+    onProgress(((files + TILES * share) / weightSum) * 0.92);
   };
 
   const get = async <T>(name: FileName, parse: (buffer: ArrayBuffer) => Promise<T> | T): Promise<T> => {
@@ -248,12 +305,23 @@ export async function loadWorld(base: string, onProgress: (fraction: number) => 
 
   const json = <T>(buffer: ArrayBuffer): T => JSON.parse(new TextDecoder().decode(buffer)) as T;
   const image = (buffer: ArrayBuffer): Promise<ImageBitmap> => createImageBitmap(new Blob([buffer], { type: 'image/png' }));
-  const gltf = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+  const gltf = new GLTFLoader().setMeshoptDecoder(patientDecoder());
   const model = async (buffer: ArrayBuffer): Promise<Group> => (await gltf.parseAsync(buffer, base)).scene;
+  const loadTile = (name: string): Promise<Group> => get(`tiles/${name}.glb`, model);
 
-  const [data, city, station, stationModel, collision, props, store, character, glowImage, minimap] = await Promise.all([
-    get('world.json', json<WorldData>),
-    get('city.glb', model),
+  const dataLoaded = get('world.json', json<WorldData>);
+  const first = new Map<string, Promise<Group>>();
+  const firstLoaded = dataLoaded.then(async (data) => {
+    const wanted = firstTiles(data);
+    tiles = wanted.map((name): FileName => `tiles/${name}.glb`);
+    for (const name of wanted) first.set(name, loadTile(name));
+    // one that fails is not the end of the walk: the skyline stands in, and it is asked for again later
+    await Promise.allSettled(first.values());
+  });
+
+  const [data, skyline, station, stationModel, collision, props, store, character, glowImage, minimap] = await Promise.all([
+    dataLoaded,
+    get('skyline.glb', model),
     get('station.json', json<StationData>),
     get('station.glb', model),
     get('collision.json', json<{ polygons: number[][] }>),
@@ -262,6 +330,7 @@ export async function loadWorld(base: string, onProgress: (fraction: number) => 
     get('character.glb', model),
     get('glow.png', image),
     get('minimap.png', image),
+    firstLoaded,
   ]);
 
   const glow = new Texture(glowImage);
@@ -271,5 +340,21 @@ export async function loadWorld(base: string, onProgress: (fraction: number) => 
   glow.minFilter = LinearFilter;
   glow.needsUpdate = true;
 
-  return { data, station, stationModel, polygons: collision.polygons, city, props, store, character, glow, minimap };
+  return {
+    data,
+    station,
+    stationModel,
+    polygons: collision.polygons,
+    skyline,
+    loadTile(name) {
+      const early = first.get(name);
+      first.delete(name);
+      return early ?? loadTile(name);
+    },
+    props,
+    store,
+    character,
+    glow,
+    minimap,
+  };
 }

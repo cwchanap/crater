@@ -11,11 +11,14 @@ from shapely.ops import substring
 from common import bounds_box, lines
 from streets import MAJOR, Road, connector_points, lane_centres
 
-CARS = tuple(c for c in MAJOR if c != "motorway")
+# the roads that get lanes
+CARS = MAJOR
 # who goes first: the bigger road, then straight on before a left turn before a right turn
 CLASS_RANK = {"trunk": 3, "primary": 2, "secondary": 1, "tertiary": 0}
 # nodes joined by a stretch this short are one intersection, as long as it stays this compact
 CLUSTER_EDGE, CLUSTER_SPAN = 34.0, 60.0
+# where only the number of lanes changes is no intersection, and part of one only if it is this close
+WIDENING_EDGE = 15.0
 # a tunnel or ramp that starts this close before the next road is bridged: the ground here is flat. Two
 # carriageways that end side by side and closer than this turn round into each other instead
 BRIDGE, TURNAROUND = 35.0, 16.0
@@ -29,8 +32,8 @@ def unit(v) -> np.ndarray:
 
 
 def left_of(u) -> np.ndarray:
-    """Unit vector to the left of heading `u`, seen from above (+z is south)."""
-    return np.array((u[1], -u[0]))
+    """Unit vector to the left of heading `u`, or of each row of headings, seen from above (+z is south)."""
+    return np.asarray(u)[..., ::-1] * (1, -1)
 
 
 def angle(u, v) -> float:
@@ -53,9 +56,13 @@ def at(pts: np.ndarray, s) -> np.ndarray:
     return np.stack((np.interp(s, along, pts[:, 0]), np.interp(s, along, pts[:, 1])), axis=-1)
 
 
-def heading(pts: np.ndarray, s: float, reach: float = 1.0) -> np.ndarray:
+def heading(pts: np.ndarray, s, reach: float = 1.0) -> np.ndarray:
+    """The direction of the polyline `s` metres along it; a row for each if `s` is an array."""
     total = lengths(pts)[-1]
-    return unit(at(pts, min(s + reach, total)) - at(pts, max(s - reach, 0.0)))
+    step = at(pts, np.minimum(s + reach, total)) - at(pts, np.maximum(s - reach, 0.0))
+    # vecdot rounds as `unit` does, for one row as for many
+    size = np.sqrt(np.vecdot(step, step))[..., None]
+    return step / np.where(size, size, 1.0)
 
 
 @dataclass(eq=False)
@@ -278,16 +285,16 @@ def _way(edges, chain: int, arcs: list) -> Way:
                max((edges[a[0]].road.cls for a in arcs), key=CLASS_RANK.get), first.road.half, last.road.half)
 
 
-def _ways(edges: list[Edge], arcs: set) -> tuple[list[Way], set]:
-    """The directed stretches between junction nodes, and those nodes."""
+def _ways(edges: list[Edge], arcs: set) -> tuple[list[Way], set, set]:
+    """The directed stretches between junction nodes, those nodes, and which of them only change the number of lanes."""
     incident = defaultdict(list)
     for i in sorted({a[0] for a in arcs}):
         incident[edges[i].a].append(i)
         incident[edges[i].b].append(i)
+    widenings = {n for n, es in incident.items()
+                 if len(es) == 2 and n[0] != "cross" and len(edges[es[0]].lanes) != len(edges[es[1]].lanes)}
     # three arms, a crossing without connector, or a change in the number of lanes
-    junction = {n for n, es in incident.items()
-                if len(es) > 2 or n[0] == "cross"
-                or (len(es) == 2 and len(edges[es[0]].lanes) != len(edges[es[1]].lanes))}
+    junction = {n for n, es in incident.items() if len(es) > 2 or n[0] == "cross"} | widenings
     ways, seen, chain = [], set(), 0
     for node in sorted(incident, key=str):
         if node not in junction and node[0] != "edge":
@@ -307,15 +314,16 @@ def _ways(edges: list[Edge], arcs: set) -> tuple[list[Way], set]:
                 if all(a in arcs for a in order):
                     ways.append(_way(edges, chain, order))
             chain += 1
-    return ways, junction
+    return ways, junction, widenings
 
 
-def _clusters(ways: list[Way], junction: set, where: dict) -> dict:
+def _clusters(ways: list[Way], junction: set, widenings: set, where: dict) -> dict:
     """node -> junction number: nodes joined by short stretches, without chaining separate intersections."""
     members = {n: [n] for n in junction}
     for way in sorted(ways, key=lambda w: (w.length, w.chain)):
         a, b = way.tail, way.head
-        if a not in junction or b not in junction or way.length > CLUSTER_EDGE or members[a] is members[b]:
+        reach = WIDENING_EDGE if a in widenings or b in widenings else CLUSTER_EDGE
+        if a not in junction or b not in junction or way.length > reach or members[a] is members[b]:
             continue
         joined = members[a] + members[b]
         if max(np.linalg.norm(where[p] - where[q]) for p in joined for q in joined) <= CLUSTER_SPAN:
@@ -326,7 +334,7 @@ def _clusters(ways: list[Way], junction: set, where: dict) -> dict:
     return {n: i for i, m in enumerate(groups) for n in m}
 
 
-def _movements(edges, ways: list[Way], cluster: dict) -> list[tuple]:
+def _movements(edges, ways: list[Way], cluster: dict) -> tuple[list[tuple], set]:
     """(approach, exit, turn, angle) for every way across a junction, along its inner stretches."""
     for way in ways:
         way.internal = (way.tail in cluster and cluster.get(way.head) == cluster[way.tail]
@@ -365,6 +373,14 @@ def _movements(edges, ways: list[Way], cluster: dict) -> list[tuple]:
     return out
 
 
+def _on_top(way: Way, ways: list[Way]) -> bool:
+    """Whether `way` lies all along on the carriageway of a wider one between the same two nodes, as the map draws some
+    slip roads: cars on both would drive through each other."""
+    return any((other.tail, other.head) == (way.tail, way.head) and other.half_end > way.half_end
+               and shapely.LineString(other.pts).buffer(other.half_end).contains(shapely.LineString(way.pts))
+               for other in ways)
+
+
 def road_graph(roads: list[Road]):
     """Edges, ways, junctions and movements once every dead end is gone, and the directed edges that remain."""
     edges = _split_crossings(_edges(roads))
@@ -374,12 +390,12 @@ def road_graph(roads: list[Road]):
     where = {n: p for e in edges for n, p in ((e.a, e.pts[0]), (e.b, e.pts[-1]))}
     while True:
         arcs = _prune(edges, arcs)
-        ways, junction = _ways(edges, arcs)
-        cluster = _clusters(ways, junction, where)
+        ways, junction, widenings = _ways(edges, arcs)
+        cluster = _clusters(ways, junction, widenings, where)
         moves = _movements(edges, ways, cluster)
         fed = {m[1] for m in moves}
         leads = {m[0] for m in moves}
-        dead = [w for w in ways if not w.internal
+        dead = [w for w in ways if _on_top(w, ways) or not w.internal
                 and ((w.tail[0] != "edge" and w not in fed) or (w.head[0] != "edge" and w not in leads))]
         if not dead:
             return edges, ways, cluster, moves, arcs, where

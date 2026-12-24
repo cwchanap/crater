@@ -6,14 +6,17 @@ import numpy as np
 import shapely
 
 from common import APARTMENT, GLASS, HOUSE, OFFICE, PLAIN, SHOP, overture, plateau, polygons, primary_name, rng
-from shinjuku import (BAR_ALLEYS, EXTRA_TOWERS, HAND_MODELLED, KNOWN_LOOK, NIGHTLIFE, PASSAGE_HEADROOM,
-                      PLATEAU_CLAMP, PODIUM, REPAINT, SHRINE)
+from districts import (BAR_ALLEYS, EXTRA_TOWERS, HAND_MODELLED, KNOWN_HEIGHT, KNOWN_LOOK, NIGHTLIFE, PLATEAU_CLAMP,
+                       PODIUM, REPAINT)
+from districts.shinjuku import PASSAGE_HEADROOM, SHRINE
 from streets import DECK_TOP
 
 # Overture buildings with parts at least this tall (m) replace the PLATEAU footprints under them.
 TOWER = 55.0
 # In the bar alleys everything up to this height (m) is a small mixed-use house, not a lit-up shop block.
 BAR_HEIGHT = 11.5
+# A building of KNOWN_HEIGHT keeps its PLATEAU footprint if that covers this much of its mapped outline.
+SURVEYED = 0.4
 
 FLOOR_HEIGHT = {GLASS: 4.0, OFFICE: 3.6, APARTMENT: 3.0, SHOP: 3.4, HOUSE: 2.8, PLAIN: 4.0}
 TINTS = {
@@ -61,25 +64,83 @@ def _solid(geom, y0, y1, key, usage=None, name=None, look=None, floor=None, coll
             "floor": floor or FLOOR_HEIGHT[style], "name": name, "collide": collide and y0 == 0, "key": key}
 
 
+def _mapped_names():
+    """A function giving the name of the mapped building that covers most of a footprint, if more than half of it."""
+    named = [(shapely.make_valid(b["geom"]), primary_name(b)) for b in overture("building") if primary_name(b)]
+    tree = shapely.STRtree([geom for geom, _ in named])
+
+    def name_of(footprint) -> str | None:
+        shares = [(named[i][0].intersection(footprint).area, named[i][1])
+                  for i in tree.query(footprint, predicate="intersects")]
+        share, name = max(shares, default=(0.0, None))
+        return name if share > footprint.area / 2 else None
+
+    return name_of
+
+
+def _mapped_outline(point: tuple):
+    """The smallest mapped building around a point."""
+    at = shapely.Point(point)
+    return min((g for b in overture("building") if (g := shapely.make_valid(b["geom"])).contains(at)),
+               key=lambda g: g.area)
+
+
+def _clamped(footprint, height: float) -> list[tuple]:
+    """(polygon, height) pieces of a footprint: one, unless PLATEAU_CLAMP knows better than LOD1."""
+    for point, clamped, towers in PLATEAU_CLAMP:
+        if not footprint.contains(shapely.Point(point)):
+            continue
+        pieces = []
+        for where, top in towers:
+            outline = where if isinstance(where, shapely.Polygon) else _mapped_outline(where)
+            pieces += [(g, top) for g in polygons(footprint.intersection(outline), 30.0)]
+            footprint = footprint.difference(outline.buffer(0.05, join_style="mitre"))
+        return [(g, clamped) for g in polygons(footprint, 30.0)] + pieces
+    return [(footprint, height)]
+
+
 def _plateau_solids() -> list[dict]:
     alleys = shapely.union_all(BAR_ALLEYS)
+    name_of = _mapped_names()
     out = []
     for row in plateau():
-        for i, geom in enumerate(polygons(row["geom"], 9.0)):
-            height = row["height"] if row["height"] >= 2.5 else max(row["storeys"], 1) * 3.2
-            for point, clamped in PLATEAU_CLAMP:
-                if geom.area > 5000 and geom.contains(shapely.Point(point)):
-                    height = clamped
-            floor = None
-            if row["storeys"] > 1 and 2.6 <= height / row["storeys"] <= 5.0:
-                floor = round(height / row["storeys"], 2)
-            key = f"{row['id']}/{i}"
-            look = next(((style, tint) for point, radius, area, style, tint in REPAINT
-                         if geom.area < area and geom.distance(shapely.Point(point)) < radius), None)
-            if height <= BAR_HEIGHT and alleys.contains(geom.representative_point()):
-                look = (HOUSE, rng("bar", key).choice(TINTS[HOUSE]))
-            out.append(_solid(geom, 0, height, key, row["usage"], floor=floor, look=look))
+        for i, whole in enumerate(polygons(row["geom"], 9.0)):
+            measured = row["height"] if row["height"] >= 2.5 else max(row["storeys"], 1) * 3.2
+            pieces = _clamped(whole, measured)
+            for j, (geom, height) in enumerate(pieces):
+                floor = None
+                if row["storeys"] > 1 and 2.6 <= height / row["storeys"] <= 5.0:
+                    floor = round(height / row["storeys"], 2)
+                key = f"{row['id']}/{i}" if len(pieces) == 1 else f"{row['id']}/{i}/{j}"
+                look = next(((style, tint) for point, radius, area, style, tint in REPAINT
+                             if geom.area < area and geom.distance(shapely.Point(point)) < radius), None)
+                if height <= BAR_HEIGHT and alleys.contains(geom.representative_point()):
+                    look = (HOUSE, rng("bar", key).choice(TINTS[HOUSE]))
+                out.append(_solid(geom, 0, height, key, row["usage"], name_of(geom), look, floor))
     return out
+
+
+def _known_heights(solids: list[dict]) -> list[dict]:
+    """The buildings of KNOWN_HEIGHT at their heights, added from the map where PLATEAU has little or none of them."""
+    footprints = shapely.STRtree([s["geom"] for s in solids])
+    dropped, added = set(), []
+    for building in overture("building"):
+        name = primary_name(building)
+        if name not in KNOWN_HEIGHT:
+            continue
+        height = KNOWN_HEIGHT[name]
+        outline = shapely.make_valid(building["geom"])
+        near = [int(i) for i in footprints.query(outline, predicate="intersects")]
+        own = max((i for i in near if solids[i]["name"] == name), key=lambda i: solids[i]["geom"].area, default=None)
+        if own is not None and solids[own]["geom"].area >= SURVEYED * outline.area:
+            solids[own] = {**solids[own], "y1": float(height)}
+            continue
+        under = {i for i in near if solids[i]["geom"].intersection(outline).area > solids[i]["geom"].area / 2}
+        dropped |= under
+        beside = shapely.union_all([solids[i]["geom"] for i in near if i not in under])
+        rest = outline.difference(beside.buffer(0.1, join_style="mitre"))
+        added += [_solid(g, 0, height, f"{building['id']}/m{j}", name=name) for j, g in enumerate(polygons(rest, 30.0))]
+    return [s for i, s in enumerate(solids) if i not in dropped] + added
 
 
 def _tower_solids(building: dict, parts: list[dict], base: float) -> list[dict]:
@@ -122,7 +183,7 @@ def load_solids() -> tuple[list[dict], dict]:
     parts = {}
     for part in overture("building_part"):
         parts.setdefault(part["building_id"], []).append(part)
-    solids = _plateau_solids()
+    solids = _known_heights(_plateau_solids())
     footprints = shapely.STRtree([s["geom"] for s in solids])
     dropped, clipped = set(), {}
     towers, hand = [], {}
@@ -131,8 +192,9 @@ def load_solids() -> tuple[list[dict], dict]:
         hand["shrine"] = {"outline": solids[i]["geom"]}
     for building in overture("building"):
         name = primary_name(building)
-        own = parts.get(building["id"], [])
-        top = building["height"] or max((p["height"] or 0 for p in own), default=0)
+        # parts without heights say nothing about the shape, and the footprint does
+        own = [p for p in parts.get(building["id"], []) if p["height"]]
+        top = building["height"] or max((p["height"] for p in own), default=0)
         if not (name in EXTRA_TOWERS or name in HAND_MODELLED or (own and top >= TOWER)):
             continue
         outline = shapely.make_valid(building["geom"])

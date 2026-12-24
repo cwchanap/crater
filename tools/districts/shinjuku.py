@@ -1,10 +1,13 @@
-"""Everything that is particular to Shinjuku. Moving to another district means rewriting this file and area.py.
+"""Everything that is particular to Shinjuku.
 
 Coordinates are game metres (x east, z south). Boxes are (min_x, min_z, max_x, max_z).
 """
 import shapely
 
 from common import APARTMENT, GLASS, HOUSE, OFFICE, PLAIN
+
+ID, CODE, NAME, NAME_JA = "shinjuku", "SJ", "Shinjuku", "新宿"
+BOX = (-1130.0, -1000.0, 860.0, 800.0)
 
 # ---- names on the map
 
@@ -48,8 +51,6 @@ STATION_LANDMARKS = [
 
 # The Ichibangai arch spans `street` where it crosses the line `cut`, near x = `near_x`.
 GATE = {"street": "歌舞伎町一番街通り", "cut": ((-60, -428), (140, -428)), "near_x": 46.0, "sign": "歌舞伎町一番街"}
-# Name board on the long east-facing wall nearest to `near`.
-STATION_BOARD = {"text": "新宿駅 東口", "near": (62.0, -112.0)}
 # Hanazono Shrine (shrine.py) replaces the mapped hall that contains (x, z). `front` points from the hall to the
 # approach; the torii stands `torii` metres that way.
 SHRINE = {"x": 424.0, "z": -395.0, "front": (0.968, 0.25), "torii": 23.0}
@@ -73,8 +74,10 @@ HAND_HEIGHT = {"cocoon": 204.0, "docomo": 272.0}
 # Buildings that get an extra on the roof: the crown of white fins, the antennae.
 CROWNED = "東急歌舞伎町タワー"
 MASTED = "東京都庁舎 第一本庁舎"
-# PLATEAU LOD1 footprints that are still too tall: (point inside, corrected height).
-PLATEAU_CLAMP = [((64.0, 170.0), 26.0)]  # Busta Shinjuku terminal, extruded to the height of the tower beside it
+# PLATEAU footprints that LOD1 extrudes too high, a podium up to the top of what stands on it: (point inside, the
+# height of the rest, towers on it). A tower is (outline, height); the outline is a polygon, or a point for the
+# smallest mapped building around it.
+PLATEAU_CLAMP = [((64.0, 170.0), 26.0, [])]  # Busta Shinjuku terminal, extruded to the height of the tower beside it
 # Towers that have no parts but stand on a clamped footprint.
 EXTRA_TOWERS = ("JR新宿ミライナタワー",)
 # Low buildings in the shrine precinct: (point, radius, area below, style, tint). Sheds are vermilion, halls plaster.
@@ -96,6 +99,11 @@ KNOWN_LOOK = {
     "東急歌舞伎町タワー": (GLASS, (172, 198, 220)),
     "JR新宿ミライナタワー": (GLASS, (140, 162, 182)),
     "伊勢丹 新宿店本館": (OFFICE, (188, 178, 160)),
+}
+# Named buildings whose height (m) the data lacks or has wrong. One that PLATEAU does not know is added from the map.
+KNOWN_HEIGHT = {
+    "新宿オカダヤTFビル": 60.0,
+    "ハナミチ東京 歌舞伎町": 15.5,
 }
 # Districts where small commercial buildings are full of shops.
 NIGHTLIFE = [(-40, -700, 440, -395), (130, -330, 720, 60), (-290, -110, -130, 140), (-100, -400, -60, -280)]
@@ -242,8 +250,10 @@ STATION_WALKS = [
 
 # Words that only say where a branch is, dropped from shop names.
 PLACE_WORDS = "新宿|歌舞伎町|西新宿|東新宿|代々木|大久保|御苑|靖国通り"
-# Mapped as shops but a private person and an office, which no general pattern tells from one.
-NOT_SIGNS = ("蓬田", "Canadian Solar")
+# Mapped as shops but a private person, an office and a street, which no general pattern tells from one.
+NOT_SIGNS = ("蓬田", "Canadian Solar", "^新宿通り$")
+# shop signs at most, the stacks and boards included
+SIGNS = 4500
 # Where signs crowd the walls: (box, weight)
 HOT = [
     ((-20, -700, 330, -395), 3.0),  # Kabukicho
@@ -254,8 +264,24 @@ HOT = [
     ((-105, -400, -60, -285), 4.0),  # Omoide Yokocho
 ]
 # Streets whose buildings carry stacks of blade signs up to the roof, and the box they are limited to.
-SIGN_STREETS = ("歌舞伎町一番街通り", "歌舞伎町さくら通り", "区役所通り", "セントラルロード")
-SIGN_STREETS_BOX = (-20, -700, 330, -395)
+SIGN_STREETS = [(("歌舞伎町一番街通り", "歌舞伎町さくら通り", "区役所通り", "セントラルロード"), (-20, -700, 330, -395))]
+# Name boards, each on the long wall nearest to `near` that faces that way.
+STATION_BOARDS = [{"text": "新宿駅 東口", "near": (62.0, -112.0), "facing": (1.0, 0.0)}]
+
+# ---- the crowd
+
+# Where the signs do not tell how busy it is: (box, 0..1), later boxes win.
+BUSY = [
+    ((-20, -640, 180, -395), 0.95),  # Kabukicho's main streets
+    # the east side: the square before the exit and Shinjuku-dori
+    ((60, -190, 150, -80), 0.95),
+    ((120, -270, 260, -170), 0.9),
+    ((250, -200, 410, -90), 0.85),
+    # around the other exits and Yoyogi Station
+    ((-230, -150, -90, 80), 0.55),
+    ((-70, 120, 90, 270), 0.6),
+    ((40, 430, 150, 560), 0.4),
+]
 
 # ---- convenience stores (stores.py)
 

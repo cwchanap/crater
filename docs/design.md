@@ -7,34 +7,39 @@ no state library, no plugin system.
 
 ## Shape
 
-    data/raw (downloaded)  ->  tools/prepare.py (shapely)  ->  data/work/city.json
-                           ->  tools/build_world.py (Blender bpy)  ->  public/world/*   ->  src/ (Three.js, TypeScript, Vite)
+    data/raw (downloaded)  ->  tools/prepare.py (shapely)          ->  data/work/city.json, public/world/ (JSON, images)
+                           ->  tools/build_world.py (Blender bpy)  ->  data/work/ (models)
+                           ->  tools/compress.mjs (meshopt)        ->  public/world/ (models)
+                           ->  src/ (Three.js, TypeScript, Vite)
 
 `prepare.py` also plans the station under the streets (`tools/station.py` and the `station_*.py` beside it, to
 `station.json` and `data/work/station_mesh.json`), which `tools/build_station.py` turns into `station.glb`.
 
 `public/world/` is the only contract between the pipeline and the game. The game knows nothing about OSM or PLATEAU.
-`tools/build.sh` runs the whole pipeline, with `tools/test_scatter.py` and `tools/test_walks.py` before and `tools/check_world.py` at the end of it.
+`tools/build.sh` runs the whole pipeline, with its unit tests (`tools/test_*.py`) before and `tools/check_world.py` at
+the end of it.
 
-Moving to another district takes more than the bounding box:
+The city is one map, made to grow. Everything heavy (meshes, sign lettering, moving cars) is there only around
+the player, so the size of the map costs download space, not frame rate. To add a district:
 
-- `tools/area.py`: bounding box, origin, play bounds, PLATEAU wards and a current Overture release.
-- `tools/shinjuku.py`: everything else particular to the place: area names, landmarks and their spawn points, the
-  Ichibangai gate, station name board, shrine and Gyoen gate placement, building overrides (podium heights, clamps,
-  colours), nightlife boxes and bar alleys, the station passage and concourse, sign hot spots and streets with stacked
-  signs, and the places `check_world.py` walks to.
-- The hand-built models (`landmarks.py`, `shrine.py`, `monuments.py`), the calls to them in `prepare.py` and
-  `build_world.py`, the shrine hall that `buildings.py` swaps for one and the gate placement in `guide.py` (a sign
-  gantry facing north up its street, with the first spawn across the avenue) are Shinjuku's: remove or replace them.
-- Delete `data/raw`, so the downloads are made again for the new box, and re-run `tools/build.sh`.
+- `tools/area.py`: grow the bounding box and play bounds, add the PLATEAU wards it touches. Delete `data/raw`, so the
+  downloads are made again for the new box.
+- `tools/districts/`: one file per district with everything particular to the place: area names, landmarks and their
+  spawn points, building overrides (podium and tower heights, clamps, colours), nightlife boxes and alleys, how many
+  signs it gets, its sign hot spots, streets with stacked signs and names that are no shop's, how busy its streets are,
+  and the places `check_world.py` walks to. `tools/districts/__init__.py` joins them, and the pipeline reads the joined
+  lists. Shinjuku's also places its gate, shrine, park gate and station, whose models (`monuments.py`, `landmarks.py`,
+  `shrine.py`) `prepare.py` and `build_world.py` call by name.
+- `AT_LEAST` in `tools/check_world.py`: how much of everything the district has at least.
 
 Coordinates everywhere after `prepare.py`: metres, +X east, +Y up, -Z north, origin at Shinjuku Station
-(`ORIGIN` in `tools/area.py`). Play bounds about x -1130..860, z -1000..665.
+(`ORIGIN` in `tools/area.py`). Play bounds x -1130..860, z -1000..665, about 3.3 km2.
 
 Simplifications: the ground is flat (y = 0). The west exit's two-level streets are out of scope; the station halls
 under the ground are in, see [station.md](station.md). JR/Odakyu/Keio tracks become one elevated deck (top y = 6,
 underside 4.8) that the player walks beneath; this keeps east and west connected everywhere and matches how the real
-concourses sit under the tracks. Koshu-kaido passes under it too. Subway platforms and trains are not modelled.
+concourses sit under the tracks. Koshu-kaido passes under it too. With no cutting there is no bridge over one: a railway
+tunnel of up to 30 m, or one of a main road of up to 60 m, stays open. Subway platforms and trains are not modelled.
 
 ## Data
 
@@ -51,18 +56,20 @@ are kept with DVC, like the finished `public/world/` (see the README). A file th
 PLATEAU GeoPackages stay available, so they are not stored and `tools/fetch_plateau.py` downloads them.
 
 Rules:
-- Buildings come from PLATEAU. For Overture buildings that have height-bearing parts and are landmarks/towers
-  (about 60 m and up), use the Overture parts and drop the PLATEAU footprints they cover (>50%), because PLATEAU LOD1
+- Buildings come from PLATEAU. For Overture buildings that have height-bearing parts and are landmarks/towers (about
+  60 m and up), use the Overture parts and drop the PLATEAU footprints they cover (>50%), because PLATEAU LOD1
   extrudes a whole podium to tower height (e.g. Busta/JR Miraina Tower at 64,-170 north-up is 18,000 m2 at 134 m, and
-  Sumitomo Building's atrium). Keep a small, commented override table for footprints that are still wrong.
+  Sumitomo Building's atrium). A part without a height does not count. What is still wrong is listed in the district's
+  file: a named building whose height is missing or wrong (`KNOWN_HEIGHT`), added from the map where PLATEAU has
+  nothing, and a tower that LOD1 draws as wide as its podium, with its own outline (`PLATEAU_CLAMP`).
 - PLATEAU footprints mostly over the rail deck (platform roofs, station halls) sit ON the deck, no collision below.
 - In the bar alleys (Golden Gai, Omoide Yokocho) low buildings are style 5, small mixed-use, at their measured height.
 - Hanazono Shrine's main hall is not extruded: an original shrine model stands on its footprint.
 - Signs: only confident places (>= 0.75) of public-facing kinds: food, drink, shops, karaoke, arcades, cinemas, hotels,
   convenience stores, banks. Never people, clinics, lawyers/accountants, religious or adult businesses,
   offices, or things that are not shops (bare building names, smoking areas, ticket stands).
-- Buildings facing Kabukicho's main streets carry blade signs stacked from 4 m to near the roof. No sign may pass
-  into a building, and the same name does not repeat within 18 m. About 4,500 signs in all.
+- Buildings along the sign streets (Kabukicho's main streets) carry blade signs stacked from 4 m to near the roof. No
+  sign may pass into a building, and the same name does not repeat within 18 m. 4,500 signs in all.
 - Street labels use real street names only: mapped ways named after taxi ranks, station exits, bridges or passages
   are left out.
 - Relief (`tools/relief.py`) gives the painted walls depth: canopies, awnings and tiled eaves, balconies, fascias,
@@ -79,20 +86,28 @@ Rules:
 (convenience stores one can walk into) in [stores.md](stores.md). The ground has a hole over each open
 stairwell (its parapets are in `collision.json`), and a landmark below ground carries `"sheet"`.
 
-- `city.glb` — meshopt-compressed. Buildings merged into ~250 m chunks (node names `buildings_<i>_<j>`), material
-  `building`. Attributes: `TEXCOORD_0` = (metres along the wall, metres above ground), `COLOR_0` = facade tint,
-  `TEXCOORD_1` = (style + seed, floor height in m) where style is an int and seed is in [0, 0.99).
-  Styles: 0 roof, 1 glass office, 2 concrete/tile office, 3 apartments, 4 shop/entertainment, 5 house/small mixed,
-  6 plain (no windows: decks, plant rooms, monuments), 7 lit trim (bulbs, lanterns, billboard panels: glows in its
-  vertex colour, and `TEXCOORD_0.x` is the glow strength instead of a distance). No normals: the chunks are shaded
-  flat, and corners that share every attribute are welded. A face that looks down is drawn as a soffit with
-  downlights, except in style 0, which stays matte.
-  Ground and infrastructure nodes, one per material name: `sidewalk`, `road`, `marking`, `path`, `park`, `water`,
-  `rail_deck`, `rail_track`, `concourse` (floor under the station part of the deck). The ground is nearly level: road at
-  y = 0, paint 15 mm above it, everything beside the road 20 mm up behind its kerb; the rails stand 16 cm above the
-  deck. The depth buffer cannot tell such layers apart far away, so the game also gives them fixed polygon offsets.
-  The layers are cut from one drawing on a 1/16 m grid, so neighbours share their edges and every point inside the
-  bounds, stairwells apart, has ground under it. Triangle budget for the file ~1.2 M, size budget ~8 MB.
+- `tiles/<i>_<j>.glb` — the city cut into squares of 500 m (`i` counts east from `minX`, `j` south from `minZ`),
+  meshopt-compressed, all in the city's own coordinates. The game holds those around the player and drops the others.
+  Whatever lies across an edge belongs to the tile its middle is in. Buildings are merged into 250 m chunks for culling
+  (node names `buildings_<a>_<b>`), material `building`. Attributes: `TEXCOORD_0` = (metres along the wall, metres above
+  ground), `COLOR_0` = facade tint, `TEXCOORD_1` = (style + seed, floor height in m) where style is an int and seed is
+  in [0, 0.99). Styles: 0 roof, 1 glass office, 2 concrete/tile office, 3 apartments, 4 shop/entertainment, 5
+  house/small mixed, 6 plain (no windows: decks, plant rooms, monuments), 7 lit trim (bulbs, lanterns, billboard panels:
+  glows in its vertex colour, and `TEXCOORD_0.x` is the glow strength instead of a distance). No normals: the chunks are
+  shaded flat, and corners that share every attribute are welded, so the two sides of a thin sheet stand a little apart.
+  A face that looks down is drawn as a soffit with downlights, except in style 0, which stays matte.
+  Ground and infrastructure nodes, at most one per material name and tile: `sidewalk`, `road`, `marking`, `path`,
+  `park`, `water`, `rail_deck`, `rail_track` and `concourse` (floor under the station's part of the deck). The ground is
+  nearly level: road at y = 0, paint 15 mm above it, everything beside the road 20 mm up behind its kerb; the rails
+  stand 16 cm above the deck. The depth buffer cannot tell such layers apart far away, so the game also gives them fixed
+  polygon offsets. The layers are cut from one drawing on a 1/16 m grid, so neighbours share their edges, across tiles
+  too, and every point inside the bounds has ground under it, but for the stairwells and the stores, whose floor is in
+  `store.glb`. Budget for a tile: 1.2 MB and 220,000 triangles.
+- `skyline.glb` — what stands in for the tiles that are not loaded, always there: one node `skyline_<i>_<j>` per tile
+  with material `building` and the same attributes. Every building from about 18 m up as a plain prism with the walls,
+  tint, style, seed and floors it has in its tile, so that the windows stay where they are when one takes over from the
+  other; the towers made by hand, as they are. No ground: the game lays a plain square under a tile that is not there.
+  At most 1 MB.
 - `props.glb` — small instanced models modelled in Blender, one node each, origin at the base, facing +Z, vertex-coloured
   with plain materials; emissive parts use a material whose name starts with `glow_`: `tree_a` (zelkova), `tree_b`
   (ginkgo), `lamp`, `vending`, `signal`, `signal_ped`, `person_a` .. `person_d`, `car_*` (see Traffic). A node
@@ -113,15 +128,18 @@ stairwell (its parapets are in `collision.json`), and a landmark below ground ca
   the stores).
   Includes deck columns, gate posts and, at height 0.1, pond water (paths and bridges across it are cut out). Outer
   rings only. Nothing the player should walk under.
-- `glow.png` — 1024 px wide top-down night light map covering the bounds: warm street lamps, coloured light spilled from signs and
-  shopfronts, brightest in Kabukicho / Shinjuku-dori / the west exit camera shops. The game samples it by world xz to light ground, lower walls
-  and characters at night. This replaces hundreds of real lights.
-- `minimap.png` — 1024 px wide north-up map covering the bounds, dark theme, no text.
+- `glow.png` — top-down night light map covering the bounds at 0.5 px a metre: warm street lamps, coloured light spilled
+  from signs and shopfronts, brightest in Kabukicho, Shinjuku-dori and the west exit camera shops. The game samples it
+  by world xz to light ground, lower walls and characters at night. This replaces thousands of real lights.
+- `minimap.png` — north-up map covering the bounds at 0.5 px a metre, dark theme, no text, with a palette to keep it
+  small.
 - `world.json`:
 
       { "bounds": {minX,maxX,minZ,maxZ},
         "attribution": [string],
-        "landmarks": [{ "id","name","nameJa","x","z","spawn": [x,z,yawRadians],"height" }],
+        "tiles": { "size": 500, "names": ["<i>_<j>", ...] },                  // the files under tiles/
+        "districts": [{ "id","code","name","nameJa","box": [minX,minZ,maxX,maxZ] }],  // cover the bounds, north to south
+        "landmarks": [{ "id","district","name","nameJa","x","z","spawn": [x,z,yawRadians],"height" }],
         "streets": [{ "name","nameEn"?, "points":[x,z,...] }],              // for the "where am I" label
         "areas": [{ "name","nameJa","x","z","r" }],                           // Kabukicho, Nishi-Shinjuku, ...
         "signs": [{ "t": text, "x","y","z","nx","nz", "w","h", "v": 0|1, "c": 0..7 }],
@@ -129,9 +147,10 @@ stairwell (its parapets are in `collision.json`), and a landmark below ground ca
         "props": { "tree": [x,z,scale,...], "lamp": [x,z,yaw,...], "vending": [x,z,yaw,...],
                    "signal": [x,z,yaw,...], "signal_ped": [x,z,yaw,...] },
         "walks": [[x,z,x,z,...], ...],                                         // open-air lines pedestrians can follow
+        "busy": [0..1, ...],                                                   // how busy each walk is
         "traffic": { "lanes": [{ "p": [x,z,...], "v": m/s, "next": [lane, ...],
                                  "turn"?: -1|0|1, "group"?: g, "cross"?: [lane, ...], "yield"?: [lane, ...] }],
-                     "groups": [[offset s, phase 0|1], ...],
+                     "groups": [[start s, green s, cycle s], ...],
                      "signals": [g, ...], "pedSignals": [g, ...],
                      "crossings": [walk, from, to, g, ...] } }                 // see Traffic
 
@@ -147,16 +166,18 @@ along those lines.
 - A lane is a polyline in driving direction, one per painted lane, ending at the stop line. Where lanes meet, the way
   across (a *turn lane*, the only kind with `turn`: -1 left, 0 straight on, 1 right) is a lane of its own: one lane in,
   one `next`. Consecutive lanes share their end point.
-- `cross`: the turn lanes that would touch this one, so that only one of the two may be in use (symmetric; turn lanes
-  from the same approach lane are left out). `yield`: those of them that go first when both could (a right turn waits
-  for oncoming traffic, a small road for a big one); never circular.
+- `cross`: the turn lanes that would touch this one, also those of the junction next door, so that only one of the two
+  may be in use (symmetric; turn lanes from the same approach lane are left out). `yield`: those of them that go first
+  when both could (a right turn waits for oncoming traffic, a small road for a big one); never circular.
 - `group` on a lane that ends at a signal: the lights it obeys. A group is one direction of one junction, or all of
-  one pedestrian crossing: it is green, amber and red on a fixed city-wide cycle, shifted by `offset` seconds and by
-  half a cycle in phase 1. The state is a pure function of time (`src/lights.ts`, in TypeScript for the cars and
-  walkers and in GLSL for the lamps), so nothing is stored.
+  one pedestrian crossing: `[start, green, cycle]` turns green `start` seconds into every `cycle`, stays so for `green`
+  seconds, is amber for 3 s and then red. The state is a pure function of time (`src/lights.ts`, in TypeScript for the
+  cars and walkers and in GLSL for the lamps), so nothing is stored. The city runs on a cycle of 52 s, half for each
+  direction.
 - The pedestrian light of a crossing goes by the cars it stops: the green walking figure from 1 s after their red
   begins, flashing (2 a second) from 10 s before their green, the red standing figure from 2 s before it until then.
-- Cars stop short of the paint as people walk it, so a diagonal's stop lines lie further back.
+- Cars stop short of the paint as people walk it, so a diagonal's stop lines lie further back, and one that would lie on
+  another crosswalk is moved off it. A change in the number of lanes belongs to a junction only within 15 m of it.
 - A crosswalk is signalled if a signal is mapped within 30 m of it, or if it runs over a trunk or primary road with two
   lanes or more in a direction. A junction of streets is lit if a signal is mapped within 30 m, if both roads have two
   lanes or more in a direction, or if a signalled crosswalk is its own (less than 20 m of lane would be between them).
@@ -169,15 +190,14 @@ along those lines.
   the other side. The walk lines' crossings get theirs first (one post serves those that run side by side), then the
   painted crosswalks just past a stop line that still have none. There is none where there is no room (a median is
   painted as road), nor for a painted crosswalk whose cars do not all go by the same lights, nor where the far half of a
-  road has other lights than the near one and the near one's would not show (`tools/scatter.py`;
-  `tools/check_world.py` counts how many crossings of either kind have one facing each end).
+  road has other lights than the near one and the near one's would not show (`tools/scatter.py`; `tools/check_world.py`
+  counts how many crossings of either kind have one facing each end).
 - `crossings`: where a walk line runs over the road (see Walks): the walk's index, metres along it where the road starts
-  and ends, and the group of the cars it stops (-1: none, look before you cross), four numbers each. The mouths of small
-  streets are among them, though they have no lanes. Two lit stretches
-  of one walk with the same timing and only a median between them (under 12 m, straight on, 40 m in all at most) are
-  one, so that nobody is left standing on it (`tools/kerbs.py`).
-- Lanes only begin (no lane leads there) and end (`next` is empty) at the edge of the play area. The network is closed:
-  a car that leaves comes back in at another edge.
+  and ends, and the group of the cars it stops (-1: look before you cross, as there are no lights or the cars come by
+  two different ones), four numbers each. The mouths of small streets are among them, though they have no lanes. Two lit
+  stretches of one walk with the same timing and only a median between them (under 12 m, straight on, 40 m in all at
+  most) are one, so that nobody is left standing on it (`tools/kerbs.py`).
+- Lanes only begin (no lane leads there) and end (`next` is empty) at the edge of the play area.
 
 `props.glb` holds the vehicles: `car_taxi`, `car_sedan`, `car_kei`, `car_van`, `car_truck`, `car_bus`, each with a
 `_far` stand-in, facing +Z, origin on the ground at the centre of the body. `TEXCOORD_0.x` is a whole number: on
@@ -189,47 +209,70 @@ all of them) that does not show from behind. A vehicle signal's is at least a fe
 from 150 m and more, and fades out by about 320 m. A pedestrian signal's is for across the street: none within 9 m,
 where the figure reads by itself, gone by 140 m, and off in the dark half of a blink.
 
-In the game `traffic.ts` moves the whole city's fleet as plain numbers (car following, lights, giving way, stopping for
-the player and anyone on the road) and `vehicles.ts` draws what is in view. Pedestrians set off only on the walking
-figure, and only with time to get across before the cars have green; where there is no light they look first, and a car
-that has let people pass for a while gets its turn. Cars are solid to the player and stop for anyone in their way. No
-lane changes, parking or accidents.
+In the game `traffic.ts` moves the cars as plain numbers (car following, lights, giving way, stopping for the player and
+anyone on the road) and `vehicles.ts` draws what is in view. There are cars only on the lanes within about 700 m of the
+player, as many per kilometre everywhere: a lane that comes into that range is filled out of sight, one that leaves it
+is emptied, and a car that drives out of it is taken away, while others come in by the roads from outside. Pedestrians
+set off only on the walking figure, and only with time to get across before the cars have green; where there is no light
+they look first, and a car that has let people pass for a while gets its turn. Cars are solid to the player and stop for
+anyone in their way. No lane changes, parking or accidents.
 
 ## Walks
 
-**Pedestrians stand on the drawn road (the `road` ground of city.glb) only on a crossing**: a painted crosswalk, or the
+**Pedestrians stand on the drawn road (the `road` ground of the tiles) only on a crossing**: a painted crosswalk, or the
 mouth of a small street (not tertiary or up) that a pavement carries on across, about square to it and 10 m at most.
 `check_world.py` holds the walk lines to this, and `test/walkers.world.test.ts` the crowd.
 
-- `tools/walks.py` lays the lines: mapped footways, pedestrian streets and paths; a pavement beside the roads of class
-  tertiary and up; and one just off each edge of residential, living and unclassified streets, about 1 m out, less where
-  walls are close, none where there is no room. Nobody walks in such a street where neither side has any.
-  `scatter.py` then sets the lamps clear of the lines.
+- `tools/walks.py` lays the lines: mapped footways, pedestrian streets and paths, but for what goes upstairs for more
+  than 30 m (a shorter stretch is a bridge in a garden, drawn flat); a pavement beside the roads of class tertiary and
+  up; and one just off each edge of residential, living and unclassified streets, about 1 m out, less where walls are
+  close, none where there is no room. Nobody walks in such a street where neither side has any. Buildings are solid
+  across their courtyards, as in `collision.json`.
 - `tools/kerbs.py` joins the crosswalks to those, and moves what would run along the road to its kerb or cuts it, so no
   line begins or ends on the road; one that reaches a road without a crosswalk ends there. No crossing is longer than
-  40 m: nobody gets further within one red.
-- The paint of a crosswalk reaches the kerbs, over a median too. Its stripes lie along the road, or across the walk
-  where that runs too far from square to the road for stripes along it to stay apart.
+  40 m, as nobody gets further within one red, or turns a corner out on the road, where no one light speaks for all
+  the cars.
+- A line over a crosswalk goes on along the pavement it leads to, and shares it where another line has it already. One
+  that still comes to less than 20 m is left out, and nobody uses that crosswalk.
+- The paint of a crosswalk reaches the kerbs, over a median too, and two that meet at a corner each go on to the
+  pavement. Its stripes lie along the road, or across the walk where that runs too far from square to the road for
+  stripes along it to stay apart.
+- `tools/scatter.py` sets the lamps clear of the lines: along the kerbs, and beside the paths through the parks, just
+  beyond the edge of the path, on both sides where that is 8 m or more from the line. `check_world.py` wants a lamp
+  within 16 m of nine tenths of those paths.
 - In the game `roadSurface.ts` says whether a point is on the road, and `walkers.ts` neither puts nor pushes anyone
   there off a crossing. On one they keep to the paint, and they wait for it on the pavement. However they are shoved,
   they stay within 2 m of where their line has got them.
 
 ## Game (`src/`)
 
-One small module per concern, plain classes/functions, `main.ts` wires them: `world` (load), `scene` (model and
-materials), `facade` and `ground` (their shaders), `shading` (shared uniforms), `signs` (with `signLayout`), `boards`,
-`props`, `places` (the street and the station's floors: where one can be, see docs/station.md), `underground` (the station
-in the running game, drawn by `station` and `stationSigns`), `player`, `camera`, `collision`, `roadSurface`, `crowd`
-(draws the `walkers`), `vehicles` (draws the `traffic`, which runs on the `network`), `lights`, `sky` (day/night), `post`
-(bloom), `quality`, `input` (keyboard/mouse + touch), `hud` (with `plan`, the minimap below ground), `math`, and for the
-stores `stores` (with `storeRooms`), `shop` (with `goods`) and `shopPanel` (with `packs`).
+One small module per concern, plain classes/functions, `main.ts` wires them: `world` (load), `tiles` (which part of
+the city is there), `scene` (model and materials), `facade` and `ground` (their shaders), `shading` (shared uniforms),
+`signs` (with `signLayout`), `boards`, `props`, `places` (the street and the station's floors: where one can be, see
+docs/station.md), `underground` (the station in the running game, drawn by `station` and `stationSigns`), `player`,
+`camera`, `collision`, `roadSurface`, `crowd` (draws the `walkers`), `vehicles` (draws the `traffic`, which runs on
+the `network`), `lights`, `sky` (day/night), `post` (bloom), `quality`, `input` (keyboard/mouse + touch), `hud` (with
+`plan`, the minimap below ground, and `placesPanel`), `wayfinding` (which area, street and district one is in), `line`
+(the line with a stop for each district, on the Places panel and the travel board), `travel` (the dark
+between two places), `dom`, `task` and `math`, and for the stores `stores` (with `storeRooms`), `shop` (with `goods`) and
+`shopPanel` (with `packs`).
 
 - Third-person by default, first-person toggle. Walk, run, hop. Slides along walls. Camera never ends up inside a building.
   Within about 1.2 m of a wall, tilting down brings it closer instead of higher, so it stays near 3.1 m, under the
   canopies, awnings and eaves (which collision.json does not know).
+- Tiles within about 700 m are loaded, nearest first, and dropped beyond 900 m (450 and 650 m on phones), so the memory
+  in use does not grow with the map. While one walks, a new tile is handed to the GPU a mesh per frame; under the title
+  and on a trip as many as the frame has time for. What comes in while the city is hidden below ground is handed over
+  all the same, so that there is no wait on the way up. Sign lettering comes and goes with its tile.
+- Fast travel goes dark for a moment, under the name of the place, until what is around the new spot is there, but
+  for 12 s at most.
 - Night is the default mood; day is a toggle. Night: lit windows, shopfront glow at street level, neon signs, glow map, bloom.
-- Light crowd of instanced pedestrians on the walk lines.
-- HUD: area/street name (Japanese + English), round minimap with heading, landmark fast-travel menu, controls hint, attribution.
+- A crowd of instanced pedestrians on the walk lines, as dense as `busy` says: packed in Kabukicho and before the east
+  exit, a few people in the back streets.
+- HUD: district code and area number, area and street name (Japanese + English), round minimap with heading (landmarks
+  out of its reach show at its rim up to 1 km away), fast travel from a Places panel with a tab for each district (none
+  while there is only one), controls hint, attribution. One is in the area one is deepest inside, whichever district
+  lists it, and the code is that district's; whoever arrives at a landmark that is named like an area is in it.
 - Works on a laptop at 60 fps and on a phone with touch controls.
 - Served as static files from any relative path (`base: './'`), and has to run inside a sandboxed iframe with a strict
   CSP: no external requests at all, pointer lock may be refused (drag-to-look must always work), localStorage may throw.

@@ -2,13 +2,13 @@
  * Prepares a build for hosting as a Claude artifact, which does not serve .glb files to every viewer:
  * each model becomes a JSON file holding its base64 text (read back in src/world.ts).
  */
-import { readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 
 const out = 'dist-claude';
-const world = `${out}/world`;
-for (const name of readdirSync(world).filter((n) => n.endsWith('.glb'))) {
-  writeFileSync(`${world}/${name}.json`, JSON.stringify([readFileSync(`${world}/${name}`, 'base64')]));
-  rmSync(`${world}/${name}`);
+const all = () => readdirSync(out, { recursive: true }).map((name) => `${out}/${name}`);
+for (const path of all().filter((p) => p.endsWith('.glb'))) {
+  writeFileSync(`${path}.json`, JSON.stringify([readFileSync(path, 'base64')]));
+  rmSync(path);
 }
 
 const SUMMARY =
@@ -17,3 +17,13 @@ const SUMMARY =
   'Low-poly third-person or first-person city explorer that runs in the browser.';
 const page = readFileSync(`${out}/index.html`, 'utf8');
 writeFileSync(`${out}/index.html`, page.replace('</title>', `</title>\n    <meta name="claude:search" content="${SUMMARY}">`));
+
+// what the page of an artifact may hold
+const sizes = all()
+  .map((path) => statSync(path))
+  .filter((stat) => stat.isFile())
+  .map((stat) => stat.size);
+const total = sizes.reduce((sum, size) => sum + size, 0);
+const held = `${sizes.length} files, ${(total / 1e6).toFixed(1)} MB`;
+if (sizes.length > 256 || total > 64e6) throw new Error(`${out}/ is too big for an artifact: ${held} (at most 256 files and 64 MB)`);
+console.log(`${out}/: ${held}`);

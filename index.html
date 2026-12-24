@@ -18,7 +18,7 @@
     <div id="hud" hidden>
       <section id="plate" aria-label="Where you are">
         <div class="board">
-          <span class="badge" aria-hidden="true">SJ<b id="area-number">01</b></span>
+          <span class="badge" aria-hidden="true"><span id="area-code">SJ</span><b id="area-number">01</b></span>
           <p class="names"><span id="area-ja" lang="ja">新宿</span><span id="area-en">Shinjuku</span></p>
         </div>
         <p id="street" hidden><span id="street-ja" lang="ja"></span><span id="street-en"></span></p>
@@ -87,6 +87,13 @@
         </footer>
       </div>
     </dialog>
+    <div id="travel" role="status" hidden>
+      <div class="sign">
+        <p id="travel-ja" lang="ja"></p>
+        <p id="travel-en"></p>
+        <div class="route" id="travel-line" aria-hidden="true"></div>
+      </div>
+    </div>
 
     <dialog id="places" aria-labelledby="places-title">
       <div class="sheet">
@@ -94,8 +101,9 @@
           <h2 id="places-title"><span lang="ja">行き先</span> Places</h2>
           <button id="places-close" type="button" aria-label="Close">✕</button>
         </header>
-        <div class="body">
-          <canvas id="overview" role="img" aria-label="Map of the walkable area"></canvas>
+        <div class="route" id="districts" role="tablist" aria-label="Parts of the city"></div>
+        <div class="body" id="district-panel" role="tabpanel">
+          <canvas id="overview" role="img"></canvas>
           <ol id="place-list"></ol>
         </div>
         <footer id="attribution"></footer>

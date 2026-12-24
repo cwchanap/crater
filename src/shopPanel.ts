@@ -2,8 +2,9 @@
  * The screens of a convenience store: the prompt for what is in front of you, the purse, and the dialog that shows a
  * shelf, the till, the cash machine or the bag. The shopping itself is shop.ts.
  */
+import { element, make } from './dom';
 import { SHELVES, type Good } from './goods';
-import { element, onPress } from './hud';
+import { onPress } from './input';
 import { packSvg } from './packs';
 import { count, GOODS, WITHDRAWAL, type Items, type Shop } from './shop';
 import type { StoreSpot } from './world';
@@ -11,18 +12,7 @@ import type { StoreSpot } from './world';
 /** m s the line about the basket stays up. */
 const TOLD = 3500;
 
-function make<K extends keyof HTMLElementTagNameMap>(
-  tag: K,
-  attributes: Record<string, string> = {},
-  ...children: (Node | string)[]
-): HTMLElementTagNameMap[K] {
-  const node = document.createElement(tag);
-  for (const [name, value] of Object.entries(attributes)) node.setAttribute(name, value);
-  node.append(...children);
-  return node;
-}
-
-const ja = <K extends 'span' | 'b' | 'p' = 'span'>(text: string, tag?: K) => make(tag ?? ('span' as K), { lang: 'ja' }, text);
+const ja = (text: string, tag: 'span' | 'b' | 'p' = 'span') => make(tag, { lang: 'ja' }, text);
 const yen = (amount: number): string => `¥${amount.toLocaleString('en-US')}`;
 const shelfOf = (id: string) => SHELVES.find((shelf) => shelf.id === id)!;
 
@@ -187,9 +177,9 @@ export class ShopPanel {
   /** Products on a shelf rail: each to take, and once it is in the basket to put back. */
   private goods(id: string): { list: HTMLElement; first: HTMLElement; draw(): void } {
     const tiles = shelfOf(id).goods.map((good) => {
-      const tag = make('span', { class: 'tag' }, ja(good.ja, 'b'), make('small', {}, good.en), make('i', {}, yen(good.price)));
-      const take = make('button', { type: 'button', class: 'take' }, picture(good), tag);
-      const back = make('button', { type: 'button', class: 'back' });
+      const tag = make('span', { className: 'tag' }, ja(good.ja, 'b'), make('small', {}, good.en), make('i', {}, yen(good.price)));
+      const take = make('button', { type: 'button', className: 'take' }, picture(good), tag);
+      const back = make('button', { type: 'button', className: 'back' });
       take.addEventListener('click', () => {
         this.shop.take(good.id);
         this.redraw();
@@ -203,7 +193,7 @@ export class ShopPanel {
       return { good, take, back, item: make('li', {}, take, back) };
     });
     return {
-      list: make('ul', { class: 'goods' }, ...tiles.map((tile) => tile.item)),
+      list: make('ul', { className: 'goods' }, ...tiles.map((tile) => tile.item)),
       first: tiles[0].take,
       draw: () => {
         for (const { good, back } of tiles) {
@@ -236,13 +226,13 @@ export class ShopPanel {
     this.title('お会計', 'Till');
     const counter = this.goods('counter');
     counter.list.classList.add('counter');
-    const lines = make('ul', { class: 'lines' });
+    const lines = make('ul', { className: 'lines' });
     const total = make('span');
     const purse = make('span');
     const sums = make(
       'div',
-      { class: 'sums' },
-      make('div', { class: 'total' }, make('span', {}, ja('合計'), ' Total'), total),
+      { className: 'sums' },
+      make('div', { className: 'total' }, make('span', {}, ja('合計'), ' Total'), total),
       make('div', {}, make('span', {}, ja('お財布'), ' In your purse'), purse),
     );
     this.scroll.append(counter.list, lines, sums);
@@ -268,9 +258,9 @@ export class ShopPanel {
   }
 
   private thanks(): void {
-    const left = make('p', { class: 'change' }, ja('お財布の残り'), ' Left in your purse', make('strong', {}, yen(this.shop.purse)));
+    const left = make('p', { className: 'change' }, ja('お財布の残り'), ' Left in your purse', make('strong', {}, yen(this.shop.purse)));
     const bagged = make('p', {}, 'Thank you. Your shopping is in your bag.');
-    this.scroll.replaceChildren(make('div', { class: 'note' }, ja('ありがとうございました。', 'p'), bagged, left));
+    this.scroll.replaceChildren(make('div', { className: 'note' }, ja('ありがとうございました。', 'p'), bagged, left));
     this.note.replaceChildren(ja('お支払いが済みました。'), ' Paid.');
     this.redraw = () => {};
     this.close('Back to the shop').focus();
@@ -279,7 +269,7 @@ export class ShopPanel {
   private atm(): HTMLElement {
     this.title('ATM', 'Cash machine');
     const about = make('p', {}, `Take out ${yen(WITHDRAWAL)} whenever you run short.`);
-    this.scroll.append(make('div', { class: 'note' }, ja('お引き出しができます。', 'p'), about));
+    this.scroll.append(make('div', { className: 'note' }, ja('お引き出しができます。', 'p'), about));
     const money = make('strong');
     this.note.replaceChildren(ja('お財布'), ' Purse', money);
     this.redraw = () => say(money, yen(this.shop.purse));
@@ -294,8 +284,8 @@ export class ShopPanel {
     this.title('レジ袋', 'Your bag');
     this.scroll.append(
       this.shop.bag.size
-        ? make('ul', { class: 'lines' }, ...rows(this.shop.bag, false))
-        : make('div', { class: 'note' }, ja('まだ何も入っていません。', 'p'), make('p', {}, 'Nothing in it yet.')),
+        ? make('ul', { className: 'lines' }, ...rows(this.shop.bag, false))
+        : make('div', { className: 'note' }, ja('まだ何も入っていません。', 'p'), make('p', {}, 'Nothing in it yet.')),
     );
     this.note.replaceChildren(ja('お財布'), ' Purse', make('strong', {}, yen(this.shop.purse)));
     this.redraw = () => {};

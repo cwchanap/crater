@@ -28,7 +28,7 @@ kept at least 0.4 m below the street, except over stairwells.
 
 ## Exits
 
-`tools/shinjuku.py` lists the exits by hand (name, position of the top landing, open or closed). An exit is open when its
+`tools/districts/shinjuku.py` lists the exits by hand (name, position of the top landing, open or closed). An exit is open when its
 top lands on pavement in the game; one that would come up inside a building is closed with a shutter at its foot, except
 the JR East Exit and the Central East Exit, whose way out is cut through the ground floor of Lumine Est like the
 station passage. Each open exit makes a hole in the ground layers, a 1.05 m parapet round three sides of it (solid in
@@ -38,7 +38,7 @@ out (`STATION_OPEN`).
 
 ## Contract: `public/world/station.glb`
 
-Meshopt-compressed like `city.glb`, positions only (the shaders work from world position). One mesh per material and
+Meshopt-compressed like the tiles, positions only (the shaders work from world position). One mesh per material and
 100 m tile, named `<material>_<i>_<j>`; the material name says what it is:
 
 `station_floor`, `station_steps`, `station_ceiling`, `station_wall`, `station_pillar`, `station_shopfront` (doors and

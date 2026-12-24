@@ -12,12 +12,12 @@ import shapely
 from common import APARTMENT, GLASS, HOUSE, LIT, OFFICE, PLAIN, ROOF, SHOP, rng
 from landmarks import snap, uv1
 from meshes import Mesh, linear
-from shinjuku import BAR_ALLEYS, HOT, NIGHTLIFE
+from districts import BAR_ALLEYS, HOT, NIGHTLIFE
 from stores import SIGN_HEIGHT, SIGN_Y
 from streets import DECK_TOP, DECK_UNDER
 
 THIN = 0.12
-# a thin detail stands this far off its backing: compress.mjs rounds positions to steps of up to 2 cm
+# a thin detail stands this far off its backing: compress.mjs rounds positions to steps of up to 3.1 cm
 PROUD = 0.035
 # the camera takes a face that looks down between these heights for a low ceiling (addCover in src/scene.ts)
 CEILING = (3.96, 5.54)

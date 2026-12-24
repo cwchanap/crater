@@ -6,29 +6,38 @@ import numpy as np
 import shapely
 from shapely.ops import substring
 
-from common import bounds_box, lines, primary_name
+from common import bounds_box, lines, primary_name, rounded_line
 from kerbs import Kerbs
 from roadgraph import at, heading, left_of, lengths
 from streets import MAJOR, Road, segments
 
 CLEARANCE = 0.45
+# the ways that are for people on foot
+FOOT = ("footway", "pedestrian", "path")
 MIN_LENGTH = 20.0
+# a stretch upstairs no longer than this is a bridge over a pond or a stream, and drawn on the ground like the rest
+BRIDGE = 30.0
 # streets without a pavement of their own: people keep to their sides, this far off the edge, closer beside a wall
 SMALL = ("residential", "living_street", "unclassified")
 BESIDE = (1.0, 0.65, 0.45)
 # how far off the end of a crosswalk the line it leads to may be
 STITCH = 7.0
-# a piece shorter than this leads nowhere much: a crosswalk is tied to it only if there is nothing else
+# a piece shorter than this leads nowhere much: a crosswalk is tied to it and goes on along it only if there is nothing
+# else
 STUB = 8.0
 
 
 def _feet() -> list:
     feet = []
-    for row, line in segments("road", ("footway", "pedestrian", "path")):
+    for row, line in segments("road", FOOT):
         inside_station = "駅;" in (primary_name(row) or "")  # platforms and concourses, mapped as footways
-        upstairs = any(r["value"] > 0 for r in row.get("level_rules") or [])
-        if not inside_station and not upstairs and row["subclass"] != "crosswalk":
-            feet.append(line)
+        if inside_station or row["subclass"] == "crosswalk":
+            continue
+        # a way may go upstairs for only part of its length
+        up = [substring(row["geom"], *(r["between"] or (0.0, 1.0)), normalized=True)
+              for r in row.get("level_rules") or [] if r["value"] > 0]
+        up = [part for part in up if part.length > BRIDGE]
+        feet += lines(line.difference(shapely.union_all(up).buffer(0.1))) if up else [line]
     return feet
 
 
@@ -43,7 +52,7 @@ def _sides(roads: list[Road], blocked) -> list:
         along = lengths(chain)
         stations = np.unique(np.concatenate((np.arange(0, along[-1], 1.0), along)))
         centre = at(chain, stations)
-        normal = np.array([left_of(heading(chain, s)) for s in stations])
+        normal = left_of(heading(chain, stations))
         half = np.array([small[i].half for i in tree.nearest(shapely.points(centre))])
         for side in (1, -1):
             pavement = np.full_like(centre, np.nan)
@@ -118,7 +127,7 @@ def _join(parts: list, turners: int = 0) -> list:
     """Chain lines end to end, always continuing with the straightest neighbour.
 
     The first `turners` of them are chained first, and may turn a corner into whatever they meet: people who cross a
-    road walk on along the pavement."""
+    road walk on along the pavement, and share it where another line has it already."""
     coords = [np.asarray(p.coords) for p in parts]
     key = lambda p: (round(float(p[0])), round(float(p[1])))
     ends = defaultdict(list)
@@ -138,20 +147,25 @@ def _join(parts: list, turners: int = 0) -> list:
     def extend(chain, last):
         while True:
             tail, heading = chain[-1], chain[-1] - chain[-2]
-            best, best_cos = None, -0.5 if last < turners else 0.0
+            turns = last < turners
+            best, best_rank = None, ()
             for i, at_end in beside(tail):
-                if used[i]:
+                stub = i >= turners and parts[i].length < STUB
+                if used[i] and (not turns or stub or i < turners):
                     continue
                 c = coords[i][::-1] if at_end else coords[i]
                 step = c[1] - c[0]
                 cos = float(heading @ step) / (np.linalg.norm(heading) * np.linalg.norm(step) + 1e-9)
-                if cos > best_cos:
-                    best, best_cos = (i, c), cos
+                rank = (not (turns and stub), not used[i], cos)
+                if cos > (-0.5 if turns else 0.0) and rank > best_rank:
+                    best, best_rank = (i, c), rank
             if best is None:
                 return chain, last
             last = best[0]
-            used[last] = True
             chain += list(best[1][1:])
+            if used[last]:
+                return chain, last
+            used[last] = True
 
     chains = []
     for i in sorted(range(len(coords)), key=lambda i: (i >= turners, -parts[i].length)):
@@ -169,13 +183,15 @@ def build_walks(roads: list[Road], obstacles: list, road) -> list[list[float]]:
     but where they cross it."""
     blocked = [shapely.buffer(o, CLEARANCE, quad_segs=2) for o in obstacles]
     tree = shapely.STRtree(blocked)
-    inside = bounds_box(-3.0)
+    inside = bounds_box(-3.0).bounds
 
     def clear(line, shortest=1.0) -> list:
         hits = tree.query(line, predicate="intersects")
         if len(hits):
             line = line.difference(shapely.union_all([blocked[i] for i in hits]))
-        return [p for p in lines(line.intersection(inside)) if p.length > shortest]
+        # clipped: an intersection would also split a line where it crosses itself, as at the end of a crosswalk that
+        # is tied to a pavement just behind it
+        return [p for p in lines(shapely.clip_by_rect(line, *inside)) if p.length > shortest]
 
     kerbs = Kerbs(road, roads, shapely.union_all(blocked))
     pieces = [q for line in _sources(roads, kerbs.blocked) for p in clear(line) for r in kerbs.off_crosswalks(p)
@@ -190,5 +206,5 @@ def build_walks(roads: list[Road], obstacles: list, road) -> list[list[float]]:
         for part in clear(line):
             for walk in kerbs.cut(part):
                 if walk.length >= MIN_LENGTH:
-                    out.append(np.round(walk.coords, 1).ravel().tolist())
+                    out.append(rounded_line(walk.coords))
     return out

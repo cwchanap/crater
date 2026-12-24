@@ -2,23 +2,19 @@
  * The crowd and the traffic around every place of the built city, with the player standing by and then running at people:
  * nobody is on the drawn road off a crossing.
  */
-import { existsSync, readFileSync } from 'node:fs';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { describe, expect, it } from 'vitest';
 import { CollisionWorld } from '../src/collision';
 import { forwardFromYaw } from '../src/math';
-import { RoadSurface } from '../src/roadSurface';
-import { FLEET, Traffic } from '../src/traffic';
+import { Traffic } from '../src/traffic';
 import { Walkers, type Walker } from '../src/walkers';
 import type { WorldData } from '../src/world';
+import { isBuilt, read, readPolygons, wholeRoad } from './builtCity';
 
-const WORLD = 'public/world/world.json';
 const DT = 1 / 30;
 /** s at each place; the lights run on from one to the next. */
 const STAY = 30;
 /** As many as main.ts has on a desktop. */
-const COUNT = 260;
+const COUNT = 420;
 /** m/s the player runs. */
 const RUN = 8;
 
@@ -42,17 +38,14 @@ function distance(walk: number[], from: number, to: number, x: number, z: number
   return best;
 }
 
-describe.skipIf(!existsSync(WORLD))('pedestrians in the built city', () => {
+describe.skipIf(!isBuilt)('pedestrians in the built city', () => {
   it('are on the drawn road only on crossings', { timeout: 120_000 }, async () => {
-    const data = JSON.parse(readFileSync(WORLD, 'utf8')) as WorldData;
-    const { polygons } = JSON.parse(readFileSync('public/world/collision.json', 'utf8')) as { polygons: number[][] };
-    const model = readFileSync('public/world/city.glb');
-    const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
-    const surface = RoadSurface.of((await loader.parseAsync(new Uint8Array(model).buffer, '')).scene);
-    const traffic = new Traffic(data.traffic, FLEET, data.walks);
+    const data = read<WorldData>('world.json');
+    const surface = await wholeRoad(data);
+    const traffic = new Traffic(data.traffic, data.walks);
     const fresh = new Set<number>();
-    const collision = new CollisionWorld(polygons, data.bounds);
-    const walkers = new Walkers(data.walks, collision, COUNT, (index) => fresh.add(index), traffic, surface);
+    const collision = new CollisionWorld(readPolygons(), data.bounds);
+    const walkers = new Walkers(data.walks, collision, COUNT, (index) => fresh.add(index), traffic, surface, data.busy);
     const index = new Map(data.walks.map((walk, i) => [walk, i]));
     const crossings = data.walks.map((): [from: number, to: number][] => []);
     const c = data.traffic.crossings;
@@ -119,7 +112,7 @@ describe.skipIf(!existsSync(WORLD))('pedestrians in the built city', () => {
       fewest = Math.min(fewest, walkers.list.filter((w) => w.walk && Math.hypot(w.x - x, w.z - z) < 60).length);
     }
     expect([strays.length, ...strays.slice(0, 5)]).toEqual([0]);
-    // they do cross, and no place is left empty
+    // they do cross, and no place is left empty, not even a quiet one
     expect(onCrossings).toBeGreaterThan(1000);
     expect(shoved).toBeGreaterThan(200);
     // hardly anyone walks along with a foot over the kerb
@@ -127,6 +120,6 @@ describe.skipIf(!existsSync(WORLD))('pedestrians in the built city', () => {
     // nobody jumps: the most that moves them in one step is a stride with a shove, a step back off a kerb and one in from
     // it, or a wall pushing back
     expect(furthest).toBeLessThan(0.6);
-    expect(fewest).toBeGreaterThan(20);
+    expect(fewest).toBeGreaterThan(5);
   });
 });

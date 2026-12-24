@@ -1,7 +1,7 @@
 /**
  * A tiny stand-in for public/world/ (the contract in docs/design.md), for machines that have not fetched the real
- * one, such as CI: flat ground, a few box buildings to walk into, a convenience store in one, a small station, four
- * places, a street with cars and lights, and one of most other things.
+ * one, such as CI: a strip of four tiles of flat ground with a few box buildings to walk into, a convenience store in
+ * one, their skyline, a small station, five places, a street with cars and lights, and one of most other things.
  */
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { toWorld } from '../src/storeRooms';
@@ -142,17 +142,25 @@ function glb(parts: Part[]): Buffer {
 // no test looks at the two images' pixels: one dark 1 x 1 PNG serves as both
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGOQUzECAADYAHVwMpUoAAAAAElFTkSuQmCC', 'base64');
 
-const BOUNDS = { minX: -80, maxX: 80, minZ: -80, maxZ: 80 };
+// long enough for the far end to be out of range of the near one
+const BOUNDS = { minX: -80, maxX: 80, minZ: -80, maxZ: 1920 };
+const TILE = 500;
 /** The street that the lanes run on, from kerb to kerb. All the rest of the ground is pavement. */
 const STREET = { north: 53, south: 66 };
-/** Footprints and heights: a long shop building north of the start, a side block and a tower. */
-const BUILDINGS: [Rect, height: number][] = [
-  [[-24, -24, 24, -12], 12],
-  [[-42, -5, -30, 20], 8],
-  [[40, 30, 55, 50], 95],
+type Building = [Rect, height: number];
+/** A long shop building north of the start, with the store in it. */
+const SHOPS: Building = [[-24, -24, 24, -12], 12];
+/** Footprints and heights, tile by tile: first the shops, a side block and a tower. */
+const BUILDINGS: Building[][] = [
+  [SHOPS, [[-42, -5, -30, 20], 8], [[40, 30, 55, 50], 95]],
+  [[[20, 600, 50, 640], 10]],
+  [[[-50, 1100, -20, 1150], 14]],
+  [[[-24, 1760, 24, 1780], 30]],
 ];
+/** What is tall enough to be in the skyline. */
+const SKYLINE = 18;
 
-/** The store cut into the long shop building, facing the street. */
+/** The store cut into the shops, facing the street. */
 const STORE: StoresData = {
   size: [7, 8, 2.9],
   door: [1, 2.6],
@@ -186,6 +194,11 @@ const FRONT: Rect[] = [
 ];
 /** The shopfront is this high. */
 const FRONT_HEIGHT = 3.1;
+/** The x of the store's side walls. */
+const storeSides = (): [left: number, right: number] => {
+  const [{ x }] = STORE.sites;
+  return [x - STORE.size[0] / 2, x + STORE.size[0] / 2];
+};
 const PACKS: Vec[] = [
   [0.55, 0.06, 0.04],
   [0.8, 0.45, 0.02],
@@ -199,54 +212,75 @@ const GREY: Vec = [0.3, 0.3, 0.32];
 const SKIN: Vec = [0.5, 0.35, 0.25];
 const GREEN: Vec = [0.08, 0.2, 0.06];
 
-function city(): Buffer {
-  const ground = (name: string, ...rects: Rect[]): Part =>
-    part(name, name, (s) => {
-      for (const [x0, z0, x1, z1] of rects) {
-        const corners: Vec[] = [
-          [x0, 0, z1],
-          [x1, 0, z1],
-          [x1, 0, z0],
-          [x0, 0, z0],
-        ];
-        quad(s, corners, [0, 1, 0], GREY);
-      }
-    });
-  const buildings = part('buildings_0_0', 'building', (s) => {
+/** A chunk of buildings: style + seed, floor height: shops below towers of glass offices. */
+const buildings = (name: string, list: Building[]): Part =>
+  part(name, 'building', (s) => {
     const tint: Vec = [0.35, 0.3, 0.28];
-    // style + seed, floor height: shops below a tower of glass offices
-    BUILDINGS.forEach(([rect, height], n) => box(s, rect, 0, height, tint, undefined, [height > 30 ? 1.3 : 4.3, 3.5], n === 0));
-    // the south wall of the first is open over the shopfront
-    const [[x0, , x1, z], height] = BUILDINGS[0];
-    const [{ x: middle }] = STORE.sites;
-    const piece = (a: number, b: number, from: number): void => {
-      const corners: Vec[] = [
-        [a, from, z],
-        [b, from, z],
-        [b, height, z],
-        [a, height, z],
-      ];
-      quad(s, corners, [0, 0, 1], tint, [a - x0, from, b - x0, from, b - x0, height, a - x0, height], [4.3, 3.5]);
-    };
-    piece(x0, middle - STORE.size[0] / 2, 0);
-    piece(middle - STORE.size[0] / 2, middle + STORE.size[0] / 2, FRONT_HEIGHT);
-    piece(middle + STORE.size[0] / 2, x1, 0);
+    for (const building of list) {
+      const [rect, height] = building;
+      const look = [height > 30 ? 1.3 : 4.3, 3.5];
+      box(s, rect, 0, height, tint, undefined, look, building === SHOPS);
+      if (building !== SHOPS) continue;
+      // their south wall is open over the shopfront
+      const [x0, , x1, z] = rect;
+      const piece = (a: number, b: number, from: number): void => {
+        const corners: Vec[] = [
+          [a, from, z],
+          [b, from, z],
+          [b, height, z],
+          [a, height, z],
+        ];
+        quad(s, corners, [0, 0, 1], tint, [a - x0, from, b - x0, from, b - x0, height, a - x0, height], look);
+      };
+      const [left, right] = storeSides();
+      piece(x0, left, 0);
+      piece(left, right, FRONT_HEIGHT);
+      piece(right, x1, 0);
+    }
   });
-  const { minX, maxX, minZ, maxZ } = BOUNDS;
+
+const ground = (name: string, ...rects: Rect[]): Part =>
+  part(name, name, (s) => {
+    for (const [x0, z0, x1, z1] of rects) {
+      const corners: Vec[] = [
+        [x0, 0, z1],
+        [x1, 0, z1],
+        [x1, 0, z0],
+        [x0, 0, z0],
+      ];
+      quad(s, corners, [0, 1, 0], GREY);
+    }
+  });
+
+function tile(j: number): Buffer {
+  const { minX, maxX } = BOUNDS;
+  const from = BOUNDS.minZ + j * TILE;
+  const to = Math.min(from + TILE, BOUNDS.maxZ);
+  const shops = buildings(`buildings_0_${j}`, BUILDINGS[j]);
+  if (j > 0) return glb([shops, ground('sidewalk', [minX, from, maxX, to])]);
   // open over the station's stairwell
   const [x0, z0, , , x1, z1] = station.holes[0];
   return glb([
-    buildings,
+    shops,
     ground('road', [minX, STREET.north, maxX, STREET.south]),
     ground(
       'sidewalk',
-      [minX, minZ, maxX, z0],
+      [minX, from, maxX, z0],
       [minX, z0, x0, z1],
       [x1, z0, maxX, z1],
       [minX, z1, maxX, STREET.north],
-      [minX, STREET.south, maxX, maxZ],
+      [minX, STREET.south, maxX, to],
     ),
   ]);
+}
+
+function skyline(): Buffer {
+  return glb(
+    BUILDINGS.flatMap((list, j) => {
+      const tall = list.filter(([, height]) => height >= SKYLINE);
+      return tall.length ? [buildings(`skyline_0_${j}`, tall)] : [];
+    }),
+  );
 }
 
 function props(): Buffer {
@@ -415,7 +449,7 @@ function store(): Buffer {
 /** collision.json's share of the store: the front beside the door and the fittings, as footprints in the world. */
 function storeFootprints(): number[][] {
   const [site] = STORE.sites;
-  return [...FRONT.map((rect) => [rect, BUILDINGS[0][1]] as const), ...FITTINGS].map(([[x0, z0, x1, z1], height]) => [
+  return [...FRONT.map((rect) => [rect, SHOPS[1]] as const), ...FITTINGS].map(([[x0, z0, x1, z1], height]) => [
     height,
     ...[
       [x0, z0],
@@ -426,15 +460,15 @@ function storeFootprints(): number[][] {
   ]);
 }
 
-/** The buildings' footprints, the first with the store's room cut out of its south side. */
+/** The buildings' footprints, the shops with the store's room cut out of their south side. */
 function footprints(): number[][] {
-  const rects = BUILDINGS.map(([[x0, z0, x1, z1], height]) => [height, x0, z0, x1, z0, x1, z1, x0, z1]);
-  const [[x0, z0, x1, z1], height] = BUILDINGS[0];
-  const [{ x }] = STORE.sites;
-  const [width, depth] = STORE.size;
-  const [left, right, back] = [x - width / 2, x + width / 2, z1 - depth];
-  rects[0] = [height, x0, z0, x1, z0, x1, z1, right, z1, right, back, left, back, left, z1, x0, z1];
-  return rects;
+  const [left, right] = storeSides();
+  return BUILDINGS.flat().map((building) => {
+    const [[x0, z0, x1, z1], height] = building;
+    const back = z1 - STORE.size[1];
+    const room = building === SHOPS ? [right, z1, right, back, left, back, left, z1] : [];
+    return [height, x0, z0, x1, z0, x1, z1, ...room, x0, z1];
+  });
 }
 
 /** The unit tests' small station, moved north of the shops. */
@@ -495,34 +529,49 @@ function stationModel(): Buffer {
 }
 
 function place(id: string, x: number, z: number, height: number, spawn: Vec): Landmark {
-  return { id, name: `Test ${id}`, nameJa: '試験', x, z, height, spawn };
+  return { id, district: z < 700 ? 'north' : 'south', name: `Test ${id}`, nameJa: `試験 ${id}`, x, z, height, spawn };
 }
 
-/** A lane up to a stop line, on across the junction and away from it, all along `z`. `first` is its place in the list. */
+/**
+ * A lane up to a stop line, on across the junction and away from it, all along `z`. `first` is its place in the list.
+ * Its speed is an avenue's: the game puts three times as many cars on those, enough for a short street to have some.
+ */
 function lanes(first: number, z: number, from: number): LaneData[] {
   const stop = Math.sign(from) * 6;
   return [
-    { p: [from, z, stop, z], v: 11, next: [first + 1], group: 0 },
-    { p: [stop, z, -stop, z], v: 11, next: [first + 2], turn: 0 },
-    { p: [-stop, z, -from, z], v: 11, next: [] },
+    { p: [from, z, stop, z], v: 14, next: [first + 1], group: 0 },
+    { p: [stop, z, -stop, z], v: 14, next: [first + 2], turn: 0 },
+    { p: [-stop, z, -from, z], v: 14, next: [] },
   ];
 }
 
 const world: WorldData = {
   bounds: BOUNDS,
   attribution: ['Generated test fixture, not Shinjuku'],
+  tiles: { size: TILE, names: BUILDINGS.map((_, j) => `0_${j}`) },
+  districts: [
+    { id: 'north', code: 'TN', name: 'Test North', nameJa: '試験北', box: [BOUNDS.minX, BOUNDS.minZ, BOUNDS.maxX, 700] },
+    { id: 'south', code: 'TS', name: 'Test South', nameJa: '試験南', box: [BOUNDS.minX, 700, BOUNDS.maxX, BOUNDS.maxZ] },
+  ],
   // yaw 0 faces north, PI / 2 west. The first is where the walk starts
   landmarks: [
     place('shops', 0, -18, 12, [0, 4, 0]),
     place('block', -36, 8, 8, [-18, 8, Math.PI / 2]),
     place('tower', 47, 40, 95, [22, 40, -Math.PI / 2]),
     { ...place('hall', 20, STATION_Z, 0, [24, STATION_Z, Math.PI / 2]), sheet: 1 },
+    // yaw PI faces south
+    place('park', 0, 1770, 30, [0, 1730, Math.PI]),
   ],
   streets: [{ name: '試験通り', nameEn: 'Test Street', points: [-60, 4, 60, 4] }],
-  areas: [{ name: 'Test Area', nameJa: '試験', x: 0, z: 0, r: 80 }],
+  // one in either district
+  areas: [
+    { name: 'Test Area', nameJa: '試験', x: 0, z: 0, r: 80 },
+    { name: 'Test Gardens', nameJa: '試験公園', x: 0, z: 1730, r: 60 },
+  ],
   signs: [
     { t: '喫茶 テスト', x: 0, y: 3.5, z: -12, nx: 0, nz: 1, w: 4, h: 0.8, v: 0, c: 0 },
     { t: 'カラオケ', x: 8, y: 6, z: -12, nx: 0, nz: 1, w: 0.9, h: 3, v: 1, c: 4 },
+    { t: '南の店', x: 0, y: 3.5, z: 1760, nx: 0, nz: -1, w: 4, h: 0.8, v: 0, c: 2 },
   ],
   props: {
     tree: [-10, 14, 1, 12, 16, 1],
@@ -531,17 +580,17 @@ const world: WorldData = {
     signal: [16, 2, 0],
     signal_ped: [2.3, STREET.north - 0.5, 0, -2.3, STREET.south + 0.5, Math.PI],
   },
-  // the last one crosses the street, at its lights
   walks: [
     [-28, 10, 28, 10],
     [-28, -9, 28, -9],
-    // over the street, between the stop lines
+    // over the street at its lights, between the stop lines
     [0, 40, 0, 76],
   ],
-  // along the south edge, away from where the other tests walk; traffic keeps left
+  busy: [0.5, 0.8, 0.5],
+  // two lanes each way along the south edge, away from where the other tests walk; traffic keeps left
   traffic: {
-    lanes: [...lanes(0, 58, BOUNDS.minX), ...lanes(3, 61, BOUNDS.maxX)],
-    groups: [[0, 0]],
+    lanes: [...lanes(0, 55, BOUNDS.minX), ...lanes(3, 58, BOUNDS.minX), ...lanes(6, 61, BOUNDS.maxX), ...lanes(9, 64, BOUNDS.maxX)],
+    groups: [[0, 20, 40]],
     signals: [0],
     pedSignals: [0, 0],
     // the third walk, from 13 m to 26 m along it, by the lights
@@ -551,13 +600,14 @@ const world: WorldData = {
 };
 
 export function writeFixtureWorld(dir: string): void {
-  mkdirSync(dir, { recursive: true });
+  mkdirSync(`${dir}/tiles`, { recursive: true });
   const files = {
     'world.json': JSON.stringify(world),
     'collision.json': JSON.stringify({ polygons: [...footprints(), ...storeFootprints(), ...PARAPET] }),
     'station.json': JSON.stringify(station),
     'station.glb': stationModel(),
-    'city.glb': city(),
+    ...Object.fromEntries(world.tiles.names.map((name, j) => [`tiles/${name}.glb`, tile(j)])),
+    'skyline.glb': skyline(),
     'props.glb': props(),
     'store.glb': store(),
     'character.glb': character(),

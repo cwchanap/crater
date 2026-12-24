@@ -122,6 +122,18 @@ export class Post {
     return compiled;
   }
 
+  /**
+   * Hands the GPU all that is new in the scene, by drawing it where nothing shows: into a single pixel of the picture,
+   * which the next `render` paints over.
+   */
+  upload(scene: Scene, camera: PerspectiveCamera): void {
+    this.scene.scissorTest = true;
+    this.scene.scissor.set(0, 0, 1, 1);
+    this.renderer.setRenderTarget(this.scene);
+    this.renderer.render(scene, camera);
+    this.scene.scissorTest = false;
+  }
+
   private draw(material: ShaderMaterial, target: WebGLRenderTarget | null): void {
     this.quad.material = material;
     this.renderer.setRenderTarget(target);

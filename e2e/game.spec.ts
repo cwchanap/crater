@@ -1,8 +1,9 @@
 /** Drives the production build with real key presses, mouse and touch. */
-import { test as base, expect, type Page } from '@playwright/test';
+import { test as base, expect, type Locator, type Page } from '@playwright/test';
 import { CollisionWorld } from '../src/collision';
 import { yawFromDirection } from '../src/math';
 import { Places, type Spot } from '../src/places';
+import { TILE_RANGE, tileAt, tileGrid, tilesWithin } from '../src/tiles';
 import type { StationData, WorldData } from '../src/world';
 import { FIXTURE, readWorld } from './world';
 
@@ -19,6 +20,7 @@ interface Stats {
   triangles: number;
   cars: number;
   carsDrawn: number;
+  carsMoving: number;
   carsRescued: number;
   /** The store the player is in, and the id of the spot within reach there */
   store: number | null;
@@ -26,6 +28,11 @@ interface Stats {
   purse: number;
   basket: number;
   bag: number;
+  /** The names of the tiles that are in. */
+  tiles: string[];
+  signCount: number;
+  textures: number;
+  geometries: number;
   people: [x: number, z: number][];
 }
 
@@ -45,6 +52,44 @@ const test = base.extend<{ noErrors: void }>({
 
 const stats = (page: Page): Promise<Stats> => page.evaluate(() => window.__crater.stats() as unknown as Stats);
 const step = (page: Page, seconds: number): Promise<void> => page.evaluate((s) => window.__crater.step(s), seconds);
+const settled = (page: Page): Promise<void> => page.evaluate(() => window.__crater.settled());
+
+/** Picks a place from the list the open places panel shows, and waits to have arrived. */
+async function pick(page: Page, index: number): Promise<void> {
+  await page.locator('#place-list button').nth(index).click();
+  await settled(page);
+}
+
+/** The number of the district with this id, north to south: its tab in the places panel. */
+const tabOf = (id: string): number => readWorld<WorldData>('world.json').districts.findIndex((d) => d.id === id);
+
+const landmarksOf = (district: string): WorldData['landmarks'] =>
+  readWorld<WorldData>('world.json').landmarks.filter((l) => l.district === district);
+
+/** Shows the tab of a landmark's district in the open places panel, and returns its button there. */
+async function listed(page: Page, { id, district }: WorldData['landmarks'][number]): Promise<Locator> {
+  // a city of one district shows no tabs
+  if (readWorld<WorldData>('world.json').districts.length > 1) await page.getByRole('tab').nth(tabOf(district)).click();
+  return page.locator('#place-list button').nth(landmarksOf(district).findIndex((l) => l.id === id));
+}
+
+/** The place in the street that is furthest from where the walk starts. */
+function furthest(): WorldData['landmarks'][number] {
+  const { landmarks } = readWorld<WorldData>('world.json');
+  const [x, z] = landmarks[0].spawn;
+  const away = (l: WorldData['landmarks'][number]): number => (l.sheet === undefined ? Math.hypot(l.spawn[0] - x, l.spawn[1] - z) : -1);
+  return landmarks.reduce((a, b) => (away(b) > away(a) ? b : a));
+}
+
+/** What has to be true of the tiles and signs that are there when the player stands at (x, z). */
+function expectTilesAround({ tiles, signCount }: Stats, x: number, z: number): void {
+  const data = readWorld<WorldData>('world.json');
+  const grid = tileGrid(data);
+  const { near, far } = TILE_RANGE.desktop;
+  expect(tiles).toEqual(expect.arrayContaining(tilesWithin(grid, x, z, near)));
+  expect(tilesWithin(grid, x, z, far)).toEqual(expect.arrayContaining(tiles));
+  expect(signCount).toBe(data.signs.filter((s) => tiles.includes(tileAt(grid, s.x, s.z))).length);
+}
 
 /** Loads the game and walks in. The live loop is stopped, so that time only passes in `step`. */
 async function enter(page: Page): Promise<void> {
@@ -118,6 +163,9 @@ function findStair(): Spot & { yaw: number } {
 
 test('walks forward in the live loop when W is held', async ({ page }) => {
   await page.goto('./');
+  await expect(page.locator('#start')).toBeVisible();
+  // the line on the title sign is full once the city is in
+  await expect(page.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '100');
   await page.locator('#start').click();
   const before = (await stats(page)).player;
   await page.keyboard.down('KeyW');
@@ -184,10 +232,54 @@ test('switches view and time of day and opens the places panel from the keyboard
   await page.keyboard.press('KeyM');
   await expect(page.locator('#places')).toBeVisible();
   const before = (await stats(page)).player;
-  await page.locator('#place-list button').nth(2).click();
-  await step(page, 0.1);
+  await pick(page, 2);
   const after = (await stats(page)).player;
   expect(Math.hypot(after.x - before.x, after.z - before.z)).toBeGreaterThan(20);
+});
+
+test('opens Places on the district the player is in, and travels from another tab by keyboard', async ({ page }) => {
+  test.skip(readWorld<WorldData>('world.json').districts.length < 2, 'a city of one district shows no tabs');
+  await enter(page);
+  const { districts, landmarks } = readWorld<WorldData>('world.json');
+  const start = tabOf(landmarks[0].district);
+  const next = (start + 1) % districts.length;
+  const tabs = page.getByRole('tab');
+  const items = page.locator('#place-list button');
+  /** That this tab is chosen, and its district's places are the ones listed. */
+  const expectTab = async (index: number): Promise<void> => {
+    await expect(tabs.nth(index)).toBeFocused();
+    await expect(tabs.nth(index)).toHaveAttribute('aria-selected', 'true');
+    await expect(page.locator('#places [aria-selected="true"]')).toHaveCount(1);
+    const names = landmarksOf(districts[index].id).map((l) => l.name);
+    await expect(items).toHaveCount(names.length);
+    await expect(items).toContainText(names);
+  };
+
+  await page.keyboard.press('KeyM');
+  await expect(tabs).toHaveCount(districts.length);
+  await expectTab(start);
+  await expect(tabs.nth(start)).toContainText('現在地');
+  await page.keyboard.press('ArrowRight');
+  await expectTab(next);
+  await expect(tabs.nth(next)).not.toContainText('現在地');
+  await page.keyboard.press('ArrowLeft');
+  await expectTab(start);
+
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('Tab');
+  await expect(items.first()).toBeFocused();
+  await page.keyboard.press('Enter');
+  await settled(page);
+  const [landmark] = landmarksOf(districts[next].id);
+  const { player } = await stats(page);
+  expect(Math.hypot(player.x - landmark.spawn[0], player.z - landmark.spawn[1])).toBeLessThan(20);
+  await expect(page.locator('#plate .badge')).toContainText(districts[next].code);
+
+  await page.keyboard.press('KeyM');
+  await expectTab(next);
+  await expect(tabs.nth(next)).toContainText('現在地');
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#places')).toBeHidden();
 });
 
 test('gives the keyboard back to the game after the panel and HUD buttons are used', async ({ page }) => {
@@ -202,11 +294,11 @@ test('gives the keyboard back to the game after the panel and HUD buttons are us
   };
 
   await page.keyboard.press('KeyM');
-  await page.locator('#place-list button').nth(2).click();
+  await pick(page, 2);
   await hops();
 
   await page.locator('#btn-places').click();
-  await page.locator('#place-list button').nth(0).click();
+  await pick(page, 0);
   await hops();
 
   await page.locator('#btn-time').click();
@@ -250,12 +342,12 @@ test('travels into the station, walks there, and takes a stair up to the street 
   await enter(page);
   const { landmarks } = readWorld<WorldData>('world.json');
   const { sheets } = readWorld<StationData>('station.json');
-  const index = landmarks.findIndex((l) => l.sheet !== undefined);
+  const [below] = landmarks.filter((l) => l.sheet !== undefined);
   await page.locator('#btn-places').click();
-  await page.locator('#place-list button').nth(index).click();
-  await step(page, 0.1);
+  await (await listed(page, below)).click();
+  await settled(page);
   const arrived = await stats(page);
-  expect(arrived.place).toBe(sheets[landmarks[index].sheet ?? -1].id);
+  expect(arrived.place).toBe(sheets[below.sheet ?? -1].id);
   expect(arrived.player.y).toBeLessThan(-1);
   expect(arrived.camera[1]).toBeLessThan(0);
   expect(arrived.camera[1]).toBeGreaterThan(arrived.player.y);
@@ -390,6 +482,8 @@ test('draws the scene and its traffic', async ({ page }) => {
   expect(cars).toBeGreaterThan(FIXTURE ? 5 : 100);
   expect(carsDrawn).toBeGreaterThan(0);
   expect(carsRescued).toBe(0);
+  // whatever the lights show just now, someone drives before they have gone round
+  await expect.poll(async () => (await step(page, 2), (await stats(page)).carsMoving)).toBeGreaterThan(0);
 });
 
 test('keeps people off the road but for the crossing', async ({ page }) => {
@@ -410,12 +504,132 @@ test('keeps people off the road but for the crossing', async ({ page }) => {
   expect(onRoad).toBeGreaterThan(0);
 });
 
-// `base`, not `test`: this page is meant to log errors
-base('says what went wrong when a file fails to load', async ({ page }) => {
-  await page.route('**/city.glb', (route) => route.fulfill({ status: 404 }));
+test('has what comes in below ground on the GPU before the way up', async ({ page }) => {
+  await enter(page);
+  const data = readWorld<WorldData>('world.json');
+  const [below] = data.landmarks.filter((l) => l.sheet !== undefined);
+  // further from every stairwell than the city is drawn from, which the fixture's hall is not
+  const [x, z, yaw, sheet] = FIXTURE ? [40, -42, 0, 2] : [...below.spawn, below.sheet ?? 0];
+  // from the far end, so that the city round the station has to come in again
+  await page.evaluate(([x, z, yaw]) => window.__crater.setPose(x, z, yaw), furthest().spawn);
+  await settled(page);
+  // a look all round there, for some of what is in stays in range of the station
+  await page.evaluate(([x, z]) => {
+    for (let k = 0; k < 6; k++) {
+      window.__crater.setPose(x, z, (k * Math.PI) / 3);
+      window.__crater.renderOnce();
+    }
+  }, furthest().spawn);
+  // only the live loop hands the GPU what it streams
+  await page.evaluate(
+    ([x, z, yaw, sheet]) => {
+      window.__crater.setPose(x, z, yaw, -0.06, 5.5, sheet);
+      window.__crater.start();
+    },
+    [x, z, yaw, sheet],
+  );
+  // the nearest tiles are enough, and all of them would take software rendering minutes
+  const nearest = tilesWithin(tileGrid(data), x, z, 150);
+  await expect.poll(async () => (await stats(page)).tiles, { timeout: 120_000 }).toEqual(expect.arrayContaining(nearest));
+  await page.evaluate(() => window.__crater.stop());
+  const under = await stats(page);
+  expect(under.place).not.toBe('street');
+  await page.evaluate(([x, z, yaw]) => window.__crater.setPose(x, z, yaw), [x, z, yaw]);
+  await page.evaluate(() => window.__crater.renderOnce());
+  const up = await stats(page);
+  expect(up.geometries).toBeLessThanOrEqual(under.geometries);
+  expect(up.textures).toBeLessThanOrEqual(under.textures);
+});
+
+test('holds the tiles around the player and frees those left far behind', async ({ page }) => {
+  await enter(page);
+  const visit = async ([x, z, yaw]: [number, number, number]): Promise<Stats> => {
+    await page.evaluate(([x, z, yaw]) => window.__crater.setPose(x, z, yaw), [x, z, yaw]);
+    await settled(page);
+    await page.evaluate(() => window.__crater.renderOnce());
+    const now = await stats(page);
+    expectTilesAround(now, x, z);
+    return now;
+  };
+  const start = readWorld<WorldData>('world.json').landmarks[0].spawn;
+  const away = furthest().spawn;
+  const there = await visit(away);
+  const back = await visit(start);
+  expect(back.tiles).not.toEqual(there.tiles);
+  const thereAgain = await visit(away);
+  const backAgain = await visit(start);
+  // whatever a dropped tile and its signs took is given back
+  expect(thereAgain.tiles).toEqual(there.tiles);
+  expect(backAgain.tiles).toEqual(back.tiles);
+  expect(backAgain.textures).toBe(back.textures);
+  expect(backAgain.geometries).toBeLessThan(back.geometries * 1.02);
+});
+
+test("travels in the dark under the place's name, with the keys off, and arrives to a city that is there", async ({ page }) => {
+  await enter(page);
+  const landmark = furthest();
+  await page.keyboard.press('KeyM');
+  await (await listed(page, landmark)).click();
+  const panel = page.locator('#travel');
+  await expect(panel).toBeVisible();
+  await expect(panel).toContainText(landmark.nameJa);
+  await expect(panel).toContainText(landmark.name);
+  // the line under the name has the stop of its district marked
+  const { code } = readWorld<WorldData>('world.json').districts[tabOf(landmark.district)];
+  await expect(panel.locator('[aria-current="true"]')).toContainText(code);
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('KeyM');
+  await expect(page.locator('#places')).toBeHidden();
+  await page.keyboard.down('KeyW');
+  await step(page, 0.3);
+  expect((await stats(page)).player.speed).toBe(0);
+  await page.keyboard.up('KeyW');
+
+  await settled(page);
+  await expect(panel).toBeHidden();
+  const arrived = await stats(page);
+  const [x, z] = landmark.spawn;
+  expect(Math.hypot(arrived.player.x - x, arrived.player.z - z)).toBeLessThan(20);
+  expectTilesAround(arrived, arrived.player.x, arrived.player.z);
+  await page.keyboard.down('KeyW');
+  await step(page, 0.3);
+  expect((await stats(page)).player.speed).toBeGreaterThan(1);
+  await page.keyboard.up('KeyW');
+});
+
+test('lifts the dark by itself while the game runs', async ({ page }) => {
   await page.goto('./');
-  await expect(page.locator('#status')).toContainText('city.glb: HTTP 404');
+  await page.locator('#start').click();
+  const landmark = furthest();
+  await page.locator('#btn-places').click();
+  await (await listed(page, landmark)).click();
+  await expect(page.locator('#travel')).toBeVisible();
+  // at most 12 s, and a little for slow frames
+  await expect(page.locator('#travel')).toBeHidden({ timeout: 60_000 });
+  const { player } = await stats(page);
+  expect(Math.hypot(player.x - landmark.spawn[0], player.z - landmark.spawn[1])).toBeLessThan(20);
+});
+
+// `base`, not `test`: these pages are meant to log errors
+base('says what went wrong when a file fails to load', async ({ page }) => {
+  await page.route('**/skyline.glb', (route) => route.fulfill({ status: 404 }));
+  await page.goto('./');
+  await expect(page.locator('#status')).toContainText('skyline.glb: HTTP 404');
   await expect(page.locator('#retry')).toBeVisible();
+});
+
+base('starts without a tile that fails to load, and asks for it again', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  const data = readWorld<WorldData>('world.json');
+  const [x, z] = data.landmarks[0].spawn;
+  const name = tileAt(tileGrid(data), x, z);
+  let asked = 0;
+  await page.route(`**/tiles/${name}.glb`, (route) => (asked++ ? route.continue() : route.fulfill({ status: 404 })));
+  await enter(page);
+  await expect.poll(async () => (await step(page, 0.1), (await stats(page)).tiles)).toContain(name);
+  expect(asked).toBe(2);
+  expect(errors).toEqual([]);
 });
 
 test.describe('on a touch screen', () => {

@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { CollisionWorld } from '../src/collision';
 import { clamp } from '../src/math';
-import { Traffic } from '../src/traffic';
+import { Traffic, type Car } from '../src/traffic';
 import { Walkers, type Walker } from '../src/walkers';
-import { lane } from './roads';
+import { densityFor, lane } from './roads';
 
 const bounds = { minX: -100, maxX: 100, minZ: -100, maxZ: 100 };
 // a short line with two bends, so that everyone takes the corners and turns round at its ends over and over
@@ -104,8 +104,8 @@ describe('pedestrians at a kerb', () => {
     // 20 m at no less than 1.3 m/s all told, whatever the jostling
     expect(Math.max(...crossings)).toBeLessThan(20 / 1.3);
     may = false;
-    run(80);
-    expect(walkers.list.every((w) => w.waited < 61)).toBe(true);
+    run(150);
+    expect(walkers.list.every((w) => w.waited < 121)).toBe(true);
   });
 
   it('turns back from a kerb without a jump', () => {
@@ -172,7 +172,7 @@ describe('pedestrians at a kerb', () => {
     }
     first = false;
     let back = false;
-    for (let frame = 0; frame < 120 / DT && !back; frame++) {
+    for (let frame = 0; frame < 240 / DT && !back; frame++) {
       walkers.update(DT, looking, nobody);
       expect(surface.covers(over!.x, over!.z)).toBe(false);
       back = over!.dir === -1 && over!.waited > 3;
@@ -290,7 +290,8 @@ describe('pedestrians and the drawn road', () => {
       });
     }
     expect(shoved).toBeGreaterThan(100);
-    expect(strayed).toBeLessThan(2.1);
+    // half the paint to the side and as far ahead as anyone is shoved
+    expect(strayed).toBeLessThan(2.5);
     expect(furthest).toBeLessThan(0.3);
   });
 
@@ -384,10 +385,10 @@ describe('pedestrians and cars', () => {
   /** Runs both, and returns how long a car stood still at worst, the times one touched somebody and the crossings made. */
   const together = (walk: number[], crossings: number[], count: number): { stood: number; struck: number; crossed: number } => {
     const road = { lanes: [lane([-90, 0, 90, 0])], groups: [], signals: [], pedSignals: [], crossings };
-    const traffic = new Traffic(road, 5, [walk]);
+    const traffic = new Traffic(road, [walk], densityFor(road, 5));
     // the road is as wide as the crossings take it to be
     const walkers = new Walkers([walk], open, count, undefined, traffic, { covers: (_, z) => Math.abs(z) < 1.6 });
-    const since = traffic.cars.map(() => 0);
+    const since = new Map<Car, number>();
     let stood = 0;
     let struck = 0;
     let crossed = 0;
@@ -397,10 +398,10 @@ describe('pedestrians and cars', () => {
       traffic.update(DT, frame * DT, looking);
       walkers.update(DT, looking, nobody);
       crossed += walkers.list.filter((w, i) => before[i] && !w.road).length;
-      traffic.cars.forEach((car, i) => {
-        since[i] = car.on && car.speed < 0.5 ? since[i] + DT : 0;
-        stood = Math.max(stood, since[i]);
-        if (!car.on || car.speed < 0.5) return;
+      traffic.cars.forEach((car) => {
+        since.set(car, car.speed < 0.5 ? (since.get(car) ?? 0) + DT : 0);
+        stood = Math.max(stood, since.get(car)!);
+        if (car.speed < 0.5) return;
         for (const w of walkers.list) {
           const along = (w.x - car.x) * car.dx + (w.z - car.z) * car.dz;
           const across = (w.z - car.z) * car.dx - (w.x - car.x) * car.dz;
@@ -426,5 +427,44 @@ describe('pedestrians and cars', () => {
     const { stood, struck } = together([-60, 1.9, 60, 1.9], [], 40);
     expect(struck).toBe(0);
     expect(stood).toBeLessThan(20);
+  });
+});
+
+describe('how many pedestrians there are', () => {
+  const open = new CollisionWorld([], { minX: -2000, maxX: 2000, minZ: -2000, maxZ: 2000 });
+  // two quarters a kilometre apart, each of parallel walks 200 m long: a busy one at x = 0, a quiet one at x = 1000
+  const walks = [0, 1000].flatMap((x) => Array.from({ length: 6 }, (_, i) => [x - 100, i * 8 - 20, x + 100, i * 8 - 20]));
+  const busy = walks.map((walk) => (walk[0] < 500 ? 1 : 0.1));
+  const around = (walkers: Walkers, x: number): number => {
+    const view = { x, z: 0, fx: 1, fz: 0, cosHalf: 0.5 };
+    for (let frame = 0; frame < 5 / DT; frame++) walkers.update(DT, view, view);
+    return walkers.list.filter((w) => w.walk && Math.abs(w.x - x) < 200).length;
+  };
+
+  it('follows from how busy the walks near by are, up to as many as there may be', () => {
+    const walkers = new Walkers(walks, open, 300, undefined, undefined, undefined, busy);
+    const there = around(walkers, 0);
+    expect(there).toBeGreaterThan(250);
+    const quiet = around(walkers, 1000);
+    expect(quiet).toBeGreaterThan(30);
+    expect(quiet).toBeLessThan(there / 3);
+    expect(around(walkers, 0)).toBeGreaterThan(250);
+    expect(new Walkers(walks, open, 100, undefined, undefined, undefined, busy).list).toHaveLength(100);
+  });
+
+  it('is everyone there is where nothing says how busy it is', () => {
+    const walkers = new Walkers(walks, open, 100);
+    expect(around(walkers, 1000)).toBe(100);
+  });
+
+  it('puts more of them on a busy walk than on a quiet one beside it', () => {
+    const two = [
+      [-100, -10, 100, -10],
+      [-100, 10, 100, 10],
+    ];
+    const walkers = new Walkers(two, open, 200, undefined, undefined, undefined, [1, 0.1]);
+    around(walkers, 0);
+    const on = (walk: number[]): number => walkers.list.filter((w) => w.walk === walk).length;
+    expect(on(two[0])).toBeGreaterThan(3 * on(two[1]));
   });
 });

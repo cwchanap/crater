@@ -1,9 +1,8 @@
-/** Where there is road underfoot: the triangles of the city model's `road` mesh, filed by ground cell. */
+/** Where there is road underfoot: the triangles of a tile's `road` mesh, filed by ground cell. */
 import { Mesh, Vector3, type BufferGeometry, type Material, type Object3D } from 'three';
+import { cellKey } from './math';
 
 const CELL = 8;
-
-const key = (i: number, j: number): number => (i + 4096) * 8192 + (j + 4096);
 
 /** Which side of the line from (ax, az) to (bx, bz) the point (x, z) is on: the sign. */
 const side = (x: number, z: number, ax: number, az: number, bx: number, bz: number): number => (bx - ax) * (z - az) - (bz - az) * (x - ax);
@@ -20,20 +19,20 @@ export class RoadSurface {
       const zs = [triangles[t + 1], triangles[t + 3], triangles[t + 5]];
       for (let i = Math.floor(Math.min(...xs) / CELL); i <= Math.floor(Math.max(...xs) / CELL); i++) {
         for (let j = Math.floor(Math.min(...zs) / CELL); j <= Math.floor(Math.max(...zs) / CELL); j++) {
-          const cell = this.cells.get(key(i, j));
+          const cell = this.cells.get(cellKey(i, j));
           if (cell) cell.push(t);
-          else this.cells.set(key(i, j), [t]);
+          else this.cells.set(cellKey(i, j), [t]);
         }
       }
     }
   }
 
-  /** From the loaded city.glb. */
-  static of(city: Object3D): RoadSurface {
-    city.updateMatrixWorld(true);
+  /** From the loaded model of a tile, or from just its road. */
+  static of(model: Object3D): RoadSurface {
+    model.updateMatrixWorld(true);
     const triangles: number[] = [];
     const corner = new Vector3();
-    city.traverse((node) => {
+    model.traverse((node) => {
       if (!(node instanceof Mesh) || (node.material as Material).name !== 'road') return;
       const geometry = node.geometry as BufferGeometry;
       const position = geometry.getAttribute('position');
@@ -48,7 +47,7 @@ export class RoadSurface {
 
   covers(x: number, z: number): boolean {
     const p = this.triangles;
-    for (const t of this.cells.get(key(Math.floor(x / CELL), Math.floor(z / CELL))) ?? []) {
+    for (const t of this.cells.get(cellKey(Math.floor(x / CELL), Math.floor(z / CELL))) ?? []) {
       const a = side(x, z, p[t], p[t + 1], p[t + 2], p[t + 3]);
       const b = side(x, z, p[t + 2], p[t + 3], p[t + 4], p[t + 5]);
       const c = side(x, z, p[t + 4], p[t + 5], p[t], p[t + 1]);

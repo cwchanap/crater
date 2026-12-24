@@ -13,6 +13,7 @@ import {
   Points,
   ShaderMaterial,
   Texture,
+  Vector2,
   Vector3,
   type Material,
 } from 'three';
@@ -88,6 +89,16 @@ describe('trees', () => {
     expect(hidden()).toBe(0);
   });
 
+  it('leaves the near ones as they are until the player has moved a few metres', () => {
+    props.update(0, 0);
+    const versions = (): number[] => meshes.map((m) => m.instanceMatrix.version);
+    const before = versions();
+    props.update(1, 0);
+    expect(versions()).toEqual(before);
+    props.update(10, 0);
+    expect(versions()).not.toEqual(before);
+  });
+
   it('tints each one a little differently', () => {
     const tints = standIns.flatMap((m) => slots(m).map((i) => tintOf(m, i)));
     expect(new Set(tints).size).toBeGreaterThan(3);
@@ -111,8 +122,8 @@ describe('signals', () => {
   const data = { tree: [], lamp: [], vending: [], signal: [0, 0, 0, 5, 0, 0, 9, 0, 1.5], signal_ped: [2, 0, 0, 4, 0, 0] };
   const props = new Props(new Object3D().add(lamps('signal', [0, 1, 2]), lamps('signal_ped', [3, 4])), data, uniforms, {
     groups: [
-      [7, 1],
-      [3, 0],
+      [7, 20, 52],
+      [3, 57, 104],
     ],
     signals: [1, -1, 0],
     pedSignals: [0, 1],
@@ -122,8 +133,8 @@ describe('signals', () => {
 
   it('give each pole and post the lights of its group, and none of its own to one that has no group', () => {
     expect(meshes.map(groups)).toEqual([
-      [3, 0, 0, -1, 7, 1],
-      [7, 1, 3, 0],
+      [3, 57, 104, 0, 0, 0, 7, 20, 52],
+      [7, 20, 52, 3, 57, 104],
     ]);
     expect(compile(meshes[0].material as Material).uniforms.uTime).toBe(uniforms.uTime);
   });
@@ -135,11 +146,18 @@ describe('signals', () => {
     const attribute = (name: string): number[] => Array.from(geometry.getAttribute(name).array);
     expect(attribute('position')).toEqual([0, 0, 0, 5, 0, 0, 9, 0, 0, 2, 0, 0, 4, 0, 0]);
     expect(attribute('aYaw')).toEqual([0, 0, 1.5, 0, 0]);
-    expect(attribute('aGroup')).toEqual([3, 0, 0, -1, 7, 1, 7, 1, 3, 0]);
+    expect(attribute('aGroup')).toEqual([3, 57, 104, 0, 0, 0, 7, 20, 52, 7, 20, 52, 3, 57, 104]);
     expect(attribute('aPed')).toEqual([0, 0, 0, 1, 1]);
     // the front faces of the lamps, as the models have them
     const at = (material.uniforms.uLamp.value as Vector3[]).map((v) => v.toArray().map((n) => Math.round(n * 100) / 100));
     expect(at).toEqual([0, 1, 2, 3, 4].map((tag) => [tag, 5, 0.1]));
+  });
+
+  it('tell the glow how tall the picture is, by which it keeps a far one a few pixels wide', () => {
+    const halos = props.group.children.find((c) => c instanceof Points) as Points<BufferGeometry, ShaderMaterial>;
+    const renderer = { getDrawingBufferSize: (size: Vector2) => size.set(900, 1600) };
+    halos.onBeforeRender(renderer as never, null as never, null as never, null as never, null as never, null as never);
+    expect(halos.material.uniforms.uHeight.value).toBe(1600);
   });
 });
 

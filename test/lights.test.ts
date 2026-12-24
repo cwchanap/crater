@@ -1,57 +1,72 @@
 import { describe, expect, it } from 'vitest';
 import { AMBER, BLINK, DONT_WALK, GREEN, pedState, RED, redFor, signalState, untilGreen, WALK } from '../src/lights';
+import type { LightGroup } from '../src/world';
 
-const states = (offset: number, phase: number): number[] => Array.from({ length: 52 }, (_, t) => signalState(t + 0.5, offset, phase));
+/** The state in the middle of each second of one cycle. */
+const states = (group: LightGroup): number[] => Array.from({ length: group[2] }, (_, t) => signalState(t + 0.5, group));
 
 describe('the traffic lights', () => {
-  it('are green for 20 s, amber for 3 and red for the rest of 52', () => {
-    expect(states(0, 0)).toEqual([...Array(20).fill(GREEN), ...Array(3).fill(AMBER), ...Array(29).fill(RED)]);
+  it('are green for as long as their group says, amber for 3 s and red for the rest of the cycle', () => {
+    expect(states([0, 20, 52])).toEqual([...Array(20).fill(GREEN), ...Array(3).fill(AMBER), ...Array(29).fill(RED)]);
+    expect(states([0, 24, 104])).toEqual([...Array(24).fill(GREEN), ...Array(3).fill(AMBER), ...Array(77).fill(RED)]);
   });
 
-  it('turn half a cycle later in phase 1, so that crossing roads are never both let go', () => {
-    const [first, second] = [states(0, 0), states(0, 1)];
+  it('turn green where their group starts, so that two half a cycle apart are never both let go', () => {
+    const [first, second] = [states([0, 20, 52]), states([26, 20, 52])];
     expect(second.slice(26)).toEqual(first.slice(0, 26));
     expect(first.every((state, t) => state === RED || second[t] === RED)).toBe(true);
   });
 
-  it('are shifted by the offset, before the start of the walk as after it', () => {
-    expect(signalState(7, 7, 0)).toBe(GREEN);
-    expect(signalState(6.9, 7, 0)).toBe(RED);
-    expect(signalState(52 * 100 + 27.5, 7, 0)).toBe(AMBER);
+  it('are the same every cycle, before the start as after it', () => {
+    expect(signalState(7, [7, 20, 52])).toBe(GREEN);
+    expect(signalState(6.9, [7, 20, 52])).toBe(RED);
+    expect(signalState(52 * 100 + 27.5, [7, 20, 52])).toBe(AMBER);
+    expect(signalState(104 * 100 + 28, [27.9, 57, 104])).toBe(GREEN);
   });
 
   it('tell how long the red has lasted and will last', () => {
-    expect(redFor(24, 0, 0)).toBeCloseTo(1);
-    expect(redFor(10, 0, 0)).toBeLessThan(0);
-    expect(untilGreen(24, 0, 0)).toBeCloseTo(28);
-    expect(untilGreen(24, 0, 1)).toBeCloseTo(2);
+    expect(redFor(24, [0, 20, 52])).toBeCloseTo(1);
+    expect(redFor(10, [0, 20, 52])).toBeLessThan(0);
+    expect(untilGreen(24, [0, 20, 52])).toBeCloseTo(28);
+    expect(untilGreen(24, [26, 20, 52])).toBeCloseTo(2);
+    expect(untilGreen(90, [27.9, 57, 104])).toBeCloseTo(41.9);
   });
 });
 
 describe('the pedestrian lights', () => {
-  const states = (offset: number, phase: number): number[] => Array.from({ length: 52 }, (_, t) => pedState(t + 0.5, offset, phase));
+  const states = (group: LightGroup): number[] => Array.from({ length: group[2] }, (_, t) => pedState(t + 0.5, group));
 
   it('walk from 1 s into the red of the cars they stop, blink from 10 s before their green and stop 2 s before it', () => {
-    expect(states(0, 0)).toEqual([
+    expect(states([0, 20, 52])).toEqual([
       ...Array(24).fill(DONT_WALK),
       ...Array(18).fill(WALK),
+      ...Array(8).fill(BLINK),
+      ...Array(2).fill(DONT_WALK),
+    ]);
+    // a longer cycle
+    expect(states([0, 57, 104])).toEqual([
+      ...Array(61).fill(DONT_WALK),
+      ...Array(33).fill(WALK),
       ...Array(8).fill(BLINK),
       ...Array(2).fill(DONT_WALK),
     ]);
   });
 
   it('never let anyone walk or blink while those cars have green or amber', () => {
-    for (const phase of [0, 1]) {
-      for (const offset of [0, 7.3, 33.1, 51.9]) {
-        for (let time = 0; time < 104; time += 0.05) {
-          if (signalState(time, offset, phase) !== RED) expect(pedState(time, offset, phase)).toBe(DONT_WALK);
+    for (const [green, cycle] of [
+      [20, 52],
+      [57, 104],
+    ]) {
+      for (const start of [0, 7.3, 33.1, 51.9]) {
+        const group: LightGroup = [start, green, cycle];
+        for (let time = 0; time < 2 * cycle; time += 0.05) {
+          if (signalState(time, group) !== RED) expect(pedState(time, group)).toBe(DONT_WALK);
         }
       }
     }
   });
 
-  it('turn with their group: shifted by its offset, and half a cycle later in phase 1', () => {
-    expect(states(7, 0).slice(7)).toEqual(states(0, 0).slice(0, 45));
-    expect(states(0, 1).slice(26)).toEqual(states(0, 0).slice(0, 26));
+  it('turn with their group', () => {
+    expect(states([7, 20, 52]).slice(7)).toEqual(states([0, 20, 52]).slice(0, 45));
   });
 });

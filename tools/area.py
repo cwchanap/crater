@@ -15,5 +15,7 @@ OUT = ROOT / "public" / "world"
 
 # Play bounds in game metres (x east, z south): min_x, min_z, max_x, max_z
 BOUNDS = (-1130.0, -1000.0, 860.0, 665.0)
-# Buildings are merged into square chunks of this size for culling.
+# Buildings are merged into square chunks of this size for culling, and the ground is cut along the same lines.
 CHUNK = 250.0
+# The game loads the city in squares of this size, a whole number of chunks.
+TILE = 500.0

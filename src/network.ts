@@ -1,19 +1,46 @@
 /**
  * The roads as the cars need them: the lanes of world.json and what can be worked out about them once, at load.
- * traffic.ts drives the cars over them.
+ * traffic.ts drives the cars over those around the player.
  */
 import type { Point } from './collision';
-import { clamp } from './math';
+import { cellKey, clamp } from './math';
 import type { Car } from './traffic';
-import type { TrafficData } from './world';
+import type { LightGroup, TrafficData } from './world';
 
 /** Two turn lanes from one approach are clear of each other once this far apart (m). */
 const APART = 2.4;
 /** m within which two ways across a junction are in each other's way, a little over the pipeline's own figure. */
 const TOUCH = 2.8;
 const CELL = 10;
+/** m: the cells for finding the lanes of a whole neighbourhood. */
+const BLOCK = 250;
 
-const key = (i: number, j: number): number => (i + 4096) * 8192 + (j + 4096);
+/** The stretches of `walk` from `from` to `to` metres along it, as straight pieces. */
+function stretch(walk: readonly number[], from: number, to: number): [ax: number, az: number, bx: number, bz: number][] {
+  const pieces: [number, number, number, number][] = [];
+  let along = 0;
+  for (let i = 0; i + 3 < walk.length; i += 2) {
+    const dx = walk[i + 2] - walk[i];
+    const dz = walk[i + 3] - walk[i + 1];
+    const length = Math.hypot(dx, dz);
+    const t0 = clamp((from - along) / (length || 1), 0, 1);
+    const t1 = clamp((to - along) / (length || 1), 0, 1);
+    along += length;
+    if (t1 > t0) pieces.push([walk[i] + dx * t0, walk[i + 1] + dz * t0, walk[i] + dx * t1, walk[i + 1] + dz * t1]);
+  }
+  return pieces;
+}
+
+/** The square of the metres from (x, z) to the straight piece from (ax, az) to (bx, bz). */
+function squaredTo(x: number, z: number, ax: number, az: number, bx: number, bz: number): number {
+  const dx = bx - ax;
+  const dz = bz - az;
+  const t = clamp(((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1), 0, 1);
+  // not Math.hypot: working out which lanes come near each other is most of the time loading takes
+  const u = x - ax - dx * t;
+  const v = z - az - dz * t;
+  return u * u + v * v;
+}
 
 export class Lane {
   /** Metres along the lane at each of its points. */
@@ -24,7 +51,11 @@ export class Lane {
   readonly turn: -1 | 0 | 1;
   /** Turning radius, Infinity when straight. */
   readonly radius: number;
-  readonly group: [offset: number, phase: number] | null;
+  readonly group: LightGroup | null;
+  /** In use: near enough to the player to have cars. */
+  active = false;
+  /** The last search that found it. */
+  found = 0;
   readonly next: Lane[] = [];
   readonly prev: Lane[] = [];
   /** Turn lanes across this one's way: not both in use at once. */
@@ -57,7 +88,7 @@ export class Lane {
     readonly p: readonly number[],
     speed: number,
     turn: -1 | 0 | 1 | undefined,
-    group: [number, number] | null,
+    group: LightGroup | null,
   ) {
     let bend = 0;
     let heading = NaN;
@@ -80,6 +111,14 @@ export class Lane {
     this.group = group;
   }
 
+  /** Metres from (x, z) to the nearest point of the lane. */
+  distance(x: number, z: number): number {
+    const p = this.p;
+    let least = Infinity;
+    for (let i = 0; i + 3 < p.length; i += 2) least = Math.min(least, squaredTo(x, z, p[i], p[i + 1], p[i + 2], p[i + 3]));
+    return Math.sqrt(least);
+  }
+
   /** The point `s` metres along, carried on straight beyond either end, written into `out`. */
   point(s: number, out: Point): Point {
     const { p, at } = this;
@@ -93,16 +132,13 @@ export class Lane {
   }
 }
 
+const scratch: Point = { x: 0, z: 0 };
+
 /** Whether `lane` is within `reach` metres of `other` at `s` metres along. */
 function near(lane: Lane, s: number, other: Lane, reach: number): boolean {
-  const at = lane.point(s, { x: 0, z: 0 });
+  const { x, z } = lane.point(s, scratch);
   const p = other.p;
-  for (let i = 0; i + 3 < p.length; i += 2) {
-    const dx = p[i + 2] - p[i];
-    const dz = p[i + 3] - p[i + 1];
-    const t = clamp(((at.x - p[i]) * dx + (at.z - p[i + 1]) * dz) / (dx * dx + dz * dz || 1), 0, 1);
-    if (Math.hypot(at.x - p[i] - dx * t, at.z - p[i + 1] - dz * t) < reach) return true;
-  }
+  for (let i = 0; i + 3 < p.length; i += 2) if (squaredTo(x, z, p[i], p[i + 1], p[i + 2], p[i + 3]) < reach * reach) return true;
   return false;
 }
 
@@ -134,12 +170,12 @@ export interface Hit {
 
 export class Network {
   readonly lanes: Lane[];
-  /** Where roads come in from the edge of the map. */
-  readonly entries: Lane[] = [];
   /** Where each pedestrian crossing runs over the lanes. */
   readonly hits: Hit[][] = [];
   /** Lane segments by ground cell, as (lane, point index) pairs. */
   private readonly grid = new Map<number, number[]>();
+  private readonly blocks = new Map<number, Lane[]>();
+  private searches = 0;
 
   constructor(data: TrafficData, walks: readonly (readonly number[])[]) {
     this.lanes = data.lanes.map(
@@ -164,7 +200,6 @@ export class Network {
           if (i >= 0 && !(meetsBefore(a, b) && meetsBefore(b, a))) a.cross.splice(i, 1);
         }
       }
-      if (!lane.prev.length && !lane.isTurn) this.entries.push(lane);
       for (const a of lane.next) {
         for (const b of lane.next) {
           if (a === b || !a.isTurn) continue;
@@ -190,7 +225,23 @@ export class Network {
 
   /** The lane segments passing near (x, z), as (lane, point index) pairs. */
   segments(x: number, z: number): readonly number[] | undefined {
-    return this.grid.get(key(Math.floor(x / CELL), Math.floor(z / CELL)));
+    return this.grid.get(cellKey(Math.floor(x / CELL), Math.floor(z / CELL)));
+  }
+
+  /** The lanes with some part within `radius` metres of (x, z). */
+  within(x: number, z: number, radius: number): Lane[] {
+    const search = ++this.searches;
+    const found: Lane[] = [];
+    for (let i = Math.floor((x - radius) / BLOCK); i <= Math.floor((x + radius) / BLOCK); i++) {
+      for (let j = Math.floor((z - radius) / BLOCK); j <= Math.floor((z + radius) / BLOCK); j++) {
+        for (const lane of this.blocks.get(cellKey(i, j)) ?? []) {
+          if (lane.found === search) continue;
+          lane.found = search;
+          if (lane.distance(x, z) <= radius) found.push(lane);
+        }
+      }
+    }
+    return found;
   }
 
   /** Files every lane segment under the ground cells near it. */
@@ -204,9 +255,16 @@ export class Network {
             z <= Math.floor((Math.max(p[i + 1], p[i + 3]) + 2) / CELL);
             z++
           ) {
-            const cell = this.grid.get(key(x, z));
+            const cell = this.grid.get(cellKey(x, z));
             if (cell) cell.push(lane.index, i);
-            else this.grid.set(key(x, z), [lane.index, i]);
+            else this.grid.set(cellKey(x, z), [lane.index, i]);
+          }
+        }
+        for (let x = Math.floor(Math.min(p[i], p[i + 2]) / BLOCK); x <= Math.floor(Math.max(p[i], p[i + 2]) / BLOCK); x++) {
+          for (let z = Math.floor(Math.min(p[i + 1], p[i + 3]) / BLOCK); z <= Math.floor(Math.max(p[i + 1], p[i + 3]) / BLOCK); z++) {
+            const block = this.blocks.get(cellKey(x, z));
+            if (!block) this.blocks.set(cellKey(x, z), [lane]);
+            else if (block[block.length - 1] !== lane) block.push(lane);
           }
         }
       }
@@ -216,24 +274,13 @@ export class Network {
   /** Where each pedestrian crossing runs over the lanes. */
   private findCrossings(c: readonly number[], walks: readonly (readonly number[])[]): void {
     for (let k = 0; k + 3 < c.length; k += 4) {
-      const walk = walks[c[k]] ?? [];
-      const from = c[k + 1];
-      const to = c[k + 2];
       const hits: Hit[] = [];
-      let along = 0;
-      for (let i = 0; i + 3 < walk.length; i += 2) {
-        const length = Math.hypot(walk[i + 2] - walk[i], walk[i + 3] - walk[i + 1]);
-        const t0 = clamp((from - along) / (length || 1), 0, 1);
-        const t1 = clamp((to - along) / (length || 1), 0, 1);
-        along += length;
-        if (t1 <= t0) continue;
-        const ax = walk[i] + (walk[i + 2] - walk[i]) * t0;
-        const az = walk[i + 1] + (walk[i + 3] - walk[i + 1]) * t0;
-        const rx = (walk[i + 2] - walk[i]) * (t1 - t0);
-        const rz = (walk[i + 3] - walk[i + 1]) * (t1 - t0);
+      for (const [ax, az, bx, bz] of stretch(walks[c[k]] ?? [], c[k + 1], c[k + 2])) {
+        const rx = bx - ax;
+        const rz = bz - az;
         for (let x = Math.floor(Math.min(ax, ax + rx) / CELL); x <= Math.floor(Math.max(ax, ax + rx) / CELL); x++) {
           for (let z = Math.floor(Math.min(az, az + rz) / CELL); z <= Math.floor(Math.max(az, az + rz) / CELL); z++) {
-            const cell = this.grid.get(key(x, z)) ?? [];
+            const cell = this.grid.get(cellKey(x, z)) ?? [];
             for (let n = 0; n < cell.length; n += 2) {
               const lane = this.lanes[cell[n]];
               const j = cell[n + 1];

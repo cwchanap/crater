@@ -1,17 +1,22 @@
 // @vitest-environment happy-dom
-import { readFileSync } from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { element, Hud, type Pose } from '../src/hud';
-import type { WorldData } from '../src/world';
-import { fakeCanvas } from './canvas.fixture';
+import { element } from '../src/dom';
+import { Hud, type Pose } from '../src/hud';
+import type { District, Landmark, WorldData } from '../src/world';
+import { fakeCanvas, pageBody } from './canvas.fixture';
 import { station } from './station.fixture';
 
-const html = readFileSync('index.html', 'utf8');
-/** The game's own markup, without the script that would start it. */
-const BODY = html.slice(html.indexOf('<body>') + 6, html.indexOf('</body>')).replace(/<script\b[^>]*>[\s\S]*?<\/script>/g, '');
+const district = (id: string, code: string, name: string, nameJa: string, box: District['box']): District => ({
+  id,
+  code,
+  name,
+  nameJa,
+  box,
+});
 
-const place = (name: string, nameJa: string, x: number, z: number): WorldData['landmarks'][number] => ({
+const place = (name: string, nameJa: string, x: number, z: number): Landmark => ({
   id: name,
+  district: 'north',
   name,
   nameJa,
   x,
@@ -22,19 +27,27 @@ const place = (name: string, nameJa: string, x: number, z: number): WorldData['l
 
 const data: WorldData = {
   bounds: { minX: -100, maxX: 100, minZ: -100, maxZ: 100 },
-  attribution: ['Map data one', 'Survey two'],
+  attribution: [],
+  tiles: { size: 500, names: [] },
+  districts: [
+    district('north', 'SJ', 'Shinjuku', '新宿', [-1000, -1000, 1000, 150]),
+    district('south', 'HR', 'Harajuku', '原宿', [-1000, 150, 1000, 3000]),
+  ],
   landmarks: [place('Gate', '門', 0, -24), place('Tower', '塔', 300, 0)],
   areas: [
     { name: 'Kabukicho', nameJa: '歌舞伎町', x: 0, z: 0, r: 50 },
     { name: 'Nishi', nameJa: '西新宿', x: 200, z: 0, r: 50 },
+    { name: 'Omotesando', nameJa: '表参道', x: 0, z: 300, r: 50 },
   ],
   streets: [
     { name: '靖国通り', nameEn: 'Yasukuni-dori', points: [-50, 10, 50, 10] },
     { name: 'Same Road', nameEn: 'Same Road', points: [190, 0, 210, 0] },
+    { name: '歌舞伎町', nameEn: 'Kabukicho Street', points: [-30, -30, 30, -30] },
   ],
   signs: [],
   props: { tree: [], lamp: [], vending: [], signal: [], signal_ped: [] },
   walks: [],
+  busy: [],
   traffic: { lanes: [], groups: [], signals: [], crossings: [], pedSignals: [] },
   stores: { size: [8, 8, 2.9], door: [1, 2.6], spots: [], sites: [{ name: 'Corner Mart', x: 24, z: 12, yaw: 0 }] },
 };
@@ -44,14 +57,15 @@ const halls = { areaAt: (x: number) => (x > 100 ? { name: 'East Hall', nameJa: '
 
 const pose = (x: number, z: number, more: Partial<Pose> = {}): Pose => ({ x, z, heading: 0, facing: 0, below: null, store: null, ...more });
 const text = (id: string): string => element(id).textContent ?? '';
-const plate = (): string[] => ['area-number', 'area-ja', 'area-en'].map(text);
+const plate = (): string[] => ['area-code', 'area-number', 'area-ja', 'area-en'].map(text);
+const street = () => [text('street-ja'), text('street-en'), element('street').hidden];
 
 let canvases: ReturnType<typeof fakeCanvas>;
-let travel: ReturnType<typeof vi.fn<(landmark: WorldData['landmarks'][number]) => void>>;
+let travel: ReturnType<typeof vi.fn<(landmark: Landmark) => void>>;
 let hud: Hud;
 
 beforeEach(() => {
-  document.body.innerHTML = BODY;
+  document.body.innerHTML = pageBody();
   canvases = fakeCanvas();
   travel = vi.fn();
   hud = new Hud(data, map, travel, station, halls);
@@ -62,48 +76,82 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-describe('the parts of the page', () => {
-  it('are found by id, and a missing one is named', () => {
-    expect(element('minimap').tagName).toBe('CANVAS');
-    expect(() => element('nope')).toThrow('missing #nope');
-  });
-
-  it('credit the data', () => {
-    expect([...element('attribution').children].map((p) => p.textContent)).toEqual(['Map data one', 'Survey two']);
-  });
-
-  it('offer the other time of day', () => {
+describe('the display', () => {
+  it('offers the other time of day', () => {
     hud.setTime('night');
     expect([text('time-ja'), text('time-en'), element('btn-time').getAttribute('aria-label')]).toEqual(['昼', 'Day', 'Switch to day']);
     hud.setTime('day');
     expect([text('time-ja'), text('time-en'), element('btn-time').getAttribute('aria-label')]).toEqual(['夜', 'Night', 'Switch to night']);
   });
 
-  it('drop the key hints once dismissed', () => {
+  it('drops the key hints once dismissed', () => {
     expect(element('hint').classList.contains('gone')).toBe(false);
     hud.dismissHint();
     expect(element('hint').classList.contains('gone')).toBe(true);
+  });
+
+  it('opens the places panel on where the player is, and closes it again on the same toggle', () => {
+    expect(hud.placesOpen).toBe(false);
+    hud.togglePlaces(pose(0, 300));
+    expect(hud.placesOpen).toBe(true);
+    expect(element('tab-south').getAttribute('aria-selected')).toBe('true');
+    hud.togglePlaces(pose(0, 0));
+    expect(hud.placesOpen).toBe(false);
+  });
+
+  it('travels to the place picked on the panel', () => {
+    hud.togglePlaces(pose(0, 0));
+    element('place-list').querySelector('button')!.click();
+    expect(travel.mock.calls).toEqual([[data.landmarks[0]]]);
   });
 });
 
 describe('the place plate', () => {
   it('names the area around the player, and the street they are on', () => {
     hud.update(0, pose(0, 0));
-    expect(plate()).toEqual(['02', '歌舞伎町', 'Kabukicho']);
-    expect([text('street-ja'), text('street-en'), element('street').hidden]).toEqual(['靖国通り', 'Yasukuni-dori', false]);
+    expect(plate()).toEqual(['SJ', '01', '歌舞伎町', 'Kabukicho']);
+    expect(street()).toEqual(['靖国通り', 'Yasukuni-dori', false]);
   });
 
-  it('falls back to the district away from every area, and shows no street from afar', () => {
+  it('counts the areas of each district for themselves, under its code', () => {
+    hud.update(0, pose(200, 0));
+    expect(plate()).toEqual(['SJ', '02', '西新宿', 'Nishi']);
+    hud.refresh(pose(0, 300));
+    expect(plate()).toEqual(['HR', '01', '表参道', 'Omotesando']);
+  });
+
+  it('falls back to the district and its code alone away from every area, and shows no street from afar', () => {
     hud.update(0, pose(0, 80));
-    expect(plate()).toEqual(['01', '新宿', 'Shinjuku']);
+    expect(plate()).toEqual(['', 'SJ', '新宿', 'Shinjuku']);
+    expect(street()).toEqual(['', '', true]);
+  });
+
+  it('names a street only near where it runs, not on its line beyond its ends', () => {
+    hud.update(0, pose(0, 37));
+    expect(street()).toEqual(['靖国通り', 'Yasukuni-dori', false]);
+    hud.refresh(pose(0, 39));
     expect(element('street').hidden).toBe(true);
-    expect(text('street-ja')).toBe('');
+    hud.refresh(pose(90, 10));
+    expect(element('street').hidden).toBe(true);
   });
 
   it('does not repeat a street name that has no other reading', () => {
     hud.update(0, pose(200, 0));
-    expect([text('street-ja'), text('street-en')]).toEqual(['Same Road', '']);
-    expect(plate()).toEqual(['03', '西新宿', 'Nishi']);
+    expect(street()).toEqual(['Same Road', '', false]);
+  });
+
+  it('leaves out a street that only repeats the name above it', () => {
+    hud.update(0, pose(0, -30));
+    expect(text('area-ja')).toBe('歌舞伎町');
+    expect(element('street').hidden).toBe(true);
+  });
+
+  it('tells the style how long the name is, for a long one to be shrunk', () => {
+    const chars = (): string => element('plate').style.getPropertyValue('--chars');
+    hud.update(0, pose(0, 0));
+    expect(chars()).toBe('4');
+    hud.refresh(pose(200, 0));
+    expect(chars()).toBe('3');
   });
 
   it('names the convenience store the player is in instead of the street', () => {
@@ -115,10 +163,10 @@ describe('the place plate', () => {
     hud.update(0, pose(0, 0));
     expect(element('street').hidden).toBe(false);
     hud.refresh(pose(200, 0, { below: 1 }));
-    expect(plate()).toEqual(['B2', '東', 'East Hall']);
+    expect(plate()).toEqual(['SJ', 'B2', '東', 'East Hall']);
     expect(element('street').hidden).toBe(true);
     hud.refresh(pose(0, 0, { below: 1 }));
-    expect(plate()).toEqual(['B1', '新宿駅', 'Shinjuku Station']);
+    expect(plate()).toEqual(['SJ', 'B1', '新宿駅', 'Shinjuku Station']);
   });
 
   it('is rewritten four times a second at most, and at once on demand', () => {
@@ -132,82 +180,18 @@ describe('the place plate', () => {
   });
 });
 
-describe('the places panel', () => {
-  const dialog = (): HTMLDialogElement => element<HTMLDialogElement>('places');
-  const buttons = (): HTMLButtonElement[] => [...element('place-list').querySelectorAll('button')];
-  const key = (code: string, repeat = false): void => {
-    buttons()[0].dispatchEvent(new KeyboardEvent('keydown', { code, repeat, bubbles: true }));
-  };
-
-  it('lists the places with their distance, and closes again on the same toggle', () => {
-    expect(hud.placesOpen).toBe(false);
-    hud.togglePlaces(pose(60, 56));
-    expect(hud.placesOpen).toBe(true);
-    expect(buttons().map((b) => [...b.children].map((part) => part.textContent))).toEqual([
-      ['1', '門', 'Gate', '100 m'],
-      ['2', '塔', 'Tower', '246 m'],
-    ]);
-    expect(buttons()[0].querySelector<HTMLElement>('.ja')!.lang).toBe('ja');
-    hud.togglePlaces(pose(0, 0));
-    expect(hud.placesOpen).toBe(false);
-  });
-
-  it('takes the player to the place they pick', () => {
-    hud.togglePlaces(pose(0, 0));
-    buttons()[1].click();
-    expect(travel).toHaveBeenCalledExactlyOnceWith(data.landmarks[1]);
-    expect(hud.placesOpen).toBe(false);
-  });
-
-  it('closes on its button, on the backdrop and on the key that opened it, which the game then does not see', () => {
-    const game = vi.fn();
-    window.addEventListener('keydown', game);
-    hud.togglePlaces(pose(0, 0));
-    element('places-close').click();
-    expect(hud.placesOpen).toBe(false);
-
-    hud.togglePlaces(pose(0, 0));
-    // a click inside the sheet is not the backdrop
-    element('place-list').click();
-    expect(hud.placesOpen).toBe(true);
-    dialog().click();
-    expect(hud.placesOpen).toBe(false);
-
-    hud.togglePlaces(pose(0, 0));
-    key('KeyW');
-    key('KeyM', true);
-    expect(hud.placesOpen).toBe(true);
-    expect(game).toHaveBeenCalledTimes(2);
-    key('KeyM');
-    expect(hud.placesOpen).toBe(false);
-    expect(game).toHaveBeenCalledTimes(2);
-    window.removeEventListener('keydown', game);
-  });
-
-  it('draws the whole map with each place numbered and the player pointing the way they face', () => {
-    hud.togglePlaces(pose(50, 50, { facing: Math.PI / 2 }));
-    const canvas = element<HTMLCanvasElement>('overview');
-    expect([canvas.width, canvas.height]).toEqual([512, 256]);
-    const ctx = canvases.of(canvas);
-    expect(ctx.of('drawImage').map((c) => c.args)).toEqual([[map, 0, 0]]);
-    // the middle of the world is the middle of the map
-    expect(ctx.of('fillText').map((c) => [c.args[0], c.at])).toEqual([
-      ['1', [256, (76 / 200) * 256 + 1]],
-      ['2', [1024, 129]],
-    ]);
-    const [tip] = ctx.of('moveTo').map((c) => c.at);
-    // facing west: the tip of the arrow is left of the player, level with them
-    expect(tip[0]).toBeCloseTo(384 - 9 * 2.2);
-    expect(tip[1]).toBeCloseTo(192);
-  });
-});
-
 describe('the minimap', () => {
   const sized = (): HTMLCanvasElement => {
     const canvas = element<HTMLCanvasElement>('minimap');
     Object.defineProperty(canvas, 'clientWidth', { value: 200 });
     return canvas;
   };
+  /** The dots of the landmarks, not the one the N stands on. */
+  const dots = (canvas: HTMLCanvasElement) =>
+    canvases
+      .of(canvas)
+      .of('arc')
+      .filter((c) => c.args[2] === 3.5);
 
   it('is left alone while it has no size on screen', () => {
     hud.update(0, pose(0, 0));
@@ -237,7 +221,7 @@ describe('the minimap', () => {
   it('holds places beyond the rim on it, dimmed', () => {
     const canvas = sized();
     hud.update(0, pose(12, 24));
-    const [near, far] = canvases.of(canvas).of('arc');
+    const [near, far] = dots(canvas);
     expect([near.at, near.fillStyle]).toEqual([[expect.closeTo(90), expect.closeTo(60)], '#ffd400']);
     // 93 px out from the middle, towards where it is
     expect([far.at, far.fillStyle]).toEqual([[expect.closeTo(192.68), expect.closeTo(92.28)], '#ffd40088']);
@@ -258,23 +242,40 @@ describe('the minimap', () => {
     expect(marks()).toHaveLength(1);
   });
 
+  it('leaves off the places more than a kilometre away', () => {
+    const canvas = sized();
+    // Gate is 1,000 m north, and Tower a little further
+    hud.update(0, pose(0, 976));
+    expect(dots(canvas).map((c) => c.at)).toEqual([[expect.closeTo(100), expect.closeTo(7)]]);
+    // 2 m further south no dot is added
+    hud.update(10, pose(0, 978));
+    expect(dots(canvas)).toHaveLength(1);
+  });
+
   it('turns with the camera, keeping N towards north', () => {
     const canvas = sized();
     const north = (): [number, number] => canvases.of(canvas).of('fillText').at(-1)!.at;
     hud.update(0, pose(0, 0));
     expect(north()).toEqual([100, 10.5]);
     // looking west, north is to the right
-    hud.update(10, pose(0, 0, { heading: Math.PI / 2, facing: Math.PI / 2 }));
+    hud.update(10, pose(0, 0, { heading: Math.PI / 2 }));
     expect(north()).toEqual([expect.closeTo(190), expect.closeTo(100.5)]);
     // and the north-west corner of the map, 100 m off each way, to the top right
     const corner = canvases.of(canvas).of('drawImage').at(-1)!.at;
     expect(corner).toEqual([expect.closeTo(100 + 100 / 1.2), expect.closeTo(100 - 100 / 1.2)]);
-    // and the arrow of a player facing the way the camera looks points up
-    const [tipX, tipY] = canvases.of(canvas).of('moveTo').at(-1)!.at;
-    expect([tipX, tipY]).toEqual([expect.closeTo(100), expect.closeTo(91)]);
   });
 
-  it('shows the plan of the station instead of the map below ground', () => {
+  it('points the arrow where the player faces, seen from where the camera looks', () => {
+    const canvas = sized();
+    const tip = (): [number, number] => canvases.of(canvas).of('moveTo').at(-1)!.at;
+    hud.update(0, pose(0, 0, { heading: Math.PI / 2, facing: Math.PI / 2 }));
+    expect(tip()).toEqual([expect.closeTo(100), expect.closeTo(91)]);
+    // looking west, a player who faces north has turned to the right
+    hud.update(10, pose(0, 0, { heading: Math.PI / 2, facing: 0 }));
+    expect(tip()).toEqual([expect.closeTo(109), expect.closeTo(100)]);
+  });
+
+  it('shows the plan of the station instead of the map below ground, drawn closer: 55 m to the rim', () => {
     const canvas = sized();
     hud.update(0, pose(20, 0, { below: 1 }));
     const drawn = canvases.of(canvas).of('drawImage');
@@ -282,6 +283,9 @@ describe('the minimap', () => {
     expect(drawn.map((c) => c.args[0])).not.toContain(map);
     // the player's own sheet goes on top, bright
     expect(drawn.map((c) => c.alpha)).toEqual([0.3, 0.3, 1]);
+    // the hall spans x 10..30 and z -5..5, with 2 m to spare all round
+    const perMetre = 100 / 55;
+    expect(drawn[2].args.slice(1)).toEqual([-12, -7, 24, 14].map((metres) => expect.closeTo(metres * perMetre)));
   });
 
   it('leaves the rest of the display working where the browser gives no 2D canvas', () => {

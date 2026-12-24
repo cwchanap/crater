@@ -39,8 +39,9 @@ footprint as high as the building; the fittings are footprints of their own heig
 centimetres, the rest decimetres). Nothing tells the walking code that it is indoors, apart from the room's ceiling, which
 `places.ts` gives to the camera.
 
-`city.glb`: the wall is open over the shopfront (`width` wide, `FRONT_HEIGHT` = 3 m high), with no relief there, and the
+The city's tiles: the wall is open over the shopfront (`width` wide, `FRONT_HEIGHT` = 3 m high), with no relief there, and the
 ground layers are cut away under each room (5 cm inside it), so the shop's own floor, 3 cm up, is the only ground there.
+The skyline has no shopfronts.
 
 The name over the door is one of `world.json`'s `signs`: as wide as the shop, from the top of the shopfront up.
 
@@ -58,6 +59,7 @@ The layout (room, door, fittings, spots) is in `tools/stores.py`, read by the pi
 
 ## In the game
 
-`stores.ts` draws the shops near the camera, slides the doors and says which spot the player is at. `shop.ts` is the
-shopping itself: purse, basket and bag, as plain data kept in localStorage where that is allowed. `goods.ts` is the
-range. `shopPanel.ts` has the screens. E (or the button that shows) uses what is in front of you; B opens the bag.
+`stores.ts` draws the shops of the tiles that are loaded, in full near the camera, slides the doors and says which spot
+the player is at. `shop.ts` is the shopping itself: purse, basket and bag, as plain data kept in localStorage where that
+is allowed. `goods.ts` is the range. `shopPanel.ts` has the screens. E (or the button that shows) uses what is in front
+of you; B opens the bag.

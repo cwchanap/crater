@@ -7,7 +7,7 @@ import numpy as np
 import shapely
 
 from common import PARAPET_HEIGHT, polygons
-from shinjuku import WEST_STAIR
+from districts.shinjuku import WEST_STAIR
 from station_exits import OPEN_ABOVE, STAIR_SLOPE, frame
 from station_floor import STEP, Sheet, plane_of, triangulate
 from station_survey import Street, normal

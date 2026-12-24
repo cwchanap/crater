@@ -15,6 +15,8 @@ import { Post } from '../src/post';
 interface Draw {
   target: WebGLRenderTarget | null;
   size: [number, number] | null;
+  /** The rectangle the draw is held to, if any. */
+  clip: number[] | null;
   material: ShaderMaterial | null;
   source?: Texture;
   finer?: Texture;
@@ -36,6 +38,7 @@ function fakeRenderer() {
       draws.push({
         target,
         size: target && [target.width, target.height],
+        clip: target?.scissorTest ? target.scissor.toArray() : null,
         material,
         source: u?.source?.value,
         finer: u?.finer?.value,
@@ -117,6 +120,17 @@ describe('drawing a frame', () => {
       [1, 1],
       [1, 1],
     ]);
+  });
+
+  it('uploads what is new by drawing the scene into one pixel of the HDR target, leaving later frames whole', () => {
+    const { renderer, draws } = fakeRenderer();
+    const post = new Post(renderer, 4);
+    post.setSize(640, 480);
+    post.upload(scene, camera);
+    expect(draws.map((d) => [d.size, d.material, d.clip])).toEqual([[[640, 480], null, [0, 0, 1, 1]]]);
+    draws.length = 0;
+    post.render(scene, camera, 0);
+    expect(draws.map((d) => d.clip)).toEqual([null, null]);
   });
 
   it('compiles the scene for the HDR target and hands the screen back at once', () => {

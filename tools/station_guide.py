@@ -4,7 +4,7 @@ import numpy as np
 import shapely
 
 from sheetgrid import SheetGrid
-from shinjuku import STATION_PLACES, STATION_SIGNS, STATION_WALKS
+from districts.shinjuku import STATION_PLACES, STATION_SIGNS, STATION_WALKS
 
 # a board's height, its width bounds, its bottom above the floor, and the room it takes from the floor to its top
 HEIGHT, NARROWEST, WIDEST, BOTTOM = 0.45, 2.2, 4.0, 2.06

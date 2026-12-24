@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { Input, type Action } from '../src/input';
+import { Input, onPress, type Action } from '../src/input';
 
 let canvas: HTMLCanvasElement;
 let stick: HTMLElement;
@@ -307,5 +307,33 @@ describe('the thumbs on a touch screen', () => {
     pointer('pointermove', 9, 700, 100);
     finger('pointermove', 3, 950, 300);
     expect([input.takeZoom(), input.takeLook()]).toEqual([0, [0, 0]]);
+  });
+});
+
+describe('a button on screen', () => {
+  let button: HTMLElement;
+  let act: ReturnType<typeof vi.fn<(button: HTMLElement) => void>>;
+
+  beforeEach(() => {
+    button = document.querySelector('button')!;
+    act = vi.fn();
+    onPress(button, act);
+  });
+
+  it('acts as the finger lands, and not again on the click that follows', () => {
+    button.dispatchEvent(new PointerEvent('pointerdown', { button: 0 }));
+    expect(act.mock.calls).toEqual([[button]]);
+    button.dispatchEvent(new MouseEvent('click', { detail: 1 }));
+    expect(act).toHaveBeenCalledTimes(1);
+  });
+
+  it('acts on Enter and Space, which reach it as a click with no pointer behind it', () => {
+    button.dispatchEvent(new MouseEvent('click', { detail: 0 }));
+    expect(act.mock.calls).toEqual([[button]]);
+  });
+
+  it('leaves the other buttons of a mouse alone', () => {
+    button.dispatchEvent(new PointerEvent('pointerdown', { button: 2 }));
+    expect(act).not.toHaveBeenCalled();
   });
 });
