@@ -1,5 +1,6 @@
 """Tests of how walk lines and crosswalks are tied together. Needs no downloads."""
 import unittest
+from types import SimpleNamespace
 from unittest import mock
 
 import numpy as np
@@ -28,6 +29,18 @@ class Crosswalks(unittest.TestCase):
         self.assertEqual([a, d], [(-9, 0), (0, 9)])
         self.assertGreaterEqual(b[0], 8.0)
         self.assertLessEqual(c[1], -8.0)
+
+
+class Zebra(unittest.TestCase):
+    def test_every_crossing_is_painted_over_its_whole_length(self):
+        road = SimpleNamespace(line=shapely.LineString([(-40, 0), (40, 0)]), half=5.0, cls="primary")
+        for x in (0.0, 3.0, 6.0, 12.0):
+            walk = shapely.LineString([(-x, -5), (x, 5)])
+            stripes = [shapely.Polygon(q) for q in streets._zebra(walk, [road], shapely.STRtree([road.line]))]
+            self.assertGreaterEqual(len(stripes), int((walk.length - 1.0) / 0.95))
+            # and there is a gap between any two of them
+            for a, b in zip(stripes, stripes[1:]):
+                self.assertGreater(a.distance(b), 0.1)
 
 
 class Join(unittest.TestCase):

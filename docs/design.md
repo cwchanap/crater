@@ -206,8 +206,8 @@ mouth of a small street (not tertiary or up) that a pavement carries on across, 
 - `tools/kerbs.py` joins the crosswalks to those, and moves what would run along the road to its kerb or cuts it, so no
   line begins or ends on the road; one that reaches a road without a crosswalk ends there. No crossing is longer than
   40 m: nobody gets further within one red.
-- The paint of a crosswalk reaches the kerbs, over a median too, but for the step of a staggered one, which runs along
-  the road.
+- The paint of a crosswalk reaches the kerbs, over a median too. Its stripes lie along the road, or across the walk
+  where that runs too far from square to the road for stripes along it to stay apart.
 - In the game `roadSurface.ts` says whether a point is on the road, and `walkers.ts` neither puts nor pushes anyone
   there off a crossing. On one they keep to the paint, and they wait for it on the pavement. However they are shoved,
   they stay within 2 m of where their line has got them.
