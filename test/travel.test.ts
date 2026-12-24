@@ -150,4 +150,13 @@ describe('the travel board', () => {
     expect([element('travel-ja').textContent, element('travel-en').textContent]).toEqual(['門', 'Gate']);
     expect(marked()).toEqual(['true', null]);
   });
+
+  it('puts the buttons of the game out of reach, by keyboard too, until the dark lifts', () => {
+    const { panel } = board();
+    panel.show(PARK);
+    expect(element('hud').inert).toBe(true);
+    expect(element('hud').contains(element('use'))).toBe(true);
+    panel.hide();
+    expect(element('hud').inert).toBe(false);
+  });
 });
