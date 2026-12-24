@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { readFileSync } from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { element } from '../src/hud';
+import { element } from '../src/dom';
 import { Shop } from '../src/shop';
 import { ShopPanel } from '../src/shopPanel';
 import type { StoreSpot } from '../src/world';

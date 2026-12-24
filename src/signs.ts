@@ -1,6 +1,7 @@
 /**
  * Shop signs. Lettering is rasterised to single-channel atlas pages (a mask, coloured in the shader,
- * so 4x more pixels fit the same memory) and merged into one mesh per page, a few ms per frame.
+ * so 4x more pixels fit the same memory) and merged into one mesh per page, a few ms per frame. It comes and goes
+ * with the tile the boards hang in.
  */
 import {
   BufferAttribute,
@@ -14,8 +15,10 @@ import {
   MeshLambertMaterial,
   RedFormat,
   UnsignedByteType,
+  type Material,
+  type Texture,
 } from 'three';
-import { patchMaterial, type SharedUniforms } from './shading';
+import { drawOnce, patchMaterial, type SharedUniforms } from './shading';
 import { layoutHorizontal, layoutVertical, type Measure } from './signLayout';
 import type { Sign } from './world';
 
@@ -97,43 +100,59 @@ function pack(entries: Entry[], size: number, gap: number): { placed: Entry[]; r
 
 type Page = Entry[];
 
-/** Metres from (x, z) to the closest board drawn from this page. */
-function nearestBoard(page: Page, x: number, z: number): number {
+/** Metres from (x, z) to the closest of these boards. */
+function nearestBoard(boards: readonly Sign[], x: number, z: number): number {
   let best = Infinity;
-  for (const entry of page) for (const { sign } of entry.boards) best = Math.min(best, Math.hypot(sign.x - x, sign.z - z));
+  for (const sign of boards) best = Math.min(best, Math.hypot(sign.x - x, sign.z - z));
   return best;
 }
 
 export interface SignOptions {
+  /** Pixels of lettering per metre of board. */
+  density: number;
   pageSize: number;
-  maxPages: number;
   anisotropy: number;
+}
+
+interface Job {
+  tile: string;
+  /** The boards it has still to put up. */
+  boards: readonly Sign[];
+  /** Null while the tile's pages are still to be planned. */
+  page: Page | null;
+}
+
+interface Lettered {
+  count: number;
+  pages: { mesh: Mesh; atlas: Texture }[];
 }
 
 const GAP = 6;
 
 export class Signs {
   readonly group = new Group();
-  private readonly pending: Page[] = [];
-  private current: { page: Page; next: number } | null = null;
+  private readonly tiles = new Map<string, Lettered>();
+  private pending: Job[] = [];
+  private current: { job: Job; steps: Iterator<void> } | null = null;
   private readonly canvas = document.createElement('canvas');
   private readonly ctx: CanvasRenderingContext2D;
   private readonly widths = new Map<string, number>();
-  readonly total: number;
 
   constructor(
-    signs: readonly Sign[],
     private readonly uniforms: SharedUniforms,
     private readonly options: SignOptions,
-    focusX: number,
-    focusZ: number,
   ) {
-    this.total = signs.length;
-    this.canvas.width = this.canvas.height = options.pageSize;
     const ctx = this.canvas.getContext('2d', { willReadFrequently: true });
     if (!ctx) throw new Error('2D canvas is unavailable');
     this.ctx = ctx;
-    this.plan(signs, focusX, focusZ);
+    this.group.add(this.sample());
+  }
+
+  /** The boards of the tiles there are, lettered or not. */
+  get count(): number {
+    let count = 0;
+    for (const tile of this.tiles.values()) count += tile.count;
+    return count;
   }
 
   get done(): boolean {
@@ -142,54 +161,118 @@ export class Signs {
 
   /** True while a board within `radius` metres of (x, z) has still to be put up. */
   pendingWithin(x: number, z: number, radius: number): boolean {
-    const pages = this.current ? [this.current.page, ...this.pending] : this.pending;
-    return pages.some((page) => nearestBoard(page, x, z) < radius);
+    const jobs = this.current ? [this.current.job, ...this.pending] : this.pending;
+    return jobs.some((job) => nearestBoard(job.boards, x, z) < radius);
   }
 
-  private plan(signs: readonly Sign[], focusX: number, focusZ: number): void {
-    if (signs.length === 0) return;
-    const { pageSize, maxPages } = this.options;
-    const area = signs.reduce((s, b) => s + b.w * b.h, 0);
-    // pixels per metre: sharp when there are few signs, shrinking to stay within the page budget
-    let density = Math.min(150, Math.sqrt((pageSize * pageSize * maxPages * 0.72) / area));
-    const limit = pageSize / 2;
+  /** Takes on the boards of a tile; `update` letters them. */
+  add(tile: string, signs: readonly Sign[]): void {
+    this.tiles.set(tile, { count: signs.length, pages: [] });
+    if (signs.length) this.pending.push({ tile, boards: signs, page: null });
+  }
 
-    for (;;) {
-      const entries = new Map<string, Entry>();
-      const distance = (s: Sign): number => Math.hypot(s.x - focusX, s.z - focusZ);
-      for (const sign of [...signs].sort((a, b) => distance(a) - distance(b))) {
-        const fit = Math.min(1, limit / (Math.max(sign.w, sign.h) * density));
-        const w = Math.max(16, Math.round(sign.w * density * fit));
-        const h = Math.max(16, Math.round(sign.h * density * fit));
-        const key = `${sign.t}\u0000${w}x${h}:${sign.v}:${sign.c}`;
-        let entry = entries.get(key);
-        if (!entry) {
-          entry = { sign, look: lookFor(sign), w, h, x: 0, y: 0, boards: [] };
-          entries.set(key, entry);
-        }
-        entry.boards.push({ sign, brightness: 0.8 + (hashString(`${sign.t}${sign.x}${sign.y}`) % 100) / 220 });
-      }
-
-      let queue = [...entries.values()];
-      const pages: Page[] = [];
-      while (queue.length) {
-        let used = 0;
-        let count = 0;
-        while (count < queue.length && used < pageSize * pageSize * 0.86) {
-          used += (queue[count].w + GAP) * (queue[count].h + GAP);
-          count++;
-        }
-        const { placed, rest } = pack(queue.slice(0, count), pageSize, GAP);
-        if (!placed.length) break;
-        queue = [...rest, ...queue.slice(count)];
-        pages.push(placed);
-      }
-      if (pages.length <= maxPages || density < 16) {
-        this.pending.push(...pages);
-        return;
-      }
-      density *= 0.9;
+  /** Takes a tile's boards down and frees what they held. */
+  remove(tile: string): void {
+    if (this.current?.job.tile === tile) this.current = null;
+    this.pending = this.pending.filter((job) => job.tile !== tile);
+    for (const { mesh, atlas } of this.tiles.get(tile)?.pages ?? []) {
+      this.group.remove(mesh);
+      mesh.geometry.dispose();
+      (mesh.material as Material).dispose();
+      atlas.dispose();
     }
+    this.tiles.delete(tile);
+  }
+
+  /** Works on atlas pages for roughly `budgetMs`, nearest to (x, z) first. True if it put any up. */
+  update(budgetMs: number, x: number, z: number): boolean {
+    const start = performance.now();
+    const up = this.group.children.length;
+    do {
+      if (!this.current) {
+        const job = this.take(x, z);
+        if (!job) {
+          // the page to draw on is memory too
+          if (this.canvas.width > 1) this.canvas.width = this.canvas.height = 1;
+          break;
+        }
+        this.current = { job, steps: job.page ? this.letter(job.tile, job.page) : this.plan(job.tile, job.boards, x, z) };
+      }
+      if (this.current.steps.next().done) this.current = null;
+    } while (performance.now() - start < budgetMs);
+    return this.group.children.length > up;
+  }
+
+  /** The job to do next: planning is quick and says what is near, so it goes before the nearest page. */
+  private take(x: number, z: number): Job | undefined {
+    let best = 0;
+    let lowest = Infinity;
+    this.pending.forEach((job, i) => {
+      const rank = (job.page ? 1e7 : 0) + nearestBoard(job.boards, x, z);
+      if (rank >= lowest) return;
+      best = i;
+      lowest = rank;
+    });
+    return this.pending.splice(best, 1)[0];
+  }
+
+  /** Shares a tile's boards out over pages, the nearest to (x, z) on the first. */
+  private *plan(tile: string, signs: readonly Sign[], x: number, z: number): Generator<void> {
+    const { density, pageSize } = this.options;
+    const limit = pageSize / 2;
+    const entries = new Map<string, Entry>();
+    const distance = (s: Sign): number => Math.hypot(s.x - x, s.z - z);
+    for (const sign of [...signs].sort((a, b) => distance(a) - distance(b))) {
+      const fit = Math.min(1, limit / (Math.max(sign.w, sign.h) * density));
+      const w = Math.max(16, Math.round(sign.w * density * fit));
+      const h = Math.max(16, Math.round(sign.h * density * fit));
+      const key = `${sign.t}\u0000${w}x${h}:${sign.v}:${sign.c}`;
+      let entry = entries.get(key);
+      if (!entry) {
+        entry = { sign, look: lookFor(sign), w, h, x: 0, y: 0, boards: [] };
+        entries.set(key, entry);
+      }
+      entry.boards.push({ sign, brightness: 0.8 + (hashString(`${sign.t}${sign.x}${sign.y}`) % 100) / 220 });
+    }
+    yield;
+
+    let queue = [...entries.values()];
+    while (queue.length) {
+      let used = 0;
+      let count = 0;
+      while (count < queue.length && used < pageSize * pageSize * 0.86) {
+        used += (queue[count].w + GAP) * (queue[count].h + GAP);
+        count++;
+      }
+      const { placed, rest } = pack(queue.slice(0, count), pageSize, GAP);
+      if (!placed.length) return;
+      queue = [...rest, ...queue.slice(count)];
+      this.pending.push({ tile, boards: placed.flatMap((e) => e.boards.map((b) => b.sign)), page: placed });
+      yield;
+    }
+  }
+
+  /** Draws a page and puts it up, with a pause after every board and before the last part. */
+  private *letter(tile: string, page: Page): Generator<void> {
+    const width = this.options.pageSize;
+    // no taller than what is on it, so that a tile with few boards takes little memory
+    const height = Math.ceil(Math.max(...page.map((e) => e.y + e.h)) + GAP / 2);
+    if (this.canvas.width !== width) this.canvas.width = this.canvas.height = width;
+    this.ctx.fillStyle = '#000';
+    this.ctx.fillRect(0, 0, width, height);
+    const mask = new Uint8Array(width * height);
+    for (const entry of page) {
+      this.draw(entry);
+      // read back board by board: the browser only rasterises when asked, and a whole page at once takes too long
+      const { data } = this.ctx.getImageData(entry.x, entry.y, entry.w, entry.h);
+      for (let row = 0; row < entry.h; row++) {
+        for (let i = 0; i < entry.w; i++) mask[(entry.y + row) * width + entry.x + i] = data[(row * entry.w + i) * 4];
+      }
+      yield;
+    }
+    const geometry = this.geometry(page, width, height);
+    yield;
+    this.publish(tile, geometry, new DataTexture(mask, width, height, RedFormat, UnsignedByteType));
   }
 
   private readonly measure: Measure = (text) => {
@@ -232,43 +315,38 @@ export class Signs {
     ctx.restore();
   }
 
-  /** Works on atlas pages for roughly `budgetMs`, nearest to (x, z) first. */
-  update(budgetMs: number, x: number, z: number): void {
-    const start = performance.now();
-    while (performance.now() - start < budgetMs) {
-      if (!this.current) {
-        if (!this.pending.length) return;
-        this.pending.sort((a, b) => nearestBoard(a, x, z) - nearestBoard(b, x, z));
-        this.ctx.fillStyle = '#000';
-        this.ctx.fillRect(0, 0, this.options.pageSize, this.options.pageSize);
-        this.current = { page: this.pending.shift() as Page, next: 0 };
-      }
-      const job = this.current;
-      if (job.next < job.page.length) this.draw(job.page[job.next++]);
-      else {
-        this.publish(job.page);
-        this.current = null;
-        if (!this.pending.length) this.canvas.width = this.canvas.height = 1;
-      }
-    }
-  }
-
-  private publish(page: Page): void {
-    const size = this.options.pageSize;
-    const rgba = this.ctx.getImageData(0, 0, size, size).data;
-    const mask = new Uint8Array(size * size);
-    for (let i = 0; i < mask.length; i++) mask[i] = rgba[i * 4];
-    const texture = new DataTexture(mask, size, size, RedFormat, UnsignedByteType);
+  private publish(tile: string, geometry: BufferGeometry, texture: DataTexture): void {
     texture.generateMipmaps = true;
     texture.minFilter = LinearMipmapLinearFilter;
     texture.magFilter = LinearFilter;
     texture.anisotropy = this.options.anisotropy;
     texture.needsUpdate = true;
 
+    const mesh = new Mesh(geometry, this.material(texture));
+    mesh.matrixAutoUpdate = false;
+    drawOnce(mesh);
+    this.group.add(mesh);
+    this.tiles.get(tile)?.pages.push({ mesh, atlas: texture });
+  }
+
+  /**
+   * One triangle with a page's material, drawn at the start with everything else and never seen or taken down: three
+   * gives a shader up with the last material that uses it, and a trip takes down every page there is.
+   */
+  private sample(): Mesh {
+    const triangle = new BufferGeometry()
+      .setAttribute('position', new BufferAttribute(new Float32Array(9), 3))
+      .setAttribute('normal', new BufferAttribute(new Float32Array(9), 3));
+    const mesh = new Mesh(triangle, this.material(new DataTexture()));
+    mesh.visible = false;
+    return mesh;
+  }
+
+  private material(atlas: Texture): MeshLambertMaterial {
     const material = new MeshLambertMaterial();
     patchMaterial(
       material,
-      { ...this.uniforms, uAtlas: { value: texture } },
+      { ...this.uniforms, uAtlas: { value: atlas } },
       {
         key: 'sign',
         vertexPars: /* glsl */ `
@@ -298,14 +376,10 @@ export class Signs {
         },
       },
     );
-
-    const mesh = new Mesh(this.geometry(page), material);
-    mesh.matrixAutoUpdate = false;
-    this.group.add(mesh);
+    return material;
   }
 
-  private geometry(page: Page): BufferGeometry {
-    const size = this.options.pageSize;
+  private geometry(page: Page, width: number, height: number): BufferGeometry {
     const position: number[] = [];
     const normal: number[] = [];
     const atlas: number[] = [];
@@ -316,10 +390,10 @@ export class Signs {
     const edge = new Color(0x26272d);
 
     for (const entry of page) {
-      const u0 = entry.x / size;
-      const v0 = entry.y / size;
-      const u1 = (entry.x + entry.w) / size;
-      const v1 = (entry.y + entry.h) / size;
+      const u0 = entry.x / width;
+      const v0 = entry.y / height;
+      const u1 = (entry.x + entry.w) / width;
+      const v1 = (entry.y + entry.h) / height;
       for (const { sign, brightness } of entry.boards) {
         /** A rectangle facing `n`: centre, half extents along the unit vectors `r` (rightwards) and `up`. */
         const quad = (c: number[], r: number[], up: number[], hw: number, hh: number, n: number[], art: boolean): void => {

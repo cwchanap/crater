@@ -10,7 +10,7 @@ import numpy as np
 import shapely
 
 from area import OUT, WORK
-from shinjuku import STATION_AREAS, STATION_CLOSED, STATION_EXITS, STATION_GATES, STATION_OPEN, WEST_STAIR
+from districts.shinjuku import STATION_AREAS, STATION_CLOSED, STATION_EXITS, STATION_GATES, STATION_OPEN, WEST_STAIR
 from station_exits import Exit, level_mouth, opening, top_elevation, top_sheet, uphill, way_out, west_stair
 from station_guide import Network, signs, walk_lines
 from station_mesh import collect, lookup_ceiling, surveyed_ceilings

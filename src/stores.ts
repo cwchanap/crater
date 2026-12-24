@@ -1,7 +1,7 @@
 /**
- * The convenience stores in the running game: the one shop of store.glb drawn at every site, in full near the camera
- * and as a stand-in further off, with sliding doors and a clerk who turns to the customer. Also says which store the
- * player is in and what is within reach there.
+ * The convenience stores in the running game: the one shop of store.glb drawn at every site whose tile of the city is
+ * there, in full near the camera and as a stand-in further off, with sliding doors and a clerk who turns to the
+ * customer. Also says which store the player is in and what is within reach there.
  */
 import {
   Box3,
@@ -22,6 +22,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { beforeToneMapping } from './filmic';
 import { angleDelta, clamp, damp } from './math';
 import { toLocal, toWorld, type StoreRooms } from './storeRooms';
+import { tileAt, type TileGrid } from './tiles';
 import type { StoreSpot } from './world';
 
 /** m from the camera to the middle of a store: nearer ones are drawn in full. */
@@ -95,13 +96,16 @@ export class Stores {
   spot: StoreSpot | null = null;
   private readonly sites: Matrix4[];
   private readonly middles: [x: number, z: number][];
+  /** The tile of the city each site is in. */
+  private readonly tileOf: string[];
   private readonly shop: InstancedMesh[];
   private readonly leaves: { side: number; meshes: InstancedMesh[] }[];
   private readonly clerk: InstancedMesh[];
   private readonly far: InstancedMesh[];
   /** Where the clerk stands, in the store's frame. */
   private readonly feet = new Vector3();
-  /** The sites drawn in full, and how far open each site's door is, 0 to 1. */
+  /** The sites that are drawn, of these the ones in full, and how far open each site's door is, 0 to 1. */
+  private there: number[] = [];
   private near: number[] = [];
   private nearKey: string | null = null;
   private readonly open: Float32Array;
@@ -113,10 +117,12 @@ export class Stores {
   constructor(
     model: Object3D,
     private readonly rooms: StoreRooms,
+    grid: TileGrid,
   ) {
     const { sites, size, door } = rooms.data;
     this.sites = sites.map((s) => new Matrix4().makeRotationY(s.yaw).setPosition(s.x, 0, s.z));
     this.middles = sites.map((s) => toWorld(s, 0, -size[1] / 2));
+    this.tileOf = sites.map((s) => tileAt(grid, s.x, s.z));
     this.open = new Float32Array(sites.length);
 
     const material = materials();
@@ -145,6 +151,17 @@ export class Stores {
     for (const mesh of [...this.clerk, ...this.leaves.flatMap((leaf) => leaf.meshes)]) mesh.frustumCulled = false;
   }
 
+  /** Draws the stores of a tile, once the city there is up: the skyline that stood in for it has no shopfronts. */
+  show(tile: string): void {
+    this.there.push(...this.tileOf.flatMap((name, i) => (name === tile ? [i] : [])));
+    this.nearKey = null;
+  }
+
+  hide(tile: string): void {
+    this.there = this.there.filter((i) => this.tileOf[i] !== tile);
+    this.nearKey = null;
+  }
+
   /** `street` is false down in the station, where no store can be entered. `lens` is where the camera is. */
   update(dt: number, player: Vector3, street: boolean, lens: Vector3): void {
     const inside = street ? this.rooms.occupied(player.x, player.z, this.inside) : null;
@@ -158,14 +175,13 @@ export class Stores {
 
   /** Which sites are drawn in full and which as stand-ins. */
   private gather(lens: Vector3): void {
-    const near = this.middles.flatMap(([x, z], i) => (Math.hypot(x - lens.x, z - lens.z) < NEAR ? [i] : []));
+    const near = this.there.filter((i) => Math.hypot(this.middles[i][0] - lens.x, this.middles[i][1] - lens.z) < NEAR);
     if (near.join() === this.nearKey) return;
     this.nearKey = near.join();
     this.near = near;
-    const full = near.map((i) => this.sites[i]);
-    for (const mesh of this.shop) place(mesh, full);
-    const rest = this.sites.filter((_, i) => !near.includes(i));
-    for (const mesh of this.far) place(mesh, rest);
+    const at = (sites: number[]): Matrix4[] => sites.map((i) => this.sites[i]);
+    for (const mesh of this.shop) place(mesh, at(near));
+    for (const mesh of this.far) place(mesh, at(this.there.filter((i) => !near.includes(i))));
     for (const mesh of [...this.clerk, ...this.leaves.flatMap((leaf) => leaf.meshes)]) mesh.count = near.length;
   }
 

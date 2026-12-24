@@ -1,7 +1,8 @@
-"""Blender (bpy) step: data/work/city.json -> data/work/city.glb (uncompressed), props.glb, character.glb and
-store.glb."""
+"""Blender (bpy) step: data/work/city.json -> data/work/tiles/*.glb and skyline.glb (uncompressed), props.glb,
+character.glb and store.glb."""
 import json
 import os
+import shutil
 import subprocess
 import sys
 import time
@@ -11,13 +12,14 @@ import shapely
 
 import landmarks
 import relief
-from area import BOUNDS, CHUNK, OUT, ROOT, WORK
-from common import PLAIN, ROOF, rng
+import tiling
+from area import BOUNDS, OUT, ROOT, WORK
+from common import PLAIN, ROOF, polygons, rings, rng
 from landmarks import snap, uv1
 from meshes import Mesh, export_glb, linear, material, reset_scene
 from models import build_street_props
 from people import build_character, build_pedestrians
-from shinjuku import CROWNED, MASTED
+from districts.shinjuku import CROWNED, MASTED
 from shrine import shrine
 from store import build_store
 from stores import FRONT_HEIGHT
@@ -31,10 +33,46 @@ ROOFS = [(96, 98, 102), (118, 116, 112), (84, 90, 88), (134, 128, 120), (104, 10
 # them their colours by material name, as it does the paint, deck and rails.
 GROUND = {"road": 0.0, "sidewalk": 0.02, "path": 0.02, "park": 0.02, "water": 0.02, "concourse": 0.02}
 MARKING_Y = 0.015
+# Buildings and hand-made towers from this height (m) stand in for a tile that is not loaded; the outlines of the
+# buildings are simplified by this much.
+SKYLINE_FROM, SKYLINE_SIMPLIFY = 18.0, 1.0
 
 
-def chunk_of(x: float, z: float) -> tuple[int, int]:
-    return int((x - BOUNDS[0]) // CHUNK), int((z - BOUNDS[1]) // CHUNK)
+class Parts:
+    """The meshes of every tile, by node name."""
+
+    def __init__(self):
+        self.tiles: dict = {tile: {} for tile in tiling.tiles()}
+
+    def at(self, x: float, z: float, name: str) -> Mesh:
+        """The mesh for whatever has its middle at (x, z)."""
+        return self.of(tiling.tile_of(x, z), name)
+
+    def of(self, tile: tuple[int, int], name: str) -> Mesh:
+        painted = name.startswith("buildings_")
+        return self.tiles[tile].setdefault(name, Mesh(uvs=painted, colors=painted))
+
+    def chunk(self, x: float, z: float) -> Mesh:
+        """The building chunk at (x, z)."""
+        a, b = tiling.chunk_of(x, z)
+        return self.at(x, z, f"buildings_{a}_{b}")
+
+    def export(self, folder) -> None:
+        shutil.rmtree(folder, ignore_errors=True)
+        folder.mkdir(parents=True)
+        for tile, meshes in self.tiles.items():
+            reset_scene()
+            for name, mesh in sorted(meshes.items()):
+                if name.startswith("buildings_"):
+                    # welds corners that share every attribute; compress.mjs drops the normals, so nothing else changes
+                    mesh.object(name, building_material(), smooth=180)
+                elif not mesh.empty:
+                    mesh.object(name, material(name))
+            export_glb(folder / f"{tiling.tile_name(tile)}.glb")
+
+
+def building_material():
+    return material("building", vertex_colored=True, roughness=0.75)
 
 
 def openings_on(a, b, openings: list) -> list[tuple[float, float]]:
@@ -51,7 +89,7 @@ def openings_on(a, b, openings: list) -> list[tuple[float, float]]:
     return sorted(out)
 
 
-def facade_walls(mesh: Mesh, ring: list, y0: float, y1: float, tint, facade, openings: list) -> int:
+def facade_walls(mesh: Mesh, ring: list, y0: float, y1: float, tint, facade, openings: list | tuple = ()) -> int:
     """Walls of one ring. U runs along the wall in metres. Returns how many shopfronts were left open in them."""
     found = 0
     for a, b, u0, u1 in relief.wall_runs(ring):
@@ -79,34 +117,38 @@ def facade_walls(mesh: Mesh, ring: list, y0: float, y1: float, tint, facade, ope
     return found
 
 
-def building(mesh: Mesh, rec: dict, town: relief.Town) -> None:
+def look(rec: dict) -> tuple:
+    """A building's random generator, the tints of its walls and roof, and their TEXCOORD_1."""
     key = rec["k"]
-    y0, y1 = snap(rec["y0"]), snap(rec["y1"])
-    rings, inner = rec["r"], rec["i"]
     g = rng("building", key)
     shade = g.uniform(0.92, 1.06)
     tint = linear([min(c * shade, 255) for c in rec["t"]])
-    facade = uv1(rec["s"], key, rec["f"])
-    top = uv1(ROOF, key, rec["f"])
-    roof_tint = linear(g.choice(ROOFS))
+    return g, tint, linear(g.choice(ROOFS)), uv1(rec["s"], key, rec["f"]), uv1(ROOF, key, rec["f"])
+
+
+def building(mesh: Mesh, rec: dict, town: relief.Town) -> None:
+    key = rec["k"]
+    y0, y1 = snap(rec["y0"]), snap(rec["y1"])
+    outline, inner = rec["r"], rec["i"]
+    g, tint, roof_tint, facade, top = look(rec)
     wall_top = snap(y1 + PARAPET_HEIGHT) if inner else y1
-    found = sum(facade_walls(mesh, ring, y0, wall_top, tint, facade, rec["open"]) for ring in rings)
+    found = sum(facade_walls(mesh, ring, y0, wall_top, tint, facade, rec["open"]) for ring in outline)
     if found != len(rec["open"]):
         raise ValueError(f"{key}: {len(rec['open'])} shopfronts to leave open, {found} found in the walls")
     if inner:
         rim = wall_top
         coping = linear([min(c * 1.08, 255) for c in rec["t"]])
-        for outer_ring, inner_ring in zip(rings, inner):
+        for outer_ring, inner_ring in zip(outline, inner):
             # parapet top: the band between the two rings; the inner face looks back over the roof
-            is_hole = outer_ring is not rings[0]
+            is_hole = outer_ring is not outline[0]
             band = [inner_ring[::-1], outer_ring[::-1]] if is_hole else [outer_ring, inner_ring[::-1]]
             mesh.flat(band, rim, coping, top)
             back = inner_ring[::-1]
             for i, p in enumerate(back):
                 mesh.wall(p, back[(i + 1) % len(back)], y1, rim, roof_tint, 0.0, top)
-    mesh.flat(inner or rings, y1, roof_tint, top)
+    mesh.flat(inner or outline, y1, roof_tint, top)
     if y0 > 0:
-        mesh.flat(rings, y0, linear((96, 94, 90)), uv1(PLAIN, key, 4.0), down=True)
+        mesh.flat(outline, y0, linear((96, 94, 90)), uv1(PLAIN, key, 4.0), down=True)
     rooftop(mesh, rec, y1, g)
     relief.decorate(mesh, town, rec, tint)
 
@@ -161,32 +203,57 @@ def rooftop(mesh: Mesh, rec: dict, y: float, g) -> None:
             mesh.box((at[0], y, at[1]), (1.2, 0.8, 0.7), linear((200, 202, 204)), yaw, plain)
 
 
-def build_chunks(city: dict) -> None:
-    chunks: dict = {}
-    town = relief.Town(city, json.loads((OUT / "world.json").read_text()))
+def rooftop_landmark(mesh: Mesh, rec: dict) -> None:
+    """What a few well-known towers carry on their roofs."""
+    if rec["name"] == CROWNED and rec["y1"] > 200:
+        landmarks.crown(mesh, rec["r"][0], rec["y1"] + PARAPET_HEIGHT * bool(rec["i"]))
+    if rec["name"] == MASTED and rec["y1"] > 240:
+        x, z = np.mean(rec["r"][0], axis=0)
+        landmarks.tocho_mast(mesh, float(x), float(z), rec["y1"])
 
-    def chunk(x: float, z: float) -> Mesh:
-        return chunks.setdefault(chunk_of(x, z), Mesh(uvs=True, colors=True))
 
-    for rec in city["buildings"]:
-        centre = np.mean(rec["r"][0], axis=0)
-        mesh = chunk(*centre)
-        building(mesh, rec, town)
-        if rec["name"] == CROWNED and rec["y1"] > 200:
-            landmarks.crown(mesh, rec["r"][0], rec["y1"] + PARAPET_HEIGHT * bool(rec["i"]))
-        if rec["name"] == MASTED and rec["y1"] > 240:
-            landmarks.tocho_mast(mesh, float(centre[0]), float(centre[1]), rec["y1"])
+def towers(chunk, city: dict) -> None:
+    """Shinjuku's towers that are made by hand; `chunk` gives the mesh at (x, z)."""
     landmarks.cocoon(chunk(city["cocoon"]["x"], city["cocoon"]["z"]), city["cocoon"])
     spire = city["docomo"]["steps"][-1]["r"][0]
     landmarks.docomo(chunk(*np.mean(spire, axis=0)), city["docomo"])
+
+
+def build_chunks(parts: Parts, city: dict) -> None:
+    town = relief.Town(city, json.loads((OUT / "world.json").read_text()))
+    chunk = parts.chunk
+    for rec in city["buildings"]:
+        mesh = chunk(*np.mean(rec["r"][0], axis=0))
+        building(mesh, rec, town)
+        rooftop_landmark(mesh, rec)
+    towers(chunk, city)
     landmarks.ichibangai_gate(chunk(city["gate"]["x"], city["gate"]["z"]), city["gate"])
     landmarks.torii(chunk(city["torii"]["x"], city["torii"]["z"]), city["torii"])
     shrine(chunk(city["shrine"]["x"], city["shrine"]["z"]), city["shrine"])
     landmarks.stone_gate(chunk(city["gyoen_gate"]["posts"][0][0], city["gyoen_gate"]["posts"][0][1]), city["gyoen_gate"])
-    mat = material("building", vertex_colored=True, roughness=0.75)
-    for (i, j), mesh in sorted(chunks.items()):
-        # welds corners that share every attribute; compress.mjs drops the normals, so nothing else changes
-        mesh.object(f"buildings_{i}_{j}", mat, smooth=180)
+
+
+def build_skyline(city: dict) -> None:
+    """The high buildings of every tile as plain prisms, with the walls they have in full."""
+    meshes = {tile: Mesh(uvs=True, colors=True) for tile in tiling.tiles()}
+    chunk = lambda x, z: meshes[tiling.tile_of(x, z)]
+    for rec in city["buildings"]:
+        top = snap(rec["y1"] + PARAPET_HEIGHT * bool(rec["i"]))
+        if top < SKYLINE_FROM:
+            continue
+        outline = shapely.Polygon(rec["r"][0], rec["r"][1:])
+        ring = rings(outline.simplify(SKYLINE_SIMPLIFY))[0]
+        mesh = chunk(*np.mean(rec["r"][0], axis=0))
+        _, tint, roof_tint, facade, roof = look(rec)
+        facade_walls(mesh, ring, snap(rec["y0"]), top, tint, facade)
+        mesh.flat([ring], top, roof_tint, roof)
+        rooftop_landmark(mesh, rec)
+    towers(chunk, city)
+    reset_scene()
+    for tile, mesh in meshes.items():
+        if not mesh.empty:
+            mesh.object(f"skyline_{tiling.tile_name(tile)}", building_material(), smooth=180)
+    export_glb(WORK / "skyline.glb")
 
 
 def on_grid(ring) -> list:
@@ -200,43 +267,57 @@ def on_border(a, b) -> bool:
     return any(abs(a[k] - v) < 0.1 and abs(b[k] - v) < 0.1 for k, v in ((0, x0), (0, x1), (1, z0), (1, z1)))
 
 
-def build_ground(city: dict) -> None:
-    meshes = {name: Mesh() for name in GROUND}
+def middle(a, b) -> tuple[float, float]:
+    return (a[0] + b[0]) / 2, (a[1] + b[1]) / 2
+
+
+def build_ground(parts: Parts, city: dict) -> None:
     for name, polys in city["layers"].items():
-        for rings in polys:
-            meshes[name].flat([on_grid(r) for r in rings], GROUND[name])
+        for poly in polys:
+            # prepare.py has cut these along the tiles' edges
+            corners = np.asarray(poly[0])
+            parts.at(*middle(corners.min(axis=0), corners.max(axis=0)), name).flat([on_grid(r) for r in poly], GROUND[name])
     # kerbs close the 2 cm step between the road and everything beside it
     for ring in map(on_grid, city["kerbs"]):
-        for i, a in enumerate(ring):
-            b = ring[(i + 1) % len(ring)]
+        for a, b in zip(ring, ring[1:] + ring[:1]):
             if not on_border(a, b):
-                meshes["sidewalk"].wall(b, a, GROUND["road"], GROUND["sidewalk"])
-    for name, mesh in meshes.items():
-        mesh.object(name, material(name))
-    paint = Mesh()
+                parts.at(*middle(a, b), "sidewalk").wall(b, a, GROUND["road"], GROUND["sidewalk"])
     for quad in city["markings"]:
-        paint.face([(x, MARKING_Y, z) for x, z in on_grid(quad)])
-    paint.object("marking", material("marking"))
+        parts.at(*np.mean(quad, axis=0), "marking").face([(x, MARKING_Y, z) for x, z in on_grid(quad)])
 
 
-def build_rail(city: dict) -> None:
-    deck, track = Mesh(), Mesh()
-    parapet = DECK_TOP + 1.1
+def build_slab(parts: Parts, name: str, slab: dict, under: float, top: float, parapet: float) -> None:
+    """A slab in the air from `under` to `top`, cut along the tiles' edges into the meshes `name`. It has a parapet up
+    to `parapet` where its outline, slab["r"], is plain enough for one: slab["i"] is the parapet's inner edge."""
+
+    def walls(ring: list, y0: float, y1: float) -> None:
+        run = 0.0
+        for a, b in zip(ring, ring[1:] + ring[:1]):
+            run = parts.at(*middle(a, b), name).wall(a, b, y0, y1, u0=run)
+
+    def flat(outline: list, y: float, down: bool = False) -> None:
+        for tile, piece in tiling.cut(shapely.Polygon(outline[0], outline[1:])):
+            parts.of(tile, name).flat(rings(piece), y, down=down)
+
+    outer = [tiling.crossed(ring) for ring in slab["r"]]
+    inner = [tiling.crossed(ring) for ring in slab["i"] or []]
+    for ring in outer:
+        walls(ring, under, parapet if inner else top)
+    for ring in inner:
+        walls(ring[::-1], top, parapet)
+    if inner:
+        band = shapely.Polygon(outer[0], outer[1:]).difference(shapely.Polygon(inner[0], inner[1:]))
+        for part in polygons(band, 0.01):
+            flat(rings(part), parapet)
+    flat(inner or outer, top)
+    flat(outer, under, down=True)
+
+
+def build_rail(parts: Parts, city: dict) -> None:
     for slab in city["deck"]:
-        rings, inner = slab["r"], slab["i"]
-        for ring in rings:
-            for i, p in enumerate(ring):
-                deck.wall(p, ring[(i + 1) % len(ring)], DECK_UNDER, parapet if inner else DECK_TOP)
-        if inner:
-            for outer_ring, inner_ring in zip(rings, inner):
-                is_hole = outer_ring is not rings[0]
-                deck.flat([inner_ring[::-1], outer_ring[::-1]] if is_hole else [outer_ring, inner_ring[::-1]], parapet)
-                back = inner_ring[::-1]
-                for i, p in enumerate(back):
-                    deck.wall(p, back[(i + 1) % len(back)], DECK_TOP, parapet)
-        deck.flat(inner or rings, DECK_TOP)
-        deck.flat(rings, DECK_UNDER, down=True)
+        build_slab(parts, "rail_deck", slab, DECK_UNDER, DECK_TOP, DECK_TOP + 1.1)
     for x, z in city["columns"]:
+        deck = parts.at(x, z, "rail_deck")
         deck.box((x, 0.0, z), (0.8, DECK_UNDER - 0.35, 0.8))
         deck.box((x, DECK_UNDER - 0.35, z), (1.3, 0.35, 1.3), bottom=True)
     for line in city["tracks"]:
@@ -247,6 +328,7 @@ def build_rail(city: dict) -> None:
             if length < 0.05:
                 continue
             side = np.array((-d[1], d[0])) / length
+            track = parts.at(*middle(a, b), "rail_track")
             for offset in (-0.6, 0.6):
                 lo, hi = side * (offset - 0.07), side * (offset + 0.07)
                 y = DECK_TOP + 0.16
@@ -254,8 +336,6 @@ def build_rail(city: dict) -> None:
                 for edge, p, q in ((lo, b, a), (hi, a, b)):
                     track.face([(p[0] + edge[0], DECK_TOP, p[1] + edge[1]), (q[0] + edge[0], DECK_TOP, q[1] + edge[1]),
                                 (q[0] + edge[0], y, q[1] + edge[1]), (p[0] + edge[0], y, p[1] + edge[1])])
-    deck.object("rail_deck", material("rail_deck"))
-    track.object("rail_track", material("rail_track"))
 
 
 def build_props(path) -> None:
@@ -282,14 +362,16 @@ def main() -> None:
     start = time.monotonic()
     log = lambda m: print(f"[build {time.monotonic() - start:5.1f}s] {m}", flush=True)
     city = json.loads((WORK / "city.json").read_text())
-    reset_scene()
-    build_chunks(city)
+    parts = Parts()
+    build_chunks(parts, city)
     log("buildings")
-    build_ground(city)
-    build_rail(city)
+    build_ground(parts, city)
+    build_rail(parts, city)
     log("ground and rail")
-    export_glb(WORK / "city.glb")
-    log("city exported")
+    parts.export(WORK / "tiles")
+    log("tiles exported")
+    build_skyline(city)
+    log("skyline")
     build_models()
     log("props, character and store")
 

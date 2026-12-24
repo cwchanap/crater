@@ -18,6 +18,20 @@ const STICK_RADIUS = 56;
 /** Pushing the stick past its ring runs. */
 const STICK_RUN = 1.45;
 
+/** Acts as the finger lands: a second finger is sent no click while the first one holds the stick. */
+export function onPress(button: HTMLElement, act: (button: HTMLElement) => void): void {
+  button.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0) return;
+    // the browser would go on to focus what was pressed, or nothing, and take the focus from a dialog this opens
+    e.preventDefault();
+    act(button);
+  });
+  // a click with no pointer behind it is Enter or Space on the focused button
+  button.addEventListener('click', (e) => {
+    if (e.detail === 0) act(button);
+  });
+}
+
 interface TouchPoint {
   x: number;
   y: number;

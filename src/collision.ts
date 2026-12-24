@@ -1,5 +1,5 @@
 /** 2.5D collision against footprints (of buildings, or of the station's walls): circle movement and camera rays. */
-import { forwardFromYaw } from './math';
+import { cellKey, forwardFromYaw } from './math';
 
 export interface Point {
   x: number;
@@ -106,17 +106,13 @@ export class CollisionWorld {
       };
       for (let i = Math.floor(f.minX / cell); i <= Math.floor(f.maxX / cell); i++) {
         for (let j = Math.floor(f.minZ / cell); j <= Math.floor(f.maxZ / cell); j++) {
-          const key = this.key(i, j);
+          const key = cellKey(i, j);
           const list = this.cells.get(key);
           if (list) list.push(f);
           else this.cells.set(key, [f]);
         }
       }
     }
-  }
-
-  private key(i: number, j: number): number {
-    return (i + 4096) * 8192 + (j + 4096);
   }
 
   /** Footprints whose cells overlap the rectangle. The returned array is reused by the next call. */
@@ -126,7 +122,7 @@ export class CollisionWorld {
     this.found.length = 0;
     for (let i = Math.floor(minX / c); i <= Math.floor(maxX / c); i++) {
       for (let j = Math.floor(minZ / c); j <= Math.floor(maxZ / c); j++) {
-        for (const f of this.cells.get(this.key(i, j)) ?? []) {
+        for (const f of this.cells.get(cellKey(i, j)) ?? []) {
           if (f.seen === this.stamp) continue;
           f.seen = this.stamp;
           if (level !== undefined && (level < f.levels[0] - LEVEL_REACH || level > f.levels[1] + LEVEL_REACH)) continue;
@@ -275,10 +271,6 @@ export class CoverMask {
 
   constructor(private readonly cell = 1.5) {}
 
-  private key(i: number, j: number): number {
-    return (i + 4096) * 8192 + (j + 4096);
-  }
-
   addTriangle(ax: number, az: number, bx: number, bz: number, cx: number, cz: number): void {
     const area = (bx - ax) * (cz - az) - (cx - ax) * (bz - az);
     if (Math.abs(area) < 1e-6) return;
@@ -289,12 +281,12 @@ export class CoverMask {
         const z = (j + 0.5) * c;
         const u = ((bx - x) * (cz - z) - (cx - x) * (bz - z)) / area;
         const v = ((cx - x) * (az - z) - (ax - x) * (cz - z)) / area;
-        if (u >= 0 && v >= 0 && u + v <= 1) this.cells.add(this.key(i, j));
+        if (u >= 0 && v >= 0 && u + v <= 1) this.cells.add(cellKey(i, j));
       }
     }
   }
 
   covers(x: number, z: number): boolean {
-    return this.cells.has(this.key(Math.floor(x / this.cell), Math.floor(z / this.cell)));
+    return this.cells.has(cellKey(Math.floor(x / this.cell), Math.floor(z / this.cell)));
   }
 }

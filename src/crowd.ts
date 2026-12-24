@@ -15,7 +15,7 @@ import {
   Vector3,
 } from 'three';
 import type { Point } from './collision';
-import { clamp, mulberry32 } from './math';
+import { clamp, mulberry32, smooth } from './math';
 import { flattenModel } from './props';
 import type { RoadSurface } from './roadSurface';
 import { patchMaterial, ROOM_GLSL, type SharedUniforms } from './shading';
@@ -28,11 +28,8 @@ const TROUSERS = [0x1b1d23, 0x262a36, 0x3a3d44, 0x2b2726, 0x44546f, 0x6a7690, 0x
 /** The office worker wears a suit: jacket and trousers of one dark cloth. */
 const SUITS = [0x17181c, 0x20263a, 0x2b2f38, 0x3a3d44, 0x4a4d55];
 const DRAW_RADIUS = 0.28;
-
-const smooth = (from: number, to: number, v: number): number => {
-  const t = clamp((v - from) / (to - from), 0, 1);
-  return t * t * (3 - 2 * t);
-};
+/** m from the camera within which people are drawn even out of view, so that none pops in as it turns. */
+const ALWAYS = 8;
 
 /** Colours for the top and the trousers or skirt of someone of one variant. */
 export function outfit(variant: string, random: () => number): [top: number, trousers: number] {
@@ -105,6 +102,14 @@ export class Crowd {
   private readonly blobs: InstancedMesh;
   private readonly random = mulberry32(2024);
   private readonly below?: Below;
+  /** What each walker wears: the top and the trousers or skirt. */
+  private readonly outfits: [top: Color, trousers: Color][] = [];
+  private readonly drawn: number[] = [];
+  private readonly matrix = new Matrix4();
+  private readonly rotation = new Quaternion();
+  private readonly at = new Vector3();
+  private readonly scale = new Vector3();
+  private readonly up = new Vector3(0, 1, 0);
 
   constructor(
     models: Object3D,
@@ -112,8 +117,9 @@ export class Crowd {
     collision: Obstacles | ((walk: number[]) => Obstacles),
     uniforms: SharedUniforms,
     count: number,
-    /** The traffic and the drawn road of a crowd in the street, or what is below ground for one that is there. */
-    { road, surface, below }: { road?: Road; surface?: RoadSurface; below?: Below },
+    /** The traffic and the drawn road of a crowd in the street and how busy its walks are, or what is below ground for
+     * one that is there. */
+    { road, surface, busy, below }: { road?: Road; surface?: Pick<RoadSurface, 'covers'>; busy?: readonly number[]; below?: Below },
   ) {
     this.below = below;
     const material = new MeshLambertMaterial({ vertexColors: true, fog: !below });
@@ -179,7 +185,6 @@ export class Crowd {
       const mesh = new InstancedMesh(geometry, material, capacity);
       mesh.instanceMatrix.setUsage(DynamicDrawUsage);
       mesh.frustumCulled = false;
-      mesh.count = 0;
       this.meshes[variant] = mesh;
       this.gaits[variant] = gait;
       this.cloths[variant] = cloth;
@@ -190,12 +195,11 @@ export class Crowd {
     const variants = this.meshes.length;
     const dressed = (index: number): void => {
       const [top, trousers] = outfit(present[index % variants], this.random);
-      this.dress(this.cloths[index % variants], Math.floor(index / variants), top);
-      this.dress(this.trousers[index % variants], Math.floor(index / variants), trousers);
+      this.outfits[index][0].setHex(top);
+      this.outfits[index][1].setHex(trousers);
     };
-    this.walkers = new Walkers(walks, collision, variants ? count : 0, dressed, road, surface);
-    // walker i is instance i / variants of the mesh i % variants
-    this.walkers.list.forEach((_, index) => this.meshes[index % variants].count++);
+    this.walkers = new Walkers(walks, collision, variants ? count : 0, dressed, road, surface, busy);
+    for (let i = 0; i < this.walkers.list.length; i++) this.outfits.push([new Color(), new Color()]);
     this.blobs = blobMesh(this.walkers.list.length + 1);
     this.group.add(this.blobs);
   }
@@ -205,47 +209,57 @@ export class Crowd {
     this.walkers.reset();
   }
 
-  private dress(attribute: InstancedBufferAttribute, slot: number, hex: number): void {
-    const color = new Color(hex);
-    attribute.setXYZ(slot, color.r, color.g, color.b);
-    attribute.needsUpdate = true;
-  }
-
-  /** `ground` is the floor under the player, whose shadow blob this crowd then draws; null leaves it to another. */
+  /**
+   * `ground` is the floor under the player, whose shadow blob this crowd then draws; null leaves it to another.
+   * Only those in view are handed to the GPU, one after another in the mesh of their variant.
+   */
   update(dt: number, view: Viewer, player: Vector3, firstPerson: boolean, ground: number | null = 0): void {
     this.walkers.update(dt, view, player);
+    const { matrix, rotation, at, scale, up, drawn } = this;
     const variants = this.meshes.length;
-    const matrix = new Matrix4();
-    const rotation = new Quaternion();
-    const up = new Vector3(0, 1, 0);
-    const at = new Vector3();
-    const scale = new Vector3();
+    const sinHalf = Math.sqrt(1 - view.cosHalf * view.cosHalf);
+    for (let v = 0; v < variants; v++) drawn[v] = 0;
+    let blobs = 0;
 
-    this.walkers.list.forEach((w, index) => {
+    for (let index = 0; index < this.walkers.list.length; index++) {
+      const w = this.walkers.list[index];
+      if (!w.walk) continue;
+      const x = w.x - view.x;
+      const z = w.z - view.z;
+      // how far outside the side of the view cone they are
+      const outside = Math.abs(x * view.fz - z * view.fx) * view.cosHalf - (x * view.fx + z * view.fz) * sinHalf;
+      if (outside > 1 && x * x + z * z > ALWAYS * ALWAYS) continue;
+      const shown = visibility(w.x, w.z, view, player, firstPerson);
+      // one faded right out takes its shadow with it
+      if (shown <= 0.02) continue;
+      const floor = this.below?.floor(w.walk, w.x, w.z) ?? 0;
       const variant = index % variants;
-      const slot = Math.floor(index / variants);
-      let shown = 0;
-      let floor = 0;
-      if (w.walk) {
-        floor = this.below?.floor(w.walk, w.x, w.z) ?? 0;
-        shown = visibility(w.x, w.z, view, player, firstPerson);
-        this.gaits[variant].setXYZ(slot, w.phase, 0.55 * clamp((w.speed * w.pace) / 1.2, 0, 1), shown);
-        rotation.setFromAxisAngle(up, w.yaw + Math.PI);
-      }
-      // a zero scale also takes away the shadow of someone faded right out
-      const drawn = shown > 0.02 ? w.size : 0;
-      this.meshes[variant].setMatrixAt(slot, matrix.compose(at.set(w.x, floor, w.z), rotation, scale.setScalar(drawn)));
-      const blob = drawn * shown * DRAW_RADIUS * 3;
-      this.blobs.setMatrixAt(index, matrix.compose(at.set(w.x, floor + 0.07, w.z), rotation.identity(), scale.set(blob, 1, blob)));
-    });
+      const slot = drawn[variant]++;
+      const [top, trousers] = this.outfits[index];
+      this.gaits[variant].setXYZ(slot, w.phase, 0.55 * clamp((w.speed * w.pace) / 1.2, 0, 1), shown);
+      this.cloths[variant].setXYZ(slot, top.r, top.g, top.b);
+      this.trousers[variant].setXYZ(slot, trousers.r, trousers.g, trousers.b);
+      rotation.setFromAxisAngle(up, w.yaw + Math.PI);
+      this.meshes[variant].setMatrixAt(slot, matrix.compose(at.set(w.x, floor, w.z), rotation, scale.setScalar(w.size)));
+      const blob = w.size * shown * DRAW_RADIUS * 3;
+      this.blobs.setMatrixAt(blobs++, matrix.compose(at.set(w.x, floor + 0.07, w.z), rotation.identity(), scale.set(blob, 1, blob)));
+    }
 
     at.set(player.x, (ground ?? 0) + 0.07, player.z);
     const size = firstPerson || ground === null ? 0 : DRAW_RADIUS * 3.4 * Math.max(0.5, 1 - (player.y - ground) * 0.5);
-    this.blobs.setMatrixAt(this.walkers.list.length, matrix.compose(at, rotation.identity(), scale.set(size, 1, size)));
+    this.blobs.setMatrixAt(blobs++, matrix.compose(at, rotation.identity(), scale.set(size, 1, size)));
+    this.blobs.count = blobs;
     this.blobs.instanceMatrix.needsUpdate = true;
     for (let v = 0; v < variants; v++) {
-      this.meshes[v].instanceMatrix.needsUpdate = true;
+      const mesh = this.meshes[v];
+      // a mesh with none keeps one that is not shown, to be compiled and uploaded before anyone is seen
+      if (!drawn[v]) mesh.setMatrixAt(0, matrix.makeScale(0, 0, 0));
+      mesh.count = drawn[v] || 1;
+      mesh.visible = drawn[v] > 0;
+      mesh.instanceMatrix.needsUpdate = true;
       this.gaits[v].needsUpdate = true;
+      this.cloths[v].needsUpdate = true;
+      this.trousers[v].needsUpdate = true;
     }
   }
 }

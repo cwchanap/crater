@@ -72,7 +72,8 @@ describe('the station in the game', () => {
   it('fills the halls with people on their floor, but only while they can be seen', () => {
     const { station } = underground();
     const [figures] = every(station.inside, InstancedMesh);
-    const view = { x: 29, z: -46, fx: 1, fz: 0, cosHalf: 0.5 };
+    // at the east end of the hall, looking west along the walk: only those in view are drawn
+    const view = { x: 29, z: -46, fx: -1, fz: 0, cosHalf: 0.5 };
     const player = new Vector3(29, HALL_FLOOR, -46);
     const standing = (): Vector3[] =>
       Array.from({ length: figures.count }, (_, i) => {

@@ -1,14 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import { angleDelta } from '../src/math';
-import { Traffic, type Car } from '../src/traffic';
-import { approach, crossroads, deepest, exit, lane, street, turning } from './roads';
+import { DENSITY, Traffic, type Car } from '../src/traffic';
+import type { LightGroup } from '../src/world';
+import { approach, crossroads, densityFor, deepest, exit, lane, longRoad, street, turning } from './roads';
 
 const DT = 1 / 30;
-/** Far from everyone, so that nobody looks out for people unless a test wants them to. */
-const AWAY = { x: 5000, z: 5000 };
+/** Where the player is: in the middle of every test's roads. */
+const HERE = { x: 0, z: 0 };
 
 /** Runs the traffic from time `from` for `seconds`, calling `each` after every step. */
-function run(traffic: Traffic, seconds: number, from = 0, each?: (time: number) => void, focus = AWAY): void {
+function run(traffic: Traffic, seconds: number, from = 0, each?: (time: number) => void, focus = HERE): void {
   const steps = Math.round(seconds / DT);
   for (let i = 1; i <= steps; i++) {
     traffic.update(DT, from + i * DT, focus);
@@ -20,8 +21,8 @@ describe('at the lights', () => {
   it('queues at red without running into each other and goes at green', () => {
     // the light over this street is red until t = 26
     const data = street(200, 200);
-    data.groups = [[0, 1]];
-    const traffic = new Traffic(data, 0);
+    data.groups = [[26, 20, 52]];
+    const traffic = new Traffic(data, [], 0);
     const cars = [160, 130, 100, 70].map((s) => traffic.add(0, s, 10));
     run(traffic, 25, 0);
     expect(cars.every((c) => c.lane.index === 0 && c.speed < 0.05 && c.braking)).toBe(true);
@@ -38,11 +39,11 @@ describe('at the lights', () => {
 
   it('goes on at amber only when it could no longer stop comfortably', () => {
     // amber from t = 20
-    const near = new Traffic(street(), 0);
+    const near = new Traffic(street(), [], 0);
     const runner = near.add(0, 195, 11);
     run(near, 3, 20);
     expect(runner.lane.index).not.toBe(0);
-    const far = new Traffic(street(), 0);
+    const far = new Traffic(street(), [], 0);
     const stopper = far.add(0, 150, 11);
     let hardest = 0;
     run(far, 20, 20, () => (hardest = Math.min(hardest, stopper.accel)));
@@ -52,7 +53,7 @@ describe('at the lights', () => {
   });
 
   it('waits to turn right while oncoming traffic has the same green', () => {
-    const traffic = new Traffic(crossroads(), 0);
+    const traffic = new Traffic(crossroads(), [], 0);
     // from the south turning right, and a string of cars coming the other way
     const right = traffic.add(approach(0), 130, 8, 1, turning(0, 1));
     const oncoming = [138, 118, 98, 78].map((s) => traffic.add(approach(2), s, 10, 1, turning(2, 0)));
@@ -66,7 +67,7 @@ describe('at the lights', () => {
   });
 
   it('lets only the car at the line clear the junction after the lights change, not those behind it', () => {
-    const traffic = new Traffic(crossroads(200), 0);
+    const traffic = new Traffic(crossroads(200), [], 0);
     const [first, second] = [180, 168].map((s) => traffic.add(approach(0), s, 8, 1, turning(0, 1)));
     // far enough apart that the junction is empty when the next one is about to arrive
     for (const s of [180, 124, 68]) traffic.add(approach(2), s, 10, 1, turning(2, 0));
@@ -92,7 +93,7 @@ describe('a car let into the junction, then held up by someone on foot', () => {
     speed: number,
     z: (time: number) => number,
   ): Record<'north' | 'east' | 'lane', number> {
-    const traffic = new Traffic(crossroads(), 0);
+    const traffic = new Traffic(crossroads(), [], 0);
     const cars = [traffic.add(approach(0), s, speed, 1, turning(0, 0)), traffic.add(approach(1), 141.5, 0, 1, turning(1, 0))];
     const entered = [0, 0];
     let on = -1;
@@ -131,7 +132,7 @@ describe('a car let into the junction, then held up by someone on foot', () => {
 
 describe('at a crossroads', () => {
   it('lets only one of two crossing cars in at a time where there are no lights', () => {
-    const traffic = new Traffic(crossroads(150, false), 0);
+    const traffic = new Traffic(crossroads(150, false), [], 0);
     const a = traffic.add(approach(0), 110, 10, 1, turning(0, 0));
     const b = traffic.add(approach(1), 110, 10, 1, turning(1, 0));
     run(traffic, 15, 0, () => expect(deepest(traffic.cars).depth).toBe(0));
@@ -146,8 +147,8 @@ describe('at a crossroads', () => {
     data.lanes.push(lane([-2, -16, -2, -32], [21], { turn: 0 }), lane([-2, -32, -2, -150]));
     // straight on is the only way it has, so that it cannot go another
     data.lanes[approach(0)].next = [turning(0, 0)];
-    data.groups = [[0, 1]];
-    const traffic = new Traffic(data, 0);
+    data.groups = [[26, 20, 52]];
+    const traffic = new Traffic(data, [], 0);
     const stuck = traffic.add(exit(2), 7.5, 0);
     const car = traffic.add(approach(0), 120, 8, 1, turning(0, 0));
     run(traffic, 20, 0);
@@ -174,6 +175,7 @@ describe('at a crossroads', () => {
         pedSignals: [],
         crossings: [],
       },
+      [],
       0,
     );
     const cars = [0, 1].flatMap((side) => [80, 60, 40].map((s) => traffic.add(side, s, 8)));
@@ -204,6 +206,7 @@ describe('at a crossroads', () => {
         pedSignals: [],
         crossings: [],
       },
+      [],
       0,
     );
     // someone stands in the second junction, so that the car from the side is caught in it
@@ -229,12 +232,12 @@ describe('at a crossroads', () => {
         lane([23, 0, 200, 0]),
       ],
       // red to t = 26
-      groups: [[0, 1] as [number, number]],
+      groups: [[26, 20, 52] as LightGroup],
       signals: [],
       pedSignals: [],
       crossings: [],
     };
-    const traffic = new Traffic(data, 0);
+    const traffic = new Traffic(data, [], 0);
     const car = traffic.add(0, 50, 10);
     run(traffic, 20);
     expect(car.lane.index).toBe(0);
@@ -255,12 +258,12 @@ describe('at a crossroads', () => {
         lane([18, 0, 28, 0], [6], { turn: 0 }),
         lane([28, 0, 200, 0]),
       ],
-      groups: [[0, 1] as [number, number]],
+      groups: [[26, 20, 52] as LightGroup],
       signals: [],
       pedSignals: [],
       crossings: [],
     };
-    const traffic = new Traffic(data, 0);
+    const traffic = new Traffic(data, [], 0);
     traffic.add(3, 7.5);
     const car = traffic.add(0, 80, 8, 1, 1);
     run(traffic, 8);
@@ -268,7 +271,7 @@ describe('at a crossroads', () => {
     // the lights held at red: it has to find the other way for itself, which it chooses at random
     let there = false;
     for (let i = 0; i < 600 / DT; i++) {
-      traffic.update(DT, 1, AWAY);
+      traffic.update(DT, 1, HERE);
       there ||= car.lane.index === 4;
     }
     expect(there).toBe(true);
@@ -276,7 +279,8 @@ describe('at a crossroads', () => {
 
   it('keeps moving for a quarter of an hour without two cars meeting, with and without lights', () => {
     for (const lit of [true, false]) {
-      const traffic = new Traffic(crossroads(120, lit), 30);
+      const data = crossroads(120, lit);
+      const traffic = new Traffic(data, [], densityFor(data, 30));
       const still = new Map<Car, number>();
       let longest = 0;
       let worst = 0;
@@ -284,16 +288,16 @@ describe('at a crossroads', () => {
       let speed = 0;
       run(traffic, 900, 0, (time) => {
         for (const car of traffic.cars) {
-          if (!car.on || car.speed > 1) still.set(car, time);
-          longest = Math.max(longest, time - (still.get(car) ?? 0));
-          speed += car.on ? car.speed : 0;
+          if (!still.has(car) || car.speed > 1) still.set(car, time);
+          longest = Math.max(longest, time - still.get(car)!);
+          speed += car.speed;
         }
         if (++frame % 3 === 0) worst = Math.max(worst, deepest(traffic.cars).depth);
       });
       expect(worst).toBeLessThan(0.05);
       expect(longest).toBeLessThan(3 * 52);
-      expect(speed / frame / traffic.cars.length).toBeGreaterThan(2);
-      expect(traffic.cars.filter((c) => c.on).length).toBeGreaterThan(traffic.cars.length * 0.8);
+      expect(speed / frame / 30).toBeGreaterThan(2);
+      expect(traffic.cars.length).toBeGreaterThan(24);
       expect(traffic.rescued).toBe(0);
     }
   });
@@ -301,7 +305,7 @@ describe('at a crossroads', () => {
 
 describe('people', () => {
   it('stops for someone in the road and drives on when they have gone', () => {
-    const traffic = new Traffic(street(200, 200, -1), 0);
+    const traffic = new Traffic(street(200, 200, -1), [], 0);
     const car = traffic.add(0, 60, 11);
     const person = { x: -80, z: 0.8 };
     run(traffic, 15, 0, () => traffic.person(person.x, person.z), person);
@@ -314,7 +318,7 @@ describe('people', () => {
   });
 
   it('passes someone who stands on the pavement', () => {
-    const traffic = new Traffic(street(200, 200, -1), 0);
+    const traffic = new Traffic(street(200, 200, -1), [], 0);
     const car = traffic.add(0, 60, 11);
     const person = { x: -80, z: 2.2 };
     run(traffic, 8, 0, () => traffic.person(person.x, person.z), person);
@@ -323,7 +327,7 @@ describe('people', () => {
   });
 
   it('is pushed out of a car, and left alone beside it', () => {
-    const traffic = new Traffic(street(), 0);
+    const traffic = new Traffic(street(), [], 0);
     const car = traffic.add(0, 100);
     expect(traffic.pushOut(car.x, car.z + 3, 0.35)).toBeNull();
     for (const [dx, dz] of [
@@ -349,13 +353,13 @@ describe('crossings', () => {
   const make = (group: number): Traffic => {
     const data = street(200, 200, group);
     data.crossings = [0, 6, 10, group];
-    return new Traffic(data, 0, walks);
+    return new Traffic(data, walks, 0);
   };
 
   it('with lights is for setting off on the walking figure, with time to get across', () => {
     const traffic = make(0);
     const at = (time: number, duration = 5): boolean => {
-      traffic.update(DT, time, AWAY);
+      traffic.update(DT, time, HERE);
       return traffic.mayCross(0, duration);
     };
     expect(at(10)).toBe(false);
@@ -393,7 +397,7 @@ describe('the edge of the map', () => {
     const bend = Array.from({ length: 7 }, (_, i) => (i / 6) * (Math.PI / 2)).flatMap((a) => [4 * Math.sin(a), 104 - 4 * Math.cos(a)]);
     const data = street(600, 100, -1);
     data.lanes.push(lane([-600, 100, 0, 100], [4]), lane(bend, [5], { turn: 1 }), lane([4, 104, 4, 204]));
-    const traffic = new Traffic(data, 60);
+    const traffic = new Traffic(data, [], densityFor(data, 60));
     const long = new Set<number>();
     const all = new Set<number>();
     run(traffic, 300, 0, () => {
@@ -408,25 +412,26 @@ describe('the edge of the map', () => {
     expect(long).not.toContain(3);
   });
 
-  it('fades a car out, and in again where another road comes in', () => {
-    const traffic = new Traffic(street(100, 60, -1), 0);
-    const car = traffic.add(0, 80, 10);
+  it('fades a car out, and another in where a road comes in', () => {
+    const data = street(100, 60, -1);
+    const traffic = new Traffic(data, [], densityFor(data, 1));
+    const first = traffic.add(0, 80, 10);
     const shown: number[] = [];
-    let furthest = 0;
     let back = false;
     run(traffic, 14, 0, () => {
-      shown.push(car.on ? car.shown : 0);
-      furthest = Math.max(furthest, car.lane.index);
-      if (furthest === 2 && car.lane.index === 0) back = true;
+      expect(traffic.cars.length).toBeLessThanOrEqual(1);
+      const [car] = traffic.cars;
+      shown.push(car?.shown ?? 0);
+      back ||= car !== undefined && car !== first && car.lane.index === 0;
     });
     expect(Math.min(...shown)).toBeLessThan(0.1);
     expect(back).toBe(true);
-    expect(car.on).toBe(true);
+    expect(first.on).toBe(false);
     for (let i = 1; i < shown.length; i++) expect(Math.abs(shown[i] - shown[i - 1])).toBeLessThan(0.12);
   });
 
   it('moves and turns without a jump, through bends tight and wide', () => {
-    const traffic = new Traffic(crossroads(60, false), 0);
+    const traffic = new Traffic(crossroads(60, false), [], 0);
     const cars = [-1, 0, 1].map((way, i) => traffic.add(approach(i), 30, 8, i === 2 ? 5 : 1, turning(i, way as -1 | 0 | 1)));
     const before = cars.map(({ x, z, yaw, travelled }) => ({ x, z, yaw, travelled }));
     run(traffic, 12, 0, () => {
@@ -443,12 +448,134 @@ describe('the edge of the map', () => {
   });
 
   it('signals the turn it is about to take', () => {
-    const traffic = new Traffic(crossroads(100, false), 0);
+    const traffic = new Traffic(crossroads(100, false), [], 0);
     const car = traffic.add(approach(0), 40, 8, 1, turning(0, -1));
-    traffic.update(DT, DT, AWAY);
+    traffic.update(DT, DT, HERE);
     expect(car.indicator).toBe(0);
     car.s = 80;
-    traffic.update(DT, 2 * DT, AWAY);
+    traffic.update(DT, 2 * DT, HERE);
     expect(car.indicator).toBe(-1);
+  });
+});
+
+describe('the cars around the player', () => {
+  // two ways along 4.2 km, so that the player can leave most of it behind
+  const data = longRoad(20);
+  const PER_METRE = 1 / 50;
+
+  /** Lanes with anything on them or spoken for on them, west of `from` or east of `to`. */
+  const busyOutside = (traffic: Traffic, from: number, to: number): number[] =>
+    traffic.lanes
+      .filter((l) => Math.max(l.p[0], l.p[l.p.length - 2]) < from || Math.min(l.p[0], l.p[l.p.length - 2]) > to)
+      .filter((l) => l.cars.length || l.holders.length || l.queue.length || l.reserved || l.claim)
+      .map((l) => l.index);
+  /** Cars between x = `from` and x = `to` for each metre of road there. */
+  const density = (traffic: Traffic, from: number, to: number): number =>
+    traffic.cars.filter((c) => c.x >= from && c.x < to).length / (2 * (to - from));
+
+  it('are on the lanes within 700 m, as dense as asked, and already moving', () => {
+    const traffic = new Traffic(data, [], PER_METRE);
+    traffic.update(0, 0, { x: 2100, z: 0 });
+    // a lane counts with any part of it, so up to a lane's length further
+    expect(busyOutside(traffic, 1400, 2800)).toEqual([]);
+    expect(density(traffic, 1400, 2800)).toBeGreaterThan(0.85 * PER_METRE);
+    expect(density(traffic, 1400, 2800)).toBeLessThan(1.15 * PER_METRE);
+    const moving = traffic.cars.filter((c) => c.speed > 3).length;
+    expect(moving).toBeGreaterThan(0.8 * traffic.cars.length);
+    expect(deepest(traffic.cars).depth).toBe(0);
+  });
+
+  it('follow the player, without one running into another or braking hard as lanes are filled', () => {
+    const traffic = new Traffic(data, [], PER_METRE);
+    let x = 500;
+    let worst = 0;
+    let hardest = 0;
+    let frame = 0;
+    let fewest = Infinity;
+    let most = 0;
+    // on foot at 10 m/s, from near one end to near the other
+    for (let time = DT; x < 3700; time += DT, x += 10 * DT) {
+      traffic.update(DT, time, { x, z: 0 });
+      for (const car of traffic.cars) hardest = Math.min(hardest, car.accel);
+      if (++frame % 6) continue;
+      worst = Math.max(worst, deepest(traffic.cars).depth);
+      if (time < 5) continue;
+      const near = density(traffic, x - 400, x + 400);
+      fewest = Math.min(fewest, near);
+      most = Math.max(most, near);
+    }
+    expect(worst).toBeLessThan(0.05);
+    expect(hardest).toBeGreaterThan(-4);
+    expect(fewest).toBeGreaterThan(0.6 * PER_METRE);
+    expect(most).toBeLessThan(1.4 * PER_METRE);
+    expect(busyOutside(traffic, x - 960, x + 960)).toEqual([]);
+  });
+
+  it('are all forgotten after fast travel, and there are new ones where the player is now', () => {
+    const traffic = new Traffic(data, [], PER_METRE);
+    traffic.update(0, 0, { x: 500, z: 0 });
+    run(traffic, 20, 0, undefined, { x: 500, z: 0 });
+    const old = new Set(traffic.cars);
+    traffic.reset({ x: 3500, z: 0 });
+    expect(traffic.cars.some((c) => old.has(c))).toBe(false);
+    expect([...old].some((c) => c.on)).toBe(false);
+    expect(busyOutside(traffic, 2600, 4400)).toEqual([]);
+    expect(density(traffic, 3000, 4000)).toBeGreaterThan(0.8 * PER_METRE);
+  });
+
+  it('give back the way across a junction and the room beyond it when they are taken away', () => {
+    const traffic = new Traffic(data, [], 0);
+    // a car let into the first junction, not yet in it
+    const car = traffic.add(0, 186, 8);
+    traffic.update(DT, DT, HERE);
+    const [way, beyond] = [traffic.lanes[1], traffic.lanes[2]];
+    expect(car.held).toEqual([way]);
+    expect(beyond.reserved).toBeGreaterThan(car.length);
+    traffic.update(DT, 2 * DT, { x: 3000, z: 0 });
+    expect(traffic.cars).toHaveLength(0);
+    expect(car.held).toHaveLength(0);
+    expect([way.holders.length, beyond.queue.length, beyond.reserved, traffic.lanes[0].cars.length]).toEqual([0, 0, 0, 0]);
+  });
+
+  it('keep coming in by the roads from outside, to as many as are asked for', () => {
+    const traffic = new Traffic(data, [], PER_METRE);
+    const focus = { x: 2100, z: 0 };
+    traffic.update(0, 0, focus);
+    const wanted = traffic.cars.length;
+    let from = 0;
+    run(traffic, 300, 0, undefined, focus);
+    from += traffic.cars.length;
+    expect(from).toBeGreaterThan(0.9 * wanted);
+    expect(from).toBeLessThan(1.1 * wanted);
+    expect(density(traffic, 1600, 2600)).toBeGreaterThan(0.8 * PER_METRE);
+  });
+
+  it('drive on out of use by either way of a fork', () => {
+    // the fork is 800 m off, past the lanes in use
+    const fork = {
+      lanes: [
+        lane([600, 0, 800, 0], [1, 2]),
+        lane([800, 0, 810, 0], [3], { turn: 0 }),
+        lane([800, 0, 810, 10], [4], { turn: 1 }),
+        lane([810, 0, 1000, 0]),
+        lane([810, 10, 1000, 10]),
+      ],
+      groups: [],
+      signals: [],
+      pedSignals: [],
+      crossings: [],
+    };
+    const traffic = new Traffic(fork, [], densityFor(fork, 30));
+    run(traffic, 120);
+    expect(traffic.cars.length).toBeGreaterThan(0);
+    expect(traffic.cars.every((c) => c.on)).toBe(true);
+  });
+
+  it('are as dense as keeps Shinjuku busy unless told otherwise', () => {
+    const traffic = new Traffic(data);
+    traffic.update(0, 0, { x: 2100, z: 0 });
+    // the lanes within reach are 1.4 to 1.8 km long each way
+    expect(traffic.cars.length).toBeGreaterThan(2 * 1400 * DENSITY - 3);
+    expect(traffic.cars.length).toBeLessThan(2 * 1800 * DENSITY + 3);
   });
 });

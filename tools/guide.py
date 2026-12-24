@@ -6,7 +6,8 @@ import shapely
 
 from common import lines, overture, primary_name
 from grid import WalkGrid
-from shinjuku import AREAS, GATE, LANDMARKS, STATION_LANDMARKS
+from districts import AREAS, DISTRICTS
+from districts.shinjuku import GATE, ID, STATION_LANDMARKS
 
 ATTRIBUTION = [
     "Building footprints and heights: PLATEAU 2023, MLIT Japan (CC BY 4.0), via Pacific Spatial Solutions",
@@ -58,7 +59,7 @@ def _across_the_road(gate: dict, road_surface) -> tuple[float, float]:
 def landmarks(grid: WalkGrid, road_surface, gate: dict) -> list[dict]:
     """The landmark list; the first entry is the default spawn, looking at the Kabukicho gate."""
     out = []
-    for key, name, name_ja, target, stand, height in LANDMARKS:
+    for district, (key, name, name_ja, target, stand, height) in [(d.ID, mark) for d in DISTRICTS for mark in d.LANDMARKS]:
         if stand is None:
             target = (gate["x"], gate["z"])
             stand = _across_the_road(gate, road_surface)
@@ -66,7 +67,8 @@ def landmarks(grid: WalkGrid, road_surface, gate: dict) -> list[dict]:
         if grid.component(sx, sz) != grid.main:
             sx, sz = grid.nearest_main(sx, sz)
         yaw = math.atan2(-(target[0] - sx), -(target[1] - sz))
-        out.append({"id": key, "name": name, "nameJa": name_ja, "x": round(target[0], 1), "z": round(target[1], 1),
+        out.append({"id": key, "district": district, "name": name, "nameJa": name_ja,
+                    "x": round(target[0], 1), "z": round(target[1], 1),
                     "spawn": [round(float(sx), 1), round(float(sz), 1), round(yaw, 3)], "height": height})
     return out
 
@@ -77,7 +79,7 @@ def station_landmarks(sheets: list) -> list[dict]:
     for key, name, name_ja, stand, target in STATION_LANDMARKS:
         floors = [(y, k) for k, s in enumerate(sheets) if (y := s.height(*stand)) is not None]
         yaw = math.atan2(-(target[0] - stand[0]), -(target[1] - stand[1]))
-        out.append({"id": key, "name": name, "nameJa": name_ja, "x": target[0], "z": target[1],
+        out.append({"id": key, "district": ID, "name": name, "nameJa": name_ja, "x": target[0], "z": target[1],
                     "spawn": [*stand, round(yaw, 3)], "height": 3, "sheet": max(floors)[1]})
     return out
 
@@ -91,6 +93,10 @@ def view_clearance(marks: list[dict], gate: dict | None, width: float = 4.5):
         # the camera stands a few metres behind the player and looks on past the first dozen metres ahead
         keep.append(shapely.LineString([(x - ux * 7.0, z - uz * 7.0), (x + ux * 14.0, z + uz * 14.0)]).buffer(width))
     return shapely.union_all(keep)
+
+
+def districts() -> list[dict]:
+    return [{"id": d.ID, "code": d.CODE, "name": d.NAME, "nameJa": d.NAME_JA, "box": d.BOX} for d in DISTRICTS]
 
 
 def areas() -> list[dict]:

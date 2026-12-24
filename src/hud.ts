@@ -1,32 +1,17 @@
 /** DOM heads-up display, styled after Tokyo station signage: place plate, minimap, places panel. */
+import { element } from './dom';
 import type { Places } from './places';
+import { PlacesPanel } from './placesPanel';
 import { StationPlan } from './plan';
 import type { TimeOfDay } from './sky';
+import { drawArrow, locate } from './wayfinding';
 import type { Landmark, StationData, World, WorldData } from './world';
-
-export function element<T extends HTMLElement = HTMLElement>(id: string): T {
-  const found = document.getElementById(id);
-  if (!found) throw new Error(`missing #${id}`);
-  return found as T;
-}
-
-/** Acts as the finger lands: a second finger is sent no click while the first one holds the stick. */
-export function onPress(button: HTMLElement, act: (button: HTMLElement) => void): void {
-  button.addEventListener('pointerdown', (e) => {
-    if (e.button !== 0) return;
-    // the browser would go on to focus what was pressed, or nothing, and take the focus from a dialog this opens
-    e.preventDefault();
-    act(button);
-  });
-  // a click with no pointer behind it is Enter or Space on the focused button
-  button.addEventListener('click', (e) => {
-    if (e.detail === 0) act(button);
-  });
-}
 
 const MAP_METRES = 120;
 /** Halls are small beside streets, so the plan below ground is drawn closer. */
 const PLAN_METRES = 55;
+/** Landmarks further off than this are left off the minimap: at its rim, all of the city's would be noise. */
+const RIM_METRES = 1000;
 
 export interface Pose {
   x: number;
@@ -50,8 +35,7 @@ function segmentDistance(x: number, z: number, ax: number, az: number, bx: numbe
 
 export class Hud {
   private readonly minimap = element<HTMLCanvasElement>('minimap');
-  private readonly overview = element<HTMLCanvasElement>('overview');
-  private readonly places = element<HTMLDialogElement>('places');
+  private readonly panel: PlacesPanel;
   private readonly hint = element('hint');
   private nextPlateAt = 0;
   private readonly plan: StationPlan;
@@ -59,29 +43,12 @@ export class Hud {
   constructor(
     private readonly data: WorldData,
     private readonly map: World['minimap'],
-    private readonly travel: (landmark: Landmark) => void,
+    travel: (landmark: Landmark) => void,
     station: StationData,
     private readonly halls: Pick<Places, 'areaAt'>,
   ) {
+    this.panel = new PlacesPanel(data, map, travel);
     this.plan = new StationPlan(station.sheets);
-    element('places-close').addEventListener('click', () => this.places.close());
-    // game keys are ignored while the panel is open, so the key that opened it is handled here
-    this.places.addEventListener('keydown', (e) => {
-      if (e.code !== 'KeyM' || e.repeat) return;
-      // stop here, or the game's own handler would open the panel again
-      e.stopPropagation();
-      this.places.close();
-    });
-    this.places.addEventListener('click', (e) => {
-      if (e.target === this.places) this.places.close();
-    });
-    element('attribution').replaceChildren(
-      ...data.attribution.map((line) => {
-        const p = document.createElement('p');
-        p.textContent = line;
-        return p;
-      }),
-    );
   }
 
   setTime(time: TimeOfDay): void {
@@ -96,89 +63,12 @@ export class Hud {
   }
 
   get placesOpen(): boolean {
-    return this.places.open;
+    return this.panel.open;
   }
 
   togglePlaces(pose: Pose): void {
-    if (this.places.open) {
-      this.places.close();
-      return;
-    }
-    this.fillPlaces(pose);
-    this.places.showModal();
-    this.drawOverview(pose);
-  }
-
-  private fillPlaces(pose: Pose): void {
-    const list = element<HTMLOListElement>('place-list');
-    list.replaceChildren(
-      ...this.data.landmarks.map((landmark, i) => {
-        const item = document.createElement('li');
-        const button = document.createElement('button');
-        const metres = Math.round(Math.hypot(landmark.x - pose.x, landmark.z - pose.z));
-        for (const [tag, className, text] of [
-          ['b', 'number', String(i + 1)],
-          ['span', 'ja', landmark.nameJa],
-          ['span', 'en', landmark.name],
-          ['span', 'distance', `${metres} m`],
-        ]) {
-          const part = document.createElement(tag);
-          part.className = className;
-          part.textContent = text;
-          if (className === 'ja') part.lang = 'ja';
-          button.append(part);
-        }
-        button.addEventListener('click', () => {
-          this.places.close();
-          this.travel(landmark);
-        });
-        item.append(button);
-        return item;
-      }),
-    );
-  }
-
-  private drawOverview(pose: Pose): void {
-    const { minX, maxX, minZ, maxZ } = this.data.bounds;
-    const canvas = this.overview;
-    canvas.width = this.map.width;
-    canvas.height = this.map.height;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return;
-    const px = (x: number): number => ((x - minX) / (maxX - minX)) * canvas.width;
-    const pz = (z: number): number => ((z - minZ) / (maxZ - minZ)) * canvas.height;
-    ctx.drawImage(this.map, 0, 0);
-    ctx.font = '700 22px system-ui, sans-serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    this.data.landmarks.forEach((landmark, i) => {
-      ctx.fillStyle = '#ffd400';
-      ctx.beginPath();
-      ctx.arc(px(landmark.x), pz(landmark.z), 17, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = '#16181d';
-      ctx.fillText(String(i + 1), px(landmark.x), pz(landmark.z) + 1);
-    });
-    this.arrow(ctx, px(pose.x), pz(pose.z), -pose.facing, 2.2);
-  }
-
-  private arrow(ctx: CanvasRenderingContext2D, x: number, y: number, angle: number, scale: number): void {
-    ctx.save();
-    ctx.translate(x, y);
-    ctx.rotate(angle);
-    ctx.scale(scale, scale);
-    ctx.beginPath();
-    ctx.moveTo(0, -9);
-    ctx.lineTo(6.5, 7);
-    ctx.lineTo(0, 3.5);
-    ctx.lineTo(-6.5, 7);
-    ctx.closePath();
-    ctx.fillStyle = '#ffd400';
-    ctx.strokeStyle = '#16181d';
-    ctx.lineWidth = 1.5;
-    ctx.fill();
-    ctx.stroke();
-    ctx.restore();
+    if (this.panel.open) this.panel.close();
+    else this.panel.show(pose);
   }
 
   private drawMinimap(pose: Pose): void {
@@ -229,12 +119,14 @@ export class Hud {
       const dz = (landmark.z - pose.z) * perMetre;
       let x = dx * cos - dz * sin;
       let y = dx * sin + dz * cos;
-      const far = Math.hypot(x, y);
-      if (far > radius - 7) {
-        x *= (radius - 7) / far;
-        y *= (radius - 7) / far;
+      const out = Math.hypot(x, y);
+      const beyond = out > radius - 7;
+      if (beyond) {
+        if (Math.hypot(landmark.x - pose.x, landmark.z - pose.z) > RIM_METRES) return;
+        x *= (radius - 7) / out;
+        y *= (radius - 7) / out;
       }
-      ctx.fillStyle = far > radius - 7 ? '#ffd40088' : '#ffd400';
+      ctx.fillStyle = beyond ? '#ffd40088' : '#ffd400';
       ctx.beginPath();
       ctx.arc(radius + x, radius + y, 3.5, 0, Math.PI * 2);
       ctx.fill();
@@ -250,7 +142,7 @@ export class Hud {
     ctx.fill();
     ctx.fillStyle = '#fff';
     ctx.fillText('N', nx, ny + 0.5);
-    this.arrow(ctx, radius, radius, pose.heading - pose.facing, 1);
+    drawArrow(ctx, radius, radius, pose.heading - pose.facing, 1, '#ffd400');
   }
 
   private setText(id: string, text: string): void {
@@ -258,26 +150,27 @@ export class Hud {
     if (node.textContent !== text) node.textContent = text;
   }
 
+  private setPlate(nameJa: string, name: string, code: string, number: string): void {
+    this.setText('area-ja', nameJa);
+    this.setText('area-en', name);
+    this.setText('area-code', code);
+    this.setText('area-number', number);
+    // style.css shrinks a long name to fit the plate
+    element('plate').style.setProperty('--chars', String(nameJa.length));
+  }
+
   private updatePlate({ x, z, below, store }: Pose): void {
+    const { district, area, number } = locate(this.data, x, z);
     if (below !== null) {
       const hall = this.halls.areaAt(x, z);
-      this.setText('area-ja', hall?.nameJa ?? '新宿駅');
-      this.setText('area-en', hall?.name ?? 'Shinjuku Station');
-      this.setText('area-number', hall?.level ?? 'B1');
+      this.setPlate(hall?.nameJa ?? '新宿駅', hall?.name ?? 'Shinjuku Station', district.code, hall?.level ?? 'B1');
       element('street').hidden = true;
       return;
     }
-    let area = { nameJa: '新宿', name: 'Shinjuku' };
-    let index = 0;
-    let best = 1;
-    this.data.areas.forEach((a, i) => {
-      const d = Math.hypot(x - a.x, z - a.z) / a.r;
-      if (d < best) {
-        best = d;
-        area = a;
-        index = i + 1;
-      }
-    });
+    const { nameJa, name } = area ?? district;
+    // away from every area the badge is the district's stop on the line: its code alone
+    if (area) this.setPlate(nameJa, name, district.code, String(number).padStart(2, '0'));
+    else this.setPlate(nameJa, name, '', district.code);
     let street: WorldData['streets'][number] | undefined;
     let nearest = 28;
     for (const s of this.data.streets) {
@@ -289,14 +182,12 @@ export class Hud {
         }
       }
     }
-    this.setText('area-ja', area.nameJa);
-    this.setText('area-en', area.name);
-    this.setText('area-number', String(index + 1).padStart(2, '0'));
     // in a store, its name stands where the street's would
     const site = store === null ? undefined : this.data.stores.sites[store];
     this.setText('street-ja', site?.name ?? street?.name ?? '');
     this.setText('street-en', site ? 'Convenience store' : street?.nameEn && street.nameEn !== street.name ? street.nameEn : '');
-    element('street').hidden = !site && !street;
+    // a street that only repeats the name above it is left out
+    element('street').hidden = !site && (!street || street.name === nameJa);
   }
 
   /** Redraws at once, for a caller that will screenshot rather than wait for the next frame. */

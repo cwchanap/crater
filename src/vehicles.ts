@@ -21,10 +21,10 @@ import {
   type Material,
 } from 'three';
 import type { Point } from './collision';
-import { clamp, mulberry32 } from './math';
+import { smooth } from './math';
 import { flattenModel, type ModelParts } from './props';
 import { patchMaterial, type SharedUniforms } from './shading';
-import { KINDS, type Car, type Traffic } from './traffic';
+import { CAPACITY, KINDS, type Car, type Traffic } from './traffic';
 import type { Viewer } from './walkers';
 
 /** m from the camera: full models within NEAR, stand-ins to FAR, road light and shadow to GROUND. */
@@ -43,17 +43,23 @@ const PAINTS: [hex: number, share: number][] = [
   [0x1c3d78, 6],
 ];
 const LIVERIED = ['taxi', 'bus'];
+const WHITE = new Color(1, 1, 1);
+const SHARES = PAINTS.reduce((sum, [, share]) => sum + share, 0);
+const COLOURS = PAINTS.map(([hex]) => new Color(hex));
+
+/** The colour a car is tinted with: it is the car's own, however it is drawn. */
+function paintOf(car: Car): Color {
+  if (LIVERIED.includes(KINDS[car.kind].name)) return WHITE;
+  let left = car.hue * SHARES;
+  const found = PAINTS.findIndex(([, share]) => (left -= share) < 0);
+  return COLOURS[Math.max(found, 0)];
+}
 
 function partsOf(models: Object3D, name: string): ModelParts {
   const node = models.getObjectByName(name);
   if (!node) throw new Error(`props.glb has no node "${name}"`);
   return flattenModel(node);
 }
-
-const smooth = (from: number, to: number, v: number): number => {
-  const t = clamp((v - from) / (to - from), 0, 1);
-  return t * t * (3 - 2 * t);
-};
 
 type Box = Pick<Car, 'x' | 'z' | 'dx' | 'dz' | 'length' | 'width'>;
 
@@ -142,14 +148,18 @@ function lampMaterial(uniforms: SharedUniforms): Material {
   return material;
 }
 
+/** Marks the first `count` instances of an attribute for upload, with one range so that nothing is made each frame. */
+function uploader(attribute: InstancedBufferAttribute): (count: number) => void {
+  const range = { start: 0, count: 0 };
+  return (count) => {
+    range.count = count * attribute.itemSize;
+    attribute.updateRanges[0] = range;
+    attribute.needsUpdate = true;
+  };
+}
+
 /** A flat quad on the road under or ahead of each car, shaded by `fragment` from vUv and vShown. */
-function roadQuads(
-  uniforms: SharedUniforms,
-  capacity: number,
-  shown: InstancedBufferAttribute,
-  fragment: string,
-  additive: boolean,
-): InstancedMesh {
+function roadQuads(uniforms: SharedUniforms, shown: InstancedBufferAttribute, fragment: string, additive: boolean): InstancedMesh {
   const plane = new PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
   plane.setAttribute('aShown', shown);
   const material = new ShaderMaterial({
@@ -179,7 +189,7 @@ function roadQuads(
     `,
   });
   if (additive) material.blending = AdditiveBlending;
-  const mesh = new InstancedMesh(plane, material, capacity);
+  const mesh = new InstancedMesh(plane, material, CAPACITY);
   mesh.instanceMatrix.setUsage(DynamicDrawUsage);
   mesh.frustumCulled = false;
   return mesh;
@@ -190,6 +200,7 @@ interface Batch {
   meshes: InstancedMesh[];
   body: InstancedMesh;
   state: InstancedBufferAttribute;
+  upload: ((count: number) => void)[];
   count: number;
 }
 
@@ -199,10 +210,11 @@ export class Vehicles {
   drawn = 0;
   private readonly near: Batch[] = [];
   private readonly far: Batch[] = [];
-  private readonly paint: Color[];
+  private readonly batches: Batch[];
   private readonly shadows: InstancedMesh;
   private readonly pools: InstancedMesh;
-  private readonly shown: InstancedBufferAttribute;
+  private readonly shown = new InstancedBufferAttribute(new Float32Array(CAPACITY), 1).setUsage(DynamicDrawUsage);
+  private readonly uploadGround: ((count: number) => void)[];
   private readonly matrix = new Matrix4();
   private readonly rotation = new Quaternion();
   private readonly at = new Vector3();
@@ -216,27 +228,14 @@ export class Vehicles {
   ) {
     const body = bodyMaterial(uniforms);
     const lamps = lampMaterial(uniforms);
-    KINDS.forEach(({ name }, kind) => {
-      const capacity = Math.max(1, traffic.cars.filter((c) => c.kind === kind).length);
-      this.near.push(this.batch(partsOf(models, `car_${name}`), capacity, body, lamps, true));
-      this.far.push(this.batch(partsOf(models, `car_${name}_far`), capacity, body, lamps, false));
-    });
+    for (const { name } of KINDS) {
+      this.near.push(this.batch(partsOf(models, `car_${name}`), body, lamps, true));
+      this.far.push(this.batch(partsOf(models, `car_${name}_far`), body, lamps, false));
+    }
+    this.batches = [...this.near, ...this.far];
 
-    const random = mulberry32(31);
-    const total = PAINTS.reduce((sum, [, share]) => sum + share, 0);
-    const paints = PAINTS.map(([hex]) => new Color(hex));
-    const white = new Color(1, 1, 1);
-    this.paint = traffic.cars.map((car) => {
-      if (LIVERIED.includes(KINDS[car.kind].name)) return white;
-      let left = random() * total;
-      return paints[PAINTS.findIndex(([, share]) => (left -= share) < 0)];
-    });
-
-    const capacity = Math.max(1, traffic.cars.length);
-    this.shown = new InstancedBufferAttribute(new Float32Array(capacity), 1).setUsage(DynamicDrawUsage);
     this.shadows = roadQuads(
       uniforms,
-      capacity,
       this.shown,
       /* glsl */ `
       vec2 q = abs(vUv - 0.5) * 2.0;
@@ -247,7 +246,6 @@ export class Vehicles {
     // two dipped beams that widen and die away, from the far end of the quad nearest the car
     this.pools = roadQuads(
       uniforms,
-      capacity,
       this.shown,
       /* glsl */ `
       float across = abs(vUv.x - 0.5) * 2.0 / mix(0.55, 1.0, vUv.y);
@@ -256,16 +254,17 @@ export class Vehicles {
     `,
       true,
     );
+    this.uploadGround = [this.shown, this.shadows.instanceMatrix, this.pools.instanceMatrix].map(uploader);
     this.group.add(this.shadows, this.pools);
     // one of each, out of sight, so that they can be compiled and uploaded before the first car is seen
-    this.finish();
+    this.finish(0);
   }
 
-  private batch(parts: ModelParts, capacity: number, body: Material, lamps: Material, near: boolean): Batch {
-    const state = new InstancedBufferAttribute(new Float32Array(capacity * 3), 3).setUsage(DynamicDrawUsage);
+  private batch(parts: ModelParts, body: Material, lamps: Material, near: boolean): Batch {
+    const state = new InstancedBufferAttribute(new Float32Array(CAPACITY * 3), 3).setUsage(DynamicDrawUsage);
     const make = (geometry: BufferGeometry, material: Material): InstancedMesh => {
       geometry.setAttribute('aCar', state);
-      const mesh = new InstancedMesh(geometry, material, capacity);
+      const mesh = new InstancedMesh(geometry, material, CAPACITY);
       mesh.instanceMatrix.setUsage(DynamicDrawUsage);
       // they move every frame, and what is out of view is left out anyway
       mesh.frustumCulled = false;
@@ -273,7 +272,7 @@ export class Vehicles {
       return mesh;
     };
     const lit = make(parts.lit as BufferGeometry, body);
-    lit.setColorAt(0, new Color(1, 1, 1));
+    lit.setColorAt(0, WHITE);
     lit.instanceColor!.setUsage(DynamicDrawUsage);
     lit.castShadow = lit.receiveShadow = near;
     const meshes = [lit];
@@ -282,39 +281,39 @@ export class Vehicles {
       glow.instanceMatrix = lit.instanceMatrix;
       meshes.push(glow);
     }
-    return { meshes, body: lit, state, count: 0 };
+    const upload = [lit.instanceMatrix, lit.instanceColor!, state].map(uploader);
+    return { meshes, body: lit, state, upload, count: 0 };
   }
 
   update(view: Viewer, lens: Vector3, player: Point, firstPerson: boolean): void {
-    for (const batch of this.near) batch.count = 0;
-    for (const batch of this.far) batch.count = 0;
+    for (const batch of this.batches) batch.count = 0;
     let drawn = 0;
     let grounded = 0;
     const sinHalf = Math.sqrt(1 - view.cosHalf * view.cosHalf);
     const { matrix, rotation, at, scale, up } = this;
 
-    this.traffic.cars.forEach((car, index) => {
-      if (!car.on || car.shown <= 0.02) return;
+    for (const car of this.traffic.cars) {
+      if (car.shown <= 0.02) continue;
       const x = car.x - view.x;
       const z = car.z - view.z;
       const distance = Math.hypot(x, z);
-      if (distance > FAR) return;
+      if (distance > FAR) continue;
       const ahead = x * view.fx + z * view.fz;
       // how far outside the side of the view cone its centre is
-      if (distance > ALWAYS && Math.abs(x * view.fz - z * view.fx) * view.cosHalf - ahead * sinHalf > car.length / 2 + 1) return;
+      if (distance > ALWAYS && Math.abs(x * view.fz - z * view.fx) * view.cosHalf - ahead * sinHalf > car.length / 2 + 1) continue;
       let shown = car.shown;
       if (distance < 25 && !firstPerson) shown *= carVisibility(car, KINDS[car.kind].height, lens, player);
-      if (shown <= 0.02) return;
+      if (shown <= 0.02) continue;
       drawn++;
 
       const batch = (distance < NEAR ? this.near : this.far)[car.kind];
       const slot = batch.count++;
       rotation.setFromAxisAngle(up, car.yaw + Math.PI);
       batch.body.setMatrixAt(slot, matrix.compose(at.set(car.x, 0, car.z), rotation, scale.setScalar(1)));
-      batch.body.setColorAt(slot, this.paint[index]);
+      batch.body.setColorAt(slot, paintOf(car));
       batch.state.setXYZ(slot, car.braking ? 1 : 0, car.indicator, shown);
 
-      if (distance > GROUND) return;
+      if (distance > GROUND) continue;
       this.shown.setX(grounded, shown);
       this.shadows.setMatrixAt(
         grounded,
@@ -330,23 +329,21 @@ export class Vehicles {
         matrix.compose(at.set(car.x + car.dx * reach, 0.045, car.z + car.dz * reach), rotation, scale.set(car.width + 2.6, 1, 8.5)),
       );
       grounded++;
-    });
+    }
 
     this.drawn = drawn;
     this.finish(grounded);
   }
 
   /** Hands the new instances to the GPU. A mesh with none keeps one that is not shown. */
-  private finish(grounded = 0): void {
-    for (const batch of [...this.near, ...this.far]) {
+  private finish(grounded: number): void {
+    for (const batch of this.batches) {
       if (!batch.count) batch.body.setMatrixAt(0, this.matrix.makeScale(0, 0, 0));
       for (const mesh of batch.meshes) {
         mesh.count = batch.count || 1;
         mesh.visible = batch.count > 0;
       }
-      batch.body.instanceMatrix.needsUpdate = true;
-      batch.body.instanceColor!.needsUpdate = true;
-      batch.state.needsUpdate = true;
+      for (const upload of batch.upload) upload(batch.count || 1);
     }
     if (!grounded) {
       this.shadows.setMatrixAt(0, this.matrix.makeScale(0, 0, 0));
@@ -355,9 +352,8 @@ export class Vehicles {
     for (const mesh of [this.shadows, this.pools]) {
       mesh.count = grounded || 1;
       mesh.visible = grounded > 0;
-      mesh.instanceMatrix.needsUpdate = true;
     }
     this.pools.visible &&= this.uniforms.uNight.value > 0.01;
-    this.shown.needsUpdate = true;
+    for (const upload of this.uploadGround) upload(grounded || 1);
   }
 }

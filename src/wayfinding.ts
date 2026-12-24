@@ -1,0 +1,91 @@
+/** Where the player is and how the signs and maps say it: district and area, distances, and what a map shows. */
+import type { Bounds } from './collision';
+import { clamp } from './math';
+import type { Area, District, WorldData } from './world';
+
+interface Point {
+  x: number;
+  z: number;
+}
+
+/** A map keeps this much room round what it shows, and is at least this far across (metres). */
+const MAP_ROOM = 120;
+const MAP_ACROSS = 900;
+
+/** The district a point is in, or the nearest one for a point outside them all. */
+export function districtAt(districts: readonly District[], x: number, z: number): District {
+  const away = ({ box: [x0, z0, x1, z1] }: District): number => Math.max(x0 - x, 0, x - x1) + Math.max(z0 - z, 0, z - z1);
+  return districts.reduce((a, b) => (away(b) < away(a) ? b : a));
+}
+
+export interface Whereabouts {
+  /** The area's district, which near a border may be the neighbouring one; with no area, the district of the point. */
+  district: District;
+  /** The area, of any district, that the point is deepest inside, null away from them all. */
+  area: Area | null;
+  /** The area's number among those of its district, from 1; 0 with no area. */
+  number: number;
+}
+
+export function locate({ districts, areas }: Pick<WorldData, 'districts' | 'areas'>, x: number, z: number): Whereabouts {
+  let area: Area | null = null;
+  let depth = 1;
+  for (const each of areas) {
+    const d = Math.hypot(x - each.x, z - each.z) / each.r;
+    if (d >= depth) continue;
+    depth = d;
+    area = each;
+  }
+  if (!area) return { district: districtAt(districts, x, z), area, number: 0 };
+  const district = districtAt(districts, area.x, area.z);
+  const number = areas.filter((each) => districtAt(districts, each.x, each.z) === district).indexOf(area) + 1;
+  return { district, area, number };
+}
+
+export function distanceText(metres: number): string {
+  const whole = Math.round(metres);
+  return whole < 1000 ? `${whole} m` : `${(whole / 1000).toFixed(1)} km`;
+}
+
+/** The middle of a view `size` metres long, as near `middle` as keeps it within from..to; that of those where longer. */
+function within(middle: number, size: number, from: number, to: number): number {
+  return size < to - from ? clamp(middle, from + size / 2, to - size / 2) : (from + to) / 2;
+}
+
+/**
+ * The middle and the scale (pixels per metre) of a north-up map of this size that holds all the points, which are in
+ * the city's `bounds`. It shows nothing beyond those, but across a city that is smaller than it.
+ */
+export function mapView(points: readonly Point[], width: number, height: number, bounds: Bounds): Point & { scale: number } {
+  const xs = points.map((p) => p.x);
+  const zs = points.map((p) => p.z);
+  const [west, east, north, south] = [Math.min(...xs), Math.max(...xs), Math.min(...zs), Math.max(...zs)];
+  const scale = Math.min(
+    Math.min(width, height) / MAP_ACROSS,
+    width / (east - west + 2 * MAP_ROOM),
+    height / (south - north + 2 * MAP_ROOM),
+  );
+  const x = within((west + east) / 2, width / scale, bounds.minX, bounds.maxX);
+  const z = within((north + south) / 2, height / scale, bounds.minZ, bounds.maxZ);
+  return { x, z, scale };
+}
+
+/** The player's arrow on a map, pointing up before it is turned clockwise by `angle`. */
+export function drawArrow(ctx: CanvasRenderingContext2D, x: number, y: number, angle: number, scale: number, colour: string): void {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(angle);
+  ctx.scale(scale, scale);
+  ctx.beginPath();
+  ctx.moveTo(0, -9);
+  ctx.lineTo(6.5, 7);
+  ctx.lineTo(0, 3.5);
+  ctx.lineTo(-6.5, 7);
+  ctx.closePath();
+  ctx.fillStyle = colour;
+  ctx.strokeStyle = '#16181d';
+  ctx.lineWidth = 1.5;
+  ctx.fill();
+  ctx.stroke();
+  ctx.restore();
+}

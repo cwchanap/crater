@@ -4,11 +4,17 @@ import { angleDelta, clamp, damp, mulberry32, yawFromDirection } from './math';
 import type { RoadSurface } from './roadSurface';
 
 const RANGE = 125;
-/** Room between people where they appear, on open pavement and in the narrowest alleys. */
+/** m: the cells the places where people appear are filed under. */
+const BLOCK = 100;
+/** People around the player for each metre of walk line near by, on lines as busy as they get. */
+const PER_METRE = 0.45;
+/** Room between people where they appear, on open pavement and in the narrowest alleys, and how much less where busy. */
 const SPACING = 2.8;
 const ALLEY_SPACING = 6;
+const CRUSH = 0.4;
 /** Walkers who drift closer than this step apart. */
 const ELBOW_ROOM = 1.3;
+const SHOULDERS = 0.6;
 /** How fast (per second) someone who has strayed into a wall returns to their line. */
 const RETREAT = 5;
 /** m short of a crossing where people wait, and how briskly they cross it. */
@@ -25,8 +31,8 @@ const ADRIFT = 2;
 /** Half the width of someone, whom only a step in from the kerb keeps clear of the road, and how fast (m/s) they take it. */
 const SHOULDER = 0.25;
 const EASE_IN = 0.8;
-/** s at a kerb after which someone gives up and turns back. */
-const GIVE_UP = 60;
+/** s at a kerb after which someone gives up and turns back: longer than any lights keep them. */
+const GIVE_UP = 120;
 
 /** Where walk lines run over carriageways, and whether one may set off over them: traffic.ts is one. */
 export interface Road {
@@ -80,7 +86,9 @@ interface SpawnPoint {
   s: number;
   x: number;
   z: number;
-  /** 0 in a narrow alley .. 1 on open pavement. */
+  /** 0 .. 1: how busy the walk is. */
+  busy: number;
+  /** 0 in a narrow alley .. 1 on open pavement; -1 until someone wants to know. */
   room: number;
 }
 
@@ -113,12 +121,15 @@ function openness(collision: Obstacles, x: number, z: number, ux: number, uz: nu
   return clamp((wall(probe) + wall(-probe) - 3) / 5, 0, 1);
 }
 
-/** Recycled as the player moves, so there are always some around. */
+/** Recycled as the player moves, so that there are always as many around as the streets there ask for. */
 export class Walkers {
   readonly list: Walker[] = [];
-  private readonly points: SpawnPoint[] = [];
+  private readonly blocks = new Map<string, SpawnPoint[]>();
   private nearby: SpawnPoint[] = [];
   private nearbyFrom = { x: Infinity, z: Infinity };
+  /** How many the walks near by ask for, and how busy the busiest of those is. */
+  private wanted = 0;
+  private busiest = 0;
   private readonly random = mulberry32(2024);
   private populated = false;
   private readonly boundsOf: (walk: number[]) => Obstacles;
@@ -126,7 +137,9 @@ export class Walkers {
 
   /**
    * `collision` may differ from line to line, as between the levels of the station. `onSpawn` is told the index of
-   * whoever has just appeared. Nobody is on the drawn road, `surface`, except on one of the crossings of `road`.
+   * whoever has just appeared. Nobody is on the drawn road, `surface`, except on one of the crossings of `road`. There
+   * are at most `count` people: all of them everywhere without `busy` (0 .. 1 for each walk), else as many as the walks
+   * near by ask for.
    */
   constructor(
     walks: readonly number[][],
@@ -135,6 +148,7 @@ export class Walkers {
     private readonly onSpawn: (index: number) => void = () => {},
     private readonly road: Road = { crossings: [], mayCross: () => true },
     private readonly surface: Pick<RoadSurface, 'covers'> = { covers: () => false },
+    private readonly busy?: readonly number[],
   ) {
     this.boundsOf = typeof collision === 'function' ? collision : () => collision;
     const lines: Line[] = walks.map(() => ({ along: [0], spans: [] }));
@@ -142,7 +156,6 @@ export class Walkers {
     for (let k = 0; k + 3 < c.length; k += 4) lines[c[k]]?.spans.push({ id: k / 4, from: c[k + 1], to: c[k + 2] });
     for (const [index, walk] of walks.entries()) {
       const line = lines[index];
-      const bounds = this.boundsOf(walk);
       for (let at = 0; at + 3 < walk.length; at += 2) {
         const length = Math.hypot(walk[at + 2] - walk[at], walk[at + 3] - walk[at + 1]);
         const ux = (walk[at + 2] - walk[at]) / length;
@@ -154,13 +167,16 @@ export class Walkers {
           if (line.spans.some((span) => before + s > span.from - 2 * KERB && before + s < span.to + 2 * KERB)) continue;
           const x = walk[at] + ux * s;
           const z = walk[at + 1] + uz * s;
-          if (surface.covers(x, z)) continue;
-          this.points.push({ walk, line, at, s, x, z, room: openness(bounds, x, z, ux, uz) });
+          const key = `${Math.floor(x / BLOCK)},${Math.floor(z / BLOCK)}`;
+          const point: SpawnPoint = { walk, line, at, s, x, z, busy: busy?.[index] ?? 1, room: -1 };
+          const block = this.blocks.get(key);
+          if (block) block.push(point);
+          else this.blocks.set(key, [point]);
         }
       }
     }
 
-    if (this.points.length) {
+    if (this.blocks.size) {
       for (let i = 0; i < count; i++) {
         this.list.push({
           walk: null,
@@ -188,6 +204,22 @@ export class Walkers {
     }
   }
 
+  /** Gathers the places within reach of (x, z), and how many people they ask for. */
+  private lookAround(x: number, z: number): void {
+    const reach = RANGE - 15;
+    this.nearbyFrom = { x, z };
+    this.nearby = [];
+    for (let i = Math.floor((x - reach) / BLOCK); i <= Math.floor((x + reach) / BLOCK); i++) {
+      for (let j = Math.floor((z - reach) / BLOCK); j <= Math.floor((z + reach) / BLOCK); j++) {
+        for (const p of this.blocks.get(`${i},${j}`) ?? []) if (Math.hypot(p.x - x, p.z - z) < reach) this.nearby.push(p);
+      }
+    }
+    this.busiest = this.nearby.reduce((most, p) => Math.max(most, p.busy), 0);
+    // each place stands for 2.5 m of its walk
+    const metres = this.nearby.reduce((sum, p) => sum + 2.5 * p.busy, 0);
+    this.wanted = this.busy ? Math.min(this.list.length, Math.round(PER_METRE * metres)) : this.list.length;
+  }
+
   /** Whether someone at (ox, oz) from (x, z) on their line has a foot over the kerb on that side. */
   private overKerb(x: number, z: number, ox: number, oz: number): boolean {
     const out = 1 + SHOULDER / Math.max(Math.hypot(ox, oz), 0.01);
@@ -199,20 +231,31 @@ export class Walkers {
     this.populated = false;
   }
 
-  private spawn(w: Walker, index: number, view: Viewer, anywhere: boolean): void {
+  private roomAt(p: SpawnPoint): number {
+    if (p.room < 0) {
+      const { ux, uz } = segment(p.walk, p.at, 1);
+      p.room = openness(this.boundsOf(p.walk), p.x, p.z, ux, uz);
+    }
+    return p.room;
+  }
+
+  /** Puts `w` somewhere near by, if there is a free spot. */
+  private spawn(w: Walker, index: number, view: Viewer, anywhere: boolean): boolean {
     const list = this.nearby;
-    w.walk = null;
     for (let attempt = 0; list.length && attempt < 14; attempt++) {
       const p = list[Math.floor(this.random() * list.length)];
+      // more of them on the busier walks
+      if (this.random() * this.busiest > p.busy) continue;
       const distance = Math.hypot(p.x - view.x, p.z - view.z);
+      if (distance < 6 || this.surface.covers(p.x, p.z)) continue;
+      const room = this.roomAt(p);
       // favour the neighbourhood of the player so the street feels busy, but keep alleys quiet
-      if (this.random() > (0.15 + 0.85 * p.room) / (1 + distance / 35)) continue;
-      if (distance < 6) continue;
+      if (this.random() > (0.15 + 0.85 * room) / (1 + distance / 35)) continue;
       const ahead = ((p.x - view.x) * view.fx + (p.z - view.z) * view.fz) / distance;
       // the opening view is left clear; later on nobody appears where they would be seen to
       if (anywhere ? distance < 14 && ahead > view.cosHalf : distance <= 75 && (distance <= 12 || ahead >= view.cosHalf)) continue;
       const dir = this.random() < 0.5 ? 1 : -1;
-      let side = (this.random() - 0.5) * 2.6 * p.room;
+      let side = (this.random() - 0.5) * 2.6 * room;
       const dx = p.walk[p.at + 2] - p.walk[p.at];
       const dz = p.walk[p.at + 3] - p.walk[p.at + 1];
       const length = Math.hypot(dx, dz);
@@ -224,7 +267,8 @@ export class Walkers {
       }
       const x = p.x + nx * side;
       const z = p.z + nz * side;
-      const spacing = ALLEY_SPACING + (SPACING - ALLEY_SPACING) * p.room;
+      const crush = this.busy ? 1 - CRUSH * p.busy : 1;
+      const spacing = (ALLEY_SPACING + (SPACING - ALLEY_SPACING) * room) * crush;
       if (this.list.some((other) => other.walk && Math.hypot(other.x - x, other.z - z) < spacing)) continue;
 
       w.walk = p.walk;
@@ -246,8 +290,9 @@ export class Walkers {
       w.pace = 1;
       w.yaw = NaN;
       this.onSpawn(index);
-      return;
+      return true;
     }
+    return false;
   }
 
   /**
@@ -462,8 +507,10 @@ export class Walkers {
         // away from each other, and a little round, so people meeting head on can get past
         const nx = gap > 1e-3 ? x / gap : 1;
         const nz = gap > 1e-3 ? z / gap : 0;
-        const px = (nx - nz) * step;
-        const pz = (nz + nx) * step;
+        // faster where they would otherwise walk into each other, as where streams cross
+        const by = gap < SHOULDERS ? step * 2.5 : step;
+        const px = (nx - nz) * by;
+        const pz = (nz + nx) * by;
         a.dx -= px;
         a.dz -= pz;
         b.dx += px;
@@ -473,19 +520,23 @@ export class Walkers {
   }
 
   update(dt: number, view: Viewer, player: Point): void {
-    if (Math.hypot(view.x - this.nearbyFrom.x, view.z - this.nearbyFrom.z) > 15) {
-      this.nearbyFrom = { x: view.x, z: view.z };
-      this.nearby = this.points.filter((p) => Math.hypot(p.x - view.x, p.z - view.z) < RANGE - 15);
-    }
+    if (Math.hypot(view.x - this.nearbyFrom.x, view.z - this.nearbyFrom.z) > 15) this.lookAround(view.x, view.z);
     const anywhere = !this.populated;
-    if (anywhere) for (const w of this.list) w.walk = null;
-
-    this.list.forEach((w, index) => {
-      // those left without a place try again about once a second
-      const gone = w.walk ? Math.hypot(w.x - view.x, w.z - view.z) > RANGE : this.random() < dt;
-      if (anywhere || gone) this.spawn(w, index, view, anywhere);
+    let around = 0;
+    for (const w of this.list) {
+      if (w.walk && (anywhere || Math.hypot(w.x - view.x, w.z - view.z) > RANGE)) w.walk = null;
+      if (w.walk) around++;
+    }
+    // where the streets are full, a few failures a frame are enough to try
+    let failures = anywhere ? -Infinity : 0;
+    for (let index = 0; index < this.list.length; index++) {
+      const w = this.list[index];
+      if (!w.walk && around < this.wanted && failures < 4) {
+        if (this.spawn(w, index, view, anywhere)) around++;
+        else failures++;
+      }
       if (w.walk) this.advance(w, w.walk, dt, player);
-    });
+    }
     this.separate(dt);
     this.populated = true;
   }

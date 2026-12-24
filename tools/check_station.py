@@ -8,7 +8,7 @@ import shapely
 
 from area import BOUNDS, OUT
 from common import polygons
-from shinjuku import STATION_LANDMARKS
+from districts.shinjuku import STATION_LANDMARKS
 from sheetgrid import SheetGrid
 from station_exits import OPEN_ABOVE
 from station_floor import Sheet

@@ -1,5 +1,5 @@
 /** Uniforms and GLSL shared by every material that reacts to the time of day and the night glow map. */
-import { Color, Vector4, type Material, type Texture, type WebGLProgramParametersWithUniforms } from 'three';
+import { Color, Vector4, type Material, type Object3D, type Texture, type WebGLProgramParametersWithUniforms } from 'three';
 import type { Bounds } from './collision';
 
 export interface SharedUniforms {
@@ -12,6 +12,14 @@ export interface SharedUniforms {
   uGlowRect: { value: Vector4 };
   uSkyZenith: { value: Color };
   uSkyHorizon: { value: Color };
+}
+
+/** Draws a mesh once, in view or not, which hands it to the GPU before it is first needed. */
+export function drawOnce(mesh: Object3D): void {
+  mesh.frustumCulled = false;
+  mesh.onAfterRender = () => {
+    mesh.frustumCulled = true;
+  };
 }
 
 export function createSharedUniforms(glow: Texture, b: Bounds): SharedUniforms {

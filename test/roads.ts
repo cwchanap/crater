@@ -4,11 +4,41 @@ import type { LaneData, TrafficData } from '../src/world';
 
 export const lane = (p: number[], next: number[] = [], more: Partial<LaneData> = {}): LaneData => ({ p, v: 12, next, ...more });
 
+/** The density at which `data`'s roads hold `cars` cars. */
+export function densityFor(data: TrafficData, cars: number): number {
+  let metres = 0;
+  for (const { p, v, turn } of data.lanes) {
+    if (turn !== undefined) continue;
+    for (let i = 2; i < p.length; i += 2) metres += Math.hypot(p[i] - p[i - 2], p[i + 1] - p[i - 1]) * (v > 12 ? 3 : 1);
+  }
+  return cars / metres;
+}
+
+/**
+ * A two-way road running east for `pieces` stretches of 200 m, a junction of 10 m between one and the next, without
+ * lights. The way east is lane 0 on, the way west the lanes after those.
+ */
+export function longRoad(pieces: number): TrafficData {
+  const lanes: LaneData[] = [];
+  for (const [from, sign, z] of [
+    [0, 1, 0],
+    [pieces * 210 - 10, -1, 8],
+  ]) {
+    for (let i = 0; i < pieces; i++) {
+      const x = from + sign * i * 210;
+      const last = i === pieces - 1;
+      lanes.push(lane([x, z, x + sign * 200, z], last ? [] : [lanes.length + 1]));
+      if (!last) lanes.push(lane([x + sign * 200, z, x + sign * 210, z], [lanes.length + 1], { turn: 0 }));
+    }
+  }
+  return { lanes, groups: [], signals: [], pedSignals: [], crossings: [] };
+}
+
 /** A road running east: an approach of `before` m to a stop line at x = 0, 16 m across and `after` m beyond. */
 export function street(before = 200, after = 200, group = 0): TrafficData {
   return {
     lanes: [lane([-before, 0, 0, 0], [1], group < 0 ? {} : { group }), lane([0, 0, 16, 0], [2], { turn: 0 }), lane([16, 0, 16 + after, 0])],
-    groups: [[0, 0]],
+    groups: [[0, 20, 52]],
     signals: [],
     pedSignals: [],
     crossings: [],
@@ -94,8 +124,8 @@ export function crossroads(length = 150, lit = true): TrafficData {
   return {
     lanes,
     groups: [
-      [0, 0],
-      [0, 1],
+      [0, 20, 52],
+      [26, 20, 52],
     ],
     signals: [],
     pedSignals: [],
@@ -103,8 +133,11 @@ export function crossroads(length = 150, lit = true): TrafficData {
   };
 }
 
-/** How far into each other two cars are (m), or 0: the least overlap along the four sides' directions. */
-export function overlap(a: Car, b: Car): number {
+/** A box on the ground: a car, or a strip of road. */
+export type Box = Pick<Car, 'x' | 'z' | 'dx' | 'dz' | 'length' | 'width'>;
+
+/** How far into each other two boxes are (m), or 0: the least overlap along the four sides' directions. */
+export function overlap(a: Box, b: Box): number {
   const x = b.x - a.x;
   const z = b.z - a.z;
   if (Math.hypot(x, z) > (a.length + b.length) / 2 + 3) return 0;
@@ -115,7 +148,7 @@ export function overlap(a: Car, b: Car): number {
     [b.dx, b.dz],
     [-b.dz, b.dx],
   ]) {
-    const half = (car: Car): number =>
+    const half = (car: Box): number =>
       (Math.abs(car.dx * ux + car.dz * uz) * car.length) / 2 + (Math.abs(car.dx * uz - car.dz * ux) * car.width) / 2;
     least = Math.min(least, half(a) + half(b) - Math.abs(x * ux + z * uz));
     if (least <= 0) return 0;

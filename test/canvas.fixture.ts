@@ -1,4 +1,5 @@
 /** happy-dom has no 2D canvas: this stands in, recording what is drawn and where on the canvas it lands. */
+import { readFileSync } from 'node:fs';
 import { Matrix3, Vector2 } from 'three';
 import { vi } from 'vitest';
 
@@ -134,4 +135,10 @@ export function fakeCanvas(): { all: FakeContext[]; of: (canvas: HTMLCanvasEleme
     return of(this) as unknown as ReturnType<HTMLCanvasElement['getContext']>;
   });
   return { all, of };
+}
+
+/** The game's own page from index.html, without the script that would start it: what goes into document.body. */
+export function pageBody(): string {
+  const html = readFileSync('index.html', 'utf8');
+  return html.slice(html.indexOf('<body>') + 6, html.indexOf('</body>')).replace(/<script\b[^>]*>[\s\S]*?<\/script>/g, '');
 }

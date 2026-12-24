@@ -1,0 +1,318 @@
+// @vitest-environment happy-dom
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { element } from '../src/dom';
+import { PlacesPanel } from '../src/placesPanel';
+import type { District, Landmark, WorldData } from '../src/world';
+import { fakeCanvas, pageBody } from './canvas.fixture';
+
+const district = (id: string, code: string, name: string, nameJa: string, north: number, south: number): District => ({
+  id,
+  code,
+  name,
+  nameJa,
+  box: [-1000, north, 1000, south],
+});
+
+const place = (districtId: string, name: string, nameJa: string, x: number, z: number): Landmark => ({
+  id: name,
+  district: districtId,
+  name,
+  nameJa,
+  x,
+  z,
+  spawn: [x, z, 0],
+  height: 10,
+});
+
+const data: WorldData = {
+  bounds: { minX: -1000, maxX: 1000, minZ: -2000, maxZ: 3000 },
+  attribution: ['Map data one', 'Survey two'],
+  tiles: { size: 500, names: [] },
+  districts: [
+    district('north', 'SJ', 'Shinjuku', '新宿', -2000, -500),
+    district('middle', 'HR', 'Harajuku', '原宿', -500, 800),
+    district('south', 'SB', 'Shibuya', '渋谷', 800, 3000),
+  ],
+  landmarks: [
+    place('north', 'Gate', '門', 0, -900),
+    place('middle', 'Shrine', '社', -200, 100),
+    place('south', 'Crossing', '交差点', 0, 1500),
+    place('north', 'Tower', '塔', 300, -1000),
+    place('south', 'Statue', '像', 20, 1530),
+  ],
+  // on the northern side of the border, and reaching over it
+  areas: [{ name: 'Border', nameJa: '境', x: 0, z: -520, r: 100 }],
+  streets: [],
+  signs: [],
+  props: { tree: [], lamp: [], vending: [], signal: [], signal_ped: [] },
+  walks: [],
+  busy: [],
+  traffic: { lanes: [], groups: [], signals: [], crossings: [], pedSignals: [] },
+  stores: { size: [8, 8, 2.9], door: [1, 2.6], spots: [], sites: [] },
+};
+const map = { width: 1000, height: 2500 } as ImageBitmap;
+
+const at = (x: number, z: number, facing = 0): { x: number; z: number; facing: number } => ({ x, z, facing });
+const dialog = (): HTMLDialogElement => element<HTMLDialogElement>('places');
+const canvas = (): HTMLCanvasElement => element<HTMLCanvasElement>('overview');
+const tabs = (): HTMLButtonElement[] => [...element('districts').querySelectorAll('button')];
+const rows = (): HTMLButtonElement[] => [...element('place-list').querySelectorAll('button')];
+const listed = (): (string | null)[][] => rows().map((row) => [...row.children].map((part) => part.textContent));
+const names = (): (string | null)[] => rows().map((row) => row.querySelector('.en')!.textContent);
+const selected = (): string[] => tabs().map((tab) => tab.getAttribute('aria-selected')!);
+const marked = (): number[] => tabs().flatMap((tab, i) => (tab.querySelector('.here') ? [i] : []));
+
+/** A key pressed where the keyboard is. */
+function press(code: string, more: KeyboardEventInit = {}): KeyboardEvent {
+  const event = new KeyboardEvent('keydown', { code, bubbles: true, cancelable: true, ...more });
+  document.activeElement!.dispatchEvent(event);
+  return event;
+}
+
+let canvases: ReturnType<typeof fakeCanvas>;
+let travel: ReturnType<typeof vi.fn<(landmark: Landmark) => void>>;
+let panel: PlacesPanel;
+/** The size the map's canvas has on screen, and a change of it as the browser reports one. */
+let size: { width: number; height: number };
+let resize: (width: number, height: number) => void;
+
+beforeEach(() => {
+  document.body.innerHTML = pageBody();
+  canvases = fakeCanvas();
+  size = { width: 400, height: 300 };
+  Object.defineProperties(canvas(), { clientWidth: { get: () => size.width }, clientHeight: { get: () => size.height } });
+  // happy-dom's never reports anything
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      constructor(private readonly report: () => void) {}
+      observe(target: Element): void {
+        resize = (width, height) => {
+          size = { width, height };
+          if (target === canvas()) this.report();
+        };
+      }
+    },
+  );
+  travel = vi.fn();
+  panel = new PlacesPanel(data, map, travel);
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
+
+describe('the tabs of the places panel', () => {
+  it('are a stop on the line for each district', () => {
+    expect(tabs().map((tab) => [...tab.children].map((part) => part.textContent))).toEqual([
+      ['SJ', '新宿', 'Shinjuku'],
+      ['HR', '原宿', 'Harajuku'],
+      ['SB', '渋谷', 'Shibuya'],
+    ]);
+    expect(tabs().map((tab) => [tab.type, tab.getAttribute('role'), tab.getAttribute('aria-controls')])).toEqual(
+      Array(3).fill(['button', 'tab', 'district-panel']),
+    );
+  });
+
+  it('open on the district the player is in, which is marked and has the keyboard', () => {
+    expect(panel.open).toBe(false);
+    panel.show(at(0, 100));
+    expect(panel.open).toBe(true);
+    expect(selected()).toEqual(['false', 'true', 'false']);
+    expect(marked()).toEqual([1]);
+    expect(tabs()[1].querySelector('.here')!.textContent).toBe('現在地 Here');
+    expect(document.activeElement).toBe(tabs()[1]);
+    // the line is one stop of the Tab key
+    expect(tabs().map((tab) => tab.tabIndex)).toEqual([-1, 0, -1]);
+    expect(element('district-panel').getAttribute('aria-labelledby')).toBe(tabs()[1].id);
+    expect(names()).toEqual(['Shrine']);
+  });
+
+  it('go by the district the street plate names, which near a border is that of the area', () => {
+    panel.show(at(0, -460));
+    expect(marked()).toEqual([0]);
+    expect(names()).toEqual(['Gate', 'Tower']);
+  });
+
+  it('show the places of the one clicked, the mark staying where the player is', () => {
+    panel.show(at(0, 100));
+    tabs()[2].click();
+    expect(selected()).toEqual(['false', 'false', 'true']);
+    expect(tabs().map((tab) => tab.tabIndex)).toEqual([-1, -1, 0]);
+    expect(element('district-panel').getAttribute('aria-labelledby')).toBe(tabs()[2].id);
+    expect(names()).toEqual(['Crossing', 'Statue']);
+    expect(marked()).toEqual([1]);
+  });
+
+  it('are moved along with the arrow keys, round from either end', () => {
+    panel.show(at(0, -900));
+    const along = (code: string): [number, string[]] => {
+      expect(press(code).defaultPrevented).toBe(true);
+      return [tabs().indexOf(document.activeElement as HTMLButtonElement), names() as string[]];
+    };
+    expect(along('ArrowLeft')).toEqual([2, ['Crossing', 'Statue']]);
+    expect(along('ArrowRight')).toEqual([0, ['Gate', 'Tower']]);
+    expect(along('ArrowRight')).toEqual([1, ['Shrine']]);
+    expect(press('ArrowDown').defaultPrevented).toBe(false);
+    expect(selected()).toEqual(['false', 'true', 'false']);
+  });
+
+  it('move the mark when the panel is opened somewhere else', () => {
+    panel.show(at(0, -900));
+    panel.close();
+    panel.show(at(0, 1500));
+    expect(marked()).toEqual([2]);
+    expect(element('districts').querySelectorAll('.here')).toHaveLength(1);
+  });
+});
+
+describe('the list of places', () => {
+  it('numbers them and says how far each is, in metres or kilometres', () => {
+    panel.show(at(0, -800));
+    expect(listed()).toEqual([
+      ['1', '門', 'Gate', '100 m'],
+      ['2', '塔', 'Tower', '361 m'],
+    ]);
+    expect(rows()[0].querySelector<HTMLElement>('.ja')!.lang).toBe('ja');
+    tabs()[2].click();
+    expect(rows().map((row) => row.querySelector('.distance')!.textContent)).toEqual(['2.3 km', '2.3 km']);
+  });
+
+  it('takes the player to the place they pick', () => {
+    panel.show(at(0, 0));
+    tabs()[2].click();
+    rows()[1].click();
+    expect(travel).toHaveBeenCalledExactlyOnceWith(data.landmarks[4]);
+    expect(panel.open).toBe(false);
+  });
+
+  it('is back at its top when another district is chosen', () => {
+    panel.show(at(0, 0));
+    const sheet = dialog().querySelector('.sheet')!;
+    // whichever of the two scrolls on a screen
+    element('place-list').scrollTop = 40;
+    sheet.scrollTop = 60;
+    tabs()[0].click();
+    expect([element('place-list').scrollTop, sheet.scrollTop]).toEqual([0, 0]);
+  });
+});
+
+describe('the places panel', () => {
+  it('credits the data', () => {
+    expect([...element('attribution').children].map((line) => line.textContent)).toEqual(['Map data one', 'Survey two']);
+  });
+
+  it('closes on its button, on the backdrop and on the key that opened it, which the game then does not see', () => {
+    const game = vi.fn();
+    window.addEventListener('keydown', game);
+    panel.show(at(0, 0));
+    element('places-close').click();
+    expect(panel.open).toBe(false);
+
+    panel.show(at(0, 0));
+    // a click inside the sheet is not the backdrop
+    element('place-list').click();
+    expect(panel.open).toBe(true);
+    dialog().click();
+    expect(panel.open).toBe(false);
+
+    panel.show(at(0, 0));
+    press('KeyW');
+    press('KeyM', { repeat: true });
+    expect(panel.open).toBe(true);
+    expect(game).toHaveBeenCalledTimes(2);
+    press('KeyM');
+    expect(panel.open).toBe(false);
+    expect(game).toHaveBeenCalledTimes(2);
+    window.removeEventListener('keydown', game);
+  });
+});
+
+describe('the map of a district', () => {
+  const drawn = (): ReturnType<ReturnType<typeof fakeCanvas>['of']> => canvases.of(canvas());
+  const numbers = (): unknown[][] =>
+    drawn()
+      .of('fillText')
+      .map((c) => [c.args[0], c.at]);
+  /** Where the tip of the player's arrow is, for each time it was drawn. */
+  const tips = (): [number, number][] =>
+    drawn()
+      .of('moveTo')
+      .map((c) => c.at);
+  const near = (x: number, y: number): unknown[] => [expect.closeTo(x), expect.closeTo(y)];
+
+  it('has each of its places numbered as in the list, and the player pointing the way they face', () => {
+    panel.show(at(10, 1500, Math.PI / 2));
+    expect([canvas().width, canvas().height]).toEqual([400, 300]);
+    expect(canvas().getAttribute('aria-label')).toBe('Map of Shibuya');
+    // 900 m from top to bottom, around the middle of the two places
+    const perMetre = 1 / 3;
+    const middle = [10, 1515];
+    const on = (x: number, z: number): [number, number] => [200 + (x - middle[0]) * perMetre, 150 + (z - middle[1]) * perMetre];
+    const [west, north] = on(-1000, -2000);
+    expect(drawn().of('drawImage')[0].args).toEqual([
+      map,
+      ...[west, north, 2000 * perMetre, 5000 * perMetre].map((v) => expect.closeTo(v)),
+    ]);
+    expect(numbers()).toEqual([
+      ['1', near(on(0, 1500)[0], on(0, 1500)[1] + 0.5)],
+      ['2', near(on(20, 1530)[0], on(20, 1530)[1] + 0.5)],
+    ]);
+    // facing west: the tip of the arrow is left of the player, level with them
+    const [x, y] = on(10, 1500);
+    expect(tips()).toEqual([near(x - 9 * 1.1, y)]);
+    // white, to stand out from the yellow pins
+    expect(
+      drawn()
+        .of('fill')
+        .map((c) => c.fillStyle),
+    ).toEqual(['#ffd400', '#ffd400', '#fff']);
+  });
+
+  it('takes in a player who has strayed far from its places', () => {
+    panel.show(at(900, 2900));
+    const points = [...numbers().map(([, point]) => point as [number, number]), ...tips()];
+    expect(points).toHaveLength(3);
+    for (const [x, y] of points) {
+      expect(x).toBeGreaterThan(0);
+      expect(x).toBeLessThan(400);
+      expect(y).toBeGreaterThan(0);
+      expect(y).toBeLessThan(300);
+    }
+  });
+
+  it('shows no player on the map of another district', () => {
+    panel.show(at(10, 1500));
+    drawn().calls.length = 0;
+    tabs()[0].click();
+    expect(canvas().getAttribute('aria-label')).toBe('Map of Shinjuku');
+    expect(numbers().map(([number]) => number)).toEqual(['1', '2']);
+    expect(tips()).toEqual([]);
+  });
+
+  it('is as sharp as the screen, and drawn again when the canvas changes its shape', () => {
+    vi.stubGlobal('devicePixelRatio', 2);
+    panel.show(at(10, 1500));
+    expect([canvas().width, canvas().height]).toEqual([800, 600]);
+    // the middle of the view is the middle of the canvas at twice the size
+    expect(tips()).toEqual([near(400, (150 - 15 / 3 - 9 * 1.1) * 2)]);
+    resize(300, 400);
+    expect([canvas().width, canvas().height]).toEqual([600, 800]);
+    expect(drawn().of('drawImage')).toHaveLength(2);
+  });
+
+  it('is left alone while its canvas has no size on screen', () => {
+    size = { width: 0, height: 0 };
+    panel.show(at(0, 0));
+    expect(drawn().calls).toEqual([]);
+    expect(names()).toEqual(['Shrine']);
+  });
+
+  it('is left out, and only that, where the browser gives no 2D canvas', () => {
+    vi.mocked(HTMLCanvasElement.prototype.getContext).mockReturnValue(null);
+    panel.show(at(0, 0));
+    expect(panel.open).toBe(true);
+    expect(names()).toEqual(['Shrine']);
+  });
+});

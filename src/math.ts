@@ -2,6 +2,15 @@ export const clamp = (v: number, lo: number, hi: number): number => (v < lo ? lo
 
 const lerp = (a: number, b: number, t: number): number => a + (b - a) * t;
 
+/** 0 up to `from`, 1 from `to` and eased between, as GLSL's smoothstep. */
+export const smooth = (from: number, to: number, v: number): number => {
+  const t = clamp((v - from) / (to - from), 0, 1);
+  return t * t * (3 - 2 * t);
+};
+
+/** One number for the cell (i, j) of a grid over the ground, to file things under: i and j from -4096 to 4095. */
+export const cellKey = (i: number, j: number): number => (i + 4096) * 8192 + (j + 4096);
+
 /** Frame-rate independent exponential approach of `current` towards `target`. */
 export const damp = (current: number, target: number, rate: number, dt: number): number => lerp(current, target, 1 - Math.exp(-rate * dt));
 

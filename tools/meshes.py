@@ -135,6 +135,19 @@ class Mesh:
     def empty(self) -> bool:
         return not self.sizes
 
+    @property
+    def top(self) -> float:
+        """The height of its highest corner."""
+        return max((p[1] for p in self.pos), default=0.0)
+
+    def add(self, other: "Mesh") -> None:
+        """Everything of `other`, which has the same layers."""
+        self.pos += other.pos
+        self.sizes += other.sizes
+        self.uv0 += other.uv0
+        self.uv1 += other.uv1
+        self.col += other.col
+
     def object(self, name: str, mat, location=(0.0, 0.0, 0.0), parent=None, smooth: float | None = None):
         """Create the Blender object. `location` is the node origin in game coordinates.
 

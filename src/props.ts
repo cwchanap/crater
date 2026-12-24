@@ -23,10 +23,10 @@ import {
   Vector3,
 } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { BLINK_HZ, DONT_WALK, SIGNAL_GLSL, WALK } from './lights';
+import { BLINK_HZ, DONT_WALK, GREEN, SIGNAL_GLSL, WALK } from './lights';
 import { mulberry32 } from './math';
 import { patchMaterial, type SharedUniforms } from './shading';
-import type { TrafficData, WorldData } from './world';
+import type { LightGroup, TrafficData, WorldData } from './world';
 
 export interface ModelParts {
   lit: BufferGeometry | null;
@@ -84,9 +84,12 @@ interface Placement {
   scale: number;
   /** Multiplies the model's colours, except where TEXCOORD_0.x is 1. */
   tint: Color;
-  /** A signal's lights: offset s and phase, -1 for one that stays green. */
-  group?: [number, number];
+  /** The lights a signal shows. */
+  group?: LightGroup;
 }
+
+/** In place of a group that is not there. */
+const NO_LIGHTS: LightGroup = [0, 0, 0];
 
 const CHUNK = 220;
 /** m: within this of the player, a model that has a lighter `<name>_far` node is drawn in full. */
@@ -129,9 +132,9 @@ function glowMaterial(uniforms: SharedUniforms, day: number, night: number): Mes
 
 /** The lamp (TEXCOORD_0.x) lit on a pedestrian signal, -1 in the dark half of a blink or without a group. */
 const PED_LAMP_GLSL = /* glsl */ `
-int pedLamp(float time, float offset, float phase) {
-  if (phase < 0.0) return -1;
-  int walk = pedState(time, offset, phase);
+int pedLamp(float time, vec3 group) {
+  if (group.z <= 0.0) return -1;
+  int walk = pedState(time, group);
   return walk == ${DONT_WALK} ? 4 : walk == ${WALK} || fract(time * ${BLINK_HZ.toFixed(1)}) < 0.5 ? 3 : -1;
 }
 `;
@@ -146,16 +149,17 @@ function signalMaterial(uniforms: SharedUniforms): MeshBasicMaterial {
   patchMaterial(material, uniforms, {
     key: 'signal',
     vertexPars: /* glsl */ `
-      attribute vec2 aGroup;
+      attribute vec3 aGroup;
       uniform float uTime;
       varying float vLit;
       ${SIGNAL_GLSL}
       ${PED_LAMP_GLSL}
     `,
     vertex: /* glsl */ `
-      int light = aGroup.y < 0.0 ? 0 : signalState(uTime, aGroup.x, aGroup.y);
+      // a cycle of 0 is no group at all
+      int light = aGroup.z > 0.0 ? signalState(uTime, aGroup) : ${GREEN};
       int lamp = int(uv.x + 0.5);
-      vLit = lamp == (lamp < 3 ? light : pedLamp(uTime, aGroup.x, aGroup.y)) ? 1.0 : 0.0;
+      vLit = lamp == (lamp < 3 ? light : pedLamp(uTime, aGroup)) ? 1.0 : 0.0;
     `,
     fragmentPars: 'varying float vLit;',
     // an unlit lamp is dim dark glass
@@ -198,7 +202,7 @@ function createHalos(models: Object3D, signals: Placement[], posts: Placement[],
   };
   attribute('position', 3, (p) => [p.x, 0, p.z]);
   attribute('aYaw', 1, (p) => [p.yaw]);
-  attribute('aGroup', 2, (p) => p.group!);
+  attribute('aGroup', 3, (p) => p.group!);
   attribute('aPed', 1, (_, i) => [i < signals.length ? 0 : 1]);
   const material = new ShaderMaterial({
     uniforms: {
@@ -216,7 +220,7 @@ function createHalos(models: Object3D, signals: Placement[], posts: Placement[],
     vertexShader: /* glsl */ `
       attribute float aYaw;
       attribute float aPed;
-      attribute vec2 aGroup;
+      attribute vec3 aGroup;
       uniform float uNight;
       uniform float uTime;
       uniform float uHeight;
@@ -228,7 +232,7 @@ function createHalos(models: Object3D, signals: Placement[], posts: Placement[],
       ${PED_LAMP_GLSL}
       void main() {
         bool ped = aPed > 0.5;
-        int lit = ped ? pedLamp(uTime, aGroup.x, aGroup.y) : aGroup.y < 0.0 ? 0 : signalState(uTime, aGroup.x, aGroup.y);
+        int lit = ped ? pedLamp(uTime, aGroup) : aGroup.z > 0.0 ? signalState(uTime, aGroup) : ${GREEN};
         vec3 lamp = uLamp[max(lit, 0)];
         vec3 facing = vec3(sin(aYaw), 0.0, cos(aYaw));
         vec3 at = position + vec3(facing.z * lamp.x + facing.x * lamp.z, lamp.y, facing.z * lamp.z - facing.x * lamp.x);
@@ -329,7 +333,7 @@ export class Props {
 
     /** Signals of either kind, each with the lights of its group in `groups`. */
     const wired = (flat: number[], groups: number[]): Placement[] =>
-      oriented(flat).map((p, i) => ({ ...p, group: traffic.groups[groups[i]] ?? [0, -1] }));
+      oriented(flat).map((p, i) => ({ ...p, group: traffic.groups[groups[i]] ?? NO_LIGHTS }));
     const signals = wired(data.signal, traffic.signals);
     const posts = wired(data.signal_ped, traffic.pedSignals);
 
@@ -392,7 +396,7 @@ export class Props {
           // each chunk of signals carries its own lights, so its own copy of the geometry
           const own = material === signal ? geometry.clone() : geometry;
           if (material === signal) {
-            own.setAttribute('aGroup', new InstancedBufferAttribute(new Float32Array(list.flatMap((p) => p.group!)), 2));
+            own.setAttribute('aGroup', new InstancedBufferAttribute(new Float32Array(list.flatMap((p) => p.group!)), 3));
           }
           const mesh = instanced(own, material, list.length);
           list.forEach((p, slot) => {

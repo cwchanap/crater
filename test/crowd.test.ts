@@ -1,6 +1,9 @@
+import { BoxGeometry, InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, Object3D, Texture, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
-import { outfit, visibility } from '../src/crowd';
+import { CollisionWorld } from '../src/collision';
+import { Crowd, outfit, visibility } from '../src/crowd';
 import { mulberry32 } from '../src/math';
+import { createSharedUniforms } from '../src/shading';
 
 // the camera 5.5 m behind (south of) a player at the origin
 const lens = { x: 0, z: 5.5 };
@@ -57,5 +60,55 @@ describe('which pedestrians are drawn', () => {
     const edge = visibility(0, -0.75, player, player, true);
     expect(edge).toBeGreaterThan(0);
     expect(edge).toBeLessThan(1);
+  });
+});
+
+describe('the crowd as drawn', () => {
+  const bounds = { minX: -200, maxX: 200, minZ: -200, maxZ: 200 };
+  const person = new Mesh(new BoxGeometry(0.4, 1.7, 0.2), new MeshStandardMaterial({ name: 'paint' }));
+  person.name = 'person_b';
+  // walks running north and south either side of the player, who looks east
+  const walks = [
+    [-20, -60, -20, 60],
+    [20, -60, 20, 60],
+  ];
+  const crowd = new Crowd(
+    new Object3D().add(person),
+    walks,
+    new CollisionWorld([], bounds),
+    createSharedUniforms(new Texture(), bounds),
+    60,
+    {},
+  );
+  const mesh = crowd.group.children[0] as InstancedMesh;
+  const player = new Vector3(0, 0, 0);
+  const look = (fx: number): void => crowd.update(1 / 60, { x: 0, z: 0, fx, fz: 0, cosHalf: 0.7 }, player, false);
+  /** Where each one drawn is, and the colour of their top. */
+  const drawn = (): { x: number; z: number; top: number }[] => {
+    const matrix = new Matrix4();
+    const at = new Vector3();
+    const tops = mesh.geometry.getAttribute('aCloth');
+    return Array.from({ length: mesh.visible ? mesh.count : 0 }, (_, i) => {
+      mesh.getMatrixAt(i, matrix);
+      at.setFromMatrixPosition(matrix);
+      return { x: at.x, z: at.z, top: tops.getX(i) * 100 + tops.getY(i) * 10 + tops.getZ(i) };
+    });
+  };
+
+  it('is only those in view, each still in their own clothes', () => {
+    look(1);
+    const east = drawn();
+    expect(east.length).toBeGreaterThan(5);
+    expect(east.every((p) => p.x > 0)).toBe(true);
+    look(-1);
+    const west = drawn();
+    expect(west.length).toBeGreaterThan(5);
+    expect(west.every((p) => p.x < 0)).toBe(true);
+    look(1);
+    for (const p of drawn()) {
+      const before = east.find((q) => Math.hypot(p.x - q.x, p.z - q.z) < 0.2);
+      expect(before?.top).toBeCloseTo(p.top);
+    }
+    expect(new Set(east.map((p) => p.top)).size).toBeGreaterThan(3);
   });
 });

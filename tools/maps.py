@@ -7,18 +7,22 @@ from PIL import Image, ImageDraw
 
 from area import BOUNDS
 from common import polygons, rng
-from shinjuku import CONCOURSE
+from districts.shinjuku import CONCOURSE
 
-WIDTH = 1024
+# px a metre of both, so that a wider map keeps their sharpness
+SCALE = 0.5
+# of the minimap's palette
+COLOURS = 56
 # the light each colour of the game's sign palette (src/signs.ts) casts
 SIGN_COLORS = [(255, 70, 92), (255, 148, 40), (255, 222, 86), (96, 255, 148),
                (70, 214, 255), (96, 130, 255), (255, 72, 170), (255, 244, 232)]
 
 
-def _size(scale: int = 1) -> tuple[int, int, float]:
+def image_size(finer: int = 1) -> tuple[int, int, float]:
+    """Width and height (px) of an image of the bounds drawn `finer` times over, and its px a metre."""
     x0, z0, x1, z1 = BOUNDS
-    px = WIDTH * scale / (x1 - x0)
-    return WIDTH * scale, round((z1 - z0) * px), px
+    px = SCALE * finer
+    return round((x1 - x0) * px), round((z1 - z0) * px), px
 
 
 def _png(image: Image.Image) -> bytes:
@@ -28,8 +32,9 @@ def _png(image: Image.Image) -> bytes:
 
 
 def glow(lamps: list, signs: list, edges: list, concourse, in_nightlife, stores: list) -> bytes:
-    """Additive soft lights from lamps, signs, shopfronts, convenience stores and the concourse, tone mapped to 8 bits."""
-    width, height, px = _size()
+    """Additive soft lights from lamps, signs, shopfronts, convenience stores and the concourse, tone mapped to
+    8 bits."""
+    width, height, px = image_size()
     light = np.zeros((height, width, 3), np.float32)
 
     def splat(x, z, color, strength, radius):
@@ -76,30 +81,32 @@ def glow(lamps: list, signs: list, edges: list, concourse, in_nightlife, stores:
 
 def minimap(layers: dict, deck, footprints: list) -> bytes:
     """North-up dark map without text, drawn at double size and scaled down. `footprints`: (polygon, height)."""
-    width, height, px = _size(2)
+    width, height, px = image_size(2)
     image = Image.new("RGB", (width, height), (30, 34, 46))
     draw = ImageDraw.Draw(image)
 
     def fill(geom, color):
         for poly in polygons(geom, 2.0):
-            to_px = lambda ring: [((x - BOUNDS[0]) * px, (z - BOUNDS[1]) * px) for x, z in ring.coords]
-            if poly.interiors:
-                mask = Image.new("L", image.size, 0)
-                md = ImageDraw.Draw(mask)
-                md.polygon(to_px(poly.exterior), fill=255)
-                for hole in poly.interiors:
-                    md.polygon(to_px(hole), fill=0)
-                image.paste(color, (0, 0), mask)
-            else:
-                draw.polygon(to_px(poly.exterior), fill=color)
+            outline = [(np.asarray(ring.coords) - BOUNDS[:2]) * px for ring in (poly.exterior, *poly.interiors)]
+            if not poly.interiors:
+                draw.polygon(outline[0].ravel().tolist(), fill=color)
+                continue
+            # through a mask just large enough, so that the holes keep what is under them
+            left, top = np.floor(outline[0].min(axis=0)).astype(int).tolist()
+            right, bottom = np.ceil(outline[0].max(axis=0)).astype(int).tolist()
+            mask = Image.new("L", (right - left + 1, bottom - top + 1), 0)
+            mask_draw = ImageDraw.Draw(mask)
+            for k, ring in enumerate(outline):
+                mask_draw.polygon((ring - (left, top)).ravel().tolist(), fill=0 if k else 255)
+            image.paste(color, (left, top, left + mask.width, top + mask.height), mask)
 
     fill(layers["park"], (30, 66, 46))
     fill(layers["water"], (34, 66, 108))
     fill(layers["path"], (58, 58, 66))
-    for poly in polygons(layers["road"], 2.0):
-        fill(poly, (92, 100, 120))
+    fill(layers["road"], (92, 100, 120))
     fill(deck, (84, 72, 62))
     for geom, top in footprints:
         fill(geom, (58, 68, 96) if top < 60 else (102, 120, 164))
-    return _png(image.resize((width // 2, height // 2), Image.LANCZOS))
+    smooth = image.resize((width // 2, height // 2), Image.LANCZOS)
+    return _png(smooth.quantize(COLOURS, dither=Image.Dither.NONE))
 

@@ -3,7 +3,7 @@ import numpy as np
 import shapely
 
 from common import polygons, rings
-from shinjuku import GYOEN_GATE, HAND_HEIGHT, SHRINE
+from districts.shinjuku import GYOEN_GATE, HAND_HEIGHT, SHRINE
 
 
 def box_at(x: float, z: float, size: float):
@@ -74,7 +74,7 @@ def gyoen_gate(footprint) -> tuple[dict, list]:
     c, u = np.array((g["x"], g["z"])), np.array((g["ux"], g["uz"]))
     u /= np.linalg.norm(u)
     side = np.array((-u[1], u[0]))
-    built = footprint.buffer(0.4)
+    built = shapely.clip_by_rect(footprint, g["x"] - 20, g["z"] - 20, g["x"] + 20, g["z"] + 20).buffer(0.4)
     spec = {"posts": [], "leaves": [], "fences": []}
     for k in (1, -1):
         for offset, height, size in ((2.75, 3.5, 1.0), (4.8, 2.4, 0.7)):

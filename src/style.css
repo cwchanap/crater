@@ -74,11 +74,14 @@ button {
 
 /* station name board */
 #plate {
+  /* the widest it may be, and what the badge and the paddings take of that */
+  --width: min(330px, 100vw - 150px);
+  --beside: 80px;
   position: absolute;
   top: max(12px, env(safe-area-inset-top));
   left: var(--edge);
   color: var(--ink);
-  max-width: min(330px, calc(100vw - 150px));
+  max-width: var(--width);
   filter: drop-shadow(0 4px 14px rgb(0 0 0 / 0.35));
 }
 
@@ -117,8 +120,10 @@ button {
 }
 
 #area-ja {
+  --size: 24px;
   font-family: var(--ja);
-  font-size: 24px;
+  /* shrinks with the name's length rather than running out of the plate: 1.09em is a character and its spacing */
+  font-size: min(var(--size), (var(--width) - var(--beside)) / var(--chars, 4) / 1.09);
   font-weight: 700;
   letter-spacing: 0.08em;
   line-height: 1.2;
@@ -306,7 +311,11 @@ kbd {
 
 /* leave the top right corner to the minimap */
 body.touch #plate {
-  max-width: min(330px, calc(100vw - 148px));
+  --width: min(330px, 100vw - 148px);
+}
+
+body.touch #area-ja {
+  --size: 20px;
 }
 
 body.touch #pad {
@@ -365,7 +374,8 @@ body.touch #hint .fingers {
   }
 
   #plate {
-    max-width: calc(100vw - 96px);
+    --width: calc(100vw - 96px);
+    --beside: 70px;
   }
 
   #plate .board {
@@ -373,9 +383,8 @@ body.touch #hint .fingers {
     padding-right: 12px;
   }
 
-  /* the longest station names have nine characters */
   #area-ja {
-    font-size: min(20px, 4.4vw);
+    --size: 20px;
   }
 }
 
@@ -386,6 +395,141 @@ body.touch #hint .fingers {
     right: 8px;
     transform: none;
   }
+}
+
+/* the board of a station: the title and the travel board */
+.sign {
+  width: min(520px, 100%);
+  background: var(--paper);
+  color: var(--ink);
+  padding: 20px 0 10px;
+  box-shadow: 0 0 60px rgb(246 244 238 / 0.18);
+}
+
+.sign .route {
+  margin: 16px 0 4px;
+}
+
+/* the line through the city and its stops (line.ts): --done of it is filled */
+.route {
+  --done: 0;
+  position: relative;
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+}
+
+/* a city of one district needs no line */
+.route:has(> .stop:only-child) {
+  display: none;
+}
+
+/* it runs from the middle of the first stop to that of the last */
+.route::before,
+.route::after {
+  content: '';
+  position: absolute;
+  top: 12px;
+  left: calc(50% / var(--stops));
+  width: calc(100% - 100% / var(--stops));
+  height: 14px;
+  background: #d9d6cc;
+}
+
+.route::after {
+  width: calc((100% - 100% / var(--stops)) * var(--done));
+  background: var(--line);
+  transition: width 0.2s linear;
+}
+
+.stop {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  color: var(--ink);
+  font-family: var(--ja);
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.15;
+}
+
+.stop b {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border: 3px solid #b9b6ab;
+  border-radius: 7px;
+  background: var(--paper);
+  color: var(--muted);
+  font: 700 13px var(--latin);
+}
+
+.stop.on b {
+  border-color: var(--line);
+  color: var(--ink);
+}
+
+/* the one chosen, or travelled to */
+.stop[aria-selected='true'] b,
+.stop[aria-current] b {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: var(--exit);
+}
+
+.stop small {
+  color: var(--muted);
+}
+
+/* fast travel: the dark between two places (the fade is FADE in travel.ts) */
+#travel {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  text-align: center;
+  background: var(--night);
+  transition:
+    opacity 0.25s ease,
+    display 0.25s allow-discrete;
+}
+
+#travel[hidden] {
+  opacity: 0;
+  pointer-events: none;
+}
+
+@starting-style {
+  #travel {
+    opacity: 0;
+  }
+}
+
+#travel .sign {
+  padding: 18px 0 14px;
+  box-shadow: none;
+}
+
+#travel-ja {
+  font-family: var(--ja);
+  font-size: clamp(26px, 7vw, 40px);
+  font-weight: 700;
+  letter-spacing: 0.1em;
+}
+
+#travel-en {
+  color: var(--muted);
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
 }
 
 /* places: a station exit guide */
@@ -401,6 +545,12 @@ body.touch #hint .fingers {
 
 #places::backdrop {
   background: rgb(5 7 16 / 0.6);
+}
+
+/* the yellow ring of the rest of the game does not show on yellow and paper */
+#places :focus-visible {
+  outline-color: var(--ink);
+  outline-offset: -3px;
 }
 
 .sheet {
@@ -434,22 +584,83 @@ body.touch #hint .fingers {
   font-size: 18px;
 }
 
+/* the stops are tabs */
+#districts {
+  padding: 10px 8px 0;
+  background: var(--paper);
+  border-bottom: 4px solid var(--ink);
+}
+
+#districts::before,
+#districts::after {
+  top: 22px;
+}
+
+#districts button {
+  padding: 0 4px 8px;
+}
+
+#districts button[aria-selected='true']::after {
+  content: '';
+  position: absolute;
+  right: 8px;
+  bottom: -4px;
+  left: 8px;
+  height: 8px;
+  background: var(--exit);
+}
+
+#districts button:hover:not([aria-selected='true']) b {
+  background: #fff3a8;
+}
+
+/* a ring round the badge says where the keyboard is: one round the whole stop would read as a frame */
+#districts button:focus-visible {
+  outline: none;
+}
+
+#districts button:focus-visible b {
+  outline: 3px solid var(--ink);
+  outline-offset: 2px;
+}
+
+/* where the player is */
+.stop .here {
+  position: absolute;
+  top: -4px;
+  left: calc(50% + 24px);
+  padding: 2px 6px;
+  background: var(--exit);
+  font: 700 10px var(--ja);
+  white-space: nowrap;
+}
+
+.stop .here small {
+  color: inherit;
+  font-size: inherit;
+}
+
 .sheet .body {
   display: grid;
   grid-template-columns: 1.15fr 1fr;
+  grid-template-rows: minmax(0, 1fr);
+  /* one height for every district, so that the panel does not jump from tab to tab */
+  height: min(60dvh, 420px);
   min-height: 0;
 }
 
+/* fills its column, whatever its own size: the map is drawn in the shape it has */
 #overview {
   width: 100%;
-  align-self: start;
+  height: 100%;
+  min-height: 0;
+  contain: size;
   background: var(--night);
 }
 
 #place-list {
   list-style: none;
   overflow-y: auto;
-  max-height: min(60dvh, 460px);
 }
 
 #place-list button {
@@ -507,15 +718,71 @@ body.touch #hint .fingers {
   color: var(--muted);
 }
 
-@media (max-width: 640px) {
-  .sheet .body {
-    grid-template-columns: 1fr;
+/* small screens: map, list and credits scroll as one under the header and the stops */
+@media (max-width: 640px), (max-height: 520px) {
+  .sheet {
+    /* the header and the stops, which stay at the top */
+    --stuck: 155px;
     overflow-y: auto;
+    /* so that the focus in the list is not scrolled under them */
+    scroll-padding-top: var(--stuck);
+  }
+
+  .sheet header {
+    position: sticky;
+    top: 0;
+    z-index: 3;
+  }
+
+  #districts {
+    position: sticky;
+    top: 56px;
+    z-index: 2;
+  }
+
+  .sheet .body {
+    flex: none;
+    height: auto;
   }
 
   #place-list {
-    max-height: none;
     overflow: visible;
+  }
+}
+
+/* an upright phone: the list under the map */
+@media (max-width: 640px) and (orientation: portrait) {
+  .sheet .body {
+    grid-template-columns: 1fr;
+    grid-template-rows: auto;
+  }
+
+  #overview {
+    height: auto;
+    aspect-ratio: 1.25;
+  }
+
+  #districts small {
+    font-size: 9px;
+  }
+
+  .stop .here {
+    left: calc(50% + 21px);
+    padding: 2px 4px;
+    font-size: 9px;
+  }
+
+  .stop .here small {
+    display: none;
+  }
+}
+
+/* a phone held sideways: the map stays in view beside the list as that scrolls */
+@media (max-height: 520px) and (orientation: landscape) {
+  #overview {
+    position: sticky;
+    top: var(--stuck);
+    height: calc(100dvh - 20px - var(--stuck));
   }
 }
 
@@ -544,14 +811,6 @@ body.touch #hint .fingers {
 
 #title.ready {
   background: linear-gradient(rgb(11 14 26 / 0.25), rgb(11 14 26 / 0.7));
-}
-
-.sign {
-  width: min(520px, 100%);
-  background: var(--paper);
-  color: var(--ink);
-  padding: 20px 0 10px;
-  box-shadow: 0 0 60px rgb(246 244 238 / 0.18);
 }
 
 .kana {
@@ -652,16 +911,6 @@ h1 {
 
   .about {
     display: none;
-  }
-
-  /* a phone held sideways: the map does not fit, so map and list scroll as one */
-  .sheet .body {
-    overflow-y: auto;
-  }
-
-  #place-list {
-    max-height: none;
-    overflow: visible;
   }
 }
 

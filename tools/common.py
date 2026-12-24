@@ -16,7 +16,7 @@ import shapely
 from area import BBOX, BOUNDS, ORIGIN, PLATEAU_WARDS, RAW
 
 # facade styles, as written into TEXCOORD_1 (see docs/design.md)
-# LIT is "lit trim": it glows in its own colour at night, TEXCOORD_0.x saying how strongly
+# LIT is "lit trim": it glows in its own colour at night, TEXCOORD_0.x saying how strongly.
 ROOF, GLASS, OFFICE, APARTMENT, SHOP, HOUSE, PLAIN, LIT = range(8)
 # m: the parapet round an open stairwell of the station, as it is drawn and as it stops people
 PARAPET_HEIGHT = 1.05
@@ -107,6 +107,23 @@ def lines(geom) -> list:
         return []
     parts = shapely.get_parts(shapely.get_parts(geom))
     return [p for p in parts if p.geom_type in ("LineString", "LinearRing") and p.length > 0]
+
+
+def rounded_line(pts) -> list[float]:
+    """A polyline as [x, z, x, z, ...] in decimetres, as world.json has walks, without the points that rounding (or an
+    earlier cut close to a corner) has doubled."""
+    pts = np.round(pts, 1)
+    moved = np.any(np.diff(pts, axis=0) != 0, axis=1)
+    return pts[np.concatenate(([True], moved))].ravel().tolist()
+
+
+def near(parts, ground, reach: float):
+    """The polygons of `parts` that come within `reach` metres of `ground`, in their order, as one multipolygon. To
+    give an overlay only the buildings it can touch: a whole city's are slow to work with."""
+    parts, ground = shapely.get_parts(parts), shapely.get_parts(ground)
+    shapely.prepare(ground)
+    hit = shapely.STRtree(parts).query(ground, predicate="dwithin", distance=reach)[1]
+    return shapely.multipolygons(parts[np.unique(hit)])
 
 
 def rings(poly) -> list[list[list[float]]]:

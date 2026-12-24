@@ -8,13 +8,14 @@ import {
   Quaternion,
   Texture,
   Vector3,
+  type InstancedBufferAttribute,
   type InstancedMesh,
   type Material,
   type Object3D,
 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { createSharedUniforms } from '../src/shading';
-import { KINDS, Traffic, type Car } from '../src/traffic';
+import { CAPACITY, KINDS, Traffic, type Car } from '../src/traffic';
 import { carVisibility, Vehicles } from '../src/vehicles';
 import { street } from './roads';
 import { compile } from './shader.fixture';
@@ -40,7 +41,7 @@ function models(): Object3D {
 
 /** A fleet of cars standing where asked, heading east. */
 function fleet(places: [kind: number, x: number, z: number][], night = true) {
-  const traffic = new Traffic(street(), 0);
+  const traffic = new Traffic(street(), [], 0);
   places.forEach(([kind, x, z], i) => Object.assign(traffic.add(0, 190 - i * 12, 0, kind), { x, z, dx: 1, dz: 0, yaw: -Math.PI / 2 }));
   const uniforms = createSharedUniforms(new Texture(), { minX: -900, maxX: 900, minZ: -900, maxZ: 900 });
   uniforms.uNight.value = night ? 1 : 0;
@@ -67,6 +68,7 @@ const view = { x: 0, z: 0, fx: 0, fz: -1, cosHalf: Math.cos(Math.PI / 4) };
 const lens = new Vector3(0, 2.5, 5);
 const player = { x: 0, z: 0 };
 const count = (mesh: InstancedMesh): number => (mesh.visible ? mesh.count : 0);
+const aCar = (mesh: InstancedMesh): InstancedBufferAttribute => mesh.geometry.getAttribute('aCar') as InstancedBufferAttribute;
 
 function placed(mesh: InstancedMesh, i = 0): { at: number[]; scale: number[]; facing: number[] } {
   const matrix = new Matrix4();
@@ -74,6 +76,12 @@ function placed(mesh: InstancedMesh, i = 0): { at: number[]; scale: number[]; fa
   const [at, turn, scale] = [new Vector3(), new Quaternion(), new Vector3()];
   matrix.decompose(at, turn, scale);
   return { at: at.toArray(), scale: scale.toArray(), facing: new Vector3(0, 0, 1).applyQuaternion(turn).toArray() };
+}
+
+function colourOf(mesh: InstancedMesh, i: number): number {
+  const colour = new Color();
+  mesh.getColorAt(i, colour);
+  return colour.getHex();
 }
 
 describe('drawing the cars', () => {
@@ -85,7 +93,7 @@ describe('drawing the cars', () => {
   });
 
   it('draws cars close by in full, further ones as stand-ins, and the distant ones not at all', () => {
-    const { vehicles, full, lamps, stand, shadows, pools, traffic } = fleet([
+    const { vehicles, full, lamps, stand, shadows, pools } = fleet([
       [SEDAN, 0, -20],
       [SEDAN, 0, -200],
       [SEDAN, 0, -600],
@@ -103,13 +111,30 @@ describe('drawing the cars', () => {
     expect(placed(stand(SEDAN)).at).toEqual([0, 0, -200]);
     // the lamps are carried by the body
     expect(lamps(SEDAN).instanceMatrix).toBe(full(SEDAN).instanceMatrix);
-    // room for all of the kind, and one for a kind the city has none of
-    expect(full(SEDAN).instanceMatrix.count).toBe(traffic.cars.length);
-    expect(full(BUS).instanceMatrix.count).toBe(1);
+    // room for as many of any kind as there can ever be: cars come and go as the player moves
+    expect([full(SEDAN).instanceMatrix.count, full(BUS).instanceMatrix.count]).toEqual([CAPACITY, CAPACITY]);
     // near, far and in view are all as seen from the viewer: from east of the last car, looking west
     vehicles.update({ ...view, x: 200, z: -600, fx: -1, fz: 0 }, new Vector3(200, 2.5, -600), { x: 200, z: -600 }, false);
     expect([vehicles.drawn, count(full(SEDAN)), count(stand(SEDAN))]).toEqual([1, 0, 1]);
     expect(placed(stand(SEDAN)).at).toEqual([0, 0, -600]);
+  });
+
+  it('hands the GPU only as much of each array as this frame has filled', () => {
+    const { vehicles, traffic, full, shadows, pools } = fleet([
+      [SEDAN, 0, -20],
+      [SEDAN, 3, -30],
+    ]);
+    const shown = shadows.geometry.getAttribute('aShown') as InstancedBufferAttribute;
+    const ranges = (): { start: number; count: number }[][] =>
+      [full(SEDAN).instanceMatrix, full(SEDAN).instanceColor!, aCar(full(SEDAN)), shadows.instanceMatrix, pools.instanceMatrix, shown].map(
+        (attribute) => attribute.updateRanges,
+      );
+    const upTo = (cars: number) => [16, 3, 3, 16, 16, 1].map((size) => [{ start: 0, count: cars * size }]);
+    vehicles.update(view, lens, player, false);
+    expect(ranges()).toEqual(upTo(2));
+    traffic.cars.pop();
+    vehicles.update(view, lens, player, false);
+    expect(ranges()).toEqual(upTo(1));
   });
 
   it('turns the model the way the car heads', () => {
@@ -129,37 +154,61 @@ describe('drawing the cars', () => {
     expect(vehicles.drawn).toBe(1);
   });
 
-  it('skips cars that are off the road or faded out', () => {
-    const { vehicles, traffic } = fleet([
+  it('skips cars that are faded out, and draws none that the traffic has taken away', () => {
+    const { vehicles, traffic, full } = fleet([
       [SEDAN, -5, -20],
       [SEDAN, 5, -20],
     ]);
-    traffic.cars[0].on = false;
+    vehicles.update(view, lens, player, false);
+    expect(vehicles.drawn).toBe(2);
     traffic.cars[1].shown = 0.01;
     vehicles.update(view, lens, player, false);
-    expect(vehicles.drawn).toBe(0);
+    expect([vehicles.drawn, count(full(SEDAN))]).toEqual([1, 1]);
+    traffic.cars.shift();
+    vehicles.update(view, lens, player, false);
+    expect([vehicles.drawn, count(full(SEDAN))]).toEqual([0, 0]);
   });
 
   it('paints private cars like Tokyo ones and leaves taxis and buses their livery', () => {
     const many = Array.from({ length: 12 }, (_, i): [number, number, number] => [SEDAN, i - 6, -30]);
     const { vehicles, full } = fleet([...many, [TAXI, 0, -40], [BUS, 0, -50]]);
     vehicles.update(view, lens, player, false);
-    const colour = new Color();
-    const colourOf = (mesh: InstancedMesh, i: number): number => {
-      mesh.getColorAt(i, colour);
-      return colour.getHex();
-    };
     expect([colourOf(full(TAXI), 0), colourOf(full(BUS), 0)]).toEqual([0xffffff, 0xffffff]);
     const paints = new Set(many.map((_, i) => colourOf(full(SEDAN), i)));
     expect(paints.size).toBeGreaterThan(2);
     expect(paints.has(0xffffff)).toBe(false);
   });
 
+  it('lets each car keep its own colour, close by and far off, whoever else is drawn', () => {
+    const { vehicles, traffic, full, stand } = fleet(Array.from({ length: 12 }, (_, i) => [SEDAN, i * 5 - 30, -30]));
+    /** The colour each car is drawn in, seen from the south at z. */
+    const colours = (z: number): number[] => {
+      vehicles.update({ x: 0, z, fx: 0, fz: -1, cosHalf: 0.1 }, new Vector3(0, 3, z), { x: 0, z }, true);
+      return traffic.cars.map((car) => {
+        for (const mesh of [full(SEDAN), stand(SEDAN)]) {
+          for (let i = 0; i < count(mesh); i++) if (Math.abs(placed(mesh, i).at[0] - car.x) < 0.1) return colourOf(mesh, i);
+        }
+        return -1;
+      });
+    };
+    const near = colours(0);
+    expect(vehicles.drawn).toBe(12);
+    expect(near).not.toContain(-1);
+    expect(new Set(near).size).toBeGreaterThan(2);
+    // further off they are the stand-ins
+    expect(colours(200)).toEqual(near);
+    expect(count(stand(SEDAN))).toBe(12);
+    // and after some are gone the rest move up
+    traffic.cars.splice(0, 5);
+    expect(colours(0)).toEqual(near.slice(5));
+    expect(vehicles.drawn).toBe(7);
+  });
+
   it('tells the shader which car is braking or indicating', () => {
     const { vehicles, traffic, uniforms, full, lamps } = fleet([[SEDAN, 0, -20]]);
     Object.assign(traffic.cars[0], { braking: true, indicator: -1, shown: 0.5 });
     vehicles.update(view, lens, player, false);
-    expect(Array.from(lamps(SEDAN).geometry.getAttribute('aCar').array)).toEqual([1, -1, 0.5]);
+    expect(Array.from(aCar(lamps(SEDAN)).array.slice(0, 3))).toEqual([1, -1, 0.5]);
     for (const mesh of [full(SEDAN), lamps(SEDAN)]) expect(compile(mesh.material as Material).uniforms.uNight).toBe(uniforms.uNight);
   });
 
@@ -197,7 +246,7 @@ describe('drawing the cars', () => {
   });
 
   it('needs every model', () => {
-    const traffic = new Traffic(street(), 0);
+    const traffic = new Traffic(street(), [], 0);
     const uniforms = createSharedUniforms(new Texture(), { minX: -1, maxX: 1, minZ: -1, maxZ: 1 });
     expect(() => new Vehicles(new Group(), traffic, uniforms)).toThrow('props.glb has no node "car_taxi"');
   });

@@ -3,16 +3,16 @@ import { createWordAtlas } from './boards';
 import { CameraRig } from './camera';
 import { CollisionWorld } from './collision';
 import { Crowd } from './crowd';
-import { element, Hud, onPress, type Pose } from './hud';
-import { Input, type Action } from './input';
+import { element } from './dom';
+import { Hud, type Pose } from './hud';
+import { Input, onPress, type Action } from './input';
 import { angleDelta, clamp, forwardFromYaw } from './math';
 import { Places } from './places';
 import { Player, PLAYER_RADIUS } from './player';
 import { Post } from './post';
 import { createBeacons, Props } from './props';
 import { AdaptiveResolution } from './quality';
-import { RoadSurface } from './roadSurface';
-import { buildCity } from './scene';
+import { City } from './scene';
 import { createSharedUniforms } from './shading';
 import { count, Shop } from './shop';
 import { ShopPanel } from './shopPanel';
@@ -20,10 +20,13 @@ import { Signs } from './signs';
 import { Sky, type TimeOfDay } from './sky';
 import { StoreRooms } from './storeRooms';
 import { Stores } from './stores';
-import { FLEET, Traffic } from './traffic';
+import { nextTask } from './task';
+import { TILE_RANGE, tileAt, tileGrid, Tiles, tilesWithin } from './tiles';
+import { Traffic } from './traffic';
+import { FastTravel, travelBoard } from './travel';
 import { Underground } from './underground';
 import { Vehicles } from './vehicles';
-import { loadWorld, type Landmark } from './world';
+import { loadWorld, type Landmark, type Sign, type WorldData } from './world';
 
 declare global {
   interface Window {
@@ -38,6 +41,13 @@ interface CraterDebug {
   setPose(x: number, z: number, yaw: number, pitch?: number, distance?: number, sheet?: number): void;
   setTime(time: TimeOfDay): void;
   step(dt: number): void;
+  /**
+   * Resolves once any trip is over, every tile in range is in and all their signs are lettered. With the draw loop
+   * stopped it does that work itself.
+   */
+  settled(): Promise<void>;
+  /** Carries the player on to (x, z) without starting anything afresh, for the benchmark's straight run. */
+  glide(x: number, z: number, yaw: number): void;
   renderOnce(): void;
   /** Stop adapting the resolution and draw at this pixel ratio, or the screen's own if that is lower. */
   holdResolution(ratio: number): void;
@@ -77,6 +87,9 @@ function drawEverything(scene: Scene, draw: () => void): void {
   for (const undo of restore) undo();
 }
 
+/** Where the walk starts: at the first landmark. */
+const startOf = (data: WorldData): [x: number, z: number, yaw: number] => data.landmarks[0]?.spawn ?? [0, 0, 0];
+
 function createRenderer(canvas: HTMLCanvasElement): WebGLRenderer {
   const renderer = new WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', stencil: false });
   renderer.toneMapping = ACESFilmicToneMapping;
@@ -99,38 +112,60 @@ async function boot(): Promise<CraterDebug> {
     throw error;
   }
 
-  const world = await loadWorld('./world/', showProgress).catch((error: unknown) => {
+  const phone = window.matchMedia('(pointer: coarse)').matches;
+  if (phone) document.body.classList.add('touch');
+  const range = TILE_RANGE[phone ? 'phone' : 'desktop'];
+
+  const firstTiles = (data: WorldData): string[] => {
+    const [x, z] = startOf(data);
+    return tilesWithin(tileGrid(data), x, z, range.near);
+  };
+  const world = await loadWorld('./world/', showProgress, firstTiles).catch((error: unknown) => {
     fail(`The city could not be loaded.\n${error instanceof Error ? error.message : String(error)}`, true);
     throw error;
   });
   status.textContent = 'Building the streets…';
 
-  const phone = window.matchMedia('(pointer: coarse)').matches;
-  if (phone) document.body.classList.add('touch');
   const { data } = world;
   const uniforms = createSharedUniforms(world.glow, data.bounds);
   const scene = new Scene();
   const collision = new CollisionWorld(world.polygons, data.bounds);
   const anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
-  // before buildCity, which takes the model apart and gives it materials of its own
-  const surface = RoadSurface.of(world.city);
   const words = createWordAtlas(anisotropy);
-  const city = buildCity(world.city, data.bounds, uniforms, words);
+  const grid = tileGrid(data);
+  const city = new City(world.skyline, data, uniforms, words);
   const rooms = new StoreRooms(data.stores);
   const places = new Places(collision, world.station, city.ceiling, rooms);
-  const stores = new Stores(world.store, rooms);
+  const stores = new Stores(world.store, rooms, grid);
   const underground = new Underground(world, places, uniforms, words, { people: phone ? 70 : 170, anisotropy });
   const sky = new Sky(scene, uniforms, phone ? 1024 : 2048);
   const player = new Player(world.character, uniforms);
   const props = new Props(world.props, data.props, uniforms, data.traffic);
-  const traffic = new Traffic(data.traffic, FLEET, data.walks);
+  const traffic = new Traffic(data.traffic, data.walks);
   const vehicles = new Vehicles(world.props, traffic, uniforms);
-  const crowd = new Crowd(world.props, data.walks, collision, uniforms, phone ? 110 : 260, { road: traffic, surface });
+  const crowd = new Crowd(world.props, data.walks, collision, uniforms, phone ? 130 : 420, {
+    road: traffic,
+    surface: city.road,
+    busy: data.busy,
+  });
   const rig = new CameraRig();
 
-  const first = data.landmarks[0];
-  const [startX, startZ, startYaw] = first ? first.spawn : [0, 0, 0];
-  const signs = new Signs(data.signs, uniforms, { pageSize: phone ? 1024 : 2048, maxPages: 12, anisotropy }, startX, startZ);
+  const signs = new Signs(uniforms, { density: phone ? 26 : 52, pageSize: phone ? 1024 : 2048, anisotropy });
+  const signsOfTile = new Map<string, Sign[]>(grid.names.map((name) => [name, []]));
+  for (const sign of data.signs) signsOfTile.get(tileAt(grid, sign.x, sign.z))?.push(sign);
+  const tiles = new Tiles(grid, range, {
+    load: (name) => world.loadTile(name),
+    *show(name, model) {
+      yield* city.show(name, model);
+      signs.add(name, signsOfTile.get(name) ?? []);
+      stores.show(name);
+    },
+    hide(name) {
+      city.hide(name);
+      signs.remove(name);
+      stores.hide(name);
+    },
+  });
   // everything that goes out of sight together when the player is down in the station
   const outdoors = new Group();
   outdoors.add(
@@ -161,7 +196,6 @@ async function boot(): Promise<CraterDebug> {
   window.addEventListener('resize', resize);
   resize();
 
-  let started = false;
   let movedOnce = false;
   let elapsed = 0;
 
@@ -183,6 +217,7 @@ async function boot(): Promise<CraterDebug> {
 
   const teleport = (x: number, z: number, yaw: number, sheet: number | null = null): void => {
     player.teleport(x, z, yaw, places, sheet);
+    traffic.reset(player.position);
     clearOfCars();
     rig.yaw = yaw;
     rig.snap();
@@ -190,7 +225,7 @@ async function boot(): Promise<CraterDebug> {
     underground.reset();
     underground.light(Infinity, player.position.x, player.position.z, player.room.value);
   };
-  const travel = (landmark: Landmark): void => {
+  const arrive = (landmark: Landmark): void => {
     const [x, z, yaw] = landmark.spawn;
     const sheet = landmark.sheet ?? null;
     const free = places.findFree(x, z, sheet, PLAYER_RADIUS);
@@ -200,6 +235,34 @@ async function boot(): Promise<CraterDebug> {
     // tall places are best met looking up
     const lookUp = clamp(Math.atan2(landmark.height * 0.45, Math.hypot(landmark.x - x, landmark.z - z) + 10), -0.06, 0.6);
     rig.pitch = sheet === null ? lookUp : -0.06;
+  };
+
+  /**
+   * Loads and drops tiles around the player and letters their signs: in the walk one part of a tile a frame and about
+   * 3 ms of signs. `spare` is how many ms may go on it where a long frame is not seen: tiles go up for as long as that
+   * lasts, and the signs have what they leave of it. True if it put anything up.
+   */
+  const stream = (spare?: number): boolean => {
+    const { x, z } = player.position;
+    const start = performance.now();
+    const tilesUp = tiles.update(x, z, spare);
+    const signsUp = signs.update(spare === undefined ? 3 : spare - (performance.now() - start), x, z);
+    return tilesUp || signsUp;
+  };
+  /** Whether the tiles within `near` metres of the player are in, and the signs within `lettered` are up. */
+  const around = (near: number, lettered: number): boolean => {
+    const { x, z } = player.position;
+    return tiles.isIn(x, z, near) && !signs.pendingWithin(x, z, lettered);
+  };
+  const trip = new FastTravel(travelBoard(data.districts));
+  let started = false;
+  const travel = (landmark: Landmark): void => {
+    // before the walk there is nothing to hide
+    if (!started) return arrive(landmark);
+    input.release();
+    trip.start(landmark, { move: () => arrive(landmark), ready: () => around(250, 120) });
+    // at once: a key pressed before the next frame would be held all the way
+    gateInput();
   };
   const hud = new Hud(data, world.minimap, travel, world.station, places);
 
@@ -220,12 +283,13 @@ async function boot(): Promise<CraterDebug> {
       letGo();
     },
     closed: () => {
-      input.enabled = started;
+      gateInput();
       canvas.focus({ preventScroll: true });
     },
   });
 
   const onAction = (action: Action): void => {
+    if (trip.active) return;
     if (action === 'use') {
       panel.use();
     } else if (action === 'bag') {
@@ -241,6 +305,10 @@ async function boot(): Promise<CraterDebug> {
     }
   };
   const input = new Input(canvas, element('stick'), onAction, () => document.body.classList.add('touch'));
+  /** Walking and looking are off on the title screen, under a dialog and on a trip. */
+  const gateInput = (): void => {
+    input.enabled = started && !hud.placesOpen && !panel.open && !trip.active;
+  };
 
   // after a mouse or finger press the keyboard goes back to walking; keyboard users keep their focus
   document.addEventListener('click', (e) => {
@@ -287,7 +355,8 @@ async function boot(): Promise<CraterDebug> {
     player.object.visible = !rig.hidesPlayer;
     stores.update(dt, player.position, player.sheet === null, rig.camera.position);
     player.shopLight(dt, stores.inside !== null);
-    panel.update(stores.inside, stores.spot);
+    // what it has to say would come and go unseen in the dark of a trip
+    if (!trip.active) panel.update(stores.inside, stores.spot);
     sky.update(dt, player.position.x, player.position.z);
     props.update(player.position.x, player.position.z);
 
@@ -316,11 +385,20 @@ async function boot(): Promise<CraterDebug> {
     frame = requestAnimationFrame(loop);
     const dt = Math.min((now - last) / 1000, 0.1);
     last = now;
-    input.enabled = started && !hud.placesOpen && !panel.open;
+    trip.update();
+    gateInput();
     simulate(dt);
-    signs.update(started ? 3 : 14, player.position.x, player.position.z);
+    // under the title or the travel panel a longer frame is not seen
+    const putUp = stream(started && !trip.active ? undefined : 14);
     // loading and sign building would read as a slow device. Resizing clears the canvas, so it comes before drawing
-    if (adapting && started && signs.done && resolution.sample(dt)) resize();
+    if (adapting && started && !trip.active && !tiles.busy && signs.done && resolution.sample(dt)) resize();
+    // The city is hidden below ground. What is put up of it meanwhile goes to the GPU as it comes all the same, or all of
+    // it would have to at once on the way up.
+    if (putUp && !outdoors.visible) {
+      outdoors.visible = true;
+      post.upload(scene, rig.camera);
+      outdoors.visible = false;
+    }
     render();
     hud.update(now, pose());
   };
@@ -335,15 +413,14 @@ async function boot(): Promise<CraterDebug> {
   };
 
   setTime('night', true);
-  if (first) travel(first);
-  else teleport(startX, startZ, startYaw);
+  const [first] = data.landmarks;
+  if (first) arrive(first);
+  else teleport(...startOf(data));
   simulate(0);
-  // letter the boards around the start now, so the first view is complete
-  const { x, z } = player.position;
-  while (signs.pendingWithin(x, z, 200)) {
-    // in big bites: a background tab is only given a timer once a second
-    signs.update(120, x, z);
-    await new Promise((resolve) => setTimeout(resolve));
+  // the city around the start and the boards close by, so that the first view is complete
+  while (!around(range.near, 200)) {
+    stream(50);
+    await nextTask();
   }
   // compile shaders behind the title screen rather than on the first step
   await post.compile(scene, rig.camera);
@@ -372,6 +449,7 @@ async function boot(): Promise<CraterDebug> {
     setPose(x, z, yaw, pitch = -0.06, distance = 5.5, sheet) {
       enter();
       title.hidden = true;
+      trip.cancel();
       rig.pitch = pitch;
       rig.distance = distance;
       teleport(x, z, yaw, sheet ?? null);
@@ -383,10 +461,30 @@ async function boot(): Promise<CraterDebug> {
       simulate(0);
     },
     step(dt) {
-      input.enabled = started && !hud.placesOpen && !panel.open;
+      trip.update();
+      gateInput();
       for (let left = dt; left > 1e-6; left -= 1 / 60) simulate(Math.min(left, 1 / 60));
-      signs.update(40, player.position.x, player.position.z);
+      stream(40);
       hud.refresh(pose());
+    },
+    async settled() {
+      do {
+        if (!frame) {
+          trip.update();
+          stream(40);
+        }
+        // a running loop does the work between these looks
+        await (frame ? new Promise((resolve) => setTimeout(resolve, 50)) : nextTask());
+      } while (trip.active || !around(range.near, 0) || !signs.done);
+      // with the loop stopped, the camera and the keys are left where the trip put them
+      gateInput();
+      if (!frame) simulate(0);
+      hud.refresh(pose());
+    },
+    glide(x, z, yaw) {
+      player.teleport(x, z, yaw, places);
+      rig.yaw = yaw;
+      rig.snap();
     },
     renderOnce() {
       render();
@@ -404,8 +502,9 @@ async function boot(): Promise<CraterDebug> {
         geometries: renderer.info.memory.geometries,
         programs: renderer.info.programs?.length ?? 0,
         pixelRatio: resolution.ratio,
+        tiles: tiles.names,
         signsDone: signs.done,
-        signCount: signs.total,
+        signCount: signs.count,
         time: sky.time,
         player: { x: player.position.x, y: player.position.y, z: player.position.z, yaw: player.yaw, speed: player.speed },
         camera: new Vector3().copy(rig.camera.position).toArray(),
@@ -413,6 +512,7 @@ async function boot(): Promise<CraterDebug> {
         place: player.sheet === null ? 'street' : world.station.sheets[player.sheet].id,
         cars: traffic.cars.length,
         carsDrawn: vehicles.drawn,
+        carsMoving: traffic.cars.filter((car) => car.speed > 1).length,
         carsRescued: traffic.rescued,
         store: stores.inside,
         spot: stores.spot?.id ?? null,
@@ -424,6 +524,7 @@ async function boot(): Promise<CraterDebug> {
     },
     stop() {
       cancelAnimationFrame(frame);
+      frame = 0;
     },
     start() {
       cancelAnimationFrame(frame);

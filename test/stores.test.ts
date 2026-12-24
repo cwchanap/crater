@@ -15,6 +15,7 @@ import { beforeToneMapping } from '../src/filmic';
 import { PLAYER_RADIUS, RUN_SPEED } from '../src/player';
 import { StoreRooms } from '../src/storeRooms';
 import { Stores } from '../src/stores';
+import type { TileGrid } from '../src/tiles';
 import type { StoresData } from '../src/world';
 
 /** Two shops facing +z side by side, and one 200 m off. */
@@ -27,6 +28,8 @@ const data: StoresData = {
   ],
   sites: [0, 20, 200].map((x) => ({ name: `shop at ${x}`, x, z: 0, yaw: 0 })),
 };
+/** The first two in one tile of the city, the third in the next. */
+const grid: TileGrid = { minX: -100, minZ: -100, size: 200, names: ['0_0', '1_0'] };
 /** Where the clerk stands, straight behind the till. */
 const FEET = new Vector3(3.5, 0, -3);
 const PARTS = ['store', 'store_glass', 'store_door_l', 'store_door_r', 'store_clerk', 'store_far'] as const;
@@ -70,7 +73,12 @@ const turn = (stores: Stores, slot = 0): number => {
   return Math.atan2(ahead.x, ahead.z);
 };
 
-const make = (): Stores => new Stores(model(), new StoreRooms(data));
+/** With the city there all round. */
+function make(): Stores {
+  const stores = new Stores(model(), new StoreRooms(data), grid);
+  grid.names.forEach((name) => stores.show(name));
+  return stores;
+}
 function run(stores: Stores, player: Vector3, { lens = player, street = true, seconds = 3 } = {}): Stores {
   for (let t = 0; t < seconds; t += 0.05) stores.update(0.05, player, street, lens);
   return stores;
@@ -89,8 +97,20 @@ describe('what is drawn', () => {
     expect(x(stores, 'store')).toBeCloseTo(200);
   });
 
+  it('is nothing where the city is not loaded', () => {
+    const drawn = (stores: Stores): number[] => ['store', 'store_far'].map((part) => mesh(stores, part as Part).count);
+    const stores = new Stores(model(), new StoreRooms(data), grid);
+    expect(drawn(run(stores, STREET))).toEqual([0, 0]);
+    stores.show('1_0');
+    expect(drawn(run(stores, STREET))).toEqual([0, 1]);
+    stores.show('0_0');
+    expect(drawn(run(stores, STREET))).toEqual([2, 1]);
+    stores.hide('1_0');
+    expect(drawn(run(stores, STREET))).toEqual([2, 0]);
+  });
+
   it('needs every part of the model', () => {
-    expect(() => new Stores(model('store_clerk'), new StoreRooms(data))).toThrow('store.glb has no node "store_clerk"');
+    expect(() => new Stores(model('store_clerk'), new StoreRooms(data), grid)).toThrow('store.glb has no node "store_clerk"');
   });
 
   it('has the colours that the tone mapping brings back, by what each surface is', () => {
@@ -102,7 +122,7 @@ describe('what is drawn', () => {
     const count = lamp.geometry.getAttribute('position').count;
     lamp.geometry.setAttribute('color', new BufferAttribute(new Float32Array(count * 3).fill(0.5), 3));
     shining.getObjectByName('store')!.add(lamp);
-    const stores = new Stores(shining, new StoreRooms(data));
+    const stores = new Stores(shining, new StoreRooms(data), grid);
     const drawn = meshes(stores, 'store').map((m) => m.geometry.getAttribute('color').getX(0));
     const wanted = (value: number): number => beforeToneMapping(new Color().setRGB(value, value, value)).r;
     expect(drawn).toHaveLength(2);

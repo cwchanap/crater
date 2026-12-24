@@ -4,9 +4,11 @@ import functools
 import graphlib
 import json
 import math
+import re
 import subprocess
 import sys
-from collections import defaultdict
+from collections import Counter, defaultdict
+from concurrent.futures import ThreadPoolExecutor
 
 import numpy as np
 import shapely
@@ -14,18 +16,20 @@ from PIL import Image
 from shapely.ops import substring
 
 import check_station
+import maps
 import relief
 import stores
-from area import BOUNDS, OUT, ROOT, WORK
-from common import PLAIN, lines
+import tiling
+from area import BOUNDS, CHUNK, OUT, ROOT, TILE, WORK
+from common import PLAIN, lines as line_parts
 from crosswalks import StopLines
+from districts import DISTRICTS, OPEN_LINES, STATION_BOARDS, WALKABLE, district_of
 from grid import WalkGrid
 from kerbs import KEEP, Area, inside
 from meshes import Mesh
 from places import BLOCKED
 from scatter import lit_crossings, painted_crossings, split_crossings
-from shinjuku import LANDMARKS, OPEN_LINES, WALKABLE
-from streets import GRID, STREET_NAME, crosswalks, road_area, vehicle_roads
+from streets import GRID, STREET_NAME, crosswalks, park_area, road_area, vehicle_roads
 from roadgraph import CARS
 
 GROUND_LAYERS = ["sidewalk", "road", "path", "park", "water", "concourse"]
@@ -40,7 +44,19 @@ PROP_TRIANGLES = {"tree_a": 700, "tree_a_far": 120, "tree_b": 700, "tree_b_far":
 PROP_NODES = sorted([*PROP_TRIANGLES, "person_a", "person_b", "person_c", "person_d"])
 CHARACTER_NODES = ["body", "head", "arm_l", "arm_r", "leg_l", "leg_r"]
 MAX_PERSON_TRIANGLES, MAX_CHARACTER_TRIANGLES = 900, 3000
-MAX_CITY_BYTES, MAX_CITY_TRIANGLES = 8_500_000, 1_200_000
+MAX_TILE_BYTES, MAX_TILE_TRIANGLES = 1_200_000, 220_000
+MAX_SKYLINE_BYTES, MAX_TOTAL_BYTES = 1_000_000, 18_000_000
+MAX_MINIMAP_BYTES = 500_000
+PROP_COUNTS = {"tree": (2500, 4000), "lamp": (2000, 3500), "vending": (170, 330)}
+# the least each district has in its box, about two thirds of what is there, so that one which comes out half empty
+# shows (its signs are held to the budget in its own file): km of lanes, walks, light groups, lamps, names of streets
+AT_LEAST = {
+    "shinjuku": (80, 1000, 100, 1950, 50),
+}
+# a spawn needs this much free of anything higher than VIEW_HEIGHT (m): for the camera behind, for the eye ahead
+VIEW_BEHIND, VIEW_AHEAD, VIEW_HEIGHT = 3.5, 5.0, 2.5
+# the paths through the parks are lit: at least this share of their length has a lamp within so many metres
+PARK_LIT, PARK_REACH = 0.9, 16.0
 # store.glb (docs/stores.md): every near store draws all but the stand-in, every other store the stand-in
 STORE_NODES = ["store", "store_clerk", "store_door_l", "store_door_r", "store_far", "store_glass"]
 MAX_STORE_BYTES, MAX_STORE_TRIANGLES, MAX_STORE_FAR_TRIANGLES = 500_000, 12_000, 400
@@ -54,11 +70,20 @@ def check(ok: bool, message: str) -> None:
         failures.append(message)
 
 
-@functools.cache
-def inspect(name: str) -> dict:
-    out = subprocess.run(["bun", str(ROOT / "tools" / "inspect.mjs"), str(OUT / name)],
+def inspect_all(names: list[str]) -> list[dict]:
+    """What inspect.mjs says of each file, all decoded in one process."""
+    out = subprocess.run(["bun", str(ROOT / "tools" / "inspect.mjs"), *(str(OUT / n) for n in names)],
                          check=True, capture_output=True, text=True).stdout
     return json.loads(out)
+
+
+def inspect(name: str) -> dict:
+    return inspect_all([name])[0]
+
+
+@functools.cache
+def inspect_tiles() -> list[dict]:
+    return inspect_all([f"tiles/{tiling.tile_name(tile)}.glb" for tile in tiling.tiles()])
 
 
 def read_collision() -> tuple[list, np.ndarray]:
@@ -73,10 +98,10 @@ def read_stores() -> tuple[dict, list]:
     return data, [stores.Frame(s["x"], s["z"], s["yaw"]) for s in data["sites"]]
 
 
-def check_ground(nodes: dict) -> None:
-    """Every point inside the bounds has a ground layer under it, except in the stairwells and under the floors of the
-    stores, and pond water cannot be walked on."""
-    layers = {n: shapely.polygons(np.reshape(nodes[n]["primitives"][0]["plan"], (-1, 3, 2))) for n in GROUND_LAYERS}
+def check_ground(layers: dict) -> None:
+    """Every point inside the bounds has a ground layer under it, in whichever tile, except in the stairwells and under
+    the floors of the stores, and pond water cannot be walked on. `layers` are the triangles of each ground layer, of
+    all tiles together."""
     triangles = np.concatenate(list(layers.values()))
     tree = shapely.STRtree(triangles)
     x0, z0, x1, z1 = BOUNDS
@@ -91,15 +116,18 @@ def check_ground(nodes: dict) -> None:
     check(covered < 0.5, f"{covered:.2f} m2 of ground lies through the stores' floors")
     # the cut's outline is snapped like every vertex of the ground, under the floor that lies over it
     wells = shapely.union(wells, floors.buffer(0.04, join_style="mitre"))
-    bare = 0.0
-    for x in np.arange(x0, x1, 100.0):
-        for z in np.arange(z0, z1, 100.0):
-            tile = shapely.box(x, z, min(x + 100.0, x1), min(z + 100.0, z1))
-            near = triangles[tree.query(tile, predicate="intersects")]
-            # a much finer grid than the vertices: rounding on theirs would open slivers that are not in the mesh.
-            # What still shows up thinner than a centimetre is that rounding too, along long edges, and is shaved off
-            gaps = tile.difference(shapely.union_all([*near, wells], grid_size=GRID / 16))
-            bare += gaps.buffer(-0.005, join_style="mitre").area
+    squares = [shapely.box(x, z, min(x + 100.0, x1), min(z + 100.0, z1))
+               for x in np.arange(x0, x1, 100.0) for z in np.arange(z0, z1, 100.0)]
+
+    def bare_area(square) -> float:
+        near = triangles[tree.query(square, predicate="intersects")]
+        # a much finer grid than the vertices: rounding on theirs would open slivers that are not in the mesh.
+        # What still shows up thinner than a centimetre is that rounding too, along long edges, and is shaved off
+        gaps = square.difference(shapely.union_all([*near, wells], grid_size=GRID / 16))
+        return gaps.buffer(-0.005, join_style="mitre").area
+
+    with ThreadPoolExecutor() as pool:  # shapely lets the other threads run while it computes
+        bare = sum(pool.map(bare_area, squares))
     check(bare < 1.0, f"{bare:.2f} m2 of the area outside stairwells and stores has no ground under it")
     blocked = shapely.union_all(read_collision()[1]).buffer(0.45)
     shapely.prepare(blocked)
@@ -108,30 +136,72 @@ def check_ground(nodes: dict) -> None:
     check(len(water) > 0 and open_water == 0, f"{len(water)} pond triangles, {open_water} of them walkable")
 
 
-def check_city() -> None:
-    size = (OUT / "city.glb").stat().st_size
-    check(size <= MAX_CITY_BYTES, f"city.glb is {size / 1e6:.2f} MB")
-    info = inspect("city.glb")
-    check("EXT_meshopt_compression" in info["extensionsRequired"], "city.glb is meshopt-compressed")
-    nodes = {n["name"]: n for n in info["nodes"]}
-    chunks = [n for name, n in nodes.items() if name.startswith("buildings_")]
-    check(all(n in nodes for n in GROUND_NODES), "all ground and infrastructure nodes present")
-    check(all(nodes[n]["primitives"][0]["material"] == n for n in GROUND_NODES if n in nodes),
-          "ground materials are named after their nodes")
-    check(len(chunks) > 30 and len(chunks) + len(GROUND_NODES) == len(nodes), f"{len(chunks)} building chunks")
-    triangles = sum(p["triangles"] for n in info["nodes"] for p in n["primitives"])
-    check(triangles <= MAX_CITY_TRIANGLES, f"{int(triangles)} triangles")
-    check_ground(nodes)
+def check_tiles() -> None:
+    names = [tiling.tile_name(tile) for tile in tiling.tiles()]
+    world = json.loads((OUT / "world.json").read_text())
+    check(world["tiles"] == {"size": TILE, "names": names}, f"world.json lists the {len(names)} tiles")
+    files = sorted(p.name for p in (OUT / "tiles").iterdir())
+    one_each = files == sorted(f"{n}.glb" for n in names)
+    check(one_each and not (OUT / "city.glb").exists(), "a file per tile, no city.glb")
+    paths = [f"tiles/{n}.glb" for n in names]
+    infos, skyline = inspect_tiles(), inspect("skyline.glb")
+    sizes = [(OUT / p).stat().st_size for p in paths]
+    check(max(sizes) <= MAX_TILE_BYTES, f"the largest tile is {max(sizes) / 1e6:.2f} MB, all {sum(sizes) / 1e6:.1f} MB")
+    triangles = [int(sum(p["triangles"] for n in i["nodes"] for p in n["primitives"])) for i in infos]
+    check(max(triangles) <= MAX_TILE_TRIANGLES,
+          f"the largest tile has {max(triangles)} triangles, all {sum(triangles)}")
+    check(all("EXT_meshopt_compression" in i["extensionsRequired"] for i in [*infos, skyline]),
+          "tiles and skyline are meshopt-compressed")
 
-    prims = [p for n in chunks for p in n["primitives"]]
-    check(all(p["material"] == "building" for p in prims), "chunks use the material 'building'")
+    nodes = [(tile, n) for tile, info in zip(tiling.tiles(), infos) for n in info["nodes"]]
+    split = round(TILE / CHUNK)
+    chunks, odd = [], []
+    for tile, node in nodes:
+        if match := re.fullmatch(r"buildings_(\d+)_(\d+)", node["name"]):
+            chunks.append((tile, node))
+            if (int(match[1]) // split, int(match[2]) // split) != tile:
+                odd.append(node["name"])
+        elif node["name"] not in GROUND_NODES:
+            odd.append(node["name"])
+    check(not odd, f"{len(chunks)} building chunks in their own tiles, no other nodes {odd[:5]}")
+    ground = [n for _, n in nodes if n["name"] in GROUND_NODES]
+    missing = [name for name in GROUND_NODES if name not in {n["name"] for n in ground}]
+    check(not missing, f"all ground and infrastructure nodes present, missing {missing}")
+    named = all(n["primitives"][0]["material"] == n["name"] for n in ground)
+    check(named, "ground materials are named after their nodes")
+    check_ground({name: shapely.polygons(np.reshape(
+        [v for n in ground if n["name"] == name for v in n["primitives"][0]["plan"]], (-1, 3, 2)))
+        for name in GROUND_LAYERS})
+    flat = [n for n in ground if n["name"] != "rail_deck"]
+    down = sum(n["primitives"][0]["downward"] for n in flat)
+    check(down == 0, f"{down} downward-facing triangles in the ground layers")
+
+    check_buildings([n for _, n in chunks], "tiles")
+    prims = [p for _, n in chunks for p in n["primitives"]]
+    styles = sorted({s for p in prims for s in p["styles"]})
+    check(styles == list(range(8)), f"styles {styles}")
+
+    size = (OUT / "skyline.glb").stat().st_size
+    check(size <= MAX_SKYLINE_BYTES, f"skyline.glb is {size / 1e6:.2f} MB")
+    standing = {n["name"] for n in skyline["nodes"]}
+    high = {f"skyline_{tiling.tile_name(tile)}" for tile, n in chunks
+            if n["primitives"][0]["attributes"]["POSITION"]["max"][1] > 30}
+    check(high <= standing <= {f"skyline_{n}" for n in names},
+          f"{len(standing)} skyline nodes, one for each of the {len(high)} tiles with high buildings and more")
+    check_buildings(skyline["nodes"], "skyline")
+
+
+def check_buildings(nodes: list, label: str) -> None:
+    """The attributes of the facade shader, and walls that face outwards."""
+    prims = [p for n in nodes for p in n["primitives"]]
+    check(all(p["material"] == "building" for p in prims), f"{label}: material 'building'")
     wanted = {"POSITION", "TEXCOORD_0", "TEXCOORD_1", "COLOR_0"}
-    check(all(set(p["attributes"]) == wanted for p in prims), "chunks carry uv0, uv1 and colour, and no normals")
-    if failures:
+    check(all(set(p["attributes"]) == wanted for p in prims), f"{label}: uv0, uv1 and colour, and no normals")
+    if not all(set(p["attributes"]) == wanted for p in prims):
         return
     float32 = 5126
     check(all(p["attributes"][k]["componentType"] == float32 for p in prims for k in ("TEXCOORD_0", "TEXCOORD_1")),
-          "UVs are float32 (not quantised)")
+          f"{label}: UVs are float32 (not quantised)")
 
     def extent(semantic: str, i: int) -> tuple[float, float]:
         return (min(p["attributes"][semantic]["min"][i] for p in prims),
@@ -139,26 +209,23 @@ def check_city() -> None:
 
     height = extent("POSITION", 1)
     v0 = extent("TEXCOORD_0", 1)
-    check(v0[0] >= 0 and 230 < v0[1] <= 300 and v0[1] <= height[1] + 0.1, f"uv0.y is metres above ground {v0}")
+    check(v0[0] >= 0 and 230 < v0[1] <= 300 and v0[1] <= height[1] + 0.1, f"{label}: uv0.y is metres above ground {v0}")
     u0 = extent("TEXCOORD_0", 0)
     # relief that turns a corner reaches a little before the start of its wall
-    check(u0[0] > -1.5 and 20 < u0[1] < 2000, f"uv0.x is metres along a wall {u0}")
-    floor = extent("TEXCOORD_1", 1)
-    check(2.4 <= floor[0] and floor[1] <= 5.1, f"uv1.y is a floor height {floor}")
+    check(u0[0] > -1.5 and 20 < u0[1] < 2000, f"{label}: uv0.x is metres along a wall {u0}")
+    floor = min(p["floors"][0] for p in prims), max(p["floors"][1] for p in prims)
+    check(2.4 <= floor[0] and floor[1] <= 5.1, f"{label}: uv1.y is a floor height {floor}")
     styles = sorted({s for p in prims for s in p["styles"]})
-    check(styles == list(range(8)), f"styles {styles}")
+    check(set(styles) <= set(range(8)), f"{label}: styles {styles}")
     seed = max(p["maxSeed"] for p in prims)
-    check(seed < 0.99, f"largest seed {seed:.4f}")
+    check(seed < 0.99, f"{label}: largest seed {seed:.4f}")
     errors = max(p["wallVError"] for p in prims)
-    check(errors <= 0.15, f"on walls uv0.y follows the vertex height (worst {errors:.3f} m)")
+    check(errors <= 0.15, f"{label}: on walls uv0.y follows the vertex height (worst {errors:.3f} m)")
     # outward walls and roofs give the same positive volume along x, y and z (y runs a little high: roofs continue
     # under plant rooms and setbacks)
     vx, vy, vz = (sum(p["volume"][k] for p in prims) for k in range(3))
     check(min(vx, vy, vz) > 0 and max(vx, vy, vz) / min(vx, vy, vz) < 1.1,
-          f"normals face outwards (volume by axis {vx / 1e6:.2f}, {vy / 1e6:.2f}, {vz / 1e6:.2f} Mm3)")
-    flat = [n for n in GROUND_NODES if n != "rail_deck"]
-    down = sum(nodes[n]["primitives"][0]["downward"] for n in flat)
-    check(down == 0, f"{down} downward-facing triangles in the ground layers")
+          f"{label}: normals face outwards (volume by axis {vx / 1e6:.2f}, {vy / 1e6:.2f}, {vz / 1e6:.2f} Mm3)")
 
 
 def volume(mesh: Mesh) -> list:
@@ -283,7 +350,7 @@ def check_signals(vehicle: dict, pedestrian: dict) -> None:
     def widths(p, key):
         return p["tags"][key]
 
-    def heights(p, key):
+    def heights(p, _):
         return [p["attributes"]["POSITION"][end][1] for end in ("min", "max")]
 
     spans = lit(vehicle, widths)
@@ -295,11 +362,21 @@ def check_signals(vehicle: dict, pedestrian: dict) -> None:
 
 
 def check_images() -> None:
-    x0, z0, x1, z1 = BOUNDS
+    width, height, px = maps.image_size()
     for name in ("glow.png", "minimap.png"):
         with Image.open(OUT / name) as image:
-            width, height = image.size
-        check(width == 1024 and abs(height - 1024 * (z1 - z0) / (x1 - x0)) <= 1, f"{name} is {width}x{height}")
+            found = image.size
+        check(found == (width, height), f"{name} is {found[0]}x{found[1]}, {px} px a metre")
+    with Image.open(OUT / "minimap.png") as image:
+        colours = len(image.getpalette()) // 3 if image.mode == "P" else 0
+    size = (OUT / "minimap.png").stat().st_size
+    check(0 < colours <= 64 and size <= MAX_MINIMAP_BYTES, f"minimap.png has {colours} colours, {size / 1e6:.2f} MB")
+
+
+def moving(group: list) -> np.ndarray:
+    """Whether traffic may move on a light group (green or amber), each tenth of a second of a cycle."""
+    start, green, cycle = group
+    return (np.arange(0.05, 52.0, 0.1) - start) % cycle < green + 3.0
 
 
 def check_traffic() -> None:
@@ -308,13 +385,13 @@ def check_traffic() -> None:
     traffic, walks = world["traffic"], world["walks"]
     lanes, groups, signals = traffic["lanes"], traffic["groups"], traffic["signals"]
     size = len(json.dumps(traffic, separators=(",", ":")))
-    check(size < 420_000, f"traffic is {size / 1000:.0f} KB")
+    check(size < 800_000, f"traffic is {size / 1000:.0f} KB")
 
     count = range(len(lanes))
     poles = np.reshape(world["props"]["signal"], (-1, 3))
     valid = (all(j in count for l in lanes for key in ("next", "cross", "yield") for j in l.get(key, ()))
              and all(l.get("group", 0) in range(len(groups)) for l in lanes)
-             and all(0 <= offset < 52 and phase in (0, 1) for offset, phase in groups)
+             and all(c == 52 and 0 <= start < c and 0 < green < c - 3 for start, green, c in groups)
              and len(signals) == len(poles) and all(g in range(-1, len(groups)) for g in signals)
              and all(len(l["p"]) >= 4 and len(l["p"]) % 2 == 0 and 3 < l["v"] < 20 for l in lanes))
     check(valid, f"{len(lanes)} lanes, {len(groups)} light groups, {len(poles)} poles; all indices are valid")
@@ -349,7 +426,9 @@ def check_traffic() -> None:
         return min(p[0] - x0, x1 - p[0], p[1] - z0, z1 - p[1])
 
     ends = [depth(pts[i][0]) for i in count if not before[i]] + [depth(pts[i][-1]) for i in count if not lanes[i]["next"]]
-    check(ends and max(ends) < 0.1 and min(ends) > -25,
+    # a road that runs along the edge has lanes just inside it, and others begin well beyond it: only an end that could
+    # be seen matters
+    check(ends and max(ends) < 3 and min(ends) > -100,
           f"lanes begin and end at the edge of the play area ({len(ends)} ends, {sum(d > 0.1 for d in ends)} inside)")
 
     def reached(starts, links) -> int:
@@ -395,7 +474,7 @@ def check_traffic() -> None:
     shapely.prepare(obstacles)
     hit = int(shapely.dwithin(obstacles, lines, 0.9).sum())
     km = sum(line.length for line in lines) / 1000
-    check(km > 60 and hit == 0, f"{km:.1f} km of lanes, {hit} within 0.9 m of collision")
+    check(hit == 0, f"{km:.1f} km of lanes, {hit} within 0.9 m of collision")
 
     def swing(i) -> float:
         """How far the heading turns on the way across turn lane `i`, positive to the left."""
@@ -406,8 +485,6 @@ def check_traffic() -> None:
     swapped = sum(lanes[i]["turn"] * swing(i) >= 0 for i in turns if lanes[i]["turn"])
     check(swapped == 0, f"{swapped} turn lanes whose 'turn' is not the way their heading changes")
 
-    used = len({lanes[i]["group"] for i in lit})
-    check(used > 100, f"{used} light groups stop cars")
     # streets that cross at lights never have green together (at less of an angle they merge, and take turns)
     heading_in = {i: unit(pts[i][-1] - pts[i][-2]) for i in lit}
     together = 0
@@ -415,9 +492,8 @@ def check_traffic() -> None:
         for k in cross[i]:
             a, b = before[i][0], before[k][0]
             if a in heading_in and b in heading_in and abs(heading_in[a] @ heading_in[b]) < 0.5:
-                (offset, phase), (other, theirs) = groups[lanes[a]["group"]], groups[lanes[b]["group"]]
-                together += offset != other or phase == theirs
-    check(together == 0, f"{together // 2} crossing pairs of streets at lights that are not one green, one red")
+                together += bool((moving(groups[lanes[a]["group"]]) & moving(groups[lanes[b]["group"]])).any())
+    check(together == 0, f"{together // 2} crossing pairs of streets at lights that have green together")
 
     flat = traffic["crossings"]
     spans = [flat[k:k + 4] for k in range(0, len(flat), 4)]
@@ -432,6 +508,11 @@ def check_traffic() -> None:
     for w, a, b, g in spans:
         listed[w].append((a, b, g))
     stops = [(pts[i][-1], heading_in[i], tuple(groups[lanes[i]["group"]])) for i in lit]
+
+    @functools.cache
+    def clash(cars: int, people: int) -> bool:
+        """Whether cars that obey one light group may move while those of the other are held for people."""
+        return bool((moving(groups[cars]) & ~moving(groups[people])).any())
 
     def roads_at(i, t) -> list:
         """Headings of the roads crossed at `t` metres along lane `i`: across a junction, the one left and the one
@@ -470,7 +551,7 @@ def check_traffic() -> None:
         stretch = substring(shapely.LineString(np.reshape(walks[w], (-1, 2))), a, b)
         for i in near_lanes.query(stretch, predicate="intersects") if g >= 0 else ():
             for p in shapely.get_coordinates(stretch.intersection(lines[i])):
-                astray += any(k is not None and groups[k] != groups[g]
+                astray += any(k is not None and clash(k, g)
                               for k, _ in held.behind(int(i), lines[i].project(shapely.Point(p))))
     check(astray == 0, f"{astray} places where cars come over a lit crossing from a stop line with other lights")
 
@@ -501,9 +582,8 @@ def check_pavements() -> None:
     for w, a, b, _ in (flat[k:k + 4] for k in range(0, len(flat), 4)):
         listed[w].append((a, b))
 
-    nodes = {n["name"]: n for n in inspect("city.glb")["nodes"]}
-    triangles = shapely.polygons(np.reshape(nodes["road"]["primitives"][0]["plan"], (-1, 3, 2)))
-    road = shapely.union_all(triangles, grid_size=GRID / 16)
+    plan = [v for info in inspect_tiles() for n in info["nodes"] if n["name"] == "road" for v in n["primitives"][0]["plan"]]
+    road = shapely.union_all(shapely.polygons(np.reshape(plan, (-1, 3, 2))), grid_size=GRID / 16)
     # walk coordinates are rounded to 0.1 m
     within = road.buffer(-0.1)
     tiles = Area(within)
@@ -513,8 +593,8 @@ def check_pavements() -> None:
     roads = vehicle_roads()
 
     # the crosswalks as they are painted, to the kerb as drawn
-    paint = shapely.union_all([c.buffer(1.0, cap_style="flat")
-                               for c in crosswalks(roads, road.buffer(KEEP, quad_segs=3), beyond=1.0)])
+    zebras = crosswalks(roads, road.buffer(KEEP, quad_segs=3), beyond=1.0)
+    paint = shapely.union_all([c.buffer(1.0, cap_style="flat") for c in zebras])
     shapely.prepare(paint)
     small = np.array([r.line for r in roads if r.cls not in CARS], dtype=object)
     by_line = shapely.STRtree(small)
@@ -542,12 +622,22 @@ def check_pavements() -> None:
             if not any(f - 0.3 <= a and b <= t + 0.3 for f, t in listed[w]):
                 unlisted += b - a
         for f, t in listed[w]:
-            for part in lines(substring(line, f, t).intersection(road)):
+            for part in line_parts(substring(line, f, t).intersection(road)):
                 if part.length > 0.3 and part.difference(paint).length > 0.3 and not mouth(part):
                     illegal += part.length
     check(ends == 0, f"{ends} walk ends on the road")
     check(unlisted < 1.0, f"{unlisted:.0f} m of walk on the road outside every listed crossing")
     check(illegal < 1.0, f"{illegal:.0f} m of listed crossing over road that is no crosswalk or small street's mouth")
+
+    tree = shapely.STRtree([shapely.LineString(w) for w in walks])
+
+    def used(zebra) -> bool:
+        """Whether a walk runs along most of it."""
+        points = shapely.line_interpolate_point(zebra, np.arange(0.25, zebra.length, 0.5))
+        return len(np.unique(tree.query(points, predicate="dwithin", distance=1.0)[0])) > 0.7 * len(points)
+
+    people = sum(map(used, zebras))
+    check(people > 0.65 * len(zebras), f"people walk over {people} of {len(zebras)} crosswalks")
 
     # cars that wait at a red leave the paint that people walk on free: the stripes reach 1.8 m to either side
     walked = shapely.union_all([substring(shapely.LineString(walks[w]), f, t).intersection(paint)
@@ -605,12 +695,80 @@ def check_ped_signals(world: dict, obstacles) -> None:
     check(misled == 0, f"{misled} places where only the light of the far half of a road shows")
 
 
+def check_districts(world: dict) -> None:
+    """Every district has its share: totals for the whole map would still be met with one of them empty."""
+
+    def district(x: float, z: float) -> str:
+        return district_of(x, z).ID
+
+    def middle(line: list) -> str:
+        """The district of a flat [x, z, x, z, ...] line."""
+        pts = np.reshape(line, (-1, 2))
+        return district(*pts[len(pts) // 2])
+
+    traffic = world["traffic"]
+    km: Counter = Counter()
+    for lane in traffic["lanes"]:
+        km[middle(lane["p"])] += shapely.LineString(np.reshape(lane["p"], (-1, 2))).length / 1000
+    walks = Counter(middle(walk) for walk in world["walks"])
+    groups = {(district(*lane["p"][-2:]), lane["group"]) for lane in traffic["lanes"] if "group" in lane}
+    lights = Counter(d for d, _ in groups)
+    lamps = Counter(district(x, z) for x, z in np.reshape(world["props"]["lamp"], (-1, 3))[:, :2])
+    named = {(district(x, z), s["name"]) for s in world["streets"] for x, z in zip(s["points"][::2], s["points"][1::2])}
+    names = Counter(d for d, _ in named)
+    for d in DISTRICTS:
+        found = (round(km[d.ID]), walks[d.ID], lights[d.ID], lamps[d.ID], names[d.ID])
+        check(all(n >= least for n, least in zip(found, AT_LEAST[d.ID])),
+              "{}: {} km of lanes, {} walks, {} light groups, {} lamps, {} street names".format(d.ID, *found))
+
+
+def check_park_lamps(world: dict) -> None:
+    """The paths through the parks are lit: the walk lines on paths within the mapped green."""
+    lines = [shapely.LineString(np.reshape(w, (-1, 2))) for w in world["walks"]]
+    # a point every 2 m of walk
+    points = np.array([line.interpolate(s) for line in lines for s in np.arange(1.0, line.length, 2.0)])
+
+    def on(layer: str) -> np.ndarray:
+        """Which of the points are on this ground, as the tiles have it."""
+        plan = [v for info in inspect_tiles() for n in info["nodes"] if n["name"] == layer
+                for v in n["primitives"][0]["plan"]]
+        ground = shapely.STRtree(shapely.polygons(np.reshape(plan, (-1, 3, 2))))
+        return np.isin(np.arange(len(points)), ground.query(points, predicate="intersects")[0])
+
+    parks = park_area()
+    shapely.prepare(parks)
+    points = points[on("path") & shapely.contains(parks, points)]
+    lamps = shapely.STRtree(shapely.points(np.reshape(world["props"]["lamp"], (-1, 3))[:, :2]))
+    lit = len(np.unique(lamps.query(points, predicate="dwithin", distance=PARK_REACH)[0]))
+    km = len(points) * 2 / 1000
+    check(km > 6 and lit >= PARK_LIT * len(points),
+          f"{100 * lit / max(len(points), 1):.0f} % of {km:.1f} km of paths through parks have a lamp within "
+          f"{PARK_REACH:.0f} m")
+
+
+def check_area_names(world: dict) -> None:
+    """Whoever arrives at a landmark that is named like an area is told they are in it."""
+
+    def area_at(x: float, z: float) -> str | None:
+        """By the rule of locate() in src/wayfinding.ts: the area that the point is deepest inside, if in any."""
+        depth, name = min(((math.hypot(x - a["x"], z - a["z"]) / a["r"], a["nameJa"]) for a in world["areas"]),
+                          key=lambda found: found[0])
+        return name if depth < 1 else None
+
+    named = {area["nameJa"] for area in world["areas"]}
+    marks = [m for m in world["landmarks"] if m["nameJa"] in named]
+    astray = [m["id"] for m in marks if area_at(*m["spawn"][:2]) != m["nameJa"]]
+    check(bool(marks) and not astray,
+          f"{len(marks)} landmarks named like an area, {len(astray)} of them arrive outside it {astray}")
+
+
 def check_world() -> None:
     world = json.loads((OUT / "world.json").read_text())
     collision, obstacles = read_collision()
     x0, z0, x1, z1 = BOUNDS
     check(world["bounds"] == {"minX": x0, "maxX": x1, "minZ": z0, "maxZ": z1}, "bounds match area.py")
-    keys = {"bounds", "attribution", "landmarks", "streets", "areas", "signs", "props", "walks", "traffic", "stores"}
+    keys = {"bounds", "attribution", "tiles", "districts", "landmarks", "streets", "areas", "signs", "props", "walks",
+            "busy", "traffic", "stores"}
     check(set(world) == keys and len(world["attribution"]) >= 2, "world.json has the contract's keys")
 
     check(all(len(p) >= 7 and len(p) % 2 == 1 and p[0] > 0 for p in collision), f"{len(collision)} collision polygons")
@@ -623,34 +781,57 @@ def check_world() -> None:
 
     lines = [shapely.LineString(np.reshape(w, (-1, 2))) for w in world["walks"]]
     total = sum(line.length for line in lines)
-    crossing = sum(line.intersection(union).length for line in lines)
-    check(len(lines) > 300 and crossing < 0.5, f"{len(lines)} walks, {total / 1000:.1f} km, {crossing:.2f} m inside collision")
+    walk, hit = shapely.STRtree(obstacles).query(lines, predicate="intersects")
+    crossing = float(shapely.length(shapely.intersection(np.array(lines, dtype=object)[walk], obstacles[hit])).sum())
+    doubled = sum(int((np.diff(np.reshape(w, (-1, 2)), axis=0) == 0).all(axis=1).sum()) for w in world["walks"])
+    check(crossing < 0.5 and doubled == 0,
+          f"{len(lines)} walks, {total / 1000:.1f} km, {crossing:.2f} m inside collision, {doubled} points doubled")
+    busy = np.asarray(world["busy"])
+    spread = len(busy) == len(lines) and 0 <= busy.min() and 0.9 < busy.max() <= 1 and np.median(busy) < 0.4
+    check(spread, f"'busy' for {len(busy)} walks, median {np.median(busy):.2f}, {int((busy > 0.8).sum())} above 0.8")
     for kind, values in world["props"].items():
         inside = blocked(np.asarray(values).reshape(-1, 3)[:, :2])
         check(len(values) % 3 == 0 and inside == 0, f"{len(values) // 3} {kind} props, {inside} inside collision")
-    check(len(world["props"]["tree"]) // 3 < 4000 and len(world["props"]["lamp"]) // 3 < 2500, "tree and lamp caps")
+    counts = {kind: len(world["props"][kind]) // 3 for kind in PROP_COUNTS}
+    check(all(low <= counts[kind] <= high for kind, (low, high) in PROP_COUNTS.items()), f"prop counts {counts}")
 
     signs = world["signs"]
-    check(2000 <= len(signs) <= 4600, f"{len(signs)} signs ({sum(s['v'] for s in signs)} blades)")
+    hung = Counter(district_of(s["x"], s["z"]).ID for s in signs)
+    check(all(0.95 * d.SIGNS <= hung[d.ID] <= d.SIGNS for d in DISTRICTS),
+          f"{len(signs)} signs ({sum(s['v'] for s in signs)} blades): {dict(hung)}")
     check(all(s["t"] and len(s["t"]) <= 16 and s["c"] in range(8) and s["v"] in (0, 1) for s in signs), "sign fields")
-    unfit = sorted({s["t"] for s in signs if BLOCKED.search(s["t"])})
+    # a station's name, and that of a street on the arch over its end, are no shop's
+    places = {board["text"] for board in STATION_BOARDS} | {area["nameJa"] for area in world["areas"]}
+    unfit = sorted({s["t"] for s in signs if s["t"] not in places and BLOCKED.search(s["t"])})
     check(not unfit, f"{len(unfit)} sign names that should be blocked {unfit[:5]}")
     check(all(abs(math.hypot(s["nx"], s["nz"]) - 1) < 0.01 and 2 < s["y"] < 40 for s in signs), "sign normals and heights")
     # no board may run through a building; footprints are shrunk by the simplification tolerance of collision.json
     cores = shapely.buffer(obstacles, -0.4)
-    tree = shapely.STRtree(cores)
+    cored = shapely.STRtree(cores)
 
     def buried(s) -> bool:
         across = np.array((s["nx"], s["nz"]) if s["v"] else (-s["nz"], s["nx"])) * s["w"] / 2
         board = shapely.LineString([(s["x"], s["z"]) - across, (s["x"], s["z"]) + across])
-        return any(s["y"] - s["h"] / 2 < collision[i][0] for i in tree.query(board, predicate="intersects"))
+        return any(s["y"] - s["h"] / 2 < collision[i][0] for i in cored.query(board, predicate="intersects"))
 
     inside = sum(map(buried, signs))
     check(inside == 0, f"{inside} signs run through a building")
 
+    districts = world["districts"]
+    boxes = shapely.union_all([shapely.box(*d["box"]) for d in districts])
+    check([d["id"] for d in districts] == [d.ID for d in DISTRICTS] and boxes.covers(shapely.box(*BOUNDS))
+          and all(set(d) == {"id", "code", "name", "nameJa", "box"} for d in districts)
+          and all(a["box"][1] < b["box"][1] for a, b in zip(districts, districts[1:])),
+          f"{len(districts)} districts cover the bounds, north to south")
+
     grid = WalkGrid(obstacles)
+    standing = shapely.STRtree(obstacles)
     marks = world["landmarks"]
-    check(marks[0]["id"] == LANDMARKS[0][0] and len(marks) >= 10, f"{len(marks)} landmarks, the default first")
+    check(marks[0]["id"] == DISTRICTS[0].LANDMARKS[0][0] and len(marks) >= 10, f"{len(marks)} landmarks, the default first")
+    lost = [m["id"] for m in marks if m["district"] not in {d["id"] for d in districts}]
+    check(not lost, f"every landmark has a district {lost}")
+    above = {m["district"] for m in marks if "sheet" not in m}
+    check(above == {d["id"] for d in districts}, f"spawns above ground in {sorted(above)}")
     home = grid.component(*marks[0]["spawn"][:2])
     check(home == grid.main, "default spawn is on the main walkable area")
     carriageway = road_area([r for r in vehicle_roads() if r.cls in CARS])
@@ -660,10 +841,17 @@ def check_world() -> None:
         spot = shapely.Point(x, z)
         off = lanes.distance(spot) >= 2.5 and not carriageway.intersects(spot)
         check(off, f"spawn '{mark['id']}' is off the road")
-        reach = grid.component(x, z) == home
         clear = blocked([(x, z)]) == 0
-        facing = (-math.sin(yaw) * (mark["x"] - x) - math.cos(yaw) * (mark["z"] - z)) / math.hypot(mark["x"] - x, mark["z"] - z)
-        check(reach and clear and facing > 0.95, f"spawn '{mark['id']}' reachable, clear and facing its landmark")
+        distance = math.hypot(mark["x"] - x, mark["z"] - z)
+        facing = (-math.sin(yaw) * (mark["x"] - x) - math.cos(yaw) * (mark["z"] - z)) / distance
+        check(clear and facing > 0.95, f"spawn '{mark['id']}' is clear and faces its landmark")
+        ux, uz = -math.sin(yaw), -math.cos(yaw)
+        ahead = min(VIEW_AHEAD, distance)
+        view = shapely.LineString([(x - ux * VIEW_BEHIND, z - uz * VIEW_BEHIND), (x + ux * ahead, z + uz * ahead)])
+        hidden = any(collision[i][0] > VIEW_HEIGHT for i in standing.query(view, predicate="intersects"))
+        check(not hidden, f"spawn '{mark['id']}' has a clear view")
+    cut_off = [m["id"] for m in marks if "sheet" not in m and grid.component(*m["spawn"][:2]) != home]
+    check(not cut_off, f"one can walk from the default spawn to every landmark above ground, not to {cut_off}")
     for label, start, end in OPEN_LINES:
         line = shapely.LineString([start, end])
         check(not union.intersects(line.buffer(3)), f"{label} is open in a straight line")
@@ -671,9 +859,12 @@ def check_world() -> None:
         nearest = grid.nearest_main(*point)
         check(grid.component(*nearest) == home and math.dist(nearest, point) < 8, f"{label} is walkable")
     check_ped_signals(world, union)
+    check_park_lamps(world)
+    check_area_names(world)
     odd = [s["name"] for s in world["streets"] if ";" in s["name"] or not STREET_NAME.search(s["name"])]
     check(not odd, f"street names are names of streets {odd[:5]}")
-    check(len(world["streets"]) > 20 and len(world["areas"]) >= 8, f"{len(world['streets'])} street lines")
+    check(len(world["areas"]) >= 8, f"{len(world['areas'])} areas")
+    check_districts(world)
     print("check_station")
     check_station.check_station(check, inspect("station.glb"), [m for m in marks if "sheet" in m], grid, home)
 
@@ -762,11 +953,12 @@ def check_stores() -> None:
                 out.append([px, y, pz, dx, dz, 1.2])
     rays = WORK / "rays.json"
     rays.write_text(json.dumps(open_rays + shut_rays))
-    hit = json.loads(subprocess.run(["bun", str(ROOT / "tools" / "inspect.mjs"), str(OUT / "city.glb"), str(rays)],
+    tiles = [str(OUT / "tiles" / f"{tiling.tile_name(tile)}.glb") for tile in tiling.tiles()]
+    hit = json.loads(subprocess.run(["bun", str(ROOT / "tools" / "rays.mjs"), str(rays), *tiles],
                                     check=True, capture_output=True, text=True).stdout)
     through, solid = sum(hit[:len(open_rays)]), sum(hit[len(open_rays):])
     check(through == 0 and solid == len(shut_rays),
-          f"city.glb is open over the shopfronts: {through} of {len(open_rays)} rays through them meet a building, "
+          f"the buildings are open over the shopfronts: {through} of {len(open_rays)} rays through them meet a building, "
           f"{solid} of {len(shut_rays)} above them do")
 
     size = (OUT / "store.glb").stat().st_size
@@ -804,11 +996,16 @@ def check_stores() -> None:
 
 
 def main() -> None:
-    for part in (check_city, check_relief, check_models, check_images, check_world, check_traffic, check_pavements,
+    for part in (check_tiles, check_relief, check_models, check_images, check_world, check_traffic, check_pavements,
                  check_stores):
         print(part.__name__)
         part()
-    sizes = {p.name: p.stat().st_size for p in sorted(OUT.iterdir()) if not p.name.startswith(".")}
+    files = [p for p in sorted(OUT.rglob("*")) if p.is_file() and not p.name.startswith(".")]
+    sizes = Counter()
+    for p in files:
+        sizes[p.relative_to(OUT).parts[0]] += p.stat().st_size
+    total = sum(sizes.values())
+    check(total <= MAX_TOTAL_BYTES, f"{total / 1e6:.1f} MB in all")
     print("sizes: " + ", ".join(f"{n} {s / 1e6:.2f} MB" for n, s in sizes.items()))
     if failures:
         sys.exit(f"{len(failures)} check(s) failed")

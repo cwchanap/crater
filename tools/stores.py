@@ -12,7 +12,7 @@ import shapely
 
 from common import bounds_box, overture, primary_name, rng
 from places import MIN_CONFIDENCE, clean_name
-from shinjuku import NOT_STORES
+from districts import NOT_STORES
 
 # ---- the layout
 
