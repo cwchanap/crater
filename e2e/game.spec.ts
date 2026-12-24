@@ -20,6 +20,12 @@ interface Stats {
   cars: number;
   carsDrawn: number;
   carsRescued: number;
+  /** The store the player is in, and the id of the spot within reach there */
+  store: number | null;
+  spot: string | null;
+  purse: number;
+  basket: number;
+  bag: number;
   people: [x: number, z: number][];
 }
 
@@ -288,6 +294,87 @@ test('travels into the station, walks there, and takes a stair up to the street 
   expect((await stats(page)).calls).toBeGreaterThan(5);
 });
 
+test('walks into a store from the street, shops at a shelf, pays at the till and walks out', async ({ page }) => {
+  test.skip(!FIXTURE, "knows its way round the fixture's shop only");
+  await enter(page);
+  /** Holds `key` until the player has got where `there` says. */
+  const walk = async (key: string, there: (at: Stats['player']) => boolean): Promise<Stats> => {
+    await page.keyboard.down(key);
+    let now = await stats(page);
+    for (let i = 0; i < 100 && !there(now.player); i++) {
+      await step(page, 0.1);
+      now = await stats(page);
+      // never from higher than the shop's ceiling, once inside it
+      if (now.store !== null) expect(now.camera[1]).toBeLessThan(2.51);
+    }
+    await page.keyboard.up(key);
+    expect(there(now.player)).toBe(true);
+    await step(page, 0.1);
+    return stats(page);
+  };
+  // the fixture's shop faces +z at (-8, -12): its door is at x -6.2, the till at z -15.2, the drinks at the back left
+  await page.evaluate(() => window.__crater.setPose(-6.2, -7, 0));
+  await step(page, 0.1);
+  expect(await stats(page)).toMatchObject({ store: null, spot: null, purse: 5000 });
+  const use = page.locator('#use');
+  const dialog = page.locator('#shop');
+  await expect(use).toBeHidden();
+
+  expect(await walk('KeyW', (at) => at.z < -15.2)).toMatchObject({ store: 0, spot: 'till' });
+  await expect(use).toContainText('Go to the till');
+  await expect(page.locator('#street')).toContainText('テストマート 試験店');
+  await expect(page.locator('#purse')).toContainText('¥5,000');
+
+  await walk('KeyW', (at) => at.z < -18.6);
+  expect(await walk('KeyA', (at) => at.x < -8.4)).toMatchObject({ spot: 'drinks' });
+  await expect(use).toContainText('Look at the drinks');
+  await page.keyboard.press('KeyE');
+  await expect(dialog).toBeVisible();
+  await dialog.locator('.take').nth(0).click();
+  await dialog.locator('.take').nth(3).click();
+  expect(await stats(page)).toMatchObject({ basket: 2, purse: 5000 });
+  /** The dialog is gone and, with its next frame, the game has its keys again. */
+  const back = async (): Promise<void> => {
+    await expect(dialog).toBeHidden();
+    await expect(page.locator('#view')).toBeFocused();
+    await step(page, 0.1);
+  };
+  await page.keyboard.press('KeyE');
+  await back();
+  await expect(page.locator('#purse-basket')).toHaveText('かごBasket2');
+
+  await walk('KeyD', (at) => at.x > -6.4);
+  expect(await walk('KeyS', (at) => at.z > -15.4)).toMatchObject({ spot: 'till' });
+  // opened with the mouse, the keys still close it
+  await use.click();
+  await expect(dialog).toBeVisible();
+  await page.keyboard.press('KeyE');
+  await back();
+  await use.click();
+  await expect(dialog.locator('#shop-go')).toContainText('Pay ¥357');
+  await dialog.locator('#shop-go').click();
+  await expect(dialog).toContainText('¥4,643');
+  expect(await stats(page)).toMatchObject({ purse: 4643, basket: 0, bag: 2 });
+  await page.keyboard.press('Escape');
+  await back();
+  await expect(page.locator('#purse-basket')).toBeHidden();
+  await page.keyboard.press('KeyB');
+  await expect(dialog).toContainText('Green tea');
+  await expect(dialog).toContainText('Cola');
+  await page.keyboard.press('KeyB');
+  await back();
+
+  // something taken and not paid for stays behind
+  await page.keyboard.press('KeyE');
+  await dialog.locator('.take').nth(0).click();
+  await page.keyboard.press('Escape');
+  await back();
+  expect(await walk('KeyS', (at) => at.z > -8)).toMatchObject({ store: null, spot: null, basket: 0, bag: 2, purse: 4643 });
+  await expect(page.locator('#toast')).toContainText('Your basket went back on the shelves.');
+  await expect(use).toBeHidden();
+  await expect(page.locator('#purse')).toBeHidden();
+});
+
 test('draws the scene and its traffic', async ({ page }) => {
   await enter(page);
   // across the avenue from the Kabukicho gate, or facing the fixture's street
@@ -333,6 +420,39 @@ base('says what went wrong when a file fails to load', async ({ page }) => {
 
 test.describe('on a touch screen', () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+
+  test('taps the prompt in a store, which keeps clear of the other controls', async ({ page }) => {
+    test.skip(!FIXTURE, "knows its way round the fixture's shop only");
+    await page.goto('./');
+    await page.locator('#start').tap();
+    await page.evaluate(() => window.__crater.stop());
+    await page.evaluate(() => window.__crater.setPose(-6.4, -15.2, 0));
+    await step(page, 0.5);
+    const checkApart = async (): Promise<void> => {
+      const boxes = await Promise.all(
+        ['#use', '#purse', '#plate', '#minimap-button', '#tools', '#btn-run', '#btn-jump'].map(async (id) => {
+          const box = await page.locator(id).boundingBox();
+          if (!box) throw new Error(`${id} is not shown`);
+          return { id, ...box };
+        }),
+      );
+      for (const [i, a] of boxes.entries()) {
+        for (const b of boxes.slice(i + 1)) {
+          const apart = a.x + a.width <= b.x || b.x + b.width <= a.x || a.y + a.height <= b.y || b.y + b.height <= a.y;
+          expect(apart, `${a.id} and ${b.id} overlap`).toBe(true);
+        }
+      }
+    };
+    await checkApart();
+    await page.locator('#use').tap();
+    await expect(page.locator('#shop')).toBeVisible();
+    await page.locator('.take').first().tap();
+    await page.locator('#shop-close').tap();
+    await expect(page.locator('#shop')).toBeHidden();
+    await step(page, 0.1);
+    await expect(page.locator('#purse-basket')).toBeVisible();
+    await checkApart();
+  });
 
   test('walks with the left thumb and looks with the right', async ({ page }) => {
     await page.goto('./');

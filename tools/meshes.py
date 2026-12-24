@@ -183,10 +183,10 @@ class Mesh:
         return obj
 
 
-def export_glb(path: Path) -> None:
+def export_glb(path: Path, normals: bool = True) -> None:
     """Export every object in the scene to one GLB."""
     bpy.ops.export_scene.gltf(
-        filepath=str(path), export_format="GLB", export_yup=True, export_texcoords=True, export_normals=True,
+        filepath=str(path), export_format="GLB", export_yup=True, export_texcoords=True, export_normals=normals,
         export_vertex_color="ACTIVE", export_all_vertex_colors=False, export_active_vertex_color_when_no_material=True,
         export_materials="EXPORT", export_animations=False, export_extras=False, export_cameras=False,
         export_lights=False, export_skins=False, export_morph=False, export_attributes=False,

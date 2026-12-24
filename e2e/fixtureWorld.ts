@@ -1,11 +1,12 @@
 /**
  * A tiny stand-in for public/world/ (the contract in docs/design.md), for machines that have not fetched the real
- * one, such as CI: flat ground, a few box buildings to walk into, a small station, four places, a street with cars and
- * lights, and one of most other things.
+ * one, such as CI: flat ground, a few box buildings to walk into, a convenience store in one, a small station, four
+ * places, a street with cars and lights, and one of most other things.
  */
 import { mkdirSync, writeFileSync } from 'node:fs';
+import { toWorld } from '../src/storeRooms';
 import { KINDS } from '../src/traffic';
-import type { LaneData, Landmark, StationData, WorldData } from '../src/world';
+import type { LaneData, Landmark, StationData, StoresData, WorldData } from '../src/world';
 import { HALL_FLOOR, parapet, station as model } from '../test/station.fixture';
 
 type Vec = [number, number, number];
@@ -20,7 +21,7 @@ interface Shape {
   index: number[];
 }
 
-/** A node of a model file: one mesh with one material. */
+/** One material's share of a node of a model file; parts with one name make one node. */
 interface Part extends Shape {
   name: string;
   material: string;
@@ -42,8 +43,11 @@ function quad(shape: Shape, corners: Vec[], normal: Vec, color: Vec, uv = [0, 0,
   shape.index.push(base, base + 1, base + 2, base, base + 2, base + 3);
 }
 
-/** A box without a floor. `uv` is per vertex for models; buildings carry metres along the wall and above ground. */
-function box(shape: Shape, [x0, z0, x1, z1]: Rect, y0: number, y1: number, color: Vec, tag?: number[], uv1?: number[]): void {
+/**
+ * A box without a floor. `uv` is per vertex for models; buildings carry metres along the wall and above ground.
+ * `open` leaves out the south wall.
+ */
+function box(shape: Shape, [x0, z0, x1, z1]: Rect, y0: number, y1: number, color: Vec, tag?: number[], uv1?: number[], open = false): void {
   const corners: [number, number][] = [
     [x0, z1],
     [x1, z1],
@@ -61,7 +65,8 @@ function box(shape: Shape, [x0, z0, x1, z1]: Rect, y0: number, y1: number, color
       [bx, y1, bz],
       [ax, y1, az],
     ];
-    quad(shape, wall, [(az - bz) / length, 0, (bx - ax) / length], color, tag ? [...tag, ...tag, ...tag, ...tag] : u, uv1);
+    if (i > 0 || !open)
+      quad(shape, wall, [(az - bz) / length, 0, (bx - ax) / length], color, tag ? [...tag, ...tag, ...tag, ...tag] : u, uv1);
     along += length;
   });
   const roof: Vec[] = corners.map(([x, z]) => [x, y1, z]);
@@ -90,7 +95,8 @@ function glb(parts: Part[]): Buffer {
     return accessors.push({ bufferView: bufferViews.length - 1, componentType, count: values.length / size, type, ...extra }) - 1;
   };
   const materials = [...new Set(parts.map((p) => p.material))];
-  const meshes = parts.map((p) => {
+  const names = [...new Set(parts.map((p) => p.name))];
+  const primitives = parts.map((p) => {
     const axis = (k: number): number[] => p.position.filter((_, i) => i % 3 === k);
     const attributes = {
       POSITION: accessor(p.position, 'VEC3', {
@@ -102,14 +108,15 @@ function glb(parts: Part[]): Buffer {
       TEXCOORD_0: accessor(p.uv, 'VEC2'),
       TEXCOORD_1: accessor(p.uv1, 'VEC2'),
     };
-    return { primitives: [{ attributes, indices: accessor(p.index, 'SCALAR'), material: materials.indexOf(p.material) }] };
+    return { attributes, indices: accessor(p.index, 'SCALAR'), material: materials.indexOf(p.material) };
   });
+  const meshes = names.map((name) => ({ primitives: primitives.filter((_, i) => parts[i].name === name) }));
   const json = Buffer.from(
     JSON.stringify({
       asset: { version: '2.0' },
       scene: 0,
-      scenes: [{ nodes: parts.map((_, i) => i) }],
-      nodes: parts.map((p, i) => ({ name: p.name, mesh: i, translation: p.at })),
+      scenes: [{ nodes: names.map((_, i) => i) }],
+      nodes: names.map((name, i) => ({ name, mesh: i, translation: parts.find((p) => p.name === name)!.at })),
       meshes,
       materials: materials.map((name) => ({ name })),
       accessors,
@@ -145,6 +152,49 @@ const BUILDINGS: [Rect, height: number][] = [
   [[40, 30, 55, 50], 95],
 ];
 
+/** The store cut into the long shop building, facing the street. */
+const STORE: StoresData = {
+  size: [7, 8, 2.9],
+  door: [1, 2.6],
+  spots: [
+    { id: 'rice', kind: 'shelf', x: -2.45, z: -3, w: 0, d: 0 },
+    { id: 'bakery', kind: 'shelf', x: -2.45, z: -5, w: 0, d: 0 },
+    { id: 'drinks', kind: 'shelf', x: -0.5, z: -6.8, w: 0, d: 0 },
+    { id: 'snacks', kind: 'shelf', x: -0.65, z: -3, w: 0, d: 0 },
+    { id: 'noodles', kind: 'shelf', x: -0.65, z: -5, w: 0, d: 0 },
+    { id: 'magazines', kind: 'shelf', x: -0.45, z: -1.1, w: 0, d: 0 },
+    { id: 'till', kind: 'till', x: 1.6, z: -3.2, w: 0, d: 0 },
+    { id: 'atm', kind: 'atm', x: -2.45, z: -0.9, w: 0, d: 0 },
+  ],
+  sites: [{ name: 'テストマート 試験店', x: -8, z: -12, yaw: 0 }],
+};
+/** Its footprints in its own frame: the front beside the door, as high as the building, and the fittings. */
+const FITTINGS: [Rect, height: number, colour: Vec][] = [
+  // shelves along the left wall and two down the middle
+  [[-3.5, -5.8, -3, -1.6], 1.35, [0.7, 0.7, 0.68]],
+  [[-1.9, -5.8, -1.4, -2], 1.35, [0.7, 0.7, 0.68]],
+  [[0.1, -5.8, 0.6, -2], 1.35, [0.7, 0.7, 0.68]],
+  // magazines in the window, fridges at the back, the counter and the cash machine
+  [[-1.5, -0.55, 0.6, -0.15], 1, [0.5, 0.5, 0.52]],
+  [[-3.5, -8, 3.5, -7.4], 2.1, [0.4, 0.55, 0.62]],
+  [[2.2, -4.6, 2.9, -2], 1, [0.02, 0.27, 0.26]],
+  [[-3.5, -1.2, -2.9, -0.6], 1.6, [0.3, 0.33, 0.38]],
+];
+const FRONT: Rect[] = [
+  [-3.5, -0.15, STORE.door[0], 0],
+  [STORE.door[1], -0.15, 3.5, 0],
+];
+/** The shopfront is this high. */
+const FRONT_HEIGHT = 3.1;
+const PACKS: Vec[] = [
+  [0.55, 0.06, 0.04],
+  [0.8, 0.45, 0.02],
+  [0.12, 0.4, 0.06],
+  [0.03, 0.2, 0.55],
+  [0.75, 0.2, 0.06],
+  [0.25, 0.04, 0.35],
+];
+
 const GREY: Vec = [0.3, 0.3, 0.32];
 const SKIN: Vec = [0.5, 0.35, 0.25];
 const GREEN: Vec = [0.08, 0.2, 0.06];
@@ -163,8 +213,24 @@ function city(): Buffer {
       }
     });
   const buildings = part('buildings_0_0', 'building', (s) => {
+    const tint: Vec = [0.35, 0.3, 0.28];
     // style + seed, floor height: shops below a tower of glass offices
-    for (const [rect, height] of BUILDINGS) box(s, rect, 0, height, [0.35, 0.3, 0.28], undefined, [height > 30 ? 1.3 : 4.3, 3.5]);
+    BUILDINGS.forEach(([rect, height], n) => box(s, rect, 0, height, tint, undefined, [height > 30 ? 1.3 : 4.3, 3.5], n === 0));
+    // the south wall of the first is open over the shopfront
+    const [[x0, , x1, z], height] = BUILDINGS[0];
+    const [{ x: middle }] = STORE.sites;
+    const piece = (a: number, b: number, from: number): void => {
+      const corners: Vec[] = [
+        [a, from, z],
+        [b, from, z],
+        [b, height, z],
+        [a, height, z],
+      ];
+      quad(s, corners, [0, 0, 1], tint, [a - x0, from, b - x0, from, b - x0, height, a - x0, height], [4.3, 3.5]);
+    };
+    piece(x0, middle - STORE.size[0] / 2, 0);
+    piece(middle - STORE.size[0] / 2, middle + STORE.size[0] / 2, FRONT_HEIGHT);
+    piece(middle + STORE.size[0] / 2, x1, 0);
   });
   const { minX, maxX, minZ, maxZ } = BOUNDS;
   // open over the station's stairwell
@@ -227,6 +293,148 @@ function character(): Buffer {
     limb('leg_l', [0.11, 0.9, 0], [0.16, 0, -0.9], GREY),
     limb('leg_r', [-0.11, 0.9, 0], [0.16, 0, -0.9], GREY),
   ]);
+}
+
+/** A level rectangle seen from above, or from below. */
+function level(shape: Shape, [x0, z0, x1, z1]: Rect, y: number, color: Vec, down = false): void {
+  const corners: Vec[] = [
+    [x0, y, z1],
+    [x1, y, z1],
+    [x1, y, z0],
+    [x0, y, z0],
+  ];
+  quad(shape, down ? corners.reverse() : corners, [0, down ? -1 : 1, 0], color);
+}
+
+/** store.glb, with the nodes of docs/stores.md. */
+function store(): Buffer {
+  const [width, depth, height] = STORE.size;
+  const [door0, door1] = STORE.door;
+  const half = width / 2;
+  const paint = part('store', 'paint', (s) => {
+    level(s, [-half, -depth, half, 0], 0.04, [0.55, 0.57, 0.58]);
+    level(s, [-half, -depth, half, 0], height, [0.6, 0.6, 0.6], true);
+    const wall: Vec = [0.66, 0.64, 0.6];
+    for (const side of [-half, half - 0.04]) box(s, [side, -depth, side + 0.04, 0], 0, height, wall);
+    box(s, [-half, -depth, half, -depth + 0.04], 0, height, wall);
+    // the band round the walls under the ceiling
+    for (const side of [-half + 0.04, half - 0.06]) box(s, [side, -depth, side + 0.02, -0.1], 2.4, 2.7, [0.01, 0.27, 0.26]);
+    FITTINGS.forEach(([[x0, z0, x1, z1], top, colour], n) => {
+      box(s, [x0, z0, x1, z1], 0, top < 1.3 || n > 2 ? top : 0.15, colour);
+      if (n > 2) return;
+      // packs in three rows
+      const count = Math.floor((z1 - z0) / 0.3);
+      for (let row = 0; row < 3; row++) {
+        for (let i = 0; i < count; i++) {
+          const z = z0 + ((z1 - z0) * i) / count;
+          box(
+            s,
+            [x0 + 0.03, z + 0.03, x1 - 0.03, z + (z1 - z0) / count - 0.03],
+            0.15 + row * 0.42,
+            0.45 + row * 0.42,
+            PACKS[(i + row + n) % 6],
+          );
+          level(s, [x0, z, x1, z + (z1 - z0) / count], 0.14 + row * 0.42, colour);
+        }
+      }
+    });
+    // drinks in the fridges, the till, the back shelves and the cash machine's screen
+    for (let i = 0; i < 22; i++) {
+      for (let row = 0; row < 4; row++) {
+        const x = -half + 0.15 + i * 0.31;
+        box(s, [x, -depth + 0.6, x + 0.18, -depth + 0.66], 0.3 + row * 0.45, 0.62 + row * 0.45, PACKS[(i + row) % 6]);
+      }
+    }
+    box(s, [2.3, -3.9, 2.65, -3.45], 1, 1.3, [0.04, 0.04, 0.05]);
+    level(s, [2.15, -4.65, 2.95, -1.95], 1.01, [0.7, 0.7, 0.68]);
+    box(s, [-2.9, -1.1, -2.87, -0.7], 1.05, 1.4, [0.02, 0.2, 0.5]);
+  });
+  const lamps = part('store', 'glow_lamp', (s) => {
+    for (const x of [-2.4, -0.2, 2]) level(s, [x, -6.8, x + 0.4, -0.8], height - 0.02, [1, 1, 1], true);
+  });
+  const lightbox = part('store', 'glow_sign', (s) => {
+    box(s, [-half, 0, half, 0.08], 2.65, FRONT_HEIGHT, [0.85, 0.85, 0.85]);
+    box(s, [-half, 0.08, half, 0.09], 2.72, 2.86, [0.0, 0.45, 0.42]);
+  });
+  const pane = (s: Shape, x0: number, x1: number, y0: number, y1: number): void =>
+    quad(
+      s,
+      [
+        [x0, y0, -0.05],
+        [x1, y0, -0.05],
+        [x1, y1, -0.05],
+        [x0, y1, -0.05],
+      ],
+      [0, 0, 1],
+      [0.6, 0.8, 0.85],
+    );
+  const window = part('store_glass', 'store_glass', (s) => {
+    pane(s, -half, door0, 0.1, 2.65);
+    pane(s, door1, half, 0.1, 2.65);
+    pane(s, door0, door1, 2.4, 2.65);
+  });
+  const leaf = (name: string, x0: number, x1: number): Part[] => [
+    part(name, 'paint', (s) => {
+      for (const x of [x0, x1 - 0.06]) box(s, [x, -0.1, x + 0.06, -0.06], 0, 2.4, [0.25, 0.27, 0.3]);
+      for (const y of [0.05, 2.34]) box(s, [x0, -0.1, x1, -0.06], y, y + 0.06, [0.25, 0.27, 0.3]);
+    }),
+    part(name, 'store_glass', (s) => pane(s, x0, x1, 0.1, 2.4)),
+  ];
+  const clerk = part(
+    'store_clerk',
+    'paint',
+    (s) => {
+      box(s, [-0.15, -0.23, 0.15, 0.23], 0, 1.45, [0.02, 0.09, 0.16]);
+      box(s, [-0.12, -0.12, 0.12, 0.12], 1.45, 1.72, SKIN);
+      // the face looks across the counter
+      box(s, [-0.14, -0.05, -0.12, 0.05], 1.55, 1.6, [0.05, 0.02, 0.02]);
+    },
+    [3.2, 0, -3.2],
+  );
+  const far = [
+    part('store_far', 'paint', (s) => {
+      level(s, [-half, -depth, half, 0], 0.04, [0.55, 0.57, 0.58]);
+      box(s, [-half, -depth, half, -depth + 0.04], 0, height, [0.66, 0.64, 0.6]);
+      for (const [rect, top] of FITTINGS) box(s, rect, 0, top, PACKS[1]);
+    }),
+    part('store_far', 'glow_sign', (s) => box(s, [-half, 0, half, 0.08], 2.65, FRONT_HEIGHT, [0.85, 0.85, 0.85])),
+  ];
+  const middle = (door0 + door1) / 2;
+  return glb([
+    paint,
+    lamps,
+    lightbox,
+    window,
+    ...leaf('store_door_l', door0, middle),
+    ...leaf('store_door_r', middle, door1),
+    clerk,
+    ...far,
+  ]);
+}
+
+/** collision.json's share of the store: the front beside the door and the fittings, as footprints in the world. */
+function storeFootprints(): number[][] {
+  const [site] = STORE.sites;
+  return [...FRONT.map((rect) => [rect, BUILDINGS[0][1]] as const), ...FITTINGS].map(([[x0, z0, x1, z1], height]) => [
+    height,
+    ...[
+      [x0, z0],
+      [x1, z0],
+      [x1, z1],
+      [x0, z1],
+    ].flatMap(([x, z]) => toWorld(site, x, z)),
+  ]);
+}
+
+/** The buildings' footprints, the first with the store's room cut out of its south side. */
+function footprints(): number[][] {
+  const rects = BUILDINGS.map(([[x0, z0, x1, z1], height]) => [height, x0, z0, x1, z0, x1, z1, x0, z1]);
+  const [[x0, z0, x1, z1], height] = BUILDINGS[0];
+  const [{ x }] = STORE.sites;
+  const [width, depth] = STORE.size;
+  const [left, right, back] = [x - width / 2, x + width / 2, z1 - depth];
+  rects[0] = [height, x0, z0, x1, z0, x1, z1, right, z1, right, back, left, back, left, z1, x0, z1];
+  return rects;
 }
 
 /** The unit tests' small station, moved north of the shops. */
@@ -339,18 +547,19 @@ const world: WorldData = {
     // the third walk, from 13 m to 26 m along it, by the lights
     crossings: [2, STREET.north - 40, STREET.south - 40, 0],
   },
+  stores: STORE,
 };
 
 export function writeFixtureWorld(dir: string): void {
   mkdirSync(dir, { recursive: true });
-  const footprints = BUILDINGS.map(([[x0, z0, x1, z1], height]) => [height, x0, z0, x1, z0, x1, z1, x0, z1]);
   const files = {
     'world.json': JSON.stringify(world),
-    'collision.json': JSON.stringify({ polygons: [...footprints, ...PARAPET] }),
+    'collision.json': JSON.stringify({ polygons: [...footprints(), ...storeFootprints(), ...PARAPET] }),
     'station.json': JSON.stringify(station),
     'station.glb': stationModel(),
     'city.glb': city(),
     'props.glb': props(),
+    'store.glb': store(),
     'character.glb': character(),
     'glow.png': PNG,
     'minimap.png': PNG,

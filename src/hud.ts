@@ -10,6 +10,20 @@ export function element<T extends HTMLElement = HTMLElement>(id: string): T {
   return found as T;
 }
 
+/** Acts as the finger lands: a second finger is sent no click while the first one holds the stick. */
+export function onPress(button: HTMLElement, act: (button: HTMLElement) => void): void {
+  button.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0) return;
+    // the browser would go on to focus what was pressed, or nothing, and take the focus from a dialog this opens
+    e.preventDefault();
+    act(button);
+  });
+  // a click with no pointer behind it is Enter or Space on the focused button
+  button.addEventListener('click', (e) => {
+    if (e.detail === 0) act(button);
+  });
+}
+
 const MAP_METRES = 120;
 /** Halls are small beside streets, so the plan below ground is drawn closer. */
 const PLAN_METRES = 55;
@@ -23,6 +37,8 @@ export interface Pose {
   facing: number;
   /** The sheet of the station the player is down on, or null when up in the city. */
   below: number | null;
+  /** The convenience store the player is in. */
+  store: number | null;
 }
 
 function segmentDistance(x: number, z: number, ax: number, az: number, bx: number, bz: number): number {
@@ -189,9 +205,25 @@ export class Hud {
     }
     ctx.restore();
 
-    // landmarks, held at the rim when far away
     const cos = Math.cos(pose.heading);
     const sin = Math.sin(pose.heading);
+    // convenience stores, those on the map only
+    if (pose.below === null) {
+      ctx.fillStyle = '#19b8b3';
+      ctx.strokeStyle = '#f6f4ee';
+      ctx.lineWidth = 1;
+      for (const site of this.data.stores.sites) {
+        const dx = (site.x - pose.x) * perMetre;
+        const dz = (site.z - pose.z) * perMetre;
+        if (Math.hypot(dx, dz) > radius - 6) continue;
+        ctx.beginPath();
+        ctx.rect(radius + dx * cos - dz * sin - 3, radius + dx * sin + dz * cos - 3, 6, 6);
+        ctx.fill();
+        ctx.stroke();
+      }
+    }
+
+    // landmarks, held at the rim when far away
     this.data.landmarks.forEach((landmark) => {
       const dx = (landmark.x - pose.x) * perMetre;
       const dz = (landmark.z - pose.z) * perMetre;
@@ -226,7 +258,7 @@ export class Hud {
     if (node.textContent !== text) node.textContent = text;
   }
 
-  private updatePlate({ x, z, below }: Pose): void {
+  private updatePlate({ x, z, below, store }: Pose): void {
     if (below !== null) {
       const hall = this.halls.areaAt(x, z);
       this.setText('area-ja', hall?.nameJa ?? '新宿駅');
@@ -260,9 +292,11 @@ export class Hud {
     this.setText('area-ja', area.nameJa);
     this.setText('area-en', area.name);
     this.setText('area-number', String(index + 1).padStart(2, '0'));
-    this.setText('street-ja', street?.name ?? '');
-    this.setText('street-en', street?.nameEn && street.nameEn !== street.name ? street.nameEn : '');
-    element('street').hidden = !street;
+    // in a store, its name stands where the street's would
+    const site = store === null ? undefined : this.data.stores.sites[store];
+    this.setText('street-ja', site?.name ?? street?.name ?? '');
+    this.setText('street-en', site ? 'Convenience store' : street?.nameEn && street.nameEn !== street.name ? street.nameEn : '');
+    element('street').hidden = !site && !street;
   }
 
   /** Redraws at once, for a caller that will screenshot rather than wait for the next frame. */

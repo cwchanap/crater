@@ -1,4 +1,5 @@
-"""Assert that public/world/ honours the contracts in docs/design.md and docs/station.md. Exits non-zero on any failure."""
+"""Assert that public/world/ honours the contracts in docs/design.md, docs/station.md and docs/stores.md. Exits non-zero
+on any failure."""
 import functools
 import graphlib
 import json
@@ -14,7 +15,8 @@ from shapely.ops import substring
 
 import check_station
 import relief
-from area import BOUNDS, OUT, ROOT
+import stores
+from area import BOUNDS, OUT, ROOT, WORK
 from common import PLAIN, lines
 from crosswalks import StopLines
 from grid import WalkGrid
@@ -39,6 +41,10 @@ PROP_NODES = sorted([*PROP_TRIANGLES, "person_a", "person_b", "person_c", "perso
 CHARACTER_NODES = ["body", "head", "arm_l", "arm_r", "leg_l", "leg_r"]
 MAX_PERSON_TRIANGLES, MAX_CHARACTER_TRIANGLES = 900, 3000
 MAX_CITY_BYTES, MAX_CITY_TRIANGLES = 8_500_000, 1_200_000
+# store.glb (docs/stores.md): every near store draws all but the stand-in, every other store the stand-in
+STORE_NODES = ["store", "store_clerk", "store_door_l", "store_door_r", "store_far", "store_glass"]
+MAX_STORE_BYTES, MAX_STORE_TRIANGLES, MAX_STORE_FAR_TRIANGLES = 500_000, 12_000, 400
+SHELVES = {"rice", "bakery", "drinks", "snacks", "noodles", "magazines"}
 failures: list[str] = []
 
 
@@ -61,9 +67,15 @@ def read_collision() -> tuple[list, np.ndarray]:
     return rows, np.array([shapely.Polygon(np.reshape(p[1:], (-1, 2))) for p in rows], dtype=object)
 
 
+def read_stores() -> tuple[dict, list]:
+    """world.json's stores and the frame of each site."""
+    data = json.loads((OUT / "world.json").read_text())["stores"]
+    return data, [stores.Frame(s["x"], s["z"], s["yaw"]) for s in data["sites"]]
+
+
 def check_ground(nodes: dict) -> None:
-    """Every point inside the bounds has a ground layer under it, except in the stairwells, and pond water cannot be
-    walked on."""
+    """Every point inside the bounds has a ground layer under it, except in the stairwells and under the floors of the
+    stores, and pond water cannot be walked on."""
     layers = {n: shapely.polygons(np.reshape(nodes[n]["primitives"][0]["plan"], (-1, 3, 2))) for n in GROUND_LAYERS}
     triangles = np.concatenate(list(layers.values()))
     tree = shapely.STRtree(triangles)
@@ -73,14 +85,22 @@ def check_ground(nodes: dict) -> None:
     inner = wells.buffer(-0.1, join_style="mitre")
     covered = sum(shapely.intersection(t, inner).area for t in triangles[tree.query(inner, predicate="intersects")])
     check(covered < 0.5, f"{covered:.2f} m2 of ground lies over the stairwells")
+    floors = shapely.union_all([stores.floor(frame) for frame in read_stores()[1]])
+    rooms = floors.buffer(-0.05, join_style="mitre")
+    covered = sum(shapely.intersection(t, rooms).area for t in triangles[tree.query(rooms, predicate="intersects")])
+    check(covered < 0.5, f"{covered:.2f} m2 of ground lies through the stores' floors")
+    # the cut's outline is snapped like every vertex of the ground, under the floor that lies over it
+    wells = shapely.union(wells, floors.buffer(0.04, join_style="mitre"))
     bare = 0.0
     for x in np.arange(x0, x1, 100.0):
         for z in np.arange(z0, z1, 100.0):
             tile = shapely.box(x, z, min(x + 100.0, x1), min(z + 100.0, z1))
             near = triangles[tree.query(tile, predicate="intersects")]
-            # a much finer grid than the vertices: rounding on theirs would open slivers that are not in the mesh
-            bare += tile.difference(shapely.union_all([*near, wells], grid_size=GRID / 16)).area
-    check(bare < 1.0, f"{bare:.2f} m2 of the area outside the stairwells has no ground under it")
+            # a much finer grid than the vertices: rounding on theirs would open slivers that are not in the mesh.
+            # What still shows up thinner than a centimetre is that rounding too, along long edges, and is shaved off
+            gaps = tile.difference(shapely.union_all([*near, wells], grid_size=GRID / 16))
+            bare += gaps.buffer(-0.005, join_style="mitre").area
+    check(bare < 1.0, f"{bare:.2f} m2 of the area outside stairwells and stores has no ground under it")
     blocked = shapely.union_all(read_collision()[1]).buffer(0.45)
     shapely.prepare(blocked)
     water = layers["water"][shapely.area(layers["water"]) > 0.5]
@@ -590,7 +610,7 @@ def check_world() -> None:
     collision, obstacles = read_collision()
     x0, z0, x1, z1 = BOUNDS
     check(world["bounds"] == {"minX": x0, "maxX": x1, "minZ": z0, "maxZ": z1}, "bounds match area.py")
-    keys = {"bounds", "attribution", "landmarks", "streets", "areas", "signs", "props", "walks", "traffic"}
+    keys = {"bounds", "attribution", "landmarks", "streets", "areas", "signs", "props", "walks", "traffic", "stores"}
     check(set(world) == keys and len(world["attribution"]) >= 2, "world.json has the contract's keys")
 
     check(all(len(p) >= 7 and len(p) % 2 == 1 and p[0] > 0 for p in collision), f"{len(collision)} collision polygons")
@@ -658,8 +678,134 @@ def check_world() -> None:
     check_station.check_station(check, inspect("station.glb"), [m for m in marks if "sheet" in m], grid, home)
 
 
+def check_stores() -> None:
+    """The promises of docs/stores.md, at every site."""
+    data, frames = read_stores()
+    sites, spots = data["sites"], data["spots"]
+    width, depth, height = data["size"]
+    left, right = data["door"]
+    check(data["size"] == [stores.WIDTH, stores.DEPTH, stores.HEIGHT] and -width / 2 < left < right < width / 2,
+          f"rooms of {width} x {depth} x {height} m with a way in {right - left:.1f} m wide")
+    kinds = sorted(s["kind"] for s in spots)
+    check({s["id"] for s in spots if s["kind"] == "shelf"} == SHELVES and kinds == ["atm"] + ["shelf"] * 6 + ["till"]
+          and all(set(s) == {"id", "kind", "x", "z", "w", "d"} and abs(s["x"]) + s["w"] / 2 < width / 2
+                  and -depth < s["z"] - s["d"] / 2 and s["z"] + s["d"] / 2 < 0 for s in spots),
+          f"{len(spots)} spots: the six shelves, the till and the cash machine")
+    check(len(sites) >= 60 and all(set(s) == {"name", "x", "z", "yaw"} and s["name"] for s in sites),
+          f"{len(sites)} convenience stores")
+
+    rooms = [f.rect(-width / 2 - stores.WALL, width / 2 + stores.WALL, -depth - stores.WALL, 0.0) for f in frames]
+    overlaps = sum(a.intersects(b) for i, a in enumerate(rooms) for b in rooms[i + 1:])
+    check(overlaps == 0, f"{overlaps} pairs of stores overlap")
+
+    collision, obstacles = read_collision()
+    tree = shapely.STRtree(obstacles)
+    grid = WalkGrid(obstacles)
+    middle = (left + right) / 2
+    # the ends of each strip of floor to use something from
+    ends = [(s["x"] + k * s["w"] / 2, s["z"] + k * s["d"] / 2) for s in spots for k in (-1, 1)]
+    # what has to stand in the way (walls and fittings), in a store's own frame, and what must not
+    walls = [(-width / 2 - 0.07, -depth / 2), (width / 2 + 0.07, -depth / 2), (0.0, -depth - 0.07),
+             ((left - width / 2) / 2, -0.07), ((right + width / 2) / 2, -0.07)]
+    walls += [((x0 + x1) / 2, (z0 + z1) / 2) for x0, x1, z0, z1, _ in stores.FITTINGS.values()]
+    cluttered, holed, cut_off, away = [], [], [], []
+    for n, frame in enumerate(frames):
+        near = shapely.union_all(obstacles[tree.query(frame.rect(-width, width, -depth - 2, 4), predicate="intersects")])
+        room = frame.rect(-width / 2 + 0.07, width / 2 - 0.07, -depth + 0.07, -stores.FRONT_WALL - 0.02)
+        fittings = shapely.union_all([frame.rect(*f[:4]) for f in stores.FITTINGS.values()]).buffer(0.03)
+        doorway = frame.rect(left + 0.07, right - 0.07, -0.3, 1.0)
+        if room.difference(fittings).intersection(near).area > 0.02 or doorway.intersects(near):
+            cluttered.append(n)
+        if not all(near.intersects(shapely.Point(frame.point(x, z))) for x, z in walls):
+            holed.append(n)
+        # where the player's middle can be, coming in from the pavement
+        start = shapely.Point(frame.point(middle, 1.5))
+        free = frame.rect(-width / 2, width / 2, -depth, 2.0).difference(near.buffer(0.35))
+        part = next((p for p in shapely.get_parts(free) if p.distance(start) < 0.01), None)
+        if part is None or any(part.distance(shapely.Point(frame.point(*end))) > 0.01 for end in ends):
+            cut_off.append(n)
+        if grid.component(*start.coords[0]) != grid.main:
+            away.append(n)
+    check(not cluttered, f"rooms and doorways are clear but for the fittings {cluttered[:5]}")
+    check(not holed, f"walls and fittings are solid {holed[:5]}")
+    check(not cut_off, f"every spot can be walked to through the door {cut_off[:5]}")
+    check(not away, f"every door opens on the main walkable area {away[:5]}")
+
+    world = json.loads((OUT / "world.json").read_text())
+    unsigned, covered = [], []
+    lines = [shapely.LineString([np.array((s["x"], s["z"])) - a, np.array((s["x"], s["z"])) + a]) for s in world["signs"]
+             for a in (np.array((s["nx"], s["nz"]) if s["v"] else (-s["nz"], s["nx"])) * s["w"] / 2,)]
+    signs = shapely.STRtree(lines)
+    props = np.concatenate([np.reshape(v, (-1, 3))[:, :2] for v in world["props"].values()])
+    standing = shapely.STRtree(shapely.points(props))
+    for n, (site, frame) in enumerate(zip(sites, frames)):
+        front = frame.rect(-width / 2 + 0.1, width / 2 - 0.1, -0.1, 1.2)
+        near = [world["signs"][i] for i in signs.query(front, predicate="intersects")]
+        own = [s for s in near if s["t"] == site["name"] and s["y"] == stores.SIGN_Y and s["w"] == width
+               and math.dist((s["x"], s["z"]), frame.point(0.0, 0.18)) < 0.05]
+        low = [s for s in near if s not in own and s["y"] - s["h"] / 2 < stores.SIGN_Y + stores.SIGN_HEIGHT / 2]
+        if len(own) != 1:
+            unsigned.append(n)
+        if low or len(standing.query(frame.rect(-width / 2, width / 2, -depth, 1.5), predicate="intersects")):
+            covered.append(n)
+    check(not unsigned, f"every store has its name over the door {unsigned[:5]}")
+    check(not covered, f"no sign or prop is in front of a store {covered[:5]}")
+
+    # the building is left open over the shopfront, and is there above it
+    open_rays, shut_rays = [], []
+    for frame in frames:
+        dx, dz = (round(float(v), 4) for v in -frame.n)
+        for x in (-width / 2 + 0.2, -2.0, 0.0, middle, width / 2 - 0.2):
+            for y, out in ((0.3, open_rays), (1.6, open_rays), (stores.FRONT_HEIGHT - 0.1, open_rays),
+                           (stores.FRONT_HEIGHT + 0.2, shut_rays)):
+                px, pz = (round(float(v), 3) for v in frame.point(x, 0.6))
+                out.append([px, y, pz, dx, dz, 1.2])
+    rays = WORK / "rays.json"
+    rays.write_text(json.dumps(open_rays + shut_rays))
+    hit = json.loads(subprocess.run(["bun", str(ROOT / "tools" / "inspect.mjs"), str(OUT / "city.glb"), str(rays)],
+                                    check=True, capture_output=True, text=True).stdout)
+    through, solid = sum(hit[:len(open_rays)]), sum(hit[len(open_rays):])
+    check(through == 0 and solid == len(shut_rays),
+          f"city.glb is open over the shopfronts: {through} of {len(open_rays)} rays through them meet a building, "
+          f"{solid} of {len(shut_rays)} above them do")
+
+    size = (OUT / "store.glb").stat().st_size
+    check(size <= MAX_STORE_BYTES, f"store.glb is {size / 1e3:.0f} KB")
+    info = inspect("store.glb")
+    check("EXT_meshopt_compression" in info["extensionsRequired"], "store.glb is meshopt-compressed")
+    nodes = {n["name"]: n for n in info["nodes"]}
+    check(sorted(nodes) == STORE_NODES, f"store.glb has nodes {sorted(nodes)}")
+    if sorted(nodes) != STORE_NODES:
+        return
+    prims = [p for n in info["nodes"] for p in n["primitives"]]
+    used = sorted({p["material"] for p in prims})
+    check(all(m in ("paint", "glass") or m.startswith("glow_") for m in used)
+          and all("COLOR_0" in p["attributes"] for p in prims), f"store.glb is vertex-coloured, with materials {used}")
+    triangles = {name: int(sum(p["triangles"] for p in n["primitives"])) for name, n in nodes.items()}
+    full = sum(t for name, t in triangles.items() if name != "store_far")
+    check(full <= MAX_STORE_TRIANGLES and triangles["store_far"] <= MAX_STORE_FAR_TRIANGLES,
+          f"a store is {full} triangles, {triangles['store_far']} from afar")
+
+    def bounds(name: str) -> tuple[np.ndarray, np.ndarray]:
+        attributes = [p["attributes"]["POSITION"] for p in nodes[name]["primitives"]]
+        return np.min([a["min"] for a in attributes], axis=0), np.max([a["max"] for a in attributes], axis=0)
+
+    outside = [name for name in STORE_NODES if (bounds(name)[0] < (-width / 2 - 0.02, 0.0, -depth - 0.01)).any()
+               or (bounds(name)[1] > (width / 2 + 0.02, stores.FRONT_HEIGHT + 0.03, 0.01)).any()]
+    check(not outside, f"the shop stays inside its room and shopfront {outside}")
+    leaves = [(bounds(f"store_door_{side}"), a, b) for side, a, b in (("l", left, middle), ("r", middle, right))]
+    check(all(a - 0.01 <= low[0] and high[0] <= b + 0.01 and high[0] - low[0] > (b - a) - 0.05 and high[1] > 2.0
+              for (low, high), a, b in leaves), "the door's leaves close its two halves")
+    low, high = bounds("store_clerk")
+    x0, x1, z0, z1, _ = stores.FITTINGS["counter"]
+    feet = nodes["store_clerk"]["translation"]
+    check(x0 < low[0] and high[0] < x1 and z0 < low[2] and high[2] < z1 and abs(feet[1] - stores.FLOOR) < 0.01
+          and 1.5 < high[1] - low[1] < 1.9, f"the clerk stands behind the counter, origin at the feet {feet}")
+
+
 def main() -> None:
-    for part in (check_city, check_relief, check_models, check_images, check_world, check_traffic, check_pavements):
+    for part in (check_city, check_relief, check_models, check_images, check_world, check_traffic, check_pavements,
+                 check_stores):
         print(part.__name__)
         part()
     sizes = {p.name: p.stat().st_size for p in sorted(OUT.iterdir()) if not p.name.startswith(".")}

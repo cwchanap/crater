@@ -46,6 +46,8 @@ run on `public/world` if you have fetched it and on a small generated world othe
 | First / third person| V                                    | View                           |
 | Day / night         | N                                    | Day / Night                    |
 | Places (fast travel)| M, Esc to close                      | Places, or tap the minimap     |
+| Shop (in a store)   | E at a shelf, till or ATM            | Tap the prompt                 |
+| Bag                 | B, or click the purse                | Tap the purse (in a store)     |
 
 ## Assets (DVC)
 
@@ -73,7 +75,7 @@ settings and stays out of git.
 The files in `public/world/` are generated; their format is the contract in [docs/design.md](docs/design.md).
 
     PYTHON=/path/to/python tools/build.sh
-    python tools/build_world.py models   # only the street props and people, in a second
+    python tools/build_world.py models   # only the street props, the people and the store, in seconds
 
 This needs Python 3.13 with `tools/requirements.txt` (which includes Blender as the `bpy` module) and Bun.
 Source data that `dvc pull` did not bring is downloaded into `data/`.
@@ -81,6 +83,7 @@ Source data that `dvc pull` did not bring is downloaded into `data/`.
 ## Layout
 
 - `src/` the game, one module per concern. `main.ts` wires them together.
+- `docs/` how the parts fit: `design.md`, the station (`station.md`) and the walk-in convenience stores (`stores.md`).
 - `tools/` the data and Blender pipeline.
 - `test/` unit tests.
 - `e2e/` end-to-end tests and the generated world they fall back on.

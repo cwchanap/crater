@@ -13,6 +13,7 @@ from common import APARTMENT, GLASS, HOUSE, LIT, OFFICE, PLAIN, ROOF, SHOP, rng
 from landmarks import snap, uv1
 from meshes import Mesh, linear
 from shinjuku import BAR_ALLEYS, HOT, NIGHTLIFE
+from stores import SIGN_HEIGHT, SIGN_Y
 from streets import DECK_TOP, DECK_UNDER
 
 THIN = 0.12
@@ -111,6 +112,15 @@ def _sign_plan(sign: dict):
     return shapely.LineString(ends).buffer(half, cap_style="flat")
 
 
+def _shopfront(ends: list):
+    """The ground before an opening of a convenience store, `ends` from left to right seen from outside."""
+    p, q = np.asarray(ends)
+    u = (q - p) / np.linalg.norm(q - p)
+    n = np.array((-u[1], u[0]))
+    return shapely.Polygon([p - u * 0.05 - n * 0.2, q + u * 0.05 - n * 0.2, q + u * 0.05 + n * 0.7,
+                            p - u * 0.05 + n * 0.7])
+
+
 class Town:
     """What relief has to keep clear of, and where people walk."""
 
@@ -123,6 +133,9 @@ class Town:
         poles = [(shapely.Point(x, z).buffer(0.15), 0.0, 6.5) for x, z, _ in props["lamp"]]
         poles += [(shapely.Point(x, z).buffer(0.2 * scale), 0.0, 4.0 * scale) for x, z, scale in props["tree"]]
         self.poles = _Layer(poles)
+        # a convenience store's front and name stay bare, canopies included
+        self.shops = _Layer([(_shopfront(ends), 0.0, SIGN_Y + SIGN_HEIGHT / 2 + 0.6)
+                             for r in city["buildings"] for ends in r["open"]])
         lines = world["walks"] + [s["points"] for s in world["streets"]]
         self.walks = shapely.STRtree([shapely.LineString(np.reshape(w, (-1, 2))) for w in lines])
         self.alleys = shapely.union_all(BAR_ALLEYS)
@@ -144,6 +157,7 @@ class Town:
         # the deeper the relief, the more of a sign it hides from a viewer off to the side
         blocked += self.signs.spans(wall, 0.0, out + 0.01, y0, y1, max(0.08, out))
         blocked += self.poles.spans(wall, 0.0, out + 0.01, y0, y1, 0.05)
+        blocked += self.shops.spans(wall, 0.0, out + 0.01, y0, y1, 0.0)
         free, s = [], 0.0
         for lo, hi in sorted(blocked):
             if lo > s:
@@ -226,7 +240,8 @@ def _mitre(town: Town, before: Wall, after: Wall, y0: float, y1: float, out: flo
     way = (before.n + after.n) / (1 + d)
     corner = after.a
     wedge = shapely.Polygon([corner, corner + before.n * out, corner + way * out, corner + after.n * out])
-    taken = wedge.area > 1e-4 and any(layer.touches(wedge, y0, y1) for layer in (town.signs, town.solids, town.poles))
+    layers = (town.signs, town.solids, town.poles, town.shops)
+    taken = wedge.area > 1e-4 and any(layer.touches(wedge, y0, y1) for layer in layers)
     return None if taken else way
 
 

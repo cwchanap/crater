@@ -1,7 +1,10 @@
+import { Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
+import { CameraRig } from '../src/camera';
 import { Places, wallWorld, type Spot } from '../src/places';
 import { bounds, DEEP_FLOOR, HALL_FLOOR, parapet, station, street } from './station.fixture';
-import { CollisionWorld } from '../src/collision';
+import { CollisionWorld, CoverMask } from '../src/collision';
+import { StoreRooms } from '../src/storeRooms';
 
 const R = 0.35;
 const [STAIR, HALL, DEEP] = [0, 1, 2];
@@ -264,5 +267,88 @@ describe('what the camera is given below ground', () => {
     expect(around.floor(0, 0)).toBe(0);
     expect(around.cap).toBe(Infinity);
     expect(around.pivot).toBe(1.6);
+  });
+});
+
+describe('in and before a store', () => {
+  const box = (x0: number, x1: number, z0: number, z1: number): number[] => [8, x0, z0, x1, z0, x1, z1, x0, z1];
+  /** A store facing +z, cut out of its building: side and back walls, and the front beside the door. */
+  const walls = [box(-4.2, -4, -8, 0), box(4, 4.2, -8, 0), box(-4.2, 4.2, -8.2, -8), box(-4, 1, -0.14, 0), box(2.6, 4, -0.14, 0)];
+  const rooms = new StoreRooms({ size: [8, 8, 2.9], door: [1, 2.6], spots: [], sites: [{ name: 'shop', x: 0, z: 0, yaw: 0 }] });
+  const around = { sheets: [], holes: [], walks: [], signs: [], areas: [] };
+  const shopping = new Places(new CollisionWorld(walls, bounds), around, new CoverMask(), rooms);
+  const at = (x: number, z: number) => shopping.surroundings(null, { x, z }, 0);
+  const TOP = 2.9 - 0.4;
+
+  it('gives the camera what it has indoors, under the ceiling wherever it stands', () => {
+    const inside = at(0, -6);
+    expect(inside.reach).toBe(3.6);
+    // near the front it trails less far, so that it is inside before a step to the side puts the wall in its way
+    expect(at(0, -3).reach).toBeCloseTo(2.55);
+    expect(at(0, -0.5).reach).toBe(2);
+    expect(inside.pivot).toBe(1.45);
+    expect(inside.shoulder).toBe(0);
+    expect(inside.cap).toBeCloseTo(TOP);
+    expect(inside.ceiling(0, -2)).toBeCloseTo(TOP);
+  });
+
+  it('leaves the street as it is, but for a camera over a room and on the doorstep', () => {
+    const far = at(20, 20);
+    expect([far.reach, far.pivot, far.shoulder, far.cap]).toEqual([18, 1.6, 0.55, Infinity]);
+    expect(far.ceiling(20, 20)).toBe(Infinity);
+    expect(far.ceiling(0, -2)).toBeCloseTo(TOP);
+    // the view comes down as the door gets near, without a jump
+    let last = at(1.8, 2.19).cap;
+    expect(last).toBeGreaterThan(20);
+    for (let z = 2.14; z > 0; z -= 0.05) {
+      const { cap, reach } = at(1.8, z);
+      expect(cap).toBeLessThan(last);
+      expect(reach).toBe(18);
+      last = cap;
+    }
+    expect(at(1.8, 0.001).cap).toBeCloseTo(TOP, 2);
+  });
+
+  it('does not jump as the player steps aside from the way in', () => {
+    const rig = new CameraRig();
+    const player = new Vector3(1.8, 0, 7);
+    const step = (): void => rig.update(1 / 60, player, 0, shopping.surroundings(null, player, 0));
+    for (let i = 0; i < 200; i++) step();
+    let last = rig.camera.position.clone();
+    for (const [x, z] of [
+      [1.8, -3],
+      [3.4, -3],
+      [-1, -3],
+    ]) {
+      while (Math.hypot(x - player.x, z - player.z) > 0.05) {
+        const way = new Vector3(x - player.x, 0, z - player.z);
+        player.add(way.clampLength(0, 3.5 / 60));
+        step();
+        // at most a hop, though the view is still coming in: trailing its full length it would be thrown 1.9 m
+        expect(rig.camera.position.distanceTo(last)).toBeLessThan(0.7);
+        last = rig.camera.position.clone();
+      }
+    }
+  });
+
+  // through the middle of the door and along either side of it, where the wall is right beside the view
+  const ways = [1.8, 1.36, 2.24].flatMap((x) => [-0.06, -0.35, -0.65].map((pitch) => ({ x, pitch })));
+  it.each(ways)('walks in and out at x $x with the camera gliding, at a pitch of $pitch', ({ x, pitch }) => {
+    const rig = new CameraRig();
+    rig.pitch = pitch;
+    const player = new Vector3(x, 0, 7);
+    const step = (): void => rig.update(1 / 60, player, 0, shopping.surroundings(null, player, 0));
+    for (let i = 0; i < 200; i++) step();
+    for (const to of [-5, 7]) {
+      let last = rig.camera.position.clone();
+      while (Math.abs(player.z - to) > 0.05) {
+        player.z += (Math.sign(to - player.z) * 3.5) / 60;
+        step();
+        const camera = rig.camera.position;
+        expect(camera.distanceTo(last)).toBeLessThan(0.35);
+        if (rooms.at(camera.x, camera.z) !== null) expect(camera.y).toBeLessThanOrEqual(TOP + 1e-6);
+        last = camera.clone();
+      }
+    }
   });
 });

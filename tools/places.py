@@ -84,7 +84,7 @@ def facades(solids: list[dict], ground, street_lines: list) -> list[dict]:
                 continue
             u = (b - a) / length
             edges.append({"a": a, "u": u, "n": np.array((-u[1], u[0])), "len": length, "top": solid["y1"],
-                          "foot": solid["geom"], "building": solid["key"].split("/")[0]})
+                          "foot": solid["geom"], "key": solid["key"], "building": solid["key"].split("/")[0]})
     mids = np.array([e["a"] + e["u"] * e["len"] / 2 for e in edges])
     normals = np.array([e["n"] for e in edges])
     shapely.prepare(ground)
@@ -281,10 +281,12 @@ def station_board(edges: list[dict]) -> dict:
     return {"t": STATION_BOARD["text"], **_record(centre, 9.0, edge["n"], min(14.0, edge["len"] - 1), 2.2, 0), "c": 7}
 
 
-def build_signs(edges: list[dict], solids: list[tuple], fixed: list[dict]) -> tuple[list[dict], int, int]:
+def build_signs(edges: list[dict], solids: list[tuple], fixed: list[dict],
+                signed: set = frozenset()) -> tuple[list[dict], int, int]:
     """The `fixed` signs, the stacks, then shop signs in priority order until the cap; deterministic for the same data.
 
-    `solids` are (polygon, bottom, top). Also returns (buildings with a stack, buildings facing a sign street).
+    `solids` are (polygon, bottom, top) and `signed` the ids of places that have their sign among the fixed ones.
+    Also returns (buildings with a stack, buildings facing a sign street).
     """
     walls = [shapely.LineString([e["a"], e["a"] + e["u"] * e["len"]]) for e in edges]
     tree = shapely.STRtree(walls)
@@ -294,7 +296,7 @@ def build_signs(edges: list[dict], solids: list[tuple], fixed: list[dict]) -> tu
         centre, n = np.array((s["x"], s["z"])), np.array((s["nx"], s["nz"]))
         side = np.array((-n[1], n[0])) * s["w"] / 2
         board.add(shapely.LineString([centre - side, centre + side]).buffer(0.6), s["y"] - s["h"] / 2, s["y"] + s["h"] / 2)
-    places = _candidates()
+    places = [c for c in _candidates() if c[1] not in signed]
     stacks, stacked, facing = _stacks(edges, places, solid, board, seen)
     signs += stacks
     for _, key, text, point, weight in places:

@@ -1,6 +1,8 @@
-"""Blender (bpy) step: data/work/city.json -> data/work/city.glb (uncompressed), props.glb and character.glb."""
+"""Blender (bpy) step: data/work/city.json -> data/work/city.glb (uncompressed), props.glb, character.glb and
+store.glb."""
 import json
 import os
+import subprocess
 import sys
 import time
 
@@ -9,7 +11,7 @@ import shapely
 
 import landmarks
 import relief
-from area import BOUNDS, CHUNK, OUT, WORK
+from area import BOUNDS, CHUNK, OUT, ROOT, WORK
 from common import PLAIN, ROOF, rng
 from landmarks import snap, uv1
 from meshes import Mesh, export_glb, linear, material, reset_scene
@@ -17,6 +19,8 @@ from models import build_street_props
 from people import build_character, build_pedestrians
 from shinjuku import CROWNED, MASTED
 from shrine import shrine
+from store import build_store
+from stores import FRONT_HEIGHT
 from streets import DECK_TOP, DECK_UNDER
 from vehicles import build_vehicles
 
@@ -33,11 +37,46 @@ def chunk_of(x: float, z: float) -> tuple[int, int]:
     return int((x - BOUNDS[0]) // CHUNK), int((z - BOUNDS[1]) // CHUNK)
 
 
-def facade_walls(mesh: Mesh, ring: list, y0: float, y1: float, tint, facade) -> None:
-    """Walls of one ring. U runs along the wall in metres."""
+def openings_on(a, b, openings: list) -> list[tuple[float, float]]:
+    """(from, to) in metres along the edge a-b of the openings that lie on it, in order."""
+    edge = np.subtract(b, a)
+    length = np.linalg.norm(edge)
+    u = edge / max(length, 1e-6)
+    out = []
+    for ends in openings:
+        s0, s1 = (float((np.subtract(p, a)) @ u) for p in ends)
+        off = max(abs(float(u[0] * (p[1] - a[1]) - u[1] * (p[0] - a[0]))) for p in ends)
+        if off < 0.03 and 0 < s0 < s1 < length:
+            out.append((s0, s1))
+    return sorted(out)
+
+
+def facade_walls(mesh: Mesh, ring: list, y0: float, y1: float, tint, facade, openings: list) -> int:
+    """Walls of one ring. U runs along the wall in metres. Returns how many shopfronts were left open in them."""
+    found = 0
     for a, b, u0, u1 in relief.wall_runs(ring):
-        mesh.face([(a[0], y0, a[1]), (b[0], y0, b[1]), (b[0], y1, b[1]), (a[0], y1, a[1])], tint,
-                  [(u0, y0), (u1, y0), (u1, y1), (u0, y1)], [facade] * 4)
+        holes = openings_on(a, b, openings)
+        found += len(holes)
+        length = max(float(np.linalg.norm(np.subtract(b, a))), 1e-6)
+
+        def quad(s0: float, s1: float, low: float, high: float) -> None:
+            (p, v0), (q, v1) = ((np.asarray(a) + np.subtract(b, a) * s / length, u0 + (u1 - u0) * s / length)
+                                for s in (s0, s1))
+            mesh.face([(p[0], low, p[1]), (q[0], low, q[1]), (q[0], high, q[1]), (p[0], high, p[1])], tint,
+                      [(v0, low), (v1, low), (v1, high), (v0, high)], [facade] * 4)
+
+        if not holes:
+            quad(0.0, length, y0, y1)
+            continue
+        # every piece is split at the height of the openings, so that neighbouring ones share their corners
+        start = 0.0
+        for s0, s1 in [*holes, (length, length)]:
+            quad(start, s0, y0, FRONT_HEIGHT)
+            quad(start, s0, FRONT_HEIGHT, y1)
+            if s1 > s0:
+                quad(s0, s1, FRONT_HEIGHT, y1)
+            start = s1
+    return found
 
 
 def building(mesh: Mesh, rec: dict, town: relief.Town) -> None:
@@ -50,10 +89,12 @@ def building(mesh: Mesh, rec: dict, town: relief.Town) -> None:
     facade = uv1(rec["s"], key, rec["f"])
     top = uv1(ROOF, key, rec["f"])
     roof_tint = linear(g.choice(ROOFS))
+    wall_top = snap(y1 + PARAPET_HEIGHT) if inner else y1
+    found = sum(facade_walls(mesh, ring, y0, wall_top, tint, facade, rec["open"]) for ring in rings)
+    if found != len(rec["open"]):
+        raise ValueError(f"{key}: {len(rec['open'])} shopfronts to leave open, {found} found in the walls")
     if inner:
-        rim = snap(y1 + PARAPET_HEIGHT)
-        for ring in rings:
-            facade_walls(mesh, ring, y0, rim, tint, facade)
+        rim = wall_top
         coping = linear([min(c * 1.08, 255) for c in rec["t"]])
         for outer_ring, inner_ring in zip(rings, inner):
             # parapet top: the band between the two rings; the inner face looks back over the roof
@@ -63,9 +104,6 @@ def building(mesh: Mesh, rec: dict, town: relief.Town) -> None:
             back = inner_ring[::-1]
             for i, p in enumerate(back):
                 mesh.wall(p, back[(i + 1) % len(back)], y1, rim, roof_tint, 0.0, top)
-    else:
-        for ring in rings:
-            facade_walls(mesh, ring, y0, y1, tint, facade)
     mesh.flat(inner or rings, y1, roof_tint, top)
     if y0 > 0:
         mesh.flat(rings, y0, linear((96, 94, 90)), uv1(PLAIN, key, 4.0), down=True)
@@ -230,11 +268,14 @@ def build_props(path) -> None:
 
 
 def build_models() -> None:
-    """props.glb and character.glb: quick to rebuild on their own with `build_world.py models`."""
+    """props.glb, character.glb and store.glb: quick to rebuild on their own with `build_world.py models`."""
     OUT.mkdir(parents=True, exist_ok=True)
     for name, build in (("props", build_props), ("character", build_character)):
         build(WORK / f"{name}.glb")
         os.replace(WORK / f"{name}.glb", OUT / f"{name}.glb")
+    build_store(WORK / "store.glb")
+    subprocess.run(["bun", str(ROOT / "tools" / "compress.mjs"), str(WORK / "store.glb"), str(OUT / "store.glb")],
+                   check=True)
 
 
 def main() -> None:
@@ -250,7 +291,7 @@ def main() -> None:
     export_glb(WORK / "city.glb")
     log("city exported")
     build_models()
-    log("props and character")
+    log("props, character and store")
 
 
 if __name__ == "__main__":
