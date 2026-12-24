@@ -7,7 +7,7 @@ import { createSharedUniforms } from '../src/shading';
 import { Sky } from '../src/sky';
 import { LAMPS } from '../src/station';
 import { Underground } from '../src/underground';
-import type { World } from '../src/world';
+import type { StationSign, World } from '../src/world';
 import { fakeCanvas } from './canvas.fixture';
 import { HALL_FLOOR } from './station.fixture';
 import { fixtureWorld } from './world.fixture';
@@ -40,12 +40,14 @@ function every<T extends Object3D>(root: Object3D, type: new (...args: never[]) 
 
 describe('the station in the game', () => {
   it('puts the halls, their signs and people inside, and the parapets in the street', () => {
-    const { station } = underground();
+    const sign: StationSign = { ja: '駅', en: 'Station', x: 0, y: 3, z: Z, nx: -1, nz: 0, w: 2, h: 0.5, style: 'entrance' };
+    const { station } = underground({ ...world, station: { ...world.station, signs: [...world.station.signs, sign] } });
     const inside = every(station.inside, Mesh);
     expect(inside.some((m) => m instanceof InstancedMesh)).toBe(true);
     // floor, ceiling, wall, paving and the one exit sign, besides the crowd and its shadows
     expect(inside.filter((m) => !(m instanceof InstancedMesh))).toHaveLength(5);
-    expect(every(station.street, Mesh)).toHaveLength(1);
+    // the parapets and the entrance sign
+    expect(every(station.street, Mesh)).toHaveLength(2);
   });
 
   it('is drawn from below or near a stairwell, and the city from the street or near one', () => {

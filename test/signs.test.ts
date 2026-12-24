@@ -173,6 +173,8 @@ describe('putting up shop signs', () => {
     expect([atlas.format, atlas.image.width, atlas.anisotropy, atlas.generateMipmaps]).toEqual([RedFormat, 256, 2, true]);
     const mask = atlas.image.data!;
     expect([mask.length, mask[1], mask[300]]).toEqual([256 * 256, 1, 300 % 251]);
+    // marked for upload
+    expect(atlas.version).toBeGreaterThan(0);
   });
 
   it('turns latin words on their side in upright signs only', () => {

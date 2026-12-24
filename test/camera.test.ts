@@ -2,6 +2,7 @@ import { Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { CameraRig, type Surroundings } from '../src/camera';
 import { CollisionWorld, CoverMask } from '../src/collision';
+import { clamp } from '../src/math';
 import { Places } from '../src/places';
 import { station, street as stairStreet } from './station.fixture';
 
@@ -26,7 +27,7 @@ describe('camera beside a wall', () => {
     expect(rig.camera.position.y).toBeCloseTo(3.1, 2);
     rig.snap();
     look(rig, new Vector3(-5, 0, 0));
-    expect(rig.camera.position.y).toBeCloseTo(1.6 + 5.5 * Math.sin(0.65), 2);
+    expect(rig.camera.position.y).toBeCloseTo(1.6 + rig.distance * Math.sin(0.65), 2);
   });
 
   it('eases in and out as the player walks up to the wall and away again', () => {
@@ -42,13 +43,13 @@ describe('camera beside a wall', () => {
       for (let frame = 0; frame < 200; frame++) {
         player.x = Math.max(-5, Math.min(-0.65, player.x + towards * 3.5 * dt));
         const now = reach();
-        expect(Math.abs(now - last)).toBeLessThan(0.15);
+        expect(Math.abs(now - last)).toBeLessThan(rig.distance * 0.03);
         closest = Math.min(closest, now);
         last = now;
       }
     }
     expect(closest).toBeLessThan(2.8);
-    expect(last).toBeGreaterThan(5.3);
+    expect(last).toBeGreaterThan(rig.distance - 0.2);
   });
 
   it('is not pulled in by a pillar', () => {
@@ -97,7 +98,7 @@ describe('camera at the head of a stair', () => {
     // out of the mouth of the stair there is room
     rig.yaw = -Math.PI / 2;
     for (let frame = 0; frame < 180; frame++) rig.update(dt, player, 0, around);
-    expect(player.x - rig.camera.position.x).toBeGreaterThan(4);
+    expect(player.x - rig.camera.position.x).toBeGreaterThan(rig.distance - 1.5);
   });
 });
 
@@ -119,6 +120,9 @@ describe('the camera in the hands of the player', () => {
     return rig.camera.position;
   };
 
+  /** How far to the side the camera stands, less the further back it is. */
+  const aside = (rig: CameraRig): number => openAir.shoulder * clamp((11 - rig.distance) / 7, 0, 1);
+
   it('turns with the look, but never over the top or under the feet', () => {
     const rig = new CameraRig();
     rig.look(0.5, 10);
@@ -129,8 +133,9 @@ describe('the camera in the hands of the player', () => {
 
   it('zooms by a share of the distance per step, within its limits', () => {
     const rig = new CameraRig();
+    const before = rig.distance;
     rig.zoom(1);
-    expect(rig.distance).toBeCloseTo(5.5 * Math.exp(0.12));
+    expect(rig.distance).toBeCloseTo(before * Math.exp(0.12));
     rig.zoom(100);
     expect(rig.distance).toBe(18);
     rig.zoom(-100);
@@ -153,8 +158,8 @@ describe('the camera in the hands of the player', () => {
   it('stands behind the player, over their right shoulder when close', () => {
     const rig = new CameraRig();
     const near = settled(rig).clone();
-    expect(near.z).toBeGreaterThan(5);
-    expect(near.x).toBeCloseTo((0.55 * 5.5) / 7);
+    expect(near.z).toBeGreaterThan(rig.distance - 0.5);
+    expect(near.x).toBeCloseTo(aside(rig));
     expect(rig.hidesPlayer).toBe(false);
     rig.distance = 12;
     expect(settled(rig).x).toBeCloseTo(0);
@@ -201,6 +206,6 @@ describe('the camera in the hands of the player', () => {
     // flatter than the look, aimed at the player
     expect(rig.camera.rotation.x).toBeGreaterThan(-0.6);
     expect(rig.camera.rotation.x).toBeLessThan(0);
-    expect(rig.camera.rotation.x).toBeCloseTo(-Math.atan2(at.y - 1.6, Math.hypot(at.x - (0.55 * 5.5) / 7, at.z)));
+    expect(rig.camera.rotation.x).toBeCloseTo(-Math.atan2(at.y - 1.6, Math.hypot(at.x - aside(rig), at.z)));
   });
 });

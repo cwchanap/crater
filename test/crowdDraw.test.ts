@@ -66,7 +66,11 @@ describe('drawing the pedestrians', () => {
 
   it('draws each where they walk, at their size and facing their way, on a shadow', () => {
     const { crowd: c, variants, blobs } = crowd(12);
+    const sent = (): number[] => [...variants, blobs].map((m) => m.instanceMatrix.version);
+    const before = sent();
     c.update(1 / 60, view, player, false);
+    // where they have got to is sent to the GPU
+    sent().forEach((version, i) => expect(version).toBeGreaterThan(before[i]));
     const present = c.walkers.list.flatMap((w, i) => (w.walk ? [{ w, i }] : []));
     expect(present.length).toBeGreaterThan(8);
     for (const { w, i } of present) {
@@ -100,14 +104,20 @@ describe('drawing the pedestrians', () => {
     c.update(1 / 60, view, player, false);
     const rgb = (mesh: InstancedMesh, name: string, i: number): number[] =>
       Array.from(mesh.geometry.getAttribute(name).array.slice(i * 3, i * 3 + 3));
+    const gait = (i: number): number[] => rgb(variants[i % 2], 'aGait', Math.floor(i / 2));
+    const stride = c.walkers.list.map((_, i) => gait(i)[0]);
     c.walkers.list.forEach((w, i) => {
       if (!w.walk) return;
       const [mesh, slot] = [variants[i % 2], Math.floor(i / 2)];
       expect(new Color(...rgb(mesh, 'aCloth', slot)).getHex()).toBeGreaterThan(0);
       if (i % 2 === 0) expect(rgb(mesh, 'aTrousers', slot)).toEqual(rgb(mesh, 'aCloth', slot));
       // how far through their stride, how hard they swing, and how much of them is seen
-      expect(rgb(mesh, 'aGait', slot)[2]).toBeGreaterThan(0);
+      const [, swing, shown] = gait(i);
+      expect(swing).toBeGreaterThan(0);
+      expect(shown).toBeGreaterThan(0);
     });
+    c.update(1 / 60, view, player, false);
+    c.walkers.list.forEach((w, i) => void (w.walk && expect(gait(i)[0]).not.toBe(stride[i])));
   });
 
   it('draws the shadow of the player, smaller up in a hop, none in first person or where another crowd does', () => {
