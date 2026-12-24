@@ -7,6 +7,7 @@ PYTHON="${PYTHON:-python3}"
 
 mkdir -p data/raw data/work public/world
 "$PYTHON" tools/test_scatter.py
+"$PYTHON" tools/test_walks.py
 "$PYTHON" tools/fetch_overture.py
 "$PYTHON" tools/fetch_plateau.py
 "$PYTHON" tools/fetch_station.py

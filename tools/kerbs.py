@@ -33,7 +33,7 @@ class Area:
     """A large polygon cut into tiles, so that short lines are quick to hold against it."""
 
     def __init__(self, geom, tile: float = 50.0):
-        x0, z0, x1, z1 = geom.bounds
+        x0, z0, x1, z1 = geom.bounds if not geom.is_empty else (0.0,) * 4
         boxes = [shapely.box(x, z, x + tile, z + tile)
                  for x in np.arange(x0, x1, tile) for z in np.arange(z0, z1, tile)]
         self.parts = np.array(polygons(shapely.GeometryCollection(list(shapely.intersection(geom, boxes)))),

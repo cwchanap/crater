@@ -158,6 +158,29 @@ describe('pedestrians at a kerb', () => {
     expect([w.x, w.z, w.side, w.dx, w.dz].every(Number.isFinite)).toBe(true);
   });
 
+  it('takes leave again to go back over a crossing after giving up at the next one', () => {
+    // two crossings with a median between them: the first is open until someone is over it, the second never
+    let first = true;
+    const crossings = [0, 50, 60, -1, 0, 70, 80, -1];
+    const surface = { covers: (_: number, z: number) => (z > -10 && z < 0) || (z > 10 && z < 20) };
+    const walkers = new Walkers([walk], open, 12, undefined, { crossings, mayCross: (id) => id === 0 && first }, surface);
+    let over: Walker | undefined;
+    for (let frame = 0; frame < 120 / DT && !over; frame++) {
+      const out = walkers.list.filter((w) => w.walk && w.dir === 1 && surface.covers(w.x, w.z));
+      walkers.update(DT, looking, nobody);
+      over = out.find((w) => !surface.covers(w.x, w.z));
+    }
+    first = false;
+    let back = false;
+    for (let frame = 0; frame < 120 / DT && !back; frame++) {
+      walkers.update(DT, looking, nobody);
+      expect(surface.covers(over!.x, over!.z)).toBe(false);
+      back = over!.dir === -1 && over!.waited > 3;
+    }
+    expect(back).toBe(true);
+    expect(over!.z).toBeLessThan(2);
+  });
+
   it('holds back in the road rather than walking into a car', () => {
     // one stands across the walk, over the near half of the carriageway
     const car = (z: number): boolean => Math.abs(z + 4) < 1.5;
@@ -194,6 +217,22 @@ describe('pedestrians and the drawn road', () => {
     expect(appeared).toBeGreaterThan(400);
     // they still use the room on the other side
     expect(aside).toBeGreaterThan(100);
+  });
+
+  it('nobody appears on a strip of it narrower than their shoulders', () => {
+    const surface = { covers: (_: number, z: number) => z > 0.4 && z < 0.6 };
+    let beyond = 0;
+    const onSpawn = (index: number): void => {
+      const { x, z } = walkers.list[index];
+      if (z >= 0.6) beyond++;
+      expect(surface.covers(x, z)).toBe(false);
+    };
+    const walkers = new Walkers([[-60, 0, 60, 0]], open, 30, onSpawn, undefined, surface);
+    for (let again = 0; again < 40; again++) {
+      walkers.reset();
+      walkers.update(0, looking, { x: 90, z: 90 });
+    }
+    expect(beyond).toBeGreaterThan(20);
   });
 
   it('nobody is jostled onto it, from a narrow pavement, by the player or by each other', () => {
