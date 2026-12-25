@@ -344,6 +344,19 @@ test('turns the player and the camera behind them on mouse drag, and zooms on th
   expect(Math.hypot(aside.player.x - turned.player.x, aside.player.z - turned.player.z)).toBeGreaterThan(0.3);
   expect(aside.player.yaw).toBe(turned.player.yaw);
 
+  // unlocked, the same step turns the player to where they go; the button locks the view behind them again
+  await page.keyboard.press('KeyL');
+  await expect(page.locator('#btn-lock')).toHaveAttribute('aria-pressed', 'false');
+  await page.keyboard.down('KeyD');
+  await step(page, 0.5);
+  await page.keyboard.up('KeyD');
+  const free = await stats(page);
+  expect(turned.player.yaw - free.player.yaw).toBeGreaterThan(1.4);
+  await page.locator('#btn-lock').click();
+  await expect(page.locator('#btn-lock')).toHaveAttribute('aria-pressed', 'true');
+  await step(page, 1);
+  expect((await stats(page)).player.yaw).toBeCloseTo(turned.player.yaw, 3);
+
   await page.mouse.wheel(0, -400);
   // wheel events are delivered after the call returns
   await expect.poll(async () => (await step(page, 0.2), reach(await stats(page)))).toBeLessThan(reach(turned) - 0.5);

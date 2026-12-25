@@ -44,6 +44,8 @@ export class CameraRig {
   pitch = -0.06;
   distance = 5.5;
   firstPerson = false;
+  /** Stay behind the player, who then faces where the camera looks, rather than circle them freely. */
+  locked = true;
   /** Distance after pulling in for obstructions. */
   private reach = 5.5;
   private lift = 0;
@@ -75,6 +77,11 @@ export class CameraRig {
     // keep a usable horizontal view on tall phone screens
     this.camera.fov = aspect < 1 ? clamp(64 / Math.sqrt(aspect), 64, 80) : 60;
     this.camera.updateProjectionMatrix();
+  }
+
+  /** True when looking around turns the player too, as it always does in first person. */
+  get turnsPlayer(): boolean {
+    return this.firstPerson || this.locked;
   }
 
   /** True when the camera is so close that the character should not be drawn. */

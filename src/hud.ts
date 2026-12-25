@@ -16,8 +16,10 @@ const RIM_METRES = 1000;
 export interface Pose {
   x: number;
   z: number;
-  /** The way the camera and the character face, which is "up" on the minimap. */
+  /** Camera heading, which is "up" on the minimap. */
   heading: number;
+  /** Character heading. */
+  facing: number;
   /** The sheet of the station the player is down on, or null when up in the city. */
   below: number | null;
   /** The convenience store the player is in. */
@@ -140,7 +142,7 @@ export class Hud {
     ctx.fill();
     ctx.fillStyle = '#fff';
     ctx.fillText('N', nx, ny + 0.5);
-    drawArrow(ctx, radius, radius, 0, 1, '#ffd400');
+    drawArrow(ctx, radius, radius, pose.heading - pose.facing, 1, '#ffd400');
   }
 
   private setText(id: string, text: string): void {

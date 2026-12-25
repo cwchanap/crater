@@ -61,7 +61,7 @@ export function hinge(geometry: BufferGeometry, joint: number): (angle: number) 
 export class Player {
   readonly object = new Group();
   readonly position = new Vector3();
-  /** Direction the character faces (0 = north), which is always the camera's. */
+  /** Direction the character faces (0 = north). */
   yaw = 0;
   /** Ground speed actually achieved, which is lower than intended when pushing into a wall. */
   speed = 0;
@@ -79,6 +79,8 @@ export class Player {
   private vz = 0;
   private vy = 0;
   private phase = 0;
+  /** How far off the camera's heading the character faces, which a locked view eases away. */
+  private aside = 0;
   /** Which way the legs carry the body, off from where it faces: eased, and at most a sidestep either way. */
   private stray = 0;
   /** 1 walking forwards or sideways, -1 backwards, where the gait runs in reverse. */
@@ -143,12 +145,15 @@ export class Player {
     this.ground = places.floor(at.sheet, at.x, at.z);
     this.position.set(at.x, this.ground, at.z);
     this.yaw = yaw;
-    this.vx = this.vz = this.vy = this.speed = this.hop = 0;
+    this.vx = this.vz = this.vy = this.speed = this.hop = this.aside = 0;
     this.sync();
   }
 
-  /** `heading` is the camera yaw: the character faces that way, and input is relative to it. */
-  update(dt: number, intent: MoveIntent, heading: number, places: Places): void {
+  /**
+   * `heading` is the camera yaw that input is relative to. `locked` keeps the character facing that way, stepping
+   * sideways and backwards; otherwise they turn to where they go.
+   */
+  update(dt: number, intent: MoveIntent, heading: number, locked: boolean, places: Places): void {
     const [fx, fz] = forwardFromYaw(heading);
     const [rx, rz] = rightFromYaw(heading);
     let dx = fx * intent.y + rx * intent.x;
@@ -181,13 +186,23 @@ export class Player {
     }
     this.position.y = this.ground + this.hop;
 
-    this.yaw = heading;
     let stray = 0;
-    if (length > 0.01) {
-      stray = angleDelta(heading, yawFromDirection(dx, dz));
-      this.gait = Math.abs(stray) > BACKWARDS ? -1 : 1;
-      if (this.gait < 0) stray -= Math.sign(stray) * Math.PI;
+    if (locked) {
+      this.aside = damp(this.aside, 0, 12, dt);
+      this.yaw = heading + this.aside;
     }
+    if (length > 0.01) {
+      const way = yawFromDirection(dx, dz);
+      this.gait = 1;
+      if (locked) {
+        stray = angleDelta(heading, way);
+        if (Math.abs(stray) > BACKWARDS) {
+          this.gait = -1;
+          stray -= Math.sign(stray) * Math.PI;
+        }
+      } else this.yaw += angleDelta(this.yaw, way) * (1 - Math.exp(-12 * dt));
+    }
+    if (!locked) this.aside = angleDelta(heading, this.yaw);
     this.stray = damp(this.stray, stray, 10, dt);
 
     this.animate(dt);

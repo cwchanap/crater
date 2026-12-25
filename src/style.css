@@ -202,7 +202,8 @@ button {
   line-height: 1.15;
 }
 
-#tools button:first-child {
+#tools button:first-child,
+#tools button[aria-pressed='true'] {
   background: var(--exit);
 }
 

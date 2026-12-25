@@ -1,7 +1,7 @@
 /** Keyboard, mouse and touch, reduced to movement, look, zoom and a few actions. */
 import { clamp } from './math';
 
-export type Action = 'view' | 'time' | 'map' | 'use' | 'bag';
+export type Action = 'view' | 'lock' | 'time' | 'map' | 'use' | 'bag';
 
 const MOVE_KEYS: Record<string, [x: number, y: number]> = {
   KeyW: [0, 1],
@@ -13,7 +13,7 @@ const MOVE_KEYS: Record<string, [x: number, y: number]> = {
   KeyD: [1, 0],
   ArrowRight: [1, 0],
 };
-const ACTION_KEYS: Record<string, Action> = { KeyV: 'view', KeyN: 'time', KeyM: 'map', KeyE: 'use', KeyB: 'bag' };
+const ACTION_KEYS: Record<string, Action> = { KeyV: 'view', KeyL: 'lock', KeyN: 'time', KeyM: 'map', KeyE: 'use', KeyB: 'bag' };
 const STICK_RADIUS = 56;
 /** Pushing the stick past its ring runs. */
 const STICK_RUN = 1.45;

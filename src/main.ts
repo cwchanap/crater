@@ -206,6 +206,7 @@ async function boot(): Promise<CraterDebug> {
     x: player.position.x,
     z: player.position.z,
     heading: rig.yaw,
+    facing: rig.firstPerson ? rig.yaw : player.yaw,
     below: player.ground < -1.5 ? player.sheet : null,
     store: stores.inside,
   });
@@ -299,6 +300,9 @@ async function boot(): Promise<CraterDebug> {
     } else if (action === 'view') {
       rig.firstPerson = !rig.firstPerson;
       rig.snap();
+    } else if (action === 'lock') {
+      rig.locked = !rig.locked;
+      element('btn-lock').setAttribute('aria-pressed', String(rig.locked));
     } else if (action === 'time') {
       setTime(sky.time === 'night' ? 'day' : 'night');
     } else {
@@ -321,6 +325,7 @@ async function boot(): Promise<CraterDebug> {
   element('minimap-button').addEventListener('click', () => onAction('map'));
   element('btn-time').addEventListener('click', () => onAction('time'));
   element('btn-view').addEventListener('click', () => onAction('view'));
+  element('btn-lock').addEventListener('click', () => onAction('lock'));
   // the dialog hands focus back to the button that opened it, where Space would open it again
   element('places').addEventListener('close', () => canvas.focus({ preventScroll: true }));
   onPress(element('btn-jump'), () => input.jump());
@@ -338,7 +343,7 @@ async function boot(): Promise<CraterDebug> {
 
     const movement = input.movement();
     const jump = input.takeJump();
-    player.update(dt, { ...movement, jump }, rig.yaw, places);
+    player.update(dt, { ...movement, jump }, rig.yaw, rig.turnsPlayer, places);
     underground.light(dt, player.position.x, player.position.z, player.room.value);
     // the traffic runs on over the station, but the crowd up there stands still: no car should wait for it
     if (outdoors.visible) for (const w of crowd.walkers.list) if (w.walk) traffic.person(w.x, w.z);
@@ -511,6 +516,7 @@ async function boot(): Promise<CraterDebug> {
         player: { x: player.position.x, y: player.position.y, z: player.position.z, yaw: player.yaw, speed: player.speed },
         camera: new Vector3().copy(rig.camera.position).toArray(),
         firstPerson: rig.firstPerson,
+        locked: rig.locked,
         place: player.sheet === null ? 'street' : world.station.sheets[player.sheet].id,
         cars: traffic.cars.length,
         carsDrawn: vehicles.drawn,
