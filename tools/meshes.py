@@ -67,8 +67,8 @@ class Mesh:
         if self.has_colors:
             self.col.extend([color or (0.5, 0.5, 0.5)] * n)
 
-    def flat(self, rings, y: float, color=None, uv1=None, down: bool = False) -> None:
-        """Triangulated horizontal polygon from [exterior, *holes] rings of (x, z) points."""
+    def flat(self, rings, y: float, color=None, uv1=None, down: bool = False, u: float = 0.0) -> None:
+        """Triangulated horizontal polygon from [exterior, *holes] rings of (x, z) points. `u` is the uv0.x of all of it."""
         pts = np.concatenate([np.asarray(r, dtype=np.float64) for r in rings])
         ends = np.cumsum([len(r) for r in rings]).astype(np.uint32)
         tris = earcut.triangulate_float64(pts, ends).reshape(-1, 3)
@@ -81,7 +81,7 @@ class Mesh:
             if (area > 0) != down:
                 b, c = c, b
             corners = [(p[0], y, p[1]) for p in (a, b, c)]
-            self.face(corners, color, [(0.0, y)] * 3 if self.has_uvs else None, [uv1] * 3 if uv1 else None)
+            self.face(corners, color, [(u, y)] * 3 if self.has_uvs else None, [uv1] * 3 if uv1 else None)
 
     def wall(self, p0, p1, y0: float, y1: float, color=None, u0: float = 0.0, uv1=None) -> float:
         """Vertical quad from p0 to p1 facing outwards of a ring that is counter-clockwise from above.
