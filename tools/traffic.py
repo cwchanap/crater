@@ -68,6 +68,18 @@ def _scramble_groups(start: float) -> list:
             _group(start, half + scramble.GREEN + AMBER, scramble.CYCLE)]
 
 
+def _one_direction(lit: tuple, lanes: list[dict], groups: list, junctions: list) -> tuple:
+    """`lit`, a scramble's (first, second, walking group, direction of the first), with None for a direction that no
+    car waits in. The other one then has the time of both, and its lights count for the whole junction."""
+    *both, walking, axis = lit
+    used = {lane.get("group") for lane in lanes} & set(both)
+    if len(used) == 1:
+        (only,) = used
+        groups[only] = _group(groups[both[0]][0], 2 * scramble.GREEN + AMBER + ALL_RED, scramble.CYCLE)
+        next(j for j in junctions if j.groups == tuple(both)).groups = (only, only)
+    return (*(g if g in used else None for g in both), walking, axis)
+
+
 def _lights(cluster, moves, where, signals, held, alone, found) -> tuple[list[Junction], list, dict, list]:
     """The junctions, the light groups, way -> [(stop line, clear, group)] for the crossings in mid block, and per
     scramble of `found` its (first, second, walking group, direction of the first).
@@ -221,7 +233,7 @@ class Network:
     roads: list = field(default_factory=list)       # carriageways with their junctions, for the crossings
     junctions: list = field(default_factory=list)
     zones: list = field(default_factory=list)       # (ground, group) of the crossings in mid block and at scrambles
-    scrambles: list = field(default_factory=list)   # (Scramble, (first, second, walking group, direction of first))
+    scrambles: list = field(default_factory=list)   # (Scramble, what _one_direction returns)
     dropped: list = field(default_factory=list)     # (name, class, metres) of one-way road length cars cannot use
 
     def pruned(self) -> list:
@@ -286,10 +298,7 @@ def build(roads: list[Road], road, scrambles: list) -> Network:
             lanes[-1]["group"] = junction.group(waiting)
             if i == 0:
                 stop_line(way, way.length - way.end, lanes[-1]["group"])
-    for _, (first_group, second_group, _, _) in network.scrambles:
-        if not any(lane.get("group") == second_group for lane in lanes):  # only one direction has cars
-            start = groups[first_group][0]
-            groups[first_group] = _group(start, 2 * scramble.GREEN + AMBER + ALL_RED, scramble.CYCLE)
+    network.scrambles = [(s, _one_direction(lit, lanes, groups, junctions)) for s, lit in network.scrambles]
     for way, spans in crossings.items():
         for stop, clear, group in spans:
             ground = substring(shapely.LineString(way.pts), stop, clear).buffer(way.half_end + 1.0, cap_style="flat")

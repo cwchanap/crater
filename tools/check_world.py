@@ -390,9 +390,11 @@ def scrambles() -> list:
     return scramble.scrambles(road_area(vehicle_roads()))
 
 
-def check_scrambles(traffic: dict, walks: list, spans: list) -> set[int]:
+def check_scrambles(world: dict, spans: list) -> set[int]:
     """At a scramble all cars stand while people cross every way. Returns the light groups of the people there."""
+    traffic, walks = world["traffic"], world["walks"]
     groups, walking = traffic["groups"], set()
+    poles = shapely.points(np.reshape(world["props"]["signal"], (-1, 3))[:, :2])
     for number, found in enumerate(scrambles()):
         over = [(line, g) for w, a, b, g in spans for line in (shapely.LineString(np.reshape(walks[w], (-1, 2))),)
                 if found.ground.intersection(substring(line, a, b)).length > 2]
@@ -421,6 +423,10 @@ def check_scrambles(traffic: dict, walks: list, spans: list) -> set[int]:
                   f"{people.sum() / 10:.0f} s")
             idle = ~people & ~np.any([moving(groups[g]) for g in set(stopped)], axis=0)
             check(idle.sum() / 10 < 10, f"scramble {number}: nobody may go for {idle.sum() / 10:.0f} s of its cycle")
+        # a pole for a direction without cars would go green against those that do come
+        shown = {g for g, p in zip(traffic["signals"], poles) if g >= 0 and groups[g][2] == scramble.CYCLE
+                 and found.zone.distance(p) < 40.0}
+        check(shown == set(stopped), f"scramble {number}: its poles show the lights that lanes wait at {sorted(shown)}")
         walking |= obeyed
     return walking
 
@@ -543,7 +549,7 @@ def check_traffic() -> None:
 
     flat = traffic["crossings"]
     spans = [flat[k:k + 4] for k in range(0, len(flat), 4)]
-    walking = check_scrambles(traffic, walks, spans)
+    walking = check_scrambles(world, spans)
     long = [shapely.LineString(np.reshape(w, (-1, 2))).length for w in walks]
     check(len(flat) % 4 == 0 and all(w in range(len(walks)) and 0 <= a < b <= long[w] + 0.1
                                      and b - a < (60 if g in walking else 40)

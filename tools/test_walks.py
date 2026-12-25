@@ -11,7 +11,7 @@ import tiling
 from area import BOUNDS, TILE
 from crosswalks import StopLines
 from kerbs import Area, _group_of_cars, inside
-from walks import _join
+from walks import _join, _upstairs
 
 ROAD = shapely.box(-8.0, -8.0, 8.0, 8.0)
 
@@ -63,6 +63,15 @@ class Join(unittest.TestCase):
         chains = _join([shapely.LineString(c) for c in (*crosswalks, pavement, further)], turners=2)
         # and only they do, as far as it goes
         self.assertEqual([shapely.LineString(c).length for c in chains], [54, 53, 40])
+
+
+class Upstairs(unittest.TestCase):
+    def test_a_deck_with_a_step_in_it_is_one_stretch(self):
+        way = {"geom": shapely.LineString([(0, 0), (60, 0), (100, 0)]),
+               "level_rules": [{"value": v, "between": b} for v, b in ((1, [0.1, 0.4]), (2, [0.4, 0.6]), (0, [0.6, 0.8]),
+                                                                       (1, [0.8, 1.0]))]}
+        self.assertEqual(sorted(round(part.length) for part in _upstairs(way)), [20, 50])
+        self.assertEqual(_upstairs({"geom": way["geom"], "level_rules": None}), [])
 
 
 class Lights(unittest.TestCase):

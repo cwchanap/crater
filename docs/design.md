@@ -196,7 +196,8 @@ along those lines.
 - At a scramble crossing (`SCRAMBLES` in a district's file) the cars of both directions stop together while people walk
   every way, diagonals included. Its cycle is twice as long, so that crowds gather, and its walks obey a group of their
   own that is green from the first direction's start to the second one's end: its red is when people go. Nobody sets off
-  before the last car is out of the junction. Where only one direction has cars, it has the time of both.
+  before the last car is out of the junction. Where only one direction has cars, it has the time of both, and
+  the arms without cars have no signal poles.
 - At a scramble every waiting lane ends right behind the zebra of its arm, has a stop line, and takes its phase from its
   heading there. A slip road mapped on top of a carriageway is left out, as is an unused U-turn bay beside a scramble.
 - Cars stop short of the paint as people walk it, so a diagonal's stop lines lie further back, and one that would lie on

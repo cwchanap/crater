@@ -138,6 +138,10 @@ const DETAIL: Record<Surface, string> = {
   `,
   rail_deck: /* glsl */ `
     vec3 facing = normalize(cross(dFdx(vWorld), dFdy(vWorld)));
+    // derivatives are only defined outside the branches
+    float along = p.x + p.y;
+    float alongFw = fwidth(along);
+    float yFw = fwidth(vWorld.y);
     if (facing.y < -0.5) {
       // the ceiling of the underpass: fluorescent battens between concrete beams
       vec2 cellSize = vec2(4.5, 6.0);
@@ -146,11 +150,10 @@ const DETAIL: Record<Surface, string> = {
       diffuseColor.rgb *= 0.8 - 0.35 * beam;
       surfaceEmit += vec3(1.0, 0.95, 0.84) * (batten * mix(1.2, 3.2, uNight) + 0.05 * (1.0 - beam));
     } else if (facing.y < 0.5) {
-      float along = p.x + p.y;
-      diffuseColor.rgb *= 0.85 + 0.25 * grain(vec2(along, vWorld.y), 0.5, foot) - 0.3 * span(vWorld.y, 4.8, 5.05, fwidth(vWorld.y));
-      diffuseColor.rgb *= 1.0 - 0.25 * train(along, 3.0, 0.0, 0.06, fwidth(along));
+      diffuseColor.rgb *= 0.85 + 0.25 * grain(vec2(along, vWorld.y), 0.5, foot) - 0.3 * span(vWorld.y, 4.8, 5.05, yFw);
+      diffuseColor.rgb *= 1.0 - 0.25 * train(along, 3.0, 0.0, 0.06, alongFw);
       // the line colour band along the girder
-      float band = span(vWorld.y, 5.35, 5.55, fwidth(vWorld.y));
+      float band = span(vWorld.y, 5.35, 5.55, yFw);
       diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.25, 0.42, 0.05), band);
       surfaceEmit += diffuseColor.rgb * 0.25 * uNight;
     } else {
@@ -163,6 +166,9 @@ const DETAIL: Record<Surface, string> = {
   viaduct: /* glsl */ `
     vec3 facing = normalize(cross(dFdx(vWorld), dFdy(vWorld)));
     float y = vWorld.y;
+    float yFw = fwidth(y);
+    float u = vSurfaceUv.x;
+    float uFw = fwidth(u);
     diffuseColor.rgb *= 0.86 + 0.2 * grain(p, 2.6, foot) + 0.12 * grain(p, 0.12, foot);
     if (vSurfaceUv.y > 50.0) {
       // a lamp under the deck, by the metres from its middle: the fitting and its light on the ceiling around it
@@ -172,10 +178,9 @@ const DETAIL: Record<Surface, string> = {
       surfaceEmit += vec3(1.0, 0.7, 0.4) * (fitting * (0.3 + 3.2 * uNight) + exp(-dot(d, d) * 1.7) * 0.6 * uNight);
     } else if (abs(facing.y) < 0.5) {
       // pillars and the long sides: pour joints, rain streaks, and the shadow line between edge beam and parapet
-      float u = vSurfaceUv.x;
       float streak = smoothstep(0.55, 0.85, vnoise(vec2(u * 1.6, y * 0.22)));
-      diffuseColor.rgb *= 1.0 - 0.32 * train(u, 12.0, 0.0, 0.09, fwidth(u)) - 0.2 * streak * detail(1.5, foot);
-      diffuseColor.rgb *= 1.0 - 0.45 * span(y, 11.2, 11.42, fwidth(y)) - 0.15 * span(y, 10.0, 10.25, fwidth(y));
+      diffuseColor.rgb *= 1.0 - 0.32 * train(u, 12.0, 0.0, 0.09, uFw) - 0.2 * streak * detail(1.5, foot);
+      diffuseColor.rgb *= 1.0 - 0.45 * span(y, 11.2, 11.42, yFw) - 0.15 * span(y, 10.0, 10.25, yFw);
     } else if (facing.y < 0.0) {
       // the ceiling over the street: shuttering panels, dim by day, lit from below by night
       diffuseColor.rgb *= 0.82 - 0.22 * joints(p, vec2(3.6), 0.1, fw);

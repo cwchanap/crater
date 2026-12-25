@@ -57,9 +57,11 @@ class Front:
         x, z = self.a + self.u * s + self.n * out
         return (float(x), float(y), float(z))
 
-    def quad(self, mesh: Mesh, s0, s1, y0, y1, out: float, rgb, **paint) -> None:
+    def quad(self, mesh: Mesh, s0, s1, y0, y1, out: float, rgb, back: bool = False, **paint) -> None:
+        """An upright rectangle, seen from the front, or from behind if it is the `back` of something."""
         pts = [self.at(s0, y0, out), self.at(s1, y0, out), self.at(s1, y1, out), self.at(s0, y1, out)]
-        face(mesh, pts, (self.n[0], 0.0, self.n[1]), rgb, **paint)
+        k = -1.0 if back else 1.0
+        face(mesh, pts, (k * self.n[0], 0.0, k * self.n[1]), rgb, **paint)
 
     def shape(self, mesh: Mesh, outline: list, out: float, rgb, **paint) -> None:
         """A flat figure given as (s, y) points."""
@@ -96,7 +98,7 @@ def edges(ring: list) -> list[Front]:
 def parapet(mesh: Mesh, ring: list, y: float, height: float, rgb) -> None:
     for edge in edges(ring):
         edge.box(mesh, 0.0, edge.length, y, y + height, -0.3, 0.0, rgb)
-        edge.quad(mesh, 0.0, edge.length, y, y + height, -0.3, rgb)
+        edge.quad(mesh, 0.0, edge.length, y, y + height, -0.3, rgb, back=True)
 
 
 def screen(mesh: Mesh, record: dict, key: str) -> None:
@@ -471,10 +473,10 @@ def akita(mesh: Mesh, x: float, z: float, base: float, facing, glow: float) -> N
     dog.limb([((0, 0.752, 0.245), 0.087, 0.062), ((0, 0.742, 0.32), 0.058, 0.046), ((0, 0.74, 0.372), 0.042, 0.032)],
              BRONZE_WORN)
     dog.ball((0, 0.757, 0.38), (0.031, 0.025, 0.022), BRONZE_DARK, 3, 6)
-    # his right ear (at negative x) stands, the left one (positive x, the dog's own left) flops forward
-    dog.spike([(-0.15, 0.845, 0.14), (-0.045, 0.895, 0.14), (-0.085, 0.865, 0.2)], (-0.125, 1.015, 0.13), BRONZE)
-    dog.spike([(0.045, 0.895, 0.14), (0.15, 0.845, 0.14), (0.085, 0.865, 0.2)], (0.12, 0.945, 0.13), BRONZE)
-    dog.spike([(0.075, 0.935, 0.125), (0.15, 0.9, 0.125), (0.12, 0.945, 0.11)], (0.175, 0.845, 0.26), BRONZE_WORN)
+    # his right ear stands, the left one (at negative x) flops forward
+    dog.spike([(0.15, 0.845, 0.14), (0.045, 0.895, 0.14), (0.085, 0.865, 0.2)], (0.125, 1.015, 0.13), BRONZE)
+    dog.spike([(-0.045, 0.895, 0.14), (-0.15, 0.845, 0.14), (-0.085, 0.865, 0.2)], (-0.12, 0.945, 0.13), BRONZE)
+    dog.spike([(-0.075, 0.935, 0.125), (-0.15, 0.9, 0.125), (-0.12, 0.945, 0.11)], (-0.175, 0.845, 0.26), BRONZE_WORN)
     # the tail comes up from the rump and curls over onto one side of the back
     dog.limb([((0, 0.17, -0.29), 0.06, 0.06), ((0.0, 0.33, -0.33), 0.078, 0.078), ((0.04, 0.47, -0.25), 0.075, 0.075),
               ((0.1, 0.49, -0.14), 0.064, 0.064), ((0.16, 0.41, -0.11), 0.048, 0.048),
@@ -491,7 +493,7 @@ def hachiko(mesh: Mesh, spec: dict) -> None:
             for a in -np.linspace(0, 2 * np.pi, 20, endpoint=False)]
     for edge in edges(ring):
         edge.box(mesh, 0.0, edge.length, 0.0, 0.34, -0.28, 0.0, kerb)
-        edge.quad(mesh, 0.0, edge.length, 0.0, 0.34, -0.28, kerb)
+        edge.quad(mesh, 0.0, edge.length, 0.0, 0.34, -0.28, kerb, back=True)
         # the rail on the kerb
         edge.box(mesh, 0.0, 0.05, 0.34, 0.82, -0.17, -0.11, DARK)
         edge.box(mesh, 0.0, edge.length, 0.77, 0.83, -0.17, -0.11, DARK)
@@ -576,8 +578,9 @@ def miyashita(mesh: Mesh, spec: dict) -> None:
             green = g.choice([(70, 122, 58), (88, 134, 62), (60, 108, 64)])
             crown.ball((0, 0.7, 0), (1.5, 1.15, 1.5), green, 3, 6)
         elif wide > 9:
-            mesh.box((at[0], top, at[1]), (3.0, 0.5, 1.2), linear((156, 150, 138)), g.uniform(0, 3.1), plain)
-            mesh.box((at[0], top + 0.5, at[1]), (2.8, 0.3, 1.0), linear((86, 126, 60)), 0.0, plain)
+            yaw = g.uniform(0, 3.1)
+            mesh.box((at[0], top, at[1]), (3.0, 0.5, 1.2), linear((156, 150, 138)), yaw, plain)
+            mesh.box((at[0], top + 0.5, at[1]), (2.8, 0.3, 1.0), linear((86, 126, 60)), yaw, plain)
         if i % 2:
             lamp = a + (b - a) * 0.64
             lit(mesh, 1.2, mesh.box, (lamp[0], top, lamp[1]), (0.22, 0.8, 0.22), linear((255, 220, 160)))
