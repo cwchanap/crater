@@ -56,6 +56,8 @@ export interface Sign {
   h: number;
   v: 0 | 1;
   c: number;
+  /** Its look, 0..7 as in signs.ts; without one the text picks it. */
+  k?: number;
 }
 
 export interface LaneData {

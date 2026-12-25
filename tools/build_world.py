@@ -309,9 +309,10 @@ def build_ground(parts: Parts, city: dict) -> None:
         parts.at(*np.mean(quad, axis=0), "marking").face([(x, MARKING_Y, z) for x, z in on_grid(quad)])
 
 
-def build_slab(parts: Parts, name: str, slab: dict, under: float, top: float, parapet: float) -> None:
+def build_slab(parts: Parts, name: str, slab: dict, under: float, top: float, parapet: float, shafts=()) -> None:
     """A slab in the air from `under` to `top`, cut along the tiles' edges into the meshes `name`. It has a parapet up
-    to `parapet` where its outline, slab["r"], is plain enough for one: slab["i"] is the parapet's inner edge."""
+    to `parapet` where its outline, slab["r"], is plain enough for one: slab["i"] is the parapet's inner edge. Its
+    underside is open over the `shafts`, rings that stairs climb into."""
 
     def walls(ring: list, y0: float, y1: float) -> None:
         run = 0.0
@@ -319,8 +320,12 @@ def build_slab(parts: Parts, name: str, slab: dict, under: float, top: float, pa
             run = parts.at(*middle(a, b), name).wall(a, b, y0, y1, u0=run)
 
     def flat(outline: list, y: float, down: bool = False) -> None:
-        for tile, piece in tiling.cut(shapely.Polygon(outline[0], outline[1:])):
-            parts.of(tile, name).flat(rings(piece), y, down=down)
+        shape = shapely.Polygon(outline[0], outline[1:])
+        if down and shafts:
+            shape = shape.difference(shapely.union_all([shapely.Polygon(ring) for ring in shafts]))
+        for part in polygons(shape, 0.01):
+            for tile, piece in tiling.cut(part):
+                parts.of(tile, name).flat(rings(piece), y, down=down)
 
     outer = [tiling.crossed(ring) for ring in slab["r"]]
     inner = [tiling.crossed(ring) for ring in slab["i"] or []]
@@ -338,7 +343,7 @@ def build_slab(parts: Parts, name: str, slab: dict, under: float, top: float, pa
 
 def build_rail(parts: Parts, city: dict) -> None:
     for slab in city["deck"]:
-        build_slab(parts, "rail_deck", slab, DECK_UNDER, DECK_TOP, DECK_TOP + 1.1)
+        build_slab(parts, "rail_deck", slab, DECK_UNDER, DECK_TOP, DECK_TOP + 1.1, city["shafts"])
     for x, z in city["columns"]:
         deck = parts.at(x, z, "rail_deck")
         deck.box((x, 0.0, z), (0.8, DECK_UNDER - 0.35, 0.8))

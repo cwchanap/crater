@@ -20,6 +20,7 @@ class Site:
     solids: list  # buildings as they are going to stand, see buildings.py
     roads: list  # streets.Road
     deck: object  # the railway's slab
+    keep_open: object  # the underground station's stairwells and the ways cut through for it: nothing is built there
 
 
 @dataclass
@@ -34,7 +35,9 @@ class Monument:
     solids: list = field(default_factory=list)  # (polygon, height) from the ground up, what one cannot walk through
     replaces: object = None  # buildings, or the parts of them, within this area are not built
     paved: object = None  # ground that becomes `path`
-    clear: object = None  # ground without trees, lamps and machines
+    clear: object = None  # ground without trees, lamps, machines and the deck's columns
+    floor: object = None  # floor under a roof that one can walk, drawn lighter on the minimap
+    walks: list = field(default_factory=list)  # lines people follow there, flat [x, z, x, z, ...]
     signs: list = field(default_factory=list)  # lettering on it, as in world.json
 
     @property

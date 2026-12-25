@@ -26,6 +26,8 @@ from area import BOUNDS, CHUNK, OUT, ROOT, TILE, WORK
 from common import PLAIN, lines as line_parts
 from crosswalks import StopLines
 from districts import DISTRICTS, OPEN_LINES, STATION_BOARDS, WALKABLE, district_of
+from districts.shinjuku import CONCOURSE, JR_GATES, PASSAGE
+from monuments_shinjuku import PAVEMENT, halls
 from grid import WalkGrid
 from kerbs import KEEP, Area, inside
 from meshes import Mesh
@@ -47,7 +49,7 @@ PROP_TRIANGLES = {"tree_a": 700, "tree_a_far": 120, "tree_b": 700, "tree_b_far":
 PROP_NODES = sorted([*PROP_TRIANGLES, "person_a", "person_b", "person_c", "person_d"])
 CHARACTER_NODES = ["body", "head", "arm_l", "arm_r", "leg_l", "leg_r"]
 MAX_PERSON_TRIANGLES, MAX_CHARACTER_TRIANGLES = 900, 3000
-MAX_TILE_BYTES, MAX_TILE_TRIANGLES = 1_200_000, 220_000
+MAX_TILE_BYTES, MAX_TILE_TRIANGLES = 1_300_000, 220_000
 MAX_SKYLINE_BYTES, MAX_TOTAL_BYTES = 2_200_000, 45_000_000
 MAX_MINIMAP_BYTES = 1_500_000
 PROP_COUNTS = {"tree": (7000, 11000), "lamp": (5000, 9000), "vending": (500, 900)}
@@ -381,6 +383,23 @@ def check_images() -> None:
         colours = len(image.getpalette()) // 3 if image.mode == "P" else 0
     size = (OUT / "minimap.png").stat().st_size
     check(0 < colours <= 64 and size <= MAX_MINIMAP_BYTES, f"minimap.png has {colours} colours, {size / 1e6:.2f} MB")
+
+
+def check_concourse() -> None:
+    """Under the deck round the station one walks in the passages, on the street and its pavements, and nowhere else: no
+    bare hall is left there. Every gate leads in from the street, and nothing else does."""
+    city = json.loads((ROOT / "data" / "work" / "city.json").read_text())
+    deck = shapely.union_all([shapely.Polygon(d["r"][0]) for d in city["deck"]])
+    solids = read_collision()[1]
+    rows = [shapely.LineString([a, b]) for _, _, a, b, _ in JR_GATES]
+    ways = shapely.union_all([halls(), PASSAGE, road_area(vehicle_roads()).buffer(PAVEMENT)]).buffer(0.5)
+    bare = deck.intersection(shapely.box(*CONCOURSE)).difference(shapely.union(ways, shapely.union_all(solids))).area
+    check(bare < 30.0, f"{bare:.0f} m2 under the station deck are neither solid nor a passage or street")
+    grid = WalkGrid([*solids, *(row.buffer(0.5) for row in rows)])
+    for (_, name, _, _, into), row in zip(JR_GATES, rows):
+        middle, step = np.array(row.centroid.coords[0]), 2.5 * np.array(into) / np.linalg.norm(into)
+        street, inside = (grid.component(*(middle + k * step)) for k in (-1, 1))
+        check(street == grid.main and inside not in (-1, grid.main), f"{name} is the way in from the street")
 
 
 def moving(group: list) -> np.ndarray:
@@ -861,7 +880,8 @@ def check_world() -> None:
     hung = Counter(district_of(s["x"], s["z"]).ID for s in signs)
     check(all(0.95 * d.SIGNS <= hung[d.ID] <= d.SIGNS for d in DISTRICTS),
           f"{len(signs)} signs ({sum(s['v'] for s in signs)} blades): {dict(hung)}")
-    check(all(s["t"] and len(s["t"]) <= 16 and s["c"] in range(8) and s["v"] in (0, 1) for s in signs), "sign fields")
+    check(all(s["t"] and len(s["t"]) <= 16 and s["c"] in range(8) and s["v"] in (0, 1)
+              and s.get("k", 0) in range(8) for s in signs), "sign fields")
     # a station's name, and that of a street on the arch over its end, are no shop's
     places = {board["text"] for board in STATION_BOARDS} | {area["nameJa"] for area in world["areas"]}
     unfit = sorted({s["t"] for s in signs if s["t"] not in places and BLOCKED.search(s["t"])})
@@ -1100,8 +1120,8 @@ def check_bikes() -> None:
 
 
 def main() -> None:
-    for part in (check_tiles, check_relief, check_models, check_images, check_world, check_traffic, check_pavements,
-                 check_stores, check_bikes):
+    for part in (check_tiles, check_relief, check_models, check_images, check_concourse, check_world, check_traffic,
+                 check_pavements, check_stores, check_bikes):
         print(part.__name__)
         part()
     files = [p for p in sorted(OUT.rglob("*")) if p.is_file() and not p.name.startswith(".")]

@@ -342,6 +342,16 @@ describe('the shape of a sign', () => {
     expect(framed).toBeLessThan(80);
   });
 
+  it('takes its look from its text, unless it says which', () => {
+    const sides = (sign: Partial<Sign>): number[] => {
+      const [mesh] = putUp([board('改札', 0, 0, { c: 1, ...sign })]);
+      return vector(mesh, 'aBg', 0).toArray();
+    };
+    const looks = Array.from({ length: 8 }, (_, k) => sides({ k }));
+    expect(looks).toContainEqual(sides({}));
+    expect(new Set(looks.map(String)).size).toBeGreaterThan(2);
+  });
+
   it('takes colours beyond the palette round to its start', () => {
     const colours = (c: number): number[] => {
       const [mesh] = putUp([board('本', 0, 0, { c })]);
