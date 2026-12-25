@@ -157,8 +157,13 @@ describe('on the bike', () => {
     at(0, 1);
     rental.use();
     at(200, 1);
-    rental.use();
     expect(count(rental)).toEqual([0, 1, 3]);
+    rental.use();
+    // and the station whose last bike it was has another one to see and to rent
+    expect(count(rental)).toEqual([1, 1, 3]);
+    at(0, 1);
+    rental.use();
+    expect([rental.riding, count(rental)]).toEqual([true, [0, 1, 3]]);
   });
 
   it('is left outside when the player goes in somewhere', () => {
