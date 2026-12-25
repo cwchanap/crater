@@ -284,7 +284,8 @@ the `network`), `lights`, `sky` (day/night), `post` (bloom), `quality`, `input` 
 between two places), `dom`, `task` and `math`, and for the stores `stores` (with `storeRooms`), `shop` (with `goods`) and
 `shopPanel` (with `packs`).
 
-- Third-person by default, first-person toggle. Walk, run, hop. Slides along walls. Camera never ends up inside a building.
+- Third-person by default, first-person toggle. In both the character faces where the camera looks, so looking around
+  turns them and the keys to the sides and back make them sidestep and walk backwards. Walk, run, hop. Slides along walls. Camera never ends up inside a building.
   Within about 1.2 m of a wall, tilting down brings it closer instead of higher, so it stays near 3.1 m, under the
   canopies, awnings and eaves (which collision.json does not know).
 - Tiles within about 700 m are loaded, nearest first, and dropped beyond 900 m (450 and 650 m on phones), so the memory

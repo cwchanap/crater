@@ -14,6 +14,10 @@ const SHOP_LIGHT = new Color(0.9, 0.97, 1.06);
 /** Knee and elbow, as heights below the hip and shoulder joints of character.glb. */
 const KNEE = -0.42;
 const ELBOW = -0.265;
+/** Going more than this far off to the side counts as backwards: past a right angle, so that a sidestep stays one. */
+const BACKWARDS = 1.75;
+/** How much of a sidestep the whole body turns into; the legs do the rest and the head keeps looking ahead. */
+const BODY_TURN = 0.45;
 
 export interface MoveIntent {
   /** -1 (left) .. 1 (right) */
@@ -57,7 +61,7 @@ export function hinge(geometry: BufferGeometry, joint: number): (angle: number) 
 export class Player {
   readonly object = new Group();
   readonly position = new Vector3();
-  /** Direction the character faces (0 = north). */
+  /** Direction the character faces (0 = north), which is always the camera's. */
   yaw = 0;
   /** Ground speed actually achieved, which is lower than intended when pushing into a wall. */
   speed = 0;
@@ -75,6 +79,10 @@ export class Player {
   private vz = 0;
   private vy = 0;
   private phase = 0;
+  /** Which way the legs carry the body, off from where it faces: eased, and at most a sidestep either way. */
+  private stray = 0;
+  /** 1 walking forwards or sideways, -1 backwards, where the gait runs in reverse. */
+  private gait = 1;
   private idle = 0;
   private readonly parts: Record<'body' | 'head' | 'arm_l' | 'arm_r' | 'leg_l' | 'leg_r', Object3D>;
   private readonly rig = new Group();
@@ -123,6 +131,8 @@ export class Player {
       leg_l: fold('leg_l', KNEE),
       leg_r: fold('leg_r', KNEE),
     };
+    // the legs swing along the way they are turned, and the body leans along it
+    for (const turned of [this.parts.leg_l, this.parts.leg_r, this.rig]) turned.rotation.order = 'YXZ';
     this.rig.add(model);
     this.object.add(this.rig);
   }
@@ -137,11 +147,8 @@ export class Player {
     this.sync();
   }
 
-  /**
-   * `heading` is the camera yaw that input is relative to. `lockFacing` keeps the body pointing
-   * that way (first person).
-   */
-  update(dt: number, intent: MoveIntent, heading: number, lockFacing: boolean, places: Places): void {
+  /** `heading` is the camera yaw: the character faces that way, and input is relative to it. */
+  update(dt: number, intent: MoveIntent, heading: number, places: Places): void {
     const [fx, fz] = forwardFromYaw(heading);
     const [rx, rz] = rightFromYaw(heading);
     let dx = fx * intent.y + rx * intent.x;
@@ -174,8 +181,14 @@ export class Player {
     }
     this.position.y = this.ground + this.hop;
 
-    if (lockFacing) this.yaw = heading;
-    else if (length > 0.01) this.yaw += angleDelta(this.yaw, yawFromDirection(dx, dz)) * (1 - Math.exp(-12 * dt));
+    this.yaw = heading;
+    let stray = 0;
+    if (length > 0.01) {
+      stray = angleDelta(heading, yawFromDirection(dx, dz));
+      this.gait = Math.abs(stray) > BACKWARDS ? -1 : 1;
+      if (this.gait < 0) stray -= Math.sign(stray) * Math.PI;
+    }
+    this.stray = damp(this.stray, stray, 10, dt);
 
     this.animate(dt);
     this.sync();
@@ -196,7 +209,7 @@ export class Player {
     const running = Math.min(1, Math.max(0, (this.speed - WALK_SPEED) / (RUN_SPEED - WALK_SPEED)));
     // metres per full gait cycle
     const stride = 1.7 + running * 1.5;
-    this.phase += (this.speed / stride) * Math.PI * 2 * dt;
+    this.phase += this.gait * (this.speed / stride) * Math.PI * 2 * dt;
     if (moving < 0.05) this.phase = damp(this.phase, Math.round(this.phase / Math.PI) * Math.PI, 10, dt);
     this.idle += dt;
 
@@ -214,7 +227,10 @@ export class Player {
     arm_r.rotation.z = -0.05 - air * 0.35;
     body.rotation.y = Math.sin(this.phase) * 0.07 * moving;
     head.rotation.x = breathe * 0.6 - running * 0.08;
-    this.rig.rotation.x = running * 0.14;
+    this.rig.rotation.x = running * 0.14 * this.gait;
+    this.rig.rotation.y = this.stray * BODY_TURN;
+    head.rotation.y = -this.rig.rotation.y;
+    leg_l.rotation.y = leg_r.rotation.y = this.stray - this.rig.rotation.y;
     this.rig.position.y = Math.abs(Math.cos(this.phase)) * (0.035 + running * 0.05) * moving + breathe * 0.2;
 
     // a knee folds while its leg swings forwards; elbows bend up as the pace picks up

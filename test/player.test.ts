@@ -65,8 +65,8 @@ function walker(places = town) {
   const model = character();
   const player = new Player(model, uniforms);
   player.teleport(0, 0, 0, places);
-  const run = (seconds: number, intent: Partial<MoveIntent> = {}, heading = 0, locked = false): void => {
-    for (let frame = 0; frame < seconds / DT; frame++) player.update(DT, { ...still, ...intent }, heading, locked, places);
+  const run = (seconds: number, intent: Partial<MoveIntent> = {}, heading = 0): void => {
+    for (let frame = 0; frame < seconds / DT; frame++) player.update(DT, { ...still, ...intent }, heading, places);
   };
   const part = (name: string): Mesh => model.getObjectByName(name) as Mesh;
   return { player, model, run, part };
@@ -112,13 +112,51 @@ describe('the character', () => {
     expect(player.speed).toBeLessThan(0.01);
   });
 
-  it('turns to face the way it goes, unless its facing is the camera, as in first person', () => {
+  it('keeps its back to the camera, whichever way it walks and when it stands', () => {
     const { player, run } = walker();
-    run(1, { x: 1 });
-    // east
-    expect(player.yaw).toBeCloseTo(-Math.PI / 2, 2);
-    run(1, { x: 1 }, 0.4, true);
-    expect(player.yaw).toBe(0.4);
+    for (const intent of [{ x: 1 }, { x: -1, y: 1 }, { y: -1 }, {}]) {
+      run(0.5, intent, 0.4);
+      expect(player.yaw).toBe(0.4);
+      expect(player.object.rotation.y).toBeCloseTo(0.4 + Math.PI);
+    }
+  });
+
+  it('turns its legs the way it goes, at most to a sidestep, with the head looking ahead', () => {
+    const { run, part, model } = walker();
+    const rig = model.parent!;
+    /** The way the legs swing, to the left of the way the camera looks. */
+    const legs = (intent: Partial<MoveIntent>): number => {
+      run(1, intent);
+      expect(part('head').rotation.y + rig.rotation.y).toBeCloseTo(0);
+      expect(part('leg_r').rotation.y).toBe(part('leg_l').rotation.y);
+      return part('leg_l').rotation.y + rig.rotation.y;
+    };
+    const right = -Math.PI / 2;
+    expect(legs({ y: 1 })).toBeCloseTo(0, 2);
+    expect(legs({ x: 1 })).toBeCloseTo(right, 2);
+    expect(legs({ x: -1 })).toBeCloseTo(-right, 2);
+    expect(legs({ x: 1, y: 1 })).toBeCloseTo(right / 2, 2);
+    // backwards to the right is forwards to the left, in reverse
+    expect(legs({ x: 1, y: -1 })).toBeCloseTo(-right / 2, 2);
+    expect(legs({ y: -1 })).toBeCloseTo(0, 2);
+    legs({ x: 1 });
+    expect(legs({})).toBeCloseTo(0, 2);
+  });
+
+  it('steps in reverse when it walks backwards, leaning away from where it looks', () => {
+    /** Whether the left leg swings on the way out or back as it passes under the body, from the same stance. */
+    const swing = (intent: Partial<MoveIntent>): number => {
+      const { run, part } = walker();
+      run(0.1, intent);
+      return Math.sign(part('leg_l').rotation.x);
+    };
+    expect(swing({ y: 1 })).toBe(swing({ x: 1 }));
+    expect(swing({ y: -1 })).toBe(-swing({ y: 1 }));
+    const { run, model } = walker();
+    run(1, { y: 1, run: true });
+    expect(model.parent!.rotation.x).toBeGreaterThan(0.1);
+    run(1, { y: -1, run: true });
+    expect(model.parent!.rotation.x).toBeLessThan(-0.1);
   });
 
   it('stops at a wall', () => {
@@ -138,10 +176,10 @@ describe('the character', () => {
   it('hops once, and not again before it has landed', () => {
     const { player, run } = walker();
     const heights: number[] = [];
-    player.update(DT, { ...still, jump: true }, 0, false, town);
+    player.update(DT, { ...still, jump: true }, 0, town);
     for (let frame = 0; frame < 60; frame++) {
       // Space pressed again on the way up and down
-      player.update(DT, { ...still, jump: frame === 10 || frame === 25 }, 0, false, town);
+      player.update(DT, { ...still, jump: frame === 10 || frame === 25 }, 0, town);
       heights.push(player.hop);
     }
     const top = Math.max(...heights);
@@ -172,7 +210,7 @@ describe('the character', () => {
     const { player, run } = walker();
     run(1, { y: 1 });
     const at = player.position.clone();
-    player.update(0, { ...still, y: 1 }, 0, false, town);
+    player.update(0, { ...still, y: 1 }, 0, town);
     expect(player.speed).toBe(0);
     expect(player.position.distanceTo(at)).toBe(0);
   });
@@ -184,7 +222,7 @@ describe('the character', () => {
     const after = (frames: number, inside: boolean): [number, number] => {
       for (let i = 0; i < frames; i++) {
         // as each frame starts: on the street, with white light in the room below
-        player.update(DT, still, 0, false, town);
+        player.update(DT, still, 0, town);
         player.room.value.setRGB(1, 1, 1);
         player.shopLight(DT, inside);
       }

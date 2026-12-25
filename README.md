@@ -51,10 +51,10 @@ have to move there, is in [docs/design.md](docs/design.md#hosting).
 
 | Action              | Keyboard and mouse                   | Touch                          |
 | ------------------- | ------------------------------------ | ------------------------------ |
-| Walk                | WASD or arrow keys                   | Left thumb (virtual stick)     |
+| Walk, sidestep      | WASD or arrow keys                   | Left thumb (virtual stick)     |
 | Run                 | Shift                                | Push the stick far, or Run     |
 | Hop                 | Space                                | Jump                           |
-| Look                | Drag, or click to capture the mouse  | Right thumb                    |
+| Look and turn       | Drag, or click to capture the mouse  | Right thumb                    |
 | Zoom                | Mouse wheel                          | Pinch                          |
 | First / third person| V                                    | View                           |
 | Day / night         | N                                    | Day / Night                    |

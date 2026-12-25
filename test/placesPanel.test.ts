@@ -52,7 +52,7 @@ const data: WorldData = {
 };
 const map = { width: 1000, height: 2500 } as ImageBitmap;
 
-const at = (x: number, z: number, facing = 0): { x: number; z: number; facing: number } => ({ x, z, facing });
+const at = (x: number, z: number, heading = 0): { x: number; z: number; heading: number } => ({ x, z, heading });
 const dialog = (): HTMLDialogElement => element<HTMLDialogElement>('places');
 const canvas = (): HTMLCanvasElement => element<HTMLCanvasElement>('overview');
 const tabs = (): HTMLButtonElement[] => [...element('districts').querySelectorAll('button')];
