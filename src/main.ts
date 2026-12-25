@@ -419,8 +419,8 @@ async function boot(): Promise<CraterDebug> {
     const outside = player.sheet === null && stores.inside === null;
     rental.update(outside ? { x, z, yaw: player.yaw, speed: player.speed } : null);
     if (!outside && player.ride) {
-      // no bikes in shops or down in the station: it waits outside, clear of the door
-      rental.leave(1.2);
+      // no bikes in shops or down in the station: it waits outside, clear of the door, on the side it came from
+      rental.leave(player.ride.speed < 0 ? -1.2 : 1.2);
       mountOrNot();
     }
     bikes.update(player.position, player.ride, player.object);

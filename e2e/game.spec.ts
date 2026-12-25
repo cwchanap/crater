@@ -567,6 +567,26 @@ test('rents a bike at a station, rides it, leaves it, and returns it at another 
   }
   expect((await stats(page)).bike).toMatchObject({ ridden: true });
 
+  // backed through the door of a store, it stays outside
+  const { sites, door } = readWorld<WorldData>('world.json').stores;
+  const [site, middle] = [sites[0], (door[0] + door[1]) / 2];
+  const [sin, cos] = [Math.sin(site.yaw), Math.cos(site.yaw)];
+  await page.evaluate(
+    ([x, z, yaw]) => window.__crater.setPose(x, z, yaw),
+    [site.x + middle * cos + 1.5 * sin, site.z - middle * sin + 1.5 * cos, site.yaw + Math.PI],
+  );
+  await page.keyboard.down('KeyS');
+  await step(page, 3);
+  await page.keyboard.up('KeyS');
+  const { bike } = await stats(page);
+  expect(bike).toMatchObject({ ridden: false });
+  expect((bike!.x - site.x) * sin + (bike!.z - site.z) * cos).toBeGreaterThan(0.5);
+  // fetched again, for the trip to the other station
+  await page.evaluate(([x, z]) => window.__crater.setPose(x, z, 0), [bike!.x, bike!.z]);
+  await step(page, 0.1);
+  await page.keyboard.press('KeyE');
+  await step(page, 0.1);
+
   expect(await visit(to)).toMatchObject({ offer: 'return' });
   await expect(use).toContainText('Return the bike');
   await use.dispatchEvent('pointerdown', { button: 0 });
