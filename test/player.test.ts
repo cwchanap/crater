@@ -182,6 +182,9 @@ describe('the character', () => {
     const { run, model } = walker();
     run(1, { y: 1, run: true }, 0, true);
     expect(model.parent!.rotation.x).toBeGreaterThan(0.1);
+    // over to the other side bit by bit
+    run(DT, { y: -1, run: true }, 0, true);
+    expect(model.parent!.rotation.x).toBeGreaterThan(0.05);
     run(1, { y: -1, run: true }, 0, true);
     expect(model.parent!.rotation.x).toBeLessThan(-0.1);
   });
