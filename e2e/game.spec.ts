@@ -537,6 +537,16 @@ test('rents a bike at a station, rides it, leaves it, and returns it at another 
   expect(Math.hypot(riding.player.x - before.player.x, riding.player.z - before.player.z)).toBeGreaterThan(2);
   expect(riding.bike).toMatchObject({ x: riding.player.x, z: riding.player.z });
 
+  // it does not roll on behind a dialog
+  await page.keyboard.press('KeyM');
+  await expect(page.locator('#places')).toBeVisible();
+  const { x, z } = (await stats(page)).player;
+  await step(page, 1);
+  expect((await stats(page)).player).toMatchObject({ x, z });
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#places')).toBeHidden();
+  await step(page, 0.1);
+
   // under a free camera one can look around without turning the bike
   await page.keyboard.press('KeyL');
   await page.mouse.move(320, 160);
