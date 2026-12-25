@@ -242,7 +242,8 @@ export class Player {
     arm_r.rotation.z = -0.05 - air * 0.35;
     body.rotation.y = Math.sin(this.phase) * 0.07 * moving;
     head.rotation.x = breathe * 0.6 - running * 0.08;
-    this.rig.rotation.x = running * 0.14 * this.gait;
+    // eased, as it swaps sides between running forwards and backwards
+    this.rig.rotation.x = damp(this.rig.rotation.x, running * 0.14 * this.gait, 10, dt);
     this.rig.rotation.y = this.stray * BODY_TURN;
     head.rotation.y = -this.rig.rotation.y;
     leg_l.rotation.y = leg_r.rotation.y = this.stray - this.rig.rotation.y;

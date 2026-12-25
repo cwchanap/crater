@@ -7,7 +7,7 @@ import { element } from './dom';
 import { Hud, type Pose } from './hud';
 import { Input, onPress, type Action } from './input';
 import { fillLine } from './line';
-import { clamp, forwardFromYaw } from './math';
+import { angleDelta, clamp, forwardFromYaw } from './math';
 import { Places } from './places';
 import { Player, PLAYER_RADIUS } from './player';
 import { Post } from './post';
@@ -325,10 +325,10 @@ async function boot(): Promise<CraterDebug> {
   element('minimap-button').addEventListener('click', () => onAction('map'));
   element('btn-time').addEventListener('click', () => onAction('time'));
   element('btn-view').addEventListener('click', () => onAction('view'));
-  element('btn-lock').addEventListener('click', () => onAction('lock'));
   // the dialog hands focus back to the button that opened it, where Space would open it again
   element('places').addEventListener('close', () => canvas.focus({ preventScroll: true }));
   onPress(element('btn-jump'), () => input.jump());
+  onPress(element('btn-lock'), () => onAction('lock'));
   onPress(element('btn-run'), (button) => {
     input.runLatched = !input.runLatched;
     button.setAttribute('aria-pressed', String(input.runLatched));
@@ -353,9 +353,9 @@ async function boot(): Promise<CraterDebug> {
     if (player.speed > 0.5) {
       if (!movedOnce) hud.dismissHint();
       movedOnce = true;
-      // the stick alone steers too: held to a side it slowly turns the view that way, as long as no finger looks around
-      if (document.body.classList.contains('touch') && !rig.firstPerson && dyaw === 0 && movement.y > -0.3) {
-        rig.yaw -= Math.atan2(movement.x, movement.y) * Math.min(1, dt * 0.7);
+      // walking sideways or forward gently brings a free camera round behind, as long as the mouse is idle
+      if (document.body.classList.contains('touch') && !rig.turnsPlayer && dyaw === 0 && movement.y > -0.3) {
+        rig.yaw += angleDelta(rig.yaw, player.yaw) * Math.min(1, dt * 0.7);
       }
     }
     rig.update(dt, player.position, player.hop, places.surroundings(player.sheet, player.position, player.ground));

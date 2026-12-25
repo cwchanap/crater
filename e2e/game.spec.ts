@@ -693,8 +693,12 @@ test.describe('on a touch screen', () => {
     await expect(page.locator('#purse-basket')).toBeVisible();
     await checkApart();
 
-    // a small phone held sideways: the screen stands at the right edge and leaves the shelf in view
+    // nor do they meet on a small phone, upright or held sideways
+    await page.setViewportSize({ width: 360, height: 560 });
+    await checkApart();
+    // where the screen stands at the right edge and leaves the shelf in view
     await page.setViewportSize({ width: 568, height: 320 });
+    await checkApart();
     await page.locator('#use').tap();
     const sheet = await page.locator('#shop').boundingBox();
     expect(sheet?.width).toBe(430);
@@ -731,7 +735,17 @@ test.describe('on a touch screen', () => {
     expect(Math.hypot(looked.camera[0] - still.camera[0], looked.camera[2] - still.camera[2])).toBeGreaterThan(0.5);
     expect(Math.hypot(looked.player.x - still.player.x, looked.player.z - still.player.z)).toBeLessThan(0.05);
 
-    // Jump and Run work for a second finger while the first holds the stick
+    // the stick held to a side is a sidestep under the locked camera
+    await touch('touchStart', 80, 600);
+    await touch('touchMove', 130, 600);
+    await advance();
+    const aside = await stats(page);
+    await touch('touchEnd');
+    expect(Math.hypot(aside.player.x - looked.player.x, aside.player.z - looked.player.z)).toBeGreaterThan(0.5);
+    expect(aside.player.yaw).toBe(looked.player.yaw);
+    await advance();
+
+    // Jump, Run and Lock work for a second finger while the first holds the stick
     const press = async (id: string): Promise<void> => {
       const box = await page.locator(id).boundingBox();
       if (!box) throw new Error(`${id} is not shown`);
@@ -751,6 +765,9 @@ test.describe('on a touch screen', () => {
     await advance();
     await press('#btn-run');
     await expect(page.locator('#btn-run')).toHaveAttribute('aria-pressed', 'true');
+    await touch('touchEnd');
+    await press('#btn-lock');
+    await expect(page.locator('#btn-lock')).toHaveAttribute('aria-pressed', 'false');
     await touch('touchEnd');
   });
 });
