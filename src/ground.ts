@@ -192,8 +192,12 @@ const DETAIL: Record<Surface, string> = {
   canopy: /* glsl */ `
     vec3 facing = normalize(cross(dFdx(vWorld), dFdy(vWorld)));
     // leaves in two sizes, seen from above on the tops and from the side on the front; both fade out before they shimmer
-    vec2 q = abs(facing.y) > 0.6 ? vWorld.xz : vec2(vWorld.x + vWorld.z, vWorld.y * 1.3);
-    float near = max(max(fwidth(q.x), fwidth(q.y)), 1e-3);
+    // (either size on screen is taken before the choice: a derivative of what hangs on another one is undefined)
+    vec2 side = vec2(vWorld.x + vWorld.z, vWorld.y * 1.3);
+    vec2 sideFw = fwidth(side);
+    bool top = abs(facing.y) > 0.6;
+    vec2 q = top ? p : side;
+    float near = top ? foot : max(max(sideFw.x, sideFw.y), 1e-3);
     float leaves = grain(q, 0.28, near);
     float clumps = grain(q, 1.4, near);
     diffuseColor.rgb *= 0.35 + 0.75 * leaves + 0.55 * clumps;

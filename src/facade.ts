@@ -514,9 +514,14 @@ vec3 facadeEmit = vec3(0.0);
   vec3 ray = vec3(dot(toFragment, along), toFragment.y, dot(toFragment, wn));
   float near = 1.0 - smoothstep(0.035, 0.12, max(fw.x, fw.y));
   vec3 tint = diffuseColor.rgb;
-  // before the branches: derivatives are only defined where every pixel of a quad asks for them
+  // before the branches: derivatives are only defined where every pixel of a quad asks for them, and not of what comes
+  // from another derivative, as the normal of a flat face does. It is the same all over the face, so it stays outside.
   vec2 screenFw = max(fwidth(vWallUv), vec2(1e-5)) * vec2(vStyle.y, 1.0);
-  vec2 metreFw = fwidth(vec2(dot(vWorld.xz, along.xz), vWorld.y));
+  vec3 worldDx = dFdx(vWorld);
+  vec3 worldDy = dFdy(vWorld);
+  vec3 worldFw = abs(worldDx) + abs(worldDy);
+  vec2 metreFw = vec2(abs(dot(worldDx.xz, along.xz)) + abs(dot(worldDy.xz, along.xz)), worldFw.y);
+  float bouncedFw = abs(reflect(dFdx(toFragment), wn).y) + abs(reflect(dFdy(toFragment), wn).y);
 
   if (style > 7.5) {
     // a big screen: uv0 runs 0..1 across and up it, uv1.y is its width over its height
@@ -543,7 +548,7 @@ vec3 facadeEmit = vec3(0.0);
     facadeEmit += tint * (vWallUv.x * mix(0.12, 1.0, uNight) + vec3(0.07, 0.065, 0.13) * uNight);
   } else if (wn.y < -0.6 && style > 0.5) {
     // the underside of an overhang: a soffit with recessed downlights (style 0 leaves it unlit instead)
-    vec2 soft = max(fwidth(vWorld.xz), vec2(1e-3));
+    vec2 soft = max(worldFw.xz, vec2(1e-3));
     float lamp = train(vWorld.x, 4.0, 1.75, 2.25, soft.x) * train(vWorld.z, 4.0, 1.75, 2.25, soft.y);
     diffuseColor.rgb = mix(tint, vec3(0.32, 0.3, 0.27), 0.7);
     roughnessFactor = 0.9;
@@ -598,7 +603,7 @@ vec3 facadeEmit = vec3(0.0);
     vec3 sky = mix(uSkyHorizon, uSkyZenith, smoothstep(0.02, 0.7, bounced.y));
     float azimuth = atan(bounced.z, bounced.x) * 7.0;
     float skyline = 0.04 + 0.34 * hash11(floor(azimuth) + 3.1) + 0.12 * hash11(floor(azimuth * 2.7));
-    float soft = clamp(fwidth(bounced.y) * 2.0 + 0.012, 0.0, 0.3);
+    float soft = clamp(bouncedFw * 2.0 + 0.012, 0.0, 0.3);
     float open = smoothstep(skyline - soft, skyline + soft, bounced.y);
     float spark = step(0.86, hash21(floor(vec2(azimuth * 6.0, bounced.y * 55.0)))) * near;
     vec3 across = mix(sky * 0.28, vec3(0.5, 0.33, 0.18) * 0.4, spark * uNight);
