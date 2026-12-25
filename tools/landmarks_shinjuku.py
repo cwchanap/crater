@@ -348,7 +348,7 @@ def jr_stair(mesh: Mesh, spec: dict) -> None:
             (-half, ceiling, -opens)][::-1], WHITE, gain=0.9)
     f.face([(-half, DECK_TOP, -run + FLAT), (half, DECK_TOP, -run + FLAT), (half, ceiling, -run + FLAT),
             (-half, ceiling, -run + FLAT)], (214, 236, 255), gain=2.0)
-    f.face([(-half, ceiling, -opens), (half, ceiling, -opens), (half, ceiling, -run), (-half, ceiling, -run)], WHITE,
+    f.face([(-half, ceiling, -run), (half, ceiling, -run), (half, ceiling, -opens), (-half, ceiling, -opens)], WHITE,
            gain=3.0)
     # the stair's roof over the deck, from outside
     outer = half + 0.1

@@ -28,7 +28,7 @@ from crosswalks import StopLines
 from districts import DISTRICTS, OPEN_LINES, STATION_BOARDS, WALKABLE, district_of
 from districts.shinjuku import CONCOURSE, JR_GATES, PASSAGE
 from monuments_shinjuku import PAVEMENT, halls
-from grid import WalkGrid
+from grid import PLAYER_RADIUS, WalkGrid
 from kerbs import KEEP, Area, inside
 from meshes import Mesh
 from places import BLOCKED
@@ -398,8 +398,14 @@ def check_concourse() -> None:
     grid = WalkGrid([*solids, *(row.buffer(0.5) for row in rows)])
     for (_, name, _, _, into), row in zip(JR_GATES, rows):
         middle, step = np.array(row.centroid.coords[0]), 2.5 * np.array(into) / np.linalg.norm(into)
-        street, inside = (grid.component(*(middle + k * step)) for k in (-1, 1))
-        check(street == grid.main and inside not in (-1, grid.main), f"{name} is the way in from the street")
+        street, inside = middle - step, middle + step
+        check(grid.component(*street) == grid.main and grid.component(*inside) not in (-1, grid.main),
+              f"{name} is the way in from the street")
+        # and one gets through the row itself, which stood shut above
+        strip = row.buffer(3.0, cap_style="flat")
+        near = [solid.buffer(PLAYER_RADIUS) for solid in solids if solid.intersects(strip.buffer(1.0))]
+        free = shapely.get_parts(strip.difference(shapely.union_all(near)))
+        check(shapely.covers(free, shapely.MultiPoint([street, inside])).any(), f"one can walk through {name}")
 
 
 def moving(group: list) -> np.ndarray:
