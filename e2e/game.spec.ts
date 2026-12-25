@@ -227,7 +227,12 @@ test('switches view and time of day and opens the places panel from the keyboard
   await page.keyboard.press('KeyN');
   await step(page, 0.1);
   expect(await stats(page)).toMatchObject({ firstPerson: true, time: 'day' });
+  // there is nothing to lock in first person
+  await page.keyboard.press('KeyL');
+  await expect(page.locator('#btn-lock')).toBeDisabled();
   await page.keyboard.press('KeyV');
+  await expect(page.locator('#btn-lock')).toBeEnabled();
+  await expect(page.locator('#btn-lock')).toHaveAttribute('aria-pressed', 'true');
   await page.keyboard.press('KeyN');
 
   await page.keyboard.press('KeyM');
@@ -306,6 +311,12 @@ test('gives the keyboard back to the game after the panel and HUD buttons are us
   await hops();
   expect(await stats(page)).toMatchObject({ time: 'day' });
   await page.keyboard.press('KeyN');
+
+  await page.locator('#btn-lock').click();
+  await hops();
+  // Space has not pressed it again
+  await expect(page.locator('#btn-lock')).toHaveAttribute('aria-pressed', 'false');
+  await page.keyboard.press('KeyL');
 
   await page.keyboard.press('KeyM');
   await expect(places).toBeVisible();

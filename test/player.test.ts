@@ -189,6 +189,38 @@ describe('the character', () => {
     expect(model.parent!.rotation.x).toBeLessThan(-0.1);
   });
 
+  it('does not flip between backwards and forwards for a thumb that trembles at the edge of the two', () => {
+    const { run, part, model } = walker();
+    /** The way the legs swing with the stick held `degrees` off the way ahead, to the right. */
+    const legs = (degrees: number): number => {
+      const angle = (degrees * Math.PI) / 180;
+      run(1, { x: Math.sin(angle), y: Math.cos(angle) }, 0, true);
+      return ((part('leg_l').rotation.y + model.parent!.rotation.y) * 180) / Math.PI;
+    };
+    // forwards to the right until well past a sidestep, then backwards until close to one
+    expect(legs(103)).toBeCloseTo(-103, 0);
+    expect(legs(110)).toBeCloseTo(70, 0);
+    expect(legs(97)).toBeCloseTo(83, 0);
+    expect(legs(90)).toBeCloseTo(-90, 0);
+  });
+
+  it('keeps its legs to the way it goes while it turns its back to a camera just locked', () => {
+    const { run, part, model } = walker();
+    run(1, { x: 1 });
+    // it faces the way it goes already
+    run(DT, { x: 1 }, 0, true);
+    expect(Math.abs(part('leg_l').rotation.y + model.parent!.rotation.y)).toBeLessThan(0.1);
+  });
+
+  it('arrives upright and straight, however it was running', () => {
+    const { player, run, part, model } = walker();
+    run(1, { x: 1, y: -1, run: true }, 0, true);
+    player.teleport(0, 0, 0, town);
+    run(DT, {}, 0, true);
+    const { x, y } = model.parent!.rotation;
+    expect([x, y, part('leg_l').rotation.y]).toEqual([expect.closeTo(0), expect.closeTo(0), expect.closeTo(0)]);
+  });
+
   it('stops at a wall', () => {
     const { player, run } = walker();
     run(5, { y: 1 });

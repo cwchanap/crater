@@ -203,8 +203,13 @@ button {
 }
 
 #tools button:first-child,
-#tools button[aria-pressed='true'] {
+#tools button[aria-pressed='true']:enabled {
   background: var(--exit);
+}
+
+#tools button:disabled {
+  opacity: 0.5;
+  cursor: default;
 }
 
 small {
