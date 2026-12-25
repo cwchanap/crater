@@ -17,6 +17,17 @@ OpenStreetMap has for the real ones (B1 in the north, 2F in the south), and `too
 Whatever is no passage there is solid. The gates are open; the stairs to platforms 1 to 16 are shut at the foot, as there
 are no platforms to walk on. Shops, posters and lockers along the walls are made up.
 
+Which gate, stair and platform is where was checked against JR East's list of platforms and the places of the stairs along
+them. What differs, because everything lies on one level under one deck:
+
+- The passage to platforms 5 and 6 leads up to the south concourse; the real one passes below it. So all of the station
+  north of Koshu-kaido can be walked without going over a platform.
+- Central West Gate leads out to the lane beside the Odakyu building, and the gate to the Odakyu Line in the south to the
+  open ground before it. The gates to the Odakyu and Keio lines beside Central West Gate are only named on the boards.
+- Some stairs of the south side stand up to 10 m beside the real ones, where the deck ends or a wall is.
+- An island has at most one flight for each passage it can be reached from, where the real one may have a stair, an
+  escalator and a lift.
+
 ## Source
 
 PLATEAU 2025 Shinjuku-ku CityGML v5 (MLIT, PLATEAU site policy, CC BY 4.0 compatible), one file of the zip,

@@ -10,7 +10,7 @@ import shapely
 
 from common import polygons, rings, rng
 from districts.shinjuku import (CONCOURSE, JR_DEPARTURES, JR_GATES, JR_HALLS, JR_PASSAGES, JR_PLATFORMS, JR_STAIRS,
-                                JR_WALKS, JR_WAYS, PASSAGE)
+                                JR_TOILETS, JR_WALKS, JR_WAYS, PASSAGE)
 from handmade import Monument, Site
 from streets import DECK_TOP, DECK_UNDER, road_area
 
@@ -172,21 +172,38 @@ def _sign(text: str, p, n, y: float, w: float, h: float, colour: int, look: int 
             "c": colour, "k": look}
 
 
-def _by_gate(middle: np.ndarray) -> bool:
-    """On the street side of a row of gates and near it, where one buys a ticket."""
+def _by_gate(middle: np.ndarray, n: np.ndarray) -> bool:
+    """On the street side of a row of gates and near it, where one buys a ticket. `n` is out of the wall: one that has
+    its back to the gates belongs to another passage."""
     for _, _, a, b, into in JR_GATES:
-        if shapely.LineString([a, b]).distance(shapely.Point(middle)) < BY_GATE \
-                and (middle - np.add(a, b) / 2) @ np.asarray(into, float) < 0:
+        to = np.add(a, b) / 2 - middle
+        if shapely.LineString([a, b]).distance(shapely.Point(middle)) < BY_GATE and to @ np.asarray(into, float) > 0 \
+                and to @ n > -4.0:
             return True
     return False
 
 
+def _toilets(pieces: list[dict], wells) -> set[tuple]:
+    """The bays nearest to the real toilets, by their middles, of those with room for one."""
+    rooms = []
+    for piece in pieces:
+        a, b = np.asarray(piece["a"]), np.asarray(piece["b"])
+        u = _unit(b - a)
+        for s0, s1 in bays(float(np.linalg.norm(b - a))) if piece["hall"] else []:
+            middle = a + u * (s0 + s1) / 2
+            front = shapely.LineString([a + u * s0, a + u * s1])
+            if s1 - s0 > 3.0 and front.distance(wells) >= SETBACK and not _by_gate(middle, _left(u)):
+                rooms.append(tuple(_xz(middle)))
+    return {min(rooms, key=lambda m: np.linalg.norm(np.subtract(m, at))) for at in JR_TOILETS} if rooms else set()
+
+
 def furnish(pieces: list[dict], wells) -> list[dict]:
     """The bays of the walls, and the names over them: fills in "bays" as (start, end, kind, seed) and returns the
-    signs. Neighbours differ, a toilet is rare, and ticket machines stand where the gates are. What is set back into the
-    wall has no room before one of the `wells`."""
+    signs. Neighbours differ, and toilets and ticket machines stand where the real ones and the gates are. What is set
+    back into the wall has no room before one of the `wells`."""
     shapely.prepare(wells)
-    signs, toilets, tickets = [], [], []
+    toilets = _toilets(pieces, wells)
+    signs, tickets = [], []
     previous = None
     for piece in pieces:
         a, b = np.asarray(piece["a"]), np.asarray(piece["b"])
@@ -201,13 +218,11 @@ def furnish(pieces: list[dict], wells) -> list[dict]:
             if piece["hall"]:
                 shallow = shapely.LineString([a + u * s0, a + u * s1]).distance(wells) < SETBACK
                 kind = g.choice([k for k in BAYS if k != previous and not (shallow and k == "shop")])
-                if _by_gate(middle) and wide > 2.4 and all(np.linalg.norm(middle - t) > 6 for t in tickets):
+                if _by_gate(middle, n) and wide > 2.4 and all(np.linalg.norm(middle - t) > 6 for t in tickets):
                     kind = "tickets"
                     tickets.append(middle)
-                elif wide > 3.0 and not shallow and g.random() < 0.12 \
-                        and all(np.linalg.norm(middle - t) > 45 for t in toilets):
+                elif tuple(_xz(middle)) in toilets:
                     kind = "toilet"
-                    toilets.append(middle)
                 if wide < 2.0:
                     kind = "poster"
             else:
