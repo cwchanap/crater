@@ -357,6 +357,8 @@ test('turns the player and the camera behind them on mouse drag, and zooms on th
   await step(page, 1);
   expect((await stats(page)).player.yaw).toBeCloseTo(turned.player.yaw, 3);
 
+  // off the button, back over the view
+  await page.mouse.move(320, 200);
   await page.mouse.wheel(0, -400);
   // wheel events are delivered after the call returns
   await expect.poll(async () => (await step(page, 0.2), reach(await stats(page)))).toBeLessThan(reach(turned) - 0.5);
