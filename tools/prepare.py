@@ -307,8 +307,7 @@ def main() -> None:
         "shrine": shrine,
         "gyoen_gate": gyoen_gate,
         "monuments": [m.record for m in made],
-        # holes in the underside of the deck, where stairs climb through it
-        "shafts": [m.spec["shaft"] for m in made if "shaft" in m.spec],
+        "shafts": [rings(m.shaft)[0] for m in made if m.shaft is not None],
         "canopy": [rings(w) for w in wood],
     })
     write_json(OUT / "collision.json", {"polygons": collision_rows(collision, fences, sites)})

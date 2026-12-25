@@ -109,8 +109,9 @@ def wall_pieces(solids: list, hall, mouths, hidden) -> list[dict]:
     shapely.prepare(near_hall)
     out = []
     for poly in solids:
-        ring = rings(poly)[0]
-        for a, b in zip(ring, ring[1:] + ring[:1]):
+        # round a hole the ring runs the other way, so that left of an edge is always out of the solid
+        edges = [edge for ring in rings(poly) for edge in zip(ring, ring[1:] + ring[:1])]
+        for a, b in edges:
             edge = shapely.LineString([a, b]).difference(gone)
             u = _unit(np.subtract(b, a))
             for part, in_hall in ((edge.intersection(near_hall), True), (edge.difference(near_hall), False)):
@@ -294,14 +295,13 @@ def _stair(flight: dict) -> Monument:
         line, english, _ = JR_PLATFORMS[platform]
         signs.append(_sign(line, board + right * -0.12, n, y, 1.75, 0.42, 7))
         signs.append(_sign(english, board + right * 1.27, n, y, 0.95, 0.42, 7))
-    shaft = rings(flight["shaft"])[0]
     spec = {"foot": _xz(foot), "u": [round(float(v), 4) for v in u], "width": width, "run": STAIR_RUN,
-            "from": SHAFT_FROM, "top": SHAFT_TOP, "shaft": [_xz(p) for p in shaft],
+            "from": SHAFT_FROM, "top": SHAFT_TOP,
             "platforms": [[p, list(JR_PLATFORMS[p][2])] for p in flight["platforms"]]}
     x, z = flight["well"].centroid.coords[0]
     # square corners: round ones would leave the roofs round them with triangles a hair wide and as long as a platform
     replaces = flight["shaft"].buffer(0.3, join_style="mitre")
-    return Monument("jr_stair", float(x), float(z), spec, replaces=replaces, signs=signs)
+    return Monument("jr_stair", float(x), float(z), spec, replaces=replaces, shaft=flight["shaft"], signs=signs)
 
 
 def _way(at: tuple, way: tuple, ahead: tuple, back: tuple) -> Monument:

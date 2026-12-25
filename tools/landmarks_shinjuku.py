@@ -6,7 +6,7 @@ before it on their right and towards them.
 """
 import numpy as np
 
-from common import LIT, PLAIN, SCREEN, SHOP, rng
+from common import PLAIN, SCREEN, SHOP, rng
 from drawing import Frame
 from landmarks import snap, uv1
 from meshes import Mesh, linear
