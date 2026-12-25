@@ -595,21 +595,24 @@ describe('at a scramble', () => {
   // the walks have a group of their own, which is red from 26 s
   const data = crossroads();
   data.groups.push([0, 23, 52]);
-  data.crossings = [0, 0, 16, 2];
-  // right across the junction, 4 m south of its middle
-  const walks = [[-8, 4, 8, 4]];
+  data.crossings = [0, 0, 16, 2, 1, 0, 16, 2];
+  // right across the junction, 4 m south of its middle and 4 m east of it
+  const walks = [
+    [-8, 4, 8, 4],
+    [4, -8, 4, 8],
+  ];
 
   it('nobody sets off while a car is still on its way across the junction', () => {
     const traffic = new Traffic(data, walks, 0);
-    // turning across the walk's side of the junction, held in it by someone standing there
+    // straight on to the north, over the first walk only, held in the junction by someone standing there
     const car = traffic.add(approach(0), 140, 8, 1, turning(0, 0));
     const person = { x: -2, z: -4 };
     run(traffic, 20, 0, () => traffic.person(person.x, person.z), HERE);
     run(traffic, 10, 20, () => traffic.person(person.x, person.z), HERE);
     expect(car.lane.index).toBe(turning(0, 0));
-    expect(traffic.mayCross(0, 5)).toBe(false);
+    expect([0, 1].map((crossing) => traffic.mayCross(crossing, 5))).toEqual([false, false]);
     run(traffic, 8, 30);
     expect(car.lane.index).toBe(exit(2));
-    expect(traffic.mayCross(0, 5)).toBe(true);
+    expect([0, 1].map((crossing) => traffic.mayCross(crossing, 5))).toEqual([true, true]);
   });
 });

@@ -81,7 +81,7 @@ def _section(slab, p: np.ndarray, across: np.ndarray):
 
 def _pier(a: np.ndarray, b: np.ndarray, across: np.ndarray, taken) -> tuple[list, list] | None:
     """(legs, ends of the beam) under the deck section from `a` to `b`: one pillar near the middle, or a portal frame
-    with a leg at each side; None where neither has room."""
+    with a leg at each side, whose beam covers both; None where neither has room."""
 
     def free(p: np.ndarray, radius: float) -> bool:
         return not shapely.dwithin(taken, shapely.Point(p), radius)
@@ -91,17 +91,16 @@ def _pier(a: np.ndarray, b: np.ndarray, across: np.ndarray, taken) -> tuple[list
         p = middle + across * d
         if free(p, PILLAR):
             return [[*p, PILLAR]], [a, b]
-    legs = []
-    for side in (-1, 1):
+    legs, ends = [], []
+    for side, edge in ((-1, a), (1, b)):
         # just inside the edge first, then further in, then out over the pavement beside the deck
         offsets = [*np.arange(half - LEG, 3.0, -0.5), *np.arange(half, half + 4.0, 0.5)]
-        leg = next((q for d in offsets if free(q := middle + across * side * d, LEG)), None)
-        if leg is None:
+        d = next((d for d in offsets if free(middle + across * side * d, LEG)), None)
+        if d is None:
             return None
-        legs.append([*leg, LEG])
-    ends = [np.array(leg[:2]) for leg in legs]
-    reach = [float((end - middle) @ across) for end in ends]
-    return legs, [ends[0] if reach[0] < -half else a, ends[1] if reach[1] > half else b]
+        legs.append([*(middle + across * side * d), LEG])
+        ends.append(edge + across * side * max(d + LEG - half, 0.0))
+    return legs, ends
 
 
 def piers(highways: list, slab, taken) -> tuple[list, list]:

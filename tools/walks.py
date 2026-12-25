@@ -28,6 +28,13 @@ STITCH = 7.0
 STUB = 8.0
 
 
+def _upstairs(row: dict) -> list:
+    """The stretches of a way above the ground, whole where they change from one level to another on the way."""
+    up = [substring(row["geom"], *(r["between"] or (0.0, 1.0)), normalized=True)
+          for r in row.get("level_rules") or [] if r["value"] > 0]
+    return lines(shapely.line_merge(shapely.union_all(up))) if up else []
+
+
 def _feet() -> list:
     # the widest are bridges and avenues that the map puts on other levels: walked as they are drawn
     feet = [r["geom"] for r in overture("segment") if r["class"] in FOOT and primary_name(r) in PATH_WIDTHS]
@@ -36,10 +43,7 @@ def _feet() -> list:
         inside_station = "駅;" in name  # platforms and concourses, mapped as footways
         if inside_station or name in PATH_WIDTHS or row["subclass"] == "crosswalk":
             continue
-        # a way may go upstairs for only part of its length
-        up = [substring(row["geom"], *(r["between"] or (0.0, 1.0)), normalized=True)
-              for r in row.get("level_rules") or [] if r["value"] > 0]
-        up = [part for part in up if part.length > BRIDGE]
+        up = [part for part in _upstairs(row) if part.length > BRIDGE]
         feet += lines(line.difference(shapely.union_all(up).buffer(0.1))) if up else [line]
     return feet
 

@@ -112,7 +112,7 @@ def zebras(found: list[Scramble], road_poly) -> list:
 def stop_lines(found: list[tuple], lanes: list) -> list:
     """A line across the end of every lane that waits at a scramble. `found` as in `traffic.Network.scrambles`."""
     out = []
-    waiting = {group for _, (first, second, _, _) in found for group in (first, second)}
+    waiting = {group for _, (first, second, _, _) in found for group in (first, second)} - {None}
     for lane in lanes:
         if lane.get("group") not in waiting:
             continue
@@ -183,8 +183,8 @@ def walk_lines(found: list[Scramble], walks: list, obstacles: list, carriageway)
 
 
 def corners(found: list[Scramble], groups: list) -> list:
-    """(spot, heading of the cars, their group) for a pole at both ends of each zebra along the arms: `groups` has
-    each scramble's two car groups and the direction of the first."""
+    """(spot, heading of the cars, their group) for a pole at both ends of each zebra along the arms that cars wait at:
+    `groups` has each scramble's two car groups, None for a direction without cars, and the direction of the first."""
     out = []
     for scramble, (first, second, axis) in zip(found, groups):
         middle = np.array(scramble.zone.centroid.coords[0])
@@ -194,6 +194,8 @@ def corners(found: list[Scramble], groups: list) -> list:
                 # the cars that the zebra crosses drive at right angles to it, into the junction
                 cars = n if (end - middle) @ n < 0 else -n
                 group = first if abs(float(cars @ axis)) > 0.7 else second
+                if group is None:
+                    continue
                 # beside the zebra where they arrive, a step back from the kerb
                 out.append((end + outward * 0.9 - cars * (SIDE / 2 + 0.3), cars, group))
     return out
