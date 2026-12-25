@@ -56,6 +56,14 @@ describe('shopping', () => {
     ]);
   });
 
+  it('spends money on other things, as far as it goes, and remembers it', () => {
+    const storage = memory();
+    const s = shop(storage);
+    expect([s.spend(START_MONEY - 100), s.purse]).toEqual([true, 100]);
+    expect([s.spend(101), s.purse]).toEqual([false, 100]);
+    expect(shop(storage).purse).toBe(100);
+  });
+
   it('does not pay for an empty basket, or with too little money until the cash machine has given more', () => {
     const s = shop();
     expect(s.pay()).toBe(false);

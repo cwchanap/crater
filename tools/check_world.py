@@ -15,6 +15,7 @@ import shapely
 from PIL import Image
 from shapely.ops import substring
 
+import bikes
 import check_station
 import maps
 import relief
@@ -41,7 +42,8 @@ VEHICLES = {"car_taxi": (4.4, 1.7, 1.75), "car_sedan": (4.5, 1.75, 1.45), "car_k
 # triangle budgets: props are instanced by the thousand, and most trees are drawn as their `_far` stand-ins
 PROP_TRIANGLES = {"tree_a": 700, "tree_a_far": 120, "tree_b": 700, "tree_b_far": 120, "lamp": 300, "vending": 700,
                   "signal": 600, "signal_ped": 200, **dict.fromkeys(VEHICLES, 1400), "car_bus": 1800,
-                  **{f"{name}_far": 140 for name in VEHICLES}}
+                  **{f"{name}_far": 140 for name in VEHICLES},
+                  "bike": 600, "bike_wheel": 250, "bike_crank": 100, "bike_far": 100, "bike_dock": 120, "bike_sign": 120}
 PROP_NODES = sorted([*PROP_TRIANGLES, "person_a", "person_b", "person_c", "person_d"])
 CHARACTER_NODES = ["body", "head", "arm_l", "arm_r", "leg_l", "leg_r"]
 MAX_PERSON_TRIANGLES, MAX_CHARACTER_TRIANGLES = 900, 3000
@@ -274,7 +276,9 @@ def check_models() -> None:
     flags = {key.split(",")[0] for p in nodes["vending"]["primitives"] if p["material"] == "paint"
              for key in p.get("tags", {})}
     check(flags == {"0", "1"}, "the vending machine's shell is flagged apart for tinting")
-    lows = [min(p["attributes"]["POSITION"]["min"][1] for p in n["primitives"]) for n in nodes.values()]
+    # these two turn round their middles
+    lows = [min(p["attributes"]["POSITION"]["min"][1] for p in n["primitives"]) for name, n in nodes.items()
+            if name not in ("bike", "bike_wheel", "bike_crank")]
     check(max(abs(v) for v in lows) < 0.05, "prop origins are at their base")
     glowing = sorted({p["material"] for n in nodes.values() for p in n["primitives"] if p["material"].startswith("glow_")})
     check(len(glowing) >= 3, f"glow materials {glowing}")
@@ -826,7 +830,7 @@ def check_world() -> None:
     x0, z0, x1, z1 = BOUNDS
     check(world["bounds"] == {"minX": x0, "maxX": x1, "minZ": z0, "maxZ": z1}, "bounds match area.py")
     keys = {"bounds", "attribution", "tiles", "districts", "landmarks", "streets", "areas", "signs", "props", "walks",
-            "busy", "traffic", "stores"}
+            "busy", "traffic", "stores", "bikes"}
     check(set(world) == keys and len(world["attribution"]) >= 2, "world.json has the contract's keys")
 
     check(all(len(p) >= 7 and len(p) % 2 == 1 and p[0] > 0 for p in collision), f"{len(collision)} collision polygons")
@@ -1053,9 +1057,51 @@ def check_stores() -> None:
           and 1.5 < high[1] - low[1] < 1.9, f"the clerk stands behind the counter, origin at the feet {feet}")
 
 
+def check_bikes() -> None:
+    """The promises of docs/bikes.md, at every station."""
+    world = json.loads((OUT / "world.json").read_text())
+    stations = world["bikes"]
+    services = [s["service"] for s in stations]
+    check(services.count("docomo") >= 45 and services.count("hello") >= 15 and set(services) == {"docomo", "hello"}
+          and all(set(s) == {"service", "name", "x", "z", "yaw", "docks", "bikes"} and s["name"] for s in stations),
+          f"{len(stations)} bike stations")
+    check(all(bikes.FEWEST <= s["docks"] <= bikes.MOST and 1 <= s["bikes"] < s["docks"] for s in stations),
+          "each has a bike to take and a place to bring one back to")
+
+    frames = [stores.Frame(s["x"], s["z"], s["yaw"]) for s in stations]
+    racks = [bikes.outline(f, s["docks"]) for f, s in zip(frames, stations)]
+    rows, obstacles = read_collision()
+    tree = shapely.STRtree(obstacles)
+    grid = WalkGrid(obstacles)
+    walks = shapely.STRtree([shapely.LineString(np.reshape(w, (-1, 2))) for w in world["walks"]])
+    lanes = shapely.STRtree([shapely.LineString(np.reshape(lane["p"], (-1, 2))) for lane in world["traffic"]["lanes"]])
+    props = np.concatenate([np.reshape(v, (-1, 3))[:, :2] for v in world["props"].values()])
+    standing = shapely.STRtree(shapely.points(props))
+    crowded, open_, in_the_way, away = [], [], [], []
+    for n, (frame, rack, s) in enumerate(zip(frames, racks, stations)):
+        half = bikes.width(s["docks"]) / 2
+        # the rack itself is among the obstacles, its corners rounded to decimetres
+        inner = rack.buffer(-0.15)
+        own = [i for i in tree.query(rack, predicate="intersects") if obstacles[i].contains(inner)]
+        front = frame.rect(-half, half, 0.05, 1.5)
+        others = [i for i in tree.query(shapely.union(inner, front), predicate="intersects") if i not in own]
+        if not any(rows[i][0] == bikes.HEIGHT for i in own):
+            open_.append(n)
+        if others or len(standing.query(shapely.union(rack, front), predicate="intersects")):
+            crowded.append(n)
+        if len(walks.query(rack, predicate="dwithin", distance=0.5)) or len(lanes.query(rack, predicate="dwithin", distance=1.3)):
+            in_the_way.append(n)
+        if grid.component(*frame.point(0.0, 1.0)) != grid.main:
+            away.append(n)
+    check(not open_, f"the bikes are solid {open_[:5]}")
+    check(not crowded, f"nothing else stands among or before the bikes {crowded[:5]}")
+    check(not in_the_way, f"no station is in the way of people or cars {in_the_way[:5]}")
+    check(not away, f"every station can be walked to {away[:5]}")
+
+
 def main() -> None:
     for part in (check_tiles, check_relief, check_models, check_images, check_world, check_traffic, check_pavements,
-                 check_stores):
+                 check_stores, check_bikes):
         print(part.__name__)
         part()
     files = [p for p in sorted(OUT.rglob("*")) if p.is_file() and not p.name.startswith(".")]

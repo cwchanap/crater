@@ -1,0 +1,151 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Words } from '../src/notices';
+import { dockAt, Rental } from '../src/rental';
+import { Shop } from '../src/shop';
+import type { BikeStation } from '../src/world';
+
+/** Two of one service and one of the other, all with their front towards +z. */
+const stations: BikeStation[] = [
+  { service: 'docomo', name: '区役所', x: 0, z: 0, yaw: 0, docks: 4, bikes: 2 },
+  { service: 'hello', name: '公園', x: 100, z: 0, yaw: 0, docks: 3, bikes: 1 },
+  { service: 'docomo', name: '駅前', x: 200, z: 0, yaw: 0, docks: 3, bikes: 2 },
+];
+const count = (rental: Rental): number[] => rental.docks.map((docks) => docks.filter(Boolean).length);
+
+let shop: Shop;
+let tell: ReturnType<typeof vi.fn<(words: Words) => void>>;
+let rental: Rental;
+/** Brings the player to (x, z), and says what E does there. */
+const at = (x: number, z: number, speed = 0): string | null => {
+  rental.update({ x, z, yaw: 0, speed });
+  return rental.prompt?.[1] ?? null;
+};
+
+beforeEach(() => {
+  shop = new Shop(() => ({ getItem: () => null, setItem: () => {} }));
+  tell = vi.fn<(words: Words) => void>();
+  rental = new Rental(stations, shop, tell);
+});
+
+describe('a station', () => {
+  it('starts with its bikes in some of its places, the same ones every time', () => {
+    expect(count(rental)).toEqual([2, 1, 2]);
+    expect(new Rental(stations, shop, tell).docks).toEqual(rental.docks);
+  });
+
+  it('has its places side by side after the sign', () => {
+    expect([0, 1, 3].map((dock) => dockAt(stations[0], dock))).toEqual([
+      expect.closeTo(-0.63),
+      expect.closeTo(-0.01),
+      expect.closeTo(1.23),
+    ]);
+  });
+
+  it('offers a bike to whoever stands at it', () => {
+    expect(at(0, 1)).toBe('Rent a bike for ¥165');
+    expect(rental.station).toBe(0);
+    expect(at(100, 1)).toBe('Rent a bike for ¥160');
+    expect([at(0, 4), at(5, 1), at(50, 0)]).toEqual([null, null, null]);
+    expect(rental.use()).toBe(false);
+  });
+});
+
+describe('renting', () => {
+  it('takes the fare and the nearest bike, and puts the player on it', () => {
+    at(0, 1);
+    const { changes } = rental;
+    expect(rental.use()).toBe(true);
+    expect([shop.purse, rental.riding, rental.changes > changes]).toEqual([5000 - 165, true, true]);
+    expect(count(rental)).toEqual([1, 1, 2]);
+    expect(rental.bike).toMatchObject({ service: 'docomo', home: 0, x: 0, z: 1 });
+    expect(tell.mock.lastCall?.[0][1]).toContain('Paid ¥165, ¥4,835 left.');
+  });
+
+  it('does not hand the bike straight back at a second press', () => {
+    at(0, 1);
+    rental.use();
+    expect([at(0, 1.5), rental.use(), rental.riding]).toEqual([null, false, true]);
+    at(0, 6);
+    expect(at(0, 1.5)).toBe('Return the bike');
+  });
+
+  it('needs the money', () => {
+    shop.spend(4900);
+    at(0, 1);
+    rental.use();
+    expect([shop.purse, rental.bike, count(rental)]).toEqual([100, null, [2, 1, 2]]);
+    expect(tell.mock.lastCall?.[0][1]).toContain('cash machine');
+  });
+
+  it('sends the bike that is still out home', () => {
+    at(0, 1);
+    rental.use();
+    at(50, 0);
+    rental.use();
+    at(100, 1);
+    rental.use();
+    expect(count(rental)).toEqual([2, 0, 2]);
+    expect(rental.bike).toMatchObject({ service: 'hello', home: 1 });
+    // it was the only one here, and it can be taken again
+    rental.leave();
+    at(97.6, 1.5);
+    expect(at(101.7, 1.5)).toBe('Rent a bike for ¥160');
+    rental.use();
+    expect(count(rental)).toEqual([2, 0, 2]);
+  });
+});
+
+describe('on the bike', () => {
+  beforeEach(() => {
+    at(0, 1);
+    rental.use();
+  });
+
+  it('goes where the player goes, and stays where it is left', () => {
+    expect(at(50, 20, 6)).toBeNull();
+    expect(at(50, 20)).toBe('Get off the bike');
+    rental.use();
+    expect([rental.riding, at(51, 20)]).toEqual([false, 'Ride your bike']);
+    expect(at(60, 20)).toBeNull();
+    expect(rental.bike).toMatchObject({ x: 50, z: 20 });
+    at(50, 21);
+    rental.use();
+    expect(rental.riding).toBe(true);
+    expect(shop.purse).toBe(5000 - 165);
+  });
+
+  it('is handed in at any station of its service, from the saddle', () => {
+    expect(at(200, 2.8, 9)).toBeNull();
+    expect(at(200, 2.8, 3)).toBe('Return the bike');
+    rental.use();
+    expect([rental.bike, count(rental)]).toEqual([null, [1, 1, 3]]);
+    expect(tell.mock.lastCall?.[0][1]).toBe('Returned at 駅前.');
+    expect(at(200, 1)).toBe('Rent a bike for ¥165');
+  });
+
+  it('is not taken by the other service', () => {
+    expect(at(100, 1)).toBe('Get off the bike');
+  });
+
+  it('is handed in even where all the places are taken', () => {
+    at(200, 1);
+    rental.use();
+    at(0, 1);
+    rental.use();
+    at(200, 1);
+    rental.use();
+    expect(count(rental)).toEqual([0, 1, 3]);
+  });
+
+  it('is left outside when the player goes in somewhere', () => {
+    at(30, 0, 2);
+    rental.update(null);
+    expect([rental.offer, rental.prompt, rental.station]).toEqual([null, null, null]);
+    rental.leave(1.5);
+    // it faced north
+    expect(rental.bike).toMatchObject({ x: 30, z: 1.5, ridden: false });
+    const { changes } = rental;
+    rental.leave();
+    expect(rental.changes).toBe(changes);
+  });
+});

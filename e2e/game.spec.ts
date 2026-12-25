@@ -25,6 +25,10 @@ interface Stats {
   /** The store the player is in, and the id of the spot within reach there */
   store: number | null;
   spot: string | null;
+  /** The bike station the player is at, what E does with bikes there, and the bike they have out. */
+  station: number | null;
+  offer: string | null;
+  bike: { service: string; x: number; z: number; ridden: boolean } | null;
   purse: number;
   basket: number;
   bag: number;
@@ -502,6 +506,72 @@ test('walks into a store from the street, shops at a shelf, pays at the till and
   await expect(page.locator('#toast')).toContainText('Your basket went back on the shelves.');
   await expect(use).toBeHidden();
   await expect(page.locator('#purse')).toBeHidden();
+});
+
+test('rents a bike at a station, rides it, leaves it, and returns it at another station', async ({ page }) => {
+  await enter(page);
+  const { bikes } = readWorld<WorldData>('world.json');
+  // two stations of one service, the first with the most room to set off
+  const [from, to] = bikes.filter((s) => s.service === 'docomo').sort((a, b) => b.docks - a.docks);
+  /** Puts the player 1 m before a station, looking at its bikes. */
+  const visit = async (station: typeof from): Promise<Stats> => {
+    const [x, z] = [station.x + Math.sin(station.yaw), station.z + Math.cos(station.yaw)];
+    await page.evaluate(([x, z, yaw]) => window.__crater.setPose(x, z, yaw), [x, z, station.yaw]);
+    await step(page, 0.1);
+    return stats(page);
+  };
+  const use = page.locator('#use');
+  expect(await visit(from)).toMatchObject({ station: bikes.indexOf(from), offer: 'rent', bike: null, purse: 5000 });
+  await expect(use).toContainText('Rent a bike for ¥165');
+  await expect(page.locator('#purse')).toContainText('¥5,000');
+  await expect(page.locator('#street')).toContainText(from.name);
+
+  await page.keyboard.press('KeyE');
+  await expect(page.locator('#toast')).toContainText('Paid ¥165');
+  const before = await stats(page);
+  expect(before).toMatchObject({ purse: 4835, bike: { service: 'docomo', ridden: true } });
+  await page.keyboard.down('KeyW');
+  await step(page, 1.5);
+  await page.keyboard.up('KeyW');
+  const riding = await stats(page);
+  expect(Math.hypot(riding.player.x - before.player.x, riding.player.z - before.player.z)).toBeGreaterThan(2);
+  expect(riding.bike).toMatchObject({ x: riding.player.x, z: riding.player.z });
+
+  // under a free camera one can look around without turning the bike
+  await page.keyboard.press('KeyL');
+  await page.mouse.move(320, 160);
+  await page.mouse.down();
+  await page.mouse.move(400, 160, { steps: 4 });
+  await page.mouse.up();
+  await step(page, 0.5);
+  /** Which way the camera is from the player. */
+  const side = ({ camera, player }: Stats): number => Math.atan2(camera[0] - player.x, camera[2] - player.z);
+  const looking = await stats(page);
+  expect(looking.player.yaw).toBeCloseTo(riding.player.yaw, 1);
+  expect(Math.abs(side(looking) - side(riding))).toBeGreaterThan(0.3);
+  await page.keyboard.press('KeyL');
+
+  // brakes, gets off, and gets on again
+  await page.keyboard.down('KeyS');
+  await step(page, 0.8);
+  await page.keyboard.up('KeyS');
+  await step(page, 1.5);
+  await expect(use).toContainText(/Get off the bike|Return the bike/);
+  if ((await stats(page)).offer === 'leave') {
+    await page.keyboard.press('KeyE');
+    await step(page, 0.1);
+    expect((await stats(page)).bike).toMatchObject({ ridden: false });
+    await expect(use).toContainText('Ride your bike');
+    await page.keyboard.press('KeyE');
+    await step(page, 0.1);
+  }
+  expect((await stats(page)).bike).toMatchObject({ ridden: true });
+
+  expect(await visit(to)).toMatchObject({ offer: 'return' });
+  await expect(use).toContainText('Return the bike');
+  await use.dispatchEvent('pointerdown', { button: 0 });
+  await step(page, 0.1);
+  expect(await stats(page)).toMatchObject({ bike: null, purse: 4835, offer: 'rent' });
 });
 
 test('draws the scene and its traffic', async ({ page }) => {

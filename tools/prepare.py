@@ -4,6 +4,7 @@ import time
 import numpy as np
 import shapely
 
+import bikes
 import buildings
 import busy
 import expressway
@@ -248,6 +249,13 @@ def main() -> None:
     ped_ground = shapely.union_all(shapely.buffer(ped_points, 0.8))
     heads = [(p.buffer(0.3), scatter.PED_LOW, scatter.PED_TOP) for p in ped_points]
     clear = shapely.union(obstacle_union, ped_ground)
+    # the rental bikes stand beside the pavement, out of everybody's way
+    pole_ground = shapely.buffer(shapely.points(np.reshape(poles, (-1, 3))[:, :2]), 0.6)
+    in_use = shapely.union_all([clear, surfaces, deck, *pole_ground, *shapely.buffer(walked, 0.7)])
+    stations, homeless = bikes.pick(edges, street_lines, in_use, grid)
+    log(f"{len(stations)} bike stations; no room for {len(homeless)}: {', '.join(homeless)}")
+    collision += [(bikes.outline(s["frame"], s["docks"]), bikes.HEIGHT) for s in stations]
+    clear = shapely.union_all([clear, *(bikes.room(s["frame"], s["docks"]) for s in stations)])
     shaded = shapely.union(clear, flyover)  # nothing grows, and no lamp stands, up into a deck
     # the parks whole, with their paths; the shrine's approaches are gaps in the green that is mapped there
     parks = shapely.union(streets.park_area(), grounds)
@@ -273,6 +281,7 @@ def main() -> None:
         "signs": signs,
         "props": props,
         "stores": stores.record(sites),
+        "bikes": bikes.record(stations),
         "walks": walk_lines,
         "busy": busy.busy(walk_lines, signs, edges),
         "traffic": {"lanes": lanes, "groups": network.groups, "signals": pole_groups, "pedSignals": ped_groups,

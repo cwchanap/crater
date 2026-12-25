@@ -1,0 +1,207 @@
+/**
+ * Renting bikes (docs/bikes.md): which bikes stand where, the one the player has out, and what can be done with it from
+ * here. One pays once, on taking a bike, and may leave it anywhere; taking another sends the first one home.
+ */
+import { forwardFromYaw, mulberry32 } from './math';
+import { yen, type Words } from './notices';
+import type { Shop } from './shop';
+import { toLocal, toWorld } from './storeRooms';
+import type { BikeStation } from './world';
+
+export interface Service {
+  ja: string;
+  en: string;
+  /** Of its bikes and signs, and of what is written on those. */
+  colour: string;
+  ink: string;
+  /** ¥ for a ride: what the first half hour costs. */
+  fare: number;
+}
+
+export const SERVICES: Record<BikeStation['service'], Service> = {
+  docomo: { ja: 'ドコモ・バイクシェア', en: 'Docomo Bike Share', colour: '#d3202b', ink: '#ffffff', fare: 165 },
+  hello: { ja: 'ハローサイクリング', en: 'HELLO CYCLING', colour: '#f4c400', ink: '#1a1c22', fare: 160 },
+};
+
+/** m between two bikes at a station, how deep they stand and what its sign takes, as in tools/bikes.py. */
+export const PITCH = 0.62;
+export const DEPTH = 1.75;
+export const SIGN = 0.6;
+/** m round a station's bikes from where it can be used, and before them, on foot and from the saddle. */
+const BESIDE = 0.9;
+const BEFORE = 1.9;
+const RIDING_UP = 3;
+/** m to one's own bike from where one can get on. */
+const AT_HAND = 1.7;
+/** m/s: slower than this one can get off, and at a station hand the bike in. */
+const SLOW = 1.2;
+const ROLLING = 5;
+
+const width = ({ docks }: BikeStation): number => docks * PITCH + SIGN;
+
+/** Where the middle of a station's place number `dock` is, in its own frame. */
+export const dockAt = (station: BikeStation, dock: number): number => SIGN + (dock + 0.5) * PITCH - width(station) / 2;
+
+export interface RentedBike {
+  service: BikeStation['service'];
+  /** The station it is from. */
+  home: number;
+  x: number;
+  z: number;
+  yaw: number;
+  /** Whether the player is on it. */
+  ridden: boolean;
+}
+
+export type Offer = { act: 'rent'; station: number } | { act: 'return'; station: number } | { act: 'ride' } | { act: 'leave' };
+
+export interface Rider {
+  x: number;
+  z: number;
+  yaw: number;
+  speed: number;
+}
+
+export class Rental {
+  /** Which places of each station have a bike. */
+  readonly docks: boolean[][];
+  bike: RentedBike | null = null;
+  /** What E does here. */
+  offer: Offer | null = null;
+  /** The station the player is at. */
+  station: number | null = null;
+  /** Goes up whenever a parked bike comes or goes. */
+  changes = 0;
+  /** The station a bike was taken from and has not left yet: a second press of E is not to hand it straight back. */
+  private leaving: number | null = null;
+  private at: Rider = { x: 0, z: 0, yaw: 0, speed: 0 };
+
+  constructor(
+    readonly stations: readonly BikeStation[],
+    private readonly shop: Pick<Shop, 'purse' | 'spend'>,
+    private readonly tell: (words: Words) => void,
+  ) {
+    const random = mulberry32(21);
+    this.docks = stations.map(({ docks, bikes }) => {
+      const places = Array.from({ length: docks }, (_, i) => ({ i, order: random() })).sort((a, b) => a.order - b.order);
+      const taken = new Set(places.slice(0, bikes).map((p) => p.i));
+      return Array.from({ length: docks }, (_, i) => taken.has(i));
+    });
+  }
+
+  get riding(): boolean {
+    return this.bike?.ridden ?? false;
+  }
+
+  /** Follows the player about the streets; null while they are anywhere else, where no bike goes. */
+  update(rider: Rider | null): void {
+    if (!rider) {
+      this.offer = this.station = null;
+      return;
+    }
+    this.at = { ...rider };
+    if (this.bike?.ridden) Object.assign(this.bike, { x: rider.x, z: rider.z, yaw: rider.yaw });
+    this.station = this.near(rider);
+    if (this.station !== this.leaving) this.leaving = null;
+    this.offer = this.choose(rider);
+  }
+
+  private near({ x, z }: Rider): number | null {
+    const before = this.riding ? RIDING_UP : BEFORE;
+    const found = this.stations.findIndex((s) => {
+      if (Math.abs(x - s.x) > 14 || Math.abs(z - s.z) > 14) return false;
+      const [lx, lz] = toLocal(s, x, z);
+      return Math.abs(lx) < width(s) / 2 + BESIDE && lz < before && lz > -DEPTH - BESIDE;
+    });
+    return found < 0 ? null : found;
+  }
+
+  private choose({ x, z, speed }: Rider): Offer | null {
+    const { bike, station } = this;
+    if (bike?.ridden) {
+      if (this.leaving !== null) return null;
+      if (station !== null && this.stations[station].service === bike.service && speed < ROLLING) return { act: 'return', station };
+      return speed < SLOW ? { act: 'leave' } : null;
+    }
+    if (bike && Math.hypot(bike.x - x, bike.z - z) < AT_HAND) return { act: 'ride' };
+    return station === null ? null : { act: 'rent', station };
+  }
+
+  /** The offer in words. */
+  get prompt(): Words | null {
+    const { offer } = this;
+    if (!offer) return null;
+    if (offer.act === 'leave') return ['自転車を降りる', 'Get off the bike'];
+    if (offer.act === 'ride') return ['自転車に乗る', 'Ride your bike'];
+    if (offer.act === 'return') return ['自転車を返却する', 'Return the bike'];
+    const { fare } = SERVICES[this.stations[offer.station].service];
+    return [`自転車を借りる ${yen(fare)}`, `Rent a bike for ${yen(fare)}`];
+  }
+
+  /** Does what is on offer. False if there is nothing. */
+  use(): boolean {
+    const { offer } = this;
+    if (!offer) return false;
+    if (offer.act === 'rent') this.rent(offer.station);
+    else if (offer.act === 'return') this.giveBack(offer.station);
+    else if (offer.act === 'leave') this.leave();
+    else this.bike!.ridden = true;
+    this.changes++;
+    this.update(this.at);
+    return true;
+  }
+
+  /** Gets off and leaves the bike where it was last in the street, or that many metres back from there. */
+  leave(back = 0): void {
+    const { bike } = this;
+    if (!bike?.ridden) return;
+    const [fx, fz] = forwardFromYaw(bike.yaw);
+    Object.assign(bike, { x: bike.x - fx * back, z: bike.z - fz * back, ridden: false });
+    this.changes++;
+  }
+
+  private rent(station: number): void {
+    const { service } = this.stations[station];
+    const { fare } = SERVICES[service];
+    if (!this.shop.spend(fare)) {
+      this.tell([
+        'お金が足りません。コンビニのATMでおろせます。',
+        `A ride is ${yen(fare)}. Take money out at the cash machine in a store.`,
+      ]);
+      return;
+    }
+    if (this.bike) this.fill(this.bike.home, this.stations[this.bike.home].x, this.stations[this.bike.home].z);
+    const dock = this.nearest(station, true);
+    if (dock !== null) this.docks[station][dock] = false;
+    this.bike = { service, home: station, x: this.at.x, z: this.at.z, yaw: this.at.yaw, ridden: true };
+    this.leaving = station;
+    this.tell([
+      `${yen(fare)} 支払いました`,
+      `Paid ${yen(fare)}, ${yen(this.shop.purse)} left. Return it at any ${SERVICES[service].en} station.`,
+    ]);
+  }
+
+  private giveBack(station: number): void {
+    this.bike = null;
+    this.fill(station);
+    this.tell(['返却しました。ありがとうございました。', `Returned at ${this.stations[station].name}.`]);
+  }
+
+  /** Puts a bike in the free place of a station nearest to (x, z). A full one has it taken away. */
+  private fill(station: number, x = this.at.x, z = this.at.z): void {
+    const dock = this.nearest(station, false, x, z);
+    if (dock !== null) this.docks[station][dock] = true;
+  }
+
+  private nearest(station: number, taken: boolean, x = this.at.x, z = this.at.z): number | null {
+    const site = this.stations[station];
+    let best: number | null = null;
+    let least = Infinity;
+    this.docks[station].forEach((has, dock) => {
+      const [dx, dz] = toWorld(site, dockAt(site, dock), -DEPTH / 2);
+      const away = Math.hypot(dx - x, dz - z);
+      if (has === taken && away < least) [best, least] = [dock, away];
+    });
+    return best;
+  }
+}

@@ -105,6 +105,20 @@ export interface StoreSite {
   yaw: number;
 }
 
+/** A rental bike station, see docs/bikes.md. */
+export interface BikeStation {
+  service: 'docomo' | 'hello';
+  /** Its real name. */
+  name: string;
+  /** The middle of its front, on the ground, and which way that faces: as a store's. */
+  x: number;
+  z: number;
+  yaw: number;
+  /** How many bikes there is room for, and how many stand there at first. */
+  docks: number;
+  bikes: number;
+}
+
 /** The convenience stores, see docs/stores.md. */
 export interface StoresData {
   /** Width, depth and height of the room inside, m. */
@@ -132,6 +146,7 @@ export interface WorldData {
   busy: number[];
   traffic: TrafficData;
   stores: StoresData;
+  bikes: BikeStation[];
 }
 
 /** A walkable floor of the underground station, see docs/station.md. */

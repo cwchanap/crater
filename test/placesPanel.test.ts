@@ -49,6 +49,7 @@ const data: WorldData = {
   busy: [],
   traffic: { lanes: [], groups: [], signals: [], crossings: [], pedSignals: [] },
   stores: { size: [8, 8, 2.9], door: [1, 2.6], spots: [], sites: [] },
+  bikes: [],
 };
 const map = { width: 1000, height: 2500 } as ImageBitmap;
 

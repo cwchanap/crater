@@ -3,6 +3,7 @@ import { element } from './dom';
 import type { Places } from './places';
 import { PlacesPanel } from './placesPanel';
 import { StationPlan } from './plan';
+import { SERVICES, type RentedBike } from './rental';
 import type { TimeOfDay } from './sky';
 import { drawArrow, locate } from './wayfinding';
 import type { Landmark, StationData, World, WorldData } from './world';
@@ -24,6 +25,9 @@ export interface Pose {
   below: number | null;
   /** The convenience store the player is in. */
   store: number | null;
+  /** The bike station they are at, and the bike they have out. */
+  station: number | null;
+  bike: Pick<RentedBike, 'service' | 'x' | 'z' | 'ridden'> | null;
 }
 
 function segmentDistance(x: number, z: number, ax: number, az: number, bx: number, bz: number): number {
@@ -113,6 +117,8 @@ export class Hud {
       }
     }
 
+    if (pose.below === null) this.drawBikes(ctx, pose, radius, perMetre);
+
     // landmarks, held at the rim when far away
     this.data.landmarks.forEach((landmark) => {
       const dx = (landmark.x - pose.x) * perMetre;
@@ -145,6 +151,54 @@ export class Hud {
     drawArrow(ctx, radius, radius, pose.heading - pose.facing, 1, '#ffd400');
   }
 
+  /**
+   * Bike stations as diamonds in the colour of their service. On a bike the nearest one that takes it back is held at
+   * the rim; off it, so is the bike where it was left, as a ring.
+   */
+  private drawBikes(ctx: CanvasRenderingContext2D, pose: Pose, radius: number, perMetre: number): void {
+    const cos = Math.cos(pose.heading);
+    const sin = Math.sin(pose.heading);
+    const { bike } = pose;
+    const away = (at: { x: number; z: number }): number => Math.hypot(at.x - pose.x, at.z - pose.z);
+    /** Where on the map something is, or on its rim if that is where it is to be held; else null. */
+    const place = (at: { x: number; z: number }, held: boolean): [x: number, y: number] | null => {
+      const out = away(at) * perMetre;
+      const k = out > radius - 7 ? (radius - 7) / out : 1;
+      if (k < 1 && !held) return null;
+      const dx = (at.x - pose.x) * perMetre * k;
+      const dz = (at.z - pose.z) * perMetre * k;
+      return [radius + dx * cos - dz * sin, radius + dx * sin + dz * cos];
+    };
+    const wanted = bike?.ridden
+      ? this.data.bikes.filter((s) => s.service === bike.service).reduce((a, b) => (away(b) < away(a) ? b : a))
+      : null;
+    ctx.strokeStyle = '#f6f4ee';
+    for (const station of this.data.bikes) {
+      const at = place(station, station === wanted);
+      if (!at) continue;
+      const size = station === wanted ? 7 : 5;
+      ctx.lineWidth = station === wanted ? 2 : 1;
+      ctx.fillStyle = SERVICES[station.service].colour;
+      ctx.beginPath();
+      ctx.moveTo(at[0], at[1] - size);
+      ctx.lineTo(at[0] + size, at[1]);
+      ctx.lineTo(at[0], at[1] + size);
+      ctx.lineTo(at[0] - size, at[1]);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    }
+    if (!bike || bike.ridden) return;
+    const [x, y] = place(bike, true)!;
+    ctx.beginPath();
+    ctx.arc(x, y, 5, 0, Math.PI * 2);
+    ctx.fillStyle = '#f6f4ee';
+    ctx.fill();
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = SERVICES[bike.service].colour;
+    ctx.stroke();
+  }
+
   private setText(id: string, text: string): void {
     const node = element(id);
     if (node.textContent !== text) node.textContent = text;
@@ -159,7 +213,7 @@ export class Hud {
     element('plate').style.setProperty('--chars', String(nameJa.length));
   }
 
-  private updatePlate({ x, z, below, store }: Pose): void {
+  private updatePlate({ x, z, below, store, station }: Pose): void {
     const { district, area, number } = locate(this.data, x, z);
     if (below !== null) {
       const hall = this.halls.areaAt(x, z);
@@ -182,10 +236,11 @@ export class Hud {
         }
       }
     }
-    // in a store, its name stands where the street's would
-    const site = store === null ? undefined : this.data.stores.sites[store];
+    // in a store or at a bike station, its name stands where the street's would
+    const site = store !== null ? this.data.stores.sites[store] : station !== null ? this.data.bikes[station] : undefined;
+    const kind = store !== null ? 'Convenience store' : station !== null ? SERVICES[this.data.bikes[station].service].en : '';
     this.setText('street-ja', site?.name ?? street?.name ?? '');
-    this.setText('street-en', site ? 'Convenience store' : street?.nameEn && street.nameEn !== street.name ? street.nameEn : '');
+    this.setText('street-en', site ? kind : street?.nameEn && street.nameEn !== street.name ? street.nameEn : '');
     // a street that only repeats the name above it is left out
     element('street').hidden = !site && (!street || street.name === nameJa);
   }

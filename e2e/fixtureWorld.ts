@@ -4,9 +4,10 @@
  * one, their skyline, a small station, five places, a street with cars and lights, and one of most other things.
  */
 import { mkdirSync, writeFileSync } from 'node:fs';
+import { DEPTH, PITCH, SIGN } from '../src/rental';
 import { toWorld } from '../src/storeRooms';
 import { KINDS } from '../src/traffic';
-import type { LaneData, Landmark, StationData, StoresData, WorldData } from '../src/world';
+import type { BikeStation, LaneData, Landmark, StationData, StoresData, WorldData } from '../src/world';
 import { HALL_FLOOR, parapet, station as model } from '../test/station.fixture';
 
 type Vec = [number, number, number];
@@ -307,6 +308,16 @@ function props(): Buffer {
     part('signal_ped', 'glow_signal', (s) =>
       [3, 4].forEach((lamp) => box(s, [-0.2, -0.1, 0.2, 0.1], lamp - 1, lamp - 0.6, GREEN, [lamp, 0])),
     ),
+    // the parts of a bike; TEXCOORD_0.x is 1 on what keeps its own colour
+    part('bike', 'paint', (s) => {
+      box(s, [-0.04, -0.5, 0.04, 0.5], 0.3, 0.6, [0.9, 0.9, 0.9], [0, 0]);
+      box(s, [-0.27, 0.1, 0.27, 0.3], 0.95, 1, GREY, [1, 0]);
+    }),
+    part('bike_wheel', 'paint', (s) => box(s, [-0.02, -0.26, 0.02, 0.26], -0.26, 0.26, GREY, [1, 0])),
+    part('bike_crank', 'paint', (s) => box(s, [-0.15, -0.16, 0.15, 0.16], -0.02, 0.02, GREY, [1, 0])),
+    part('bike_far', 'paint', (s) => box(s, [-0.05, -0.8, 0.05, 0.8], 0, 0.9, [0.9, 0.9, 0.9], [0, 0])),
+    part('bike_dock', 'paint', (s) => box(s, [-0.1, -1.75, 0.1, -1.6], 0, 0.5, [0.9, 0.9, 0.9], [0, 0])),
+    part('bike_sign', 'paint', (s) => box(s, [-0.25, -0.03, 0.25, 0.03], 0, 2.05, [0.9, 0.9, 0.9], [0, 0])),
     person,
     ...KINDS.flatMap(({ name, length, width, height }) =>
       [`car_${name}`, `car_${name}_far`].map((node) =>
@@ -328,6 +339,26 @@ function character(): Buffer {
     limb('leg_r', [-0.11, 0.9, 0], [0.16, 0, -0.9], GREY),
   ]);
 }
+
+/** Two bike stations of one service a ride apart, and one of the other. All face north, towards the street. */
+const BIKES: BikeStation[] = [
+  { service: 'docomo', name: '試験通り', x: 4, z: 20, yaw: Math.PI, docks: 4, bikes: 2 },
+  { service: 'hello', name: '試験公園', x: -20, z: 26, yaw: Math.PI, docks: 3, bikes: 1 },
+  { service: 'docomo', name: '試験駅前', x: 4, z: 90, yaw: Math.PI, docks: 5, bikes: 3 },
+];
+
+/** collision.json's share of them: low enough for the camera to see over. */
+const racks = (): number[][] =>
+  BIKES.map((station) => {
+    const half = (station.docks * PITCH + SIGN) / 2;
+    const corners = [
+      [-half, -DEPTH],
+      [-half, 0],
+      [half, 0],
+      [half, -DEPTH],
+    ];
+    return [1, ...corners.flatMap(([x, z]) => toWorld(station, x, z))];
+  });
 
 /** A level rectangle seen from above, or from below. */
 function level(shape: Shape, [x0, z0, x1, z1]: Rect, y: number, color: Vec, down = false): void {
@@ -597,13 +628,14 @@ const world: WorldData = {
     crossings: [2, STREET.north - 40, STREET.south - 40, 0],
   },
   stores: STORE,
+  bikes: BIKES,
 };
 
 export function writeFixtureWorld(dir: string): void {
   mkdirSync(`${dir}/tiles`, { recursive: true });
   const files = {
     'world.json': JSON.stringify(world),
-    'collision.json': JSON.stringify({ polygons: [...footprints(), ...storeFootprints(), ...PARAPET] }),
+    'collision.json': JSON.stringify({ polygons: [...footprints(), ...storeFootprints(), ...racks(), ...PARAPET] }),
     'station.json': JSON.stringify(station),
     'station.glb': stationModel(),
     ...Object.fromEntries(world.tiles.names.map((name, j) => [`tiles/${name}.glb`, tile(j)])),

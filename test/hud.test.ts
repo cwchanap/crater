@@ -50,12 +50,27 @@ const data: WorldData = {
   busy: [],
   traffic: { lanes: [], groups: [], signals: [], crossings: [], pedSignals: [] },
   stores: { size: [8, 8, 2.9], door: [1, 2.6], spots: [], sites: [{ name: 'Corner Mart', x: 24, z: 12, yaw: 0 }] },
+  bikes: [
+    { service: 'docomo', name: '区役所', x: 0, z: 60, yaw: 0, docks: 4, bikes: 2 },
+    { service: 'hello', name: 'Park', x: 60, z: 0, yaw: 0, docks: 4, bikes: 2 },
+    { service: 'docomo', name: '駅前', x: 0, z: -400, yaw: 0, docks: 4, bikes: 2 },
+  ],
 };
 const map = { width: 512, height: 256 } as ImageBitmap;
 /** A hall east of x = 100 only. */
 const halls = { areaAt: (x: number) => (x > 100 ? { name: 'East Hall', nameJa: '東', level: 'B2', ring: [] } : undefined) };
 
-const pose = (x: number, z: number, more: Partial<Pose> = {}): Pose => ({ x, z, heading: 0, facing: 0, below: null, store: null, ...more });
+const pose = (x: number, z: number, more: Partial<Pose> = {}): Pose => ({
+  x,
+  z,
+  heading: 0,
+  facing: 0,
+  below: null,
+  store: null,
+  station: null,
+  bike: null,
+  ...more,
+});
 const text = (id: string): string => element(id).textContent ?? '';
 const plate = (): string[] => ['area-code', 'area-number', 'area-ja', 'area-en'].map(text);
 const street = () => [text('street-ja'), text('street-en'), element('street').hidden];
@@ -240,6 +255,41 @@ describe('the minimap', () => {
     hud.update(1, pose(24, 130));
     hud.update(1, pose(24, 12, { below: 0 }));
     expect(marks()).toHaveLength(1);
+  });
+
+  it('marks the bike stations, and out on a bike holds the nearest that takes it back at the rim', () => {
+    const canvas = sized();
+    /** The top corners of the diamonds drawn last: 5 px over the middle, 7 px for the one to ride to. */
+    const drawn = (more: Partial<Pose>, x = 0, z = 0): [number, number][] => {
+      const before = canvases.of(canvas).of('moveTo').length;
+      hud.update(0, pose(x, z, more));
+      const corners = canvases.of(canvas).of('moveTo').slice(before);
+      // the arrow of the player is drawn last
+      return corners.slice(0, -1).map((c) => c.at);
+    };
+    expect(drawn({})).toEqual([
+      [expect.closeTo(100), expect.closeTo(150 - 5)],
+      [expect.closeTo(150), expect.closeTo(100 - 5)],
+    ]);
+    const bike = { service: 'docomo', x: 0, z: 0, ridden: true } as const;
+    expect(drawn({ bike })[0]).toEqual([expect.closeTo(100), expect.closeTo(150 - 7)]);
+    // 300 m from either end, the one to the north is nearer
+    expect(drawn({ bike }, 0, -260)).toEqual([[expect.closeTo(100), expect.closeTo(7 - 7)]]);
+    expect(drawn({ bike, below: 0 })).toEqual([]);
+  });
+
+  it('shows where a bike was left, at the rim if that is far', () => {
+    const canvas = sized();
+    const ring = (x: number): [number, number] | undefined => {
+      hud.update(0, pose(0, 0, { bike: { service: 'hello', x, z: 0, ridden: false } }));
+      return canvases
+        .of(canvas)
+        .of('arc')
+        .filter((c) => c.args[2] === 5)
+        .at(-1)?.at;
+    };
+    expect(ring(24)).toEqual([expect.closeTo(120), expect.closeTo(100)]);
+    expect(ring(600)).toEqual([expect.closeTo(193), expect.closeTo(100)]);
   });
 
   it('leaves off the places more than a kilometre away', () => {

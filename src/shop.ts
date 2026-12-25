@@ -66,6 +66,14 @@ export class Shop {
     return true;
   }
 
+  /** Pays for something that goes in no bag. False, with nothing changed, if the purse is short. */
+  spend(amount: number): boolean {
+    if (amount > this.purse) return false;
+    this.purse -= amount;
+    this.save();
+    return true;
+  }
+
   /** What the cash machine does. */
   withdraw(): void {
     this.purse += WITHDRAWAL;
