@@ -1,0 +1,7 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "crater",
+  "compatibility_date": "2026-12-24",
+  // no Worker code: Cloudflare serves the build as it is, and requests for static files are free
+  "assets": { "directory": "./dist" },
+}

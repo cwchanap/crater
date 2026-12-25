@@ -18,6 +18,7 @@ The dev server listens on this machine only. To try it on a phone on the same ne
     bun run build        # typecheck, then a static site in dist/
     bun run build:claude # the same site in dist-claude/, packed so a Claude artifact can host it
     bun run preview      # serve dist/ locally
+    bun run deploy       # build and put it online, see Deploy
     bun run test         # unit tests
     bun run test:coverage # the same with a coverage report; fails below 90%
     bun run test:e2e     # builds the game and plays it in headless Chromium (Playwright)
@@ -33,6 +34,18 @@ run on `public/world` if you have fetched it and on a small generated world othe
 
 `dist/` uses relative URLs, so it can be hosted from any folder. It has to be served over HTTP; opening
 `index.html` from disk does not work.
+
+## Deploy
+
+The game is served by a Cloudflare Worker named `crater` (`wrangler.jsonc`). It has no code of its own: it is the files of
+`dist/`, world included, as static assets.
+
+    bunx wrangler login  # once per computer
+    dvc pull             # the world that public.dvc names, see Assets
+    bun run deploy       # typecheck, build, upload what changed
+
+Deploy from a computer with the world files; CI has no access to them. Why the world is not in R2, and when it would
+have to move there, is in [docs/design.md](docs/design.md#hosting).
 
 ## Controls
 

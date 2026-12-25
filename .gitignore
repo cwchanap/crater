@@ -2,6 +2,7 @@ node_modules/
 dist/
 dist-claude/
 dist-e2e/
+.wrangler/
 /data/work/
 __pycache__/
 *.pyc
