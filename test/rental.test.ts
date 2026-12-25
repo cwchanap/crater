@@ -64,7 +64,10 @@ describe('renting', () => {
   it('does not hand the bike straight back at a second press', () => {
     at(0, 1);
     rental.use();
-    expect([at(0, 1.5), rental.use(), rental.riding]).toEqual([null, false, true]);
+    // it only gets them off
+    expect([at(0, 1.5), rental.use(), rental.riding]).toEqual(['Get off the bike', true, false]);
+    expect([rental.bike?.home, shop.purse]).toEqual([0, 5000 - 165]);
+    expect([at(0, 1.5), rental.use(), rental.riding]).toEqual(['Ride your bike', true, true]);
     at(0, 6);
     expect(at(0, 1.5)).toBe('Return the bike');
   });

@@ -119,8 +119,8 @@ export class Rental {
   private choose({ x, z, speed }: Rider): Offer | null {
     const { bike, station } = this;
     if (bike?.ridden) {
-      if (this.leaving !== null) return null;
-      if (station !== null && this.stations[station].service === bike.service && speed < ROLLING) return { act: 'return', station };
+      if (station !== null && station !== this.leaving && this.stations[station].service === bike.service && speed < ROLLING)
+        return { act: 'return', station };
       return speed < SLOW ? { act: 'leave' } : null;
     }
     if (bike && Math.hypot(bike.x - x, bike.z - z) < AT_HAND) return { act: 'ride' };
@@ -151,7 +151,7 @@ export class Rental {
     return true;
   }
 
-  /** Gets off and leaves the bike where it was last in the street, or that many metres back from there. */
+  /** Gets off and leaves the bike where it was last in the street, or that many metres back from there: negative is ahead. */
   leave(back = 0): void {
     const { bike } = this;
     if (!bike?.ridden) return;
