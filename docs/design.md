@@ -302,5 +302,31 @@ between two places), `dom`, `task` and `math`, and for the stores `stores` (with
   that district's; whoever arrives at a landmark that is named like an area is in it. The title's stops are written out
   in `index.html`, as it shows before `world.json` is there.
 - Works on a laptop at 60 fps and on a phone with touch controls.
-- Served as static files from any relative path (`base: './'`), and has to run inside a sandboxed iframe with a strict
-  CSP: no external requests at all, pointer lock may be refused (drag-to-look must always work), localStorage may throw.
+- Served as static files from any relative path (`base: './'`, see [Hosting](#hosting)), and has to run inside a
+  sandboxed iframe with a strict CSP: no external requests at all, pointer lock may be refused (drag-to-look must always
+  work), localStorage may throw.
+
+## Hosting
+
+A Cloudflare Worker with static assets and no code (`wrangler.jsonc`) serves `dist/`, the world files with it. Requests
+for static assets and their storage are free, code and world go live together, and only changed files are uploaded.
+R2 would add a bucket, an upload step and a way to keep the two in step, for no gain at this size.
+
+Its limits are 20,000 files (100,000 on the paid plan) of 25 MiB each. At today's 0.6 MB per 500 m tile:
+
+| | Area | Tiles | Size of the tiles |
+|---|---|---|---|
+| Shinjuku to Shibuya | 10 km² | 40 | 24 MB |
+| The 23 wards | 628 km² | 2,500 | 1.5 GB |
+| Tokyo without its islands | 1,800 km² | 7,200 | 4.3 GB |
+
+The tiles fit, then. What does not grow that far are the files that cover the whole map: `world.json`, `collision.json`,
+`glow.png`, `minimap.png` and `skyline.glb`, 10 MB together and all loaded before the walk starts. At about ten times today's area
+`glow.png` passes 25 MiB, and the wait at the start is too long well before that, wherever they are hosted. They have to be
+cut up like the tiles before the map grows much further.
+
+Move `world/` to R2 when a deploy with the whole world becomes too slow, or when the world should be updated without the
+game. The game asks for everything under one base URL (`loadWorld('./world/')` in `main.ts`), so little changes there.
+
+The files keep Cloudflare's default caching: the browser asks each time whether its copy is still good, so nobody
+starts a walk on tiles from before the last deploy.
