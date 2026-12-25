@@ -364,9 +364,10 @@ def jr_stair(mesh: Mesh, spec: dict) -> None:
             (-outer, top, -run - 0.1)], (120, 122, 128), matte=True)
 
     # a jamb on either side: the wall it stands in may run askew, a little before or behind the foot. It stands back
-    # behind the ends of the board
+    # behind the ends of the board, which only a narrow stair's reach
+    beside = 0.26 if half > 1.85 else -0.05
     for s0 in (-half - 0.12, half):
-        for y0, y1, front in ((0.0, 2.8, 0.26), (2.8, 3.76, -0.05), (3.76, DECK_UNDER, 0.26)):
+        for y0, y1, front in ((0.0, 2.8, 0.26), (2.8, 3.76, beside), (3.76, DECK_UNDER, 0.26)):
             f.box(s0, s0 + 0.12, y0, y1, -0.42, front, PIER)
     # the fascia over the opening, level with the walls' band
     panel(f, -half, half, BAY_TOP, DECK_UNDER, 0.0, BAND)
