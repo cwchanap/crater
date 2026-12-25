@@ -151,6 +151,14 @@ function tailAlong(car: Car, lane: Lane): number {
   return past === Infinity ? -Infinity : lane.length + past;
 }
 
+/** Takes `car` off the list of those that have left `lane`; the earliest time, if it has come by more than once. */
+function forget(lane: Lane | null, car: Car): void {
+  const i = lane ? lane.gone.lastIndexOf(car) : -1;
+  if (i < 0) return;
+  lane!.gone.splice(i, 1);
+  lane!.gone.push(null);
+}
+
 /** Metres from the nose of `car` to the start of `lane`, on its way there or past it. */
 function toStart(car: Car, lane: Lane): number {
   if (car.lane === lane) return -car.s;
@@ -827,6 +835,7 @@ export class Traffic {
       }
       car.s -= lane.length;
       lane.cars.splice(lane.cars.indexOf(car), 1);
+      forget(car.behind[BEHIND - 1], car);
       for (let i = lane.gone.length - 1; i > 0; i--) lane.gone[i] = lane.gone[i - 1];
       lane.gone[0] = car;
       for (let i = BEHIND - 1; i > 0; i--) car.behind[i] = car.behind[i - 1];
@@ -873,12 +882,7 @@ export class Traffic {
     this.withdraw(car);
     this.unclaim(car);
     car.lane.cars.splice(car.lane.cars.indexOf(car), 1);
-    for (const lane of car.behind) {
-      const i = lane ? lane.gone.indexOf(car) : -1;
-      if (i < 0) continue;
-      lane!.gone.splice(i, 1);
-      lane!.gone.push(null);
-    }
+    for (const lane of car.behind) forget(lane, car);
     car.on = false;
     car.shown = 0;
   }
