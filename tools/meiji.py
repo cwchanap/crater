@@ -117,7 +117,7 @@ def _sake_casks(f: Frame, half: float) -> None:
             a, b = ring[2], ring[3]
             f.face([(a[0], y + 0.07, a[1] + 0.02), (b[0], y + 0.07, b[1] + 0.02), (b[0], y + 0.16, b[1] + 0.02),
                     (a[0], y + 0.16, a[1] + 0.02)], rope, matte=True)
-            f.face([(s, y + tall, t) for s, t in ring[::-1]], straw, matte=True)
+            f.face([(s, y + tall, t) for s, t in ring], straw, matte=True)
             ink, shape, t = g.choice(inks), g.randrange(5), 0.5 + radius * 1.06
             cy = y + tall / 2
             if shape == 0:

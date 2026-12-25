@@ -70,7 +70,7 @@ class Frame:
         """A flat polygon of (s, t) at height y."""
         world = [self.at(s, y, t)[0::2] for s, t in ring]
         style = self.lit if gain else self.matte if matte or down else self.plain
-        self.mesh.flat([world], float(y), linear(color), style, down)
+        self.mesh.flat([world], float(y), linear(color), style, down, u=gain)
 
     def tube(self, a, b, r0: float, r1: float, color, sides: int = 8, gain: float = 0.0, matte: bool = False,
              caps: bool = True) -> None:
