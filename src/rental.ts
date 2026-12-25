@@ -106,14 +106,22 @@ export class Rental {
     this.offer = this.choose(rider);
   }
 
+  /** Of the stations within reach, which may stand side by side: the nearest, on a bike of those it can go back to. */
   private near({ x, z }: Rider): number | null {
     const before = this.riding ? RIDING_UP : BEFORE;
-    const found = this.stations.findIndex((s) => {
-      if (Math.abs(x - s.x) > 14 || Math.abs(z - s.z) > 14) return false;
+    let found: number | null = null;
+    let least = Infinity;
+    this.stations.forEach((s, i) => {
+      if (Math.abs(x - s.x) > 14 || Math.abs(z - s.z) > 14) return;
       const [lx, lz] = toLocal(s, x, z);
-      return Math.abs(lx) < width(s) / 2 + BESIDE && lz < before && lz > -DEPTH - BESIDE;
+      const beside = Math.max(Math.abs(lx) - width(s) / 2, 0);
+      if (beside >= BESIDE || lz >= before || lz <= -DEPTH - BESIDE) return;
+      // one that does not take the bike back comes after any that does
+      const other = this.bike?.ridden && s.service !== this.bike.service ? 100 : 0;
+      const away = other + Math.hypot(beside, Math.max(lz, -DEPTH - lz, 0));
+      if (away < least) [found, least] = [i, away];
     });
-    return found < 0 ? null : found;
+    return found;
   }
 
   private choose({ x, z, speed }: Rider): Offer | null {

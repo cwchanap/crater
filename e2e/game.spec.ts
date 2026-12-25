@@ -559,6 +559,13 @@ test('rents a bike at a station, rides it, leaves it, and returns it at another 
   const looking = await stats(page);
   expect(looking.player.yaw).toBeCloseTo(riding.player.yaw, 1);
   expect(Math.abs(side(looking) - side(riding))).toBeGreaterThan(0.3);
+  // nor does going to first person and back turn it
+  await page.keyboard.press('KeyV');
+  await page.keyboard.down('KeyW');
+  await step(page, 0.5);
+  await page.keyboard.up('KeyW');
+  expect((await stats(page)).player.yaw).toBeCloseTo(looking.player.yaw, 1);
+  await page.keyboard.press('KeyV');
   await page.keyboard.press('KeyL');
 
   // brakes, gets off, and gets on again

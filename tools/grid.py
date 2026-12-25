@@ -45,20 +45,26 @@ class WalkGrid:
 
 
     def ways_out(self, x: float, z: float, blocks: list, reach: float = 24.0) -> bool:
-        """Whether one can still get `reach` metres away from (x, z) on the main ground once `blocks` stand there."""
+        """Whether one can still get `reach` metres away from (x, z) on the main ground once `blocks` stand there. The
+        border of the grid is no way out."""
         r = int(reach / CELL)
         i, j = int((x - self.x0) / CELL), int((z - self.z0) / CELL)
-        if min(i, j) < r or j + r >= self.labels.shape[0] or i + r >= self.labels.shape[1]:
+        rows, cols = self.labels.shape
+        if not (0 <= j < rows and 0 <= i < cols):
             return False
-        free = self.labels[j - r:j + r + 1, i - r:i + r + 1] == self.main
+        top, left = max(j - r, 0), max(i - r, 0)
+        free = self.labels[top:j + r + 1, left:i + r + 1] == self.main
         image = Image.new("L", free.shape[::-1], 0)
         draw = ImageDraw.Draw(image)
         for poly in blocks:
             around = np.asarray(poly.buffer(PLAYER_RADIUS + CELL / 2, quad_segs=2).exterior.coords)
-            draw.polygon([tuple(p) for p in (around - (self.x0, self.z0)) / CELL - 0.5 - (i - r, j - r)], fill=1)
+            draw.polygon([tuple(p) for p in (around - (self.x0, self.z0)) / CELL - 0.5 - (left, top)], fill=1)
         labels = _label(free & (np.asarray(image) == 0))
-        here = labels[r, r]
-        return bool(here >= 0 and any((edge == here).any() for edge in (labels[0], labels[-1], labels[:, 0], labels[:, -1])))
+        here = labels[j - top, i - left]
+        # the sides that are `reach` away, not those cut short by the border
+        edges = [edge for edge, whole in ((labels[0], j >= r), (labels[-1], j + r < rows),
+                                          (labels[:, 0], i >= r), (labels[:, -1], i + r < cols)) if whole]
+        return bool(here >= 0 and any((edge == here).any() for edge in edges))
 
 
 def _label(free: np.ndarray) -> np.ndarray:

@@ -18,10 +18,6 @@ STEEL, DARK, RUBBER, PALE = linear((168, 174, 180)), linear((44, 47, 52)), linea
 GREY, LAMP = linear((112, 118, 126)), linear((252, 250, 236))
 
 
-def _mirrored(points):
-    return [(-x, y, z) for x, y, z in points]
-
-
 def _both(mesh: Mesh, corners, color) -> None:
     """A thin sheet, seen from both sides."""
     mesh.face(corners, color)
@@ -78,7 +74,7 @@ def _frame() -> None:
     k.box((0, 0.46, -0.735), (0.06, 0.05, 0.03), linear((196, 32, 30)), bottom=True)
     # saddle and handlebar
     k.tube((0, 0.66, -0.2), (0, 0.84, -0.27), 0.017, 0.017, 6, STEEL, caps=False)
-    nose, seat = [(-0.022, 0.0), (0.022, 0.0), (0.09, -0.19), (0.075, -0.27), (-0.075, -0.27), (-0.09, -0.19)], []
+    nose = [(-0.022, 0.0), (0.022, 0.0), (0.09, -0.19), (0.075, -0.27), (-0.075, -0.27), (-0.09, -0.19)]
     seat = [(x, z - 0.12) for x, z in nose]
     _bridge(k, [(x * 0.7, 0.835, z) for x, z in seat], [(x, 0.89, z) for x, z in seat], DARK)
     k.tube((0, 0.8, 0.385), (0, 1.0, 0.33), 0.018, 0.016, 6, STEEL, caps=False)
