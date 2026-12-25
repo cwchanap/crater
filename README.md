@@ -37,8 +37,8 @@ run on `public/world` if you have fetched it and on a small generated world othe
 
 ## Deploy
 
-The game is served by a Cloudflare Worker named `crater` (`wrangler.jsonc`). It has no code of its own: it is the files of
-`dist/`, world included, as static assets.
+The game is at <https://crater.cwchanap.dev>, served by a Cloudflare Worker named `crater` (`wrangler.jsonc`). It has no
+code of its own: it is the files of `dist/`, world included, as static assets.
 
     bunx wrangler login  # once per computer
     dvc pull             # the world that public.dvc names, see Assets
