@@ -4,6 +4,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import type { Bounds } from './collision';
 import { nextTask } from './task';
+import { START_FILES } from './worldFiles';
 
 export interface District {
   id: string;
@@ -194,23 +195,10 @@ export interface World {
   minimap: ImageBitmap;
 }
 
-// rough share of the download, so the bar moves evenly before sizes are known
-const FILES = {
-  'world.json': 6,
-  'skyline.glb': 7,
-  'station.json': 2,
-  'station.glb': 3,
-  'collision.json': 7,
-  'props.glb': 4,
-  'store.glb': 2,
-  'character.glb': 1,
-  'glow.png': 8,
-  'minimap.png': 12,
-} as const;
 /** The share of the tiles waited for at the start, however many those are. */
 const TILES = 40;
 
-type FileName = keyof typeof FILES | `tiles/${string}.glb`;
+type FileName = keyof typeof START_FILES | `tiles/${string}.glb`;
 
 class LoadError extends Error {
   constructor(file: string, cause: unknown) {
@@ -281,8 +269,8 @@ export async function loadWorld(
   onProgress: (fraction: number) => void,
   firstTiles: (data: WorldData) => readonly string[],
 ): Promise<World> {
-  const names = Object.keys(FILES) as (keyof typeof FILES)[];
-  const weightSum = names.reduce((s, n) => s + FILES[n], TILES);
+  const names = Object.keys(START_FILES) as (keyof typeof START_FILES)[];
+  const weightSum = names.reduce((s, n) => s + START_FILES[n], TILES);
   const done = new Map<FileName, number>();
   let tiles: FileName[] | null = null;
   let loading = true;
@@ -290,7 +278,7 @@ export async function loadWorld(
     // the tiles that come in during the walk are not part of the start
     if (!loading) return;
     done.set(name, f);
-    const files = names.reduce((s, n) => s + FILES[n] * (done.get(n) ?? 0), 0);
+    const files = names.reduce((s, n) => s + START_FILES[n] * (done.get(n) ?? 0), 0);
     const share = tiles ? tiles.reduce((s, n) => s + (done.get(n) ?? 0), 0) / (tiles.length || 1) : 0;
     // keep the last few percent for parsing
     onProgress(((files + TILES * share) / weightSum) * 0.92);
