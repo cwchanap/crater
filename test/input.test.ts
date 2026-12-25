@@ -101,12 +101,12 @@ describe('walking by keyboard', () => {
     expect(down('KeyQ').defaultPrevented).toBe(false);
   });
 
-  it('asks for the view, the time and the map once a press', () => {
-    for (const code of ['KeyV', 'KeyN', 'KeyM']) {
+  it('asks for the view, its lock, the time and the map once a press', () => {
+    for (const code of ['KeyV', 'KeyL', 'KeyN', 'KeyM']) {
       down(code);
       down(code, { repeat: true });
     }
-    expect(onAction.mock.calls).toEqual([['view'], ['time'], ['map']]);
+    expect(onAction.mock.calls).toEqual([['view'], ['lock'], ['time'], ['map']]);
   });
 
   it('hops once a press of Space, or of the button', () => {

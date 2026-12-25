@@ -131,6 +131,15 @@ describe('the camera in the hands of the player', () => {
     expect([rig.yaw, rig.pitch]).toEqual([0.75, -1.25]);
   });
 
+  it('turns the player with it while locked, and in first person either way', () => {
+    const rig = new CameraRig();
+    expect(rig.turnsPlayer).toBe(true);
+    rig.locked = false;
+    expect(rig.turnsPlayer).toBe(false);
+    rig.firstPerson = true;
+    expect(rig.turnsPlayer).toBe(true);
+  });
+
   it('zooms by a share of the distance per step, within its limits', () => {
     const rig = new CameraRig();
     const before = rig.distance;

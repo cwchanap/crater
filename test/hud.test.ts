@@ -55,7 +55,7 @@ const map = { width: 512, height: 256 } as ImageBitmap;
 /** A hall east of x = 100 only. */
 const halls = { areaAt: (x: number) => (x > 100 ? { name: 'East Hall', nameJa: '東', level: 'B2', ring: [] } : undefined) };
 
-const pose = (x: number, z: number, more: Partial<Pose> = {}): Pose => ({ x, z, heading: 0, below: null, store: null, ...more });
+const pose = (x: number, z: number, more: Partial<Pose> = {}): Pose => ({ x, z, heading: 0, facing: 0, below: null, store: null, ...more });
 const text = (id: string): string => element(id).textContent ?? '';
 const plate = (): string[] => ['area-code', 'area-number', 'area-ja', 'area-en'].map(text);
 const street = () => [text('street-ja'), text('street-en'), element('street').hidden];
@@ -265,13 +265,14 @@ describe('the minimap', () => {
     expect(corner).toEqual([expect.closeTo(100 + 100 / 1.2), expect.closeTo(100 - 100 / 1.2)]);
   });
 
-  it('points the arrow up whichever way the player looks, as the map turns with them', () => {
+  it('points the arrow where the player faces, seen from where the camera looks', () => {
     const canvas = sized();
     const tip = (): [number, number] => canvases.of(canvas).of('moveTo').at(-1)!.at;
-    hud.update(0, pose(0, 0));
+    hud.update(0, pose(0, 0, { heading: Math.PI / 2, facing: Math.PI / 2 }));
     expect(tip()).toEqual([expect.closeTo(100), expect.closeTo(91)]);
-    hud.update(10, pose(0, 0, { heading: Math.PI / 2 }));
-    expect(tip()).toEqual([expect.closeTo(100), expect.closeTo(91)]);
+    // looking west, a player who faces north has turned to the right
+    hud.update(10, pose(0, 0, { heading: Math.PI / 2, facing: 0 }));
+    expect(tip()).toEqual([expect.closeTo(109), expect.closeTo(100)]);
   });
 
   it('shows the plan of the station instead of the map below ground, drawn closer: 55 m to the rim', () => {

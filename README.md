@@ -38,12 +38,13 @@ run on `public/world` if you have fetched it and on a small generated world othe
 
 | Action              | Keyboard and mouse                   | Touch                          |
 | ------------------- | ------------------------------------ | ------------------------------ |
-| Walk, sidestep      | WASD or arrow keys                   | Left thumb (virtual stick)     |
+| Walk                | WASD or arrow keys                   | Left thumb (virtual stick)     |
 | Run                 | Shift                                | Push the stick far, or Run     |
 | Hop                 | Space                                | Jump                           |
-| Look and turn       | Drag, or click to capture the mouse  | Right thumb                    |
+| Look                | Drag, or click to capture the mouse  | Right thumb                    |
 | Zoom                | Mouse wheel                          | Pinch                          |
 | First / third person| V                                    | View                           |
+| Lock / free camera  | L                                    | Lock                           |
 | Day / night         | N                                    | Day / Night                    |
 | Places (fast travel)| M, Esc to close                      | Places, or tap the minimap     |
 | Shop (in a store)   | E at a shelf, till or ATM            | Tap the prompt                 |

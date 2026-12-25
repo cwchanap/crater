@@ -18,7 +18,7 @@ export class PlacesPanel {
     make('small', { textContent: ' Here' }),
   );
   /** Where the player was when the panel was opened. */
-  private at: Pick<Pose, 'x' | 'z' | 'heading'> = { x: 0, z: 0, heading: 0 };
+  private at: Pick<Pose, 'x' | 'z' | 'facing'> = { x: 0, z: 0, facing: 0 };
   /** Numbers in `data.districts`: the one the player is in, and the one whose tab is chosen. */
   private here = 0;
   private chosen = 0;
@@ -66,7 +66,7 @@ export class PlacesPanel {
   }
 
   /** Opens on the district the player is in, the one the street plate names. */
-  show(at: Pick<Pose, 'x' | 'z' | 'heading'>): void {
+  show(at: Pick<Pose, 'x' | 'z' | 'facing'>): void {
     this.at = at;
     this.here = this.data.districts.indexOf(locate(this.data, at.x, at.z).district);
     this.tabs[this.here].append(this.mark);
@@ -150,6 +150,6 @@ export class PlacesPanel {
       ctx.fillText(String(i + 1), x, y + 0.5);
     });
     // white, to stand out from the pins
-    if (here) drawArrow(ctx, px(this.at.x), pz(this.at.z), -this.at.heading, 1.1, '#fff');
+    if (here) drawArrow(ctx, px(this.at.x), pz(this.at.z), -this.at.facing, 1.1, '#fff');
   }
 }
