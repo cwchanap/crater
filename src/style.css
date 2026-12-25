@@ -734,6 +734,11 @@ body.touch #hint .fingers {
     z-index: 3;
   }
 
+  /* a city of one district has no stops */
+  .sheet:has(#districts > .stop:only-child) {
+    --stuck: 56px;
+  }
+
   #districts {
     position: sticky;
     top: 56px;

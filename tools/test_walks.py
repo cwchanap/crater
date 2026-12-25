@@ -1,4 +1,4 @@
-"""Tests of how walk lines and crosswalks are tied together. Needs no downloads."""
+"""Tests of how walk lines and crosswalks are tied together, and of rings cut on the tile grid. Needs no downloads."""
 import unittest
 from types import SimpleNamespace
 from unittest import mock
@@ -7,6 +7,8 @@ import numpy as np
 import shapely
 
 import streets
+import tiling
+from area import BOUNDS, TILE
 from crosswalks import StopLines
 from kerbs import Area, _group_of_cars, inside
 from walks import _join
@@ -72,6 +74,13 @@ class Lights(unittest.TestCase):
         for second, group in (([0, 20, 52], 0), ([26, 20, 52], -1)):
             network = SimpleNamespace(groups=[[0, 20, 52], second])
             self.assertEqual(_group_of_cars(network, StopLines(lanes, ways), shapely.STRtree(ways), crossing, 0), group)
+
+
+class Grid(unittest.TestCase):
+    def test_a_side_through_a_tiles_corner_gets_one_point_there(self):
+        x, z = BOUNDS[0] + TILE, BOUNDS[1] + TILE
+        ring = [[x - 30.0, z - 30.0], [x + 30.0, z + 30.0], [x + 30.0, z - 30.0]]
+        self.assertEqual(tiling.crossed(ring), [ring[0], [x, z], ring[1], [x + 30.0, z], ring[2], [x, z - 30.0]])
 
 
 class Empty(unittest.TestCase):

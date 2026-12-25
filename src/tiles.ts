@@ -9,6 +9,8 @@ export interface TileGrid {
   minX: number;
   minZ: number;
   size: number;
+  columns: number;
+  rows: number;
   names: readonly string[];
 }
 
@@ -32,12 +34,16 @@ export interface TileHost<T> {
 export const tileGrid = ({ bounds, tiles }: Pick<WorldData, 'bounds' | 'tiles'>): TileGrid => ({
   minX: bounds.minX,
   minZ: bounds.minZ,
+  columns: Math.ceil((bounds.maxX - bounds.minX) / tiles.size),
+  rows: Math.ceil((bounds.maxZ - bounds.minZ) / tiles.size),
   ...tiles,
 });
 
-/** The name of the square (x, z) is in. */
+const cell = (metres: number, size: number, count: number): number => Math.min(Math.max(Math.floor(metres / size), 0), count - 1);
+
+/** The name of the square (x, z) is in, or of the nearest one for a point on the far edge or outside, as in tools/tiling.py. */
 export const tileAt = (grid: TileGrid, x: number, z: number): string =>
-  `${Math.floor((x - grid.minX) / grid.size)}_${Math.floor((z - grid.minZ) / grid.size)}`;
+  `${cell(x - grid.minX, grid.size, grid.columns)}_${cell(z - grid.minZ, grid.size, grid.rows)}`;
 
 /** The corner of a tile's square with the smallest x and z. */
 export function tileCorner(grid: TileGrid, name: string): [x: number, z: number] {

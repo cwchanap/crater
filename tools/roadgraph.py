@@ -334,7 +334,7 @@ def _clusters(ways: list[Way], junction: set, widenings: set, where: dict) -> di
     return {n: i for i, m in enumerate(groups) for n in m}
 
 
-def _movements(edges, ways: list[Way], cluster: dict) -> tuple[list[tuple], set]:
+def _movements(edges, ways: list[Way], cluster: dict) -> list[tuple]:
     """(approach, exit, turn, angle) for every way across a junction, along its inner stretches."""
     for way in ways:
         way.internal = (way.tail in cluster and cluster.get(way.head) == cluster[way.tail]

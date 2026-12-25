@@ -285,7 +285,10 @@ export async function loadWorld(
   const weightSum = names.reduce((s, n) => s + FILES[n], TILES);
   const done = new Map<FileName, number>();
   let tiles: FileName[] | null = null;
+  let loading = true;
   const report = (name: FileName, f: number): void => {
+    // the tiles that come in during the walk are not part of the start
+    if (!loading) return;
     done.set(name, f);
     const files = names.reduce((s, n) => s + FILES[n] * (done.get(n) ?? 0), 0);
     const share = tiles ? tiles.reduce((s, n) => s + (done.get(n) ?? 0), 0) / (tiles.length || 1) : 0;
@@ -332,6 +335,7 @@ export async function loadWorld(
     get('minimap.png', image),
     firstLoaded,
   ]);
+  loading = false;
 
   const glow = new Texture(glowImage);
   glow.colorSpace = SRGBColorSpace;
