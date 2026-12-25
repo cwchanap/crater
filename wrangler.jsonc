@@ -4,4 +4,6 @@
   "compatibility_date": "2026-12-24",
   // no Worker code: Cloudflare serves the build as it is, and requests for static files are free
   "assets": { "directory": "./dist" },
+  // the only address: with a route set, Wrangler turns the workers.dev one off
+  "routes": [{ "pattern": "crater.cwchanap.dev", "custom_domain": true }],
 }
