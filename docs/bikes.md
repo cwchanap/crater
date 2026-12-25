@@ -23,6 +23,7 @@ gives up a few of its places before it moves away. Three in five are within 5 m 
 - **No screen of its own.** The one prompt (E, or a tap) rents, returns, gets off and gets on again.
 - **A bike may be left anywhere.** It stays there, with a ring on the minimap. Renting another sends it home, so nobody is
   ever stuck, and only one bike is out at a time.
+- **A station always has a bike to rent.** If its last one is returned elsewhere, another takes its place on the rack.
 - **The station you rent at does not take the bike back** until you have ridden away from it, so that pressing E twice does
   not waste the fare.
 - Rentals are not kept over a reload. There are no other cyclists, and sounds are a separate task.

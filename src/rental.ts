@@ -190,8 +190,11 @@ export class Rental {
   }
 
   private giveBack(station: number): void {
+    const { home } = this.bike!;
     this.bike = null;
     this.fill(station);
+    // the station it was the last bike of gets another, so that wherever one can be rented there is one to see
+    if (!this.docks[home].includes(true)) this.fill(home, this.stations[home].x, this.stations[home].z);
     this.tell(['返却しました。ありがとうございました。', `Returned at ${this.stations[station].name}.`]);
   }
 
