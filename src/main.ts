@@ -338,6 +338,8 @@ async function boot(): Promise<CraterDebug> {
     } else if (action === 'bag') {
       panel.bag();
     } else if (action === 'view') {
+      // a bike goes on straight, not to where a free camera happened to look
+      if (player.ride && !rig.turnsPlayer) rig.yaw = player.ride.yaw;
       rig.firstPerson = !rig.firstPerson;
       rig.snap();
       // first person has nothing to lock
@@ -347,7 +349,7 @@ async function boot(): Promise<CraterDebug> {
       rig.locked = !rig.locked;
       element('btn-lock').setAttribute('aria-pressed', String(rig.locked));
       // someone on a bike rides on, and the camera comes round behind
-      if (rig.locked) settling = SETTLE;
+      settling = rig.locked ? SETTLE : 0;
     } else if (action === 'time') {
       setTime(sky.time === 'night' ? 'day' : 'night');
     } else {

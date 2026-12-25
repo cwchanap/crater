@@ -50,6 +50,27 @@ describe('a station', () => {
   });
 });
 
+describe('two stations side by side', () => {
+  beforeEach(() => {
+    // the big one first, as in the world, and 1.3 m from the other
+    const beside = { ...stations[1], x: 4.72 };
+    rental = new Rental([stations[0], beside, stations[2]], shop, tell);
+  });
+
+  it('are told apart by which is nearer', () => {
+    // in reach of both
+    expect([at(2.1, 1), at(2.6, 1)]).toEqual(['Rent a bike for ¥165', 'Rent a bike for ¥160']);
+  });
+
+  it('take a bike back at the one of its service, even if the other is nearer', () => {
+    at(200, 1);
+    rental.use();
+    expect([at(2.1, 1), rental.station]).toEqual(['Return the bike', 0]);
+    expect([at(2.35, 1), rental.station]).toEqual(['Return the bike', 0]);
+    expect(at(4.7, 1)).toBe('Get off the bike');
+  });
+});
+
 describe('renting', () => {
   it('takes the fare and the nearest bike, and puts the player on it', () => {
     at(0, 1);
