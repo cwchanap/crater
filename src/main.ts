@@ -300,7 +300,10 @@ async function boot(): Promise<CraterDebug> {
     } else if (action === 'view') {
       rig.firstPerson = !rig.firstPerson;
       rig.snap();
+      // first person has nothing to lock
+      element<HTMLButtonElement>('btn-lock').disabled = rig.firstPerson;
     } else if (action === 'lock') {
+      if (rig.firstPerson) return;
       rig.locked = !rig.locked;
       element('btn-lock').setAttribute('aria-pressed', String(rig.locked));
     } else if (action === 'time') {

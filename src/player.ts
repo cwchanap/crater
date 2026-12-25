@@ -14,8 +14,12 @@ const SHOP_LIGHT = new Color(0.9, 0.97, 1.06);
 /** Knee and elbow, as heights below the hip and shoulder joints of character.glb. */
 const KNEE = -0.42;
 const ELBOW = -0.265;
-/** Going more than this far off to the side counts as backwards: past a right angle, so that a sidestep stays one. */
-const BACKWARDS = 1.75;
+/**
+ * Going more than this far off to the side counts as backwards, and as forwards again below the second: past a right
+ * angle, so that a sidestep stays one, and apart, so that a thumb trembling on the stick does not flip it.
+ */
+const BACKWARDS = 1.85;
+const FORWARDS = 1.65;
 /** How much of a sidestep the whole body turns into; the legs do the rest and the head keeps looking ahead. */
 const BODY_TURN = 0.45;
 
@@ -145,7 +149,9 @@ export class Player {
     this.ground = places.floor(at.sheet, at.x, at.z);
     this.position.set(at.x, this.ground, at.z);
     this.yaw = yaw;
-    this.vx = this.vz = this.vy = this.speed = this.hop = this.aside = 0;
+    this.vx = this.vz = this.vy = this.speed = this.hop = this.aside = this.stray = 0;
+    this.gait = 1;
+    this.rig.rotation.x = 0;
     this.sync();
   }
 
@@ -193,14 +199,14 @@ export class Player {
     }
     if (length > 0.01) {
       const way = yawFromDirection(dx, dz);
-      this.gait = 1;
       if (locked) {
-        stray = angleDelta(heading, way);
-        if (Math.abs(stray) > BACKWARDS) {
-          this.gait = -1;
-          stray -= Math.sign(stray) * Math.PI;
-        }
-      } else this.yaw += angleDelta(this.yaw, way) * (1 - Math.exp(-12 * dt));
+        stray = angleDelta(this.yaw, way);
+        this.gait = Math.abs(stray) > (this.gait < 0 ? FORWARDS : BACKWARDS) ? -1 : 1;
+        if (this.gait < 0) stray -= Math.sign(stray) * Math.PI;
+      } else {
+        this.gait = 1;
+        this.yaw += angleDelta(this.yaw, way) * (1 - Math.exp(-12 * dt));
+      }
     }
     if (!locked) this.aside = angleDelta(heading, this.yaw);
     this.stray = damp(this.stray, stray, 10, dt);
