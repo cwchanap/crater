@@ -1,6 +1,6 @@
 # Rental bikes
 
-The city has the bike share stations that the map has: 68 of Docomo Bike Share (red) and HELLO CYCLING (yellow), under
+The city has the bike share stations that the map has: 69 of Docomo Bike Share (red) and HELLO CYCLING (yellow), under
 their real names and with as many places as they really have, between 3 and 12. You take a bike at one, ride it anywhere in
 the street, and return it at any station of the same service.
 
@@ -14,7 +14,7 @@ still have the old name, and so has the game. The fares are those of the first h
 A mapped point is often inside a building or on the road, so `tools/bikes.py` puts each station on the nearest free ground
 that is long enough, facing out from a wall or square to a street. A place less counts as 1.5 m further, so a station
 gives up a few of its places before it moves away. Three in five are within 5 m of their real spot, the furthest is
-17 m off. One in the park at Aobadai has no room within 30 m and is left out.
+17 m off.
 
 ## Choices
 
