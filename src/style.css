@@ -402,6 +402,19 @@ body.touch #hint .fingers {
   }
 }
 
+/* small phones held sideways: a row beside the plate, as on wider screens, as there is no height for one under the map */
+@media (max-width: 560px) and (orientation: landscape) {
+  body.touch #tools {
+    display: flex;
+    flex-direction: row;
+    top: max(12px, env(safe-area-inset-top));
+  }
+
+  body.touch #plate {
+    --width: calc(100vw - 280px);
+  }
+}
+
 @media (max-width: 900px) {
   body:not(.touch) #hint {
     max-width: calc(100vw - 230px);

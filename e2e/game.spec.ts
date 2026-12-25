@@ -704,9 +704,16 @@ test.describe('on a touch screen', () => {
     await expect(page.locator('#purse-basket')).toBeVisible();
     await checkApart();
 
-    // nor do they meet on a small phone, upright or held sideways
-    await page.setViewportSize({ width: 360, height: 560 });
-    await checkApart();
+    // nor do they meet on a small phone, upright or held sideways, on either side of the narrow layout's limit
+    for (const [width, height] of [
+      [360, 560],
+      [360, 460],
+      [480, 320],
+      [560, 320],
+    ]) {
+      await page.setViewportSize({ width, height });
+      await checkApart();
+    }
     // where the screen stands at the right edge and leaves the shelf in view
     await page.setViewportSize({ width: 568, height: 320 });
     await checkApart();

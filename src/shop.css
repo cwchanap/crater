@@ -132,6 +132,11 @@ body.touch #purse {
   left: var(--edge);
 }
 
+/* just above the round buttons: on a short phone the purse or the tools end right over it */
+body.touch #use {
+  bottom: calc(max(14px, env(safe-area-inset-bottom)) + 86px);
+}
+
 @media (max-width: 640px) {
   #purse {
     top: calc(max(12px, env(safe-area-inset-top)) + 108px);
