@@ -59,7 +59,13 @@ function leaks(traffic: Traffic): string[] {
   const about = new Set(traffic.cars);
   const found = traffic.cars.filter((c) => !inUse(c)).map((c) => `a car out of use on lane ${c.lane.index}`);
   for (const lane of traffic.lanes) {
-    const theirs = [...lane.cars, ...lane.holders, ...lane.queue, ...(lane.claim ? [lane.claim] : [])];
+    const theirs = [
+      ...lane.cars,
+      ...lane.gone.filter((c) => c !== null),
+      ...lane.holders,
+      ...lane.queue,
+      ...(lane.claim ? [lane.claim] : []),
+    ];
     if (theirs.some((c) => !about.has(c))) found.push(`lane ${lane.index} keeps a car that is gone`);
     if (lane.reserved > 0 && !lane.queue.length) found.push(`lane ${lane.index} keeps room for nobody`);
   }

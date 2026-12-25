@@ -523,6 +523,17 @@ describe('the cars around the player', () => {
     expect(density(traffic, 3000, 4000)).toBeGreaterThan(0.8 * PER_METRE);
   });
 
+  it('are on no lane once they are taken away, however far they have come', () => {
+    const traffic = new Traffic(data, [], 0);
+    const car = traffic.add(0, 100, 10);
+    run(traffic, 65, 0, undefined, { x: 500, z: 0 });
+    // more lanes than it keeps in mind
+    expect(car.lane.index).toBeGreaterThan(car.behind.length);
+    traffic.reset({ x: 3500, z: 0 });
+    expect(traffic.cars).toHaveLength(0);
+    expect(traffic.lanes.filter((l) => l.gone.includes(car)).map((l) => l.index)).toEqual([]);
+  });
+
   it('give back the way across a junction and the room beyond it when they are taken away', () => {
     const traffic = new Traffic(data, [], 0);
     // a car let into the first junction, not yet in it
