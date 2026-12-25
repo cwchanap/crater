@@ -321,9 +321,9 @@ Its limits are 20,000 files (100,000 on the paid plan) of 25 MiB each. At today'
 | Tokyo without its islands | 1,800 km² | 7,200 | 4.3 GB |
 
 The tiles fit, then. What does not grow that far are the files that cover the whole map: `world.json`, `collision.json`,
-`glow.png`, `minimap.png` and `skyline.glb`, 10 MB together and all loaded before the walk starts. At about ten times today's area
-`glow.png` passes 25 MiB, and the wait at the start is too long well before that, wherever they are hosted. They have to be
-cut up like the tiles before the map grows much further.
+`glow.png`, `minimap.png` and `skyline.glb`, 10 MB together and all loaded before the walk starts. At about ten times
+today's area `glow.png` passes 25 MiB, and the wait at the start is too long well before that, wherever they are hosted.
+They have to be cut up like the tiles before the map grows much further.
 
 Move `world/` to R2 when a deploy with the whole world becomes too slow, or when the world should be updated without the
 game. The game asks for everything under one base URL (`loadWorld('./world/')` in `main.ts`), so little changes there.
