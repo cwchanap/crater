@@ -25,5 +25,5 @@ function tileNames() {
 
 need(Object.keys(START_FILES));
 const tiles = tileNames();
-if (!tiles?.length) stop(`${WORLD}world.json is cut off or names no tiles`);
+if (!Array.isArray(tiles) || !tiles.length) stop(`${WORLD}world.json is cut off or names no tiles`);
 need(tiles.map((name) => `tiles/${name}.glb`));
