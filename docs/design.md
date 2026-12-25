@@ -329,4 +329,5 @@ Move `world/` to R2 when a deploy with the whole world becomes too slow, or when
 game. The game asks for everything under one base URL (`loadWorld('./world/')` in `main.ts`), so little changes there.
 
 The files keep Cloudflare's default caching: the browser asks each time whether its copy is still good, so nobody
-starts a walk on tiles from before the last deploy.
+starts a walk on tiles from before the last deploy. A page that was open during a deploy keeps its `world.json` and gets
+the new tiles with it, until it is reloaded.
