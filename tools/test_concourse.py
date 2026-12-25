@@ -60,6 +60,17 @@ class Walls(unittest.TestCase):
             out = (a + b) / 2 + np.array((-u[1], u[0])) * 0.1
             self.assertFalse(block.contains(shapely.Point(out)), p)
 
+    def test_a_yard_inside_a_block_has_its_walls_too(self):
+        yard = box(4, 3, 8, 6)
+        nowhere = shapely.Polygon()
+        pieces = jr.wall_pieces([box(0, 0, 12, 8).difference(yard)], nowhere, nowhere, nowhere)
+        inside = [p for p in pieces if yard.distance(shapely.LineString([p["a"], p["b"]])) < 0.01]
+        self.assertEqual((len(pieces), len(inside)), (8, 4))
+        for p in inside:
+            a, b = np.array(p["a"]), np.array(p["b"])
+            u = (b - a) / np.linalg.norm(b - a)
+            self.assertTrue(yard.contains(shapely.Point((a + b) / 2 + np.array((-u[1], u[0])) * 0.1)), p)
+
 
 class SolidGround(unittest.TestCase):
     def test_passages_stay_open_and_no_sliver_or_pocket_is_left(self):

@@ -37,6 +37,7 @@ class Monument:
     paved: object = None  # ground that becomes `path`
     clear: object = None  # ground without trees, lamps, machines and the deck's columns
     floor: object = None  # floor under a roof that one can walk, drawn lighter on the minimap
+    shaft: object = None  # hole in the underside of the railway's slab, where a stair climbs through it
     walks: list = field(default_factory=list)  # lines people follow there, flat [x, z, x, z, ...]
     signs: list = field(default_factory=list)  # lettering on it, as in world.json
 
