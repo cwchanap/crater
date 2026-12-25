@@ -46,6 +46,23 @@ describe('pedestrians on the move', () => {
     expect(furthest).toBeLessThan(0.3);
     expect(longest * DT).toBeLessThan(0.5);
   });
+
+  it('nobody jumps out of a wall when the player shoves them the same way', () => {
+    const wall = [10, 1, -70, 9, -70, 9, 70, 1, 70];
+    const walkers = new Walkers([[0, -60, 0, 60]], new CollisionWorld([wall], bounds), 1);
+    const [w] = walkers.list;
+    const middle = { x: 0, z: 0, fx: 1, fz: 0, cosHalf: 0.5 };
+    walkers.update(1 / 30, middle, { x: -90, z: 90 });
+    // deep in the wall, with the player further in: both the shove and the wall send them back to their line
+    w.dx += 2.2 - w.x;
+    w.x = 2.2;
+    for (let frame = 0; frame < 3; frame++) {
+      const { x, z } = w;
+      walkers.update(1 / 30, middle, { x: x + 0.1, z });
+      expect(Math.hypot(w.x - x, w.z - z)).toBeLessThan(0.45);
+      expect(w.x).toBeLessThan(x);
+    }
+  });
 });
 
 describe('pedestrians at a kerb', () => {

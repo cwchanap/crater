@@ -44,9 +44,10 @@ Simplifications: the ground is flat (y = 0), so Shibuya's valley and slopes do n
 streets are out of scope; the station halls under Shinjuku are in, see [station.md](station.md). JR/Odakyu/Keio tracks
 become one elevated deck (top y = 6, underside 4.8) that the player walks beneath, also through Harajuku, where the
 real line runs in a cutting; this keeps east and west connected everywhere and matches how the real concourses sit
-under the tracks. Koshu-kaido passes under it too. With no cutting there is no bridge over one: a railway tunnel of up
-to 30 m, or one of a main road of up to 60 m, stays open. A line that shows for a few hundred metres only has no deck
-(`NO_RAIL`, the Inokashira Line). The expressways are viaducts higher up, without their ramps. Subway platforms and
+under the tracks. Round Shinjuku Station its ground is solid but for the streets and JR's concourses, see
+[station.md](station.md). Koshu-kaido passes under it too. With no cutting there is no bridge over one: a railway tunnel
+of up to 30 m, or one of a main road of up to 60 m, stays open. A line that shows for a few hundred metres only has no
+deck (`NO_RAIL`, the Inokashira Line). The expressways are viaducts higher up, without their ramps. Subway platforms and
 trains are not modelled. The inside of the Meiji Shrine forest is closed to visitors, as it is in reality: a solid
 canopy, with single trees along its paths and edges.
 
@@ -118,7 +119,7 @@ stairwell (its parapets are in `collision.json`), and a landmark below ground ca
   the deck. The depth buffer cannot tell such layers apart far away, so the game also gives them fixed polygon offsets.
   The layers are cut from one drawing on a 1/16 m grid, so neighbours share their edges, across tiles too, and every
   point inside the bounds has ground under it, but for the stairwells and the stores, whose floor is in `store.glb`.
-  Budget for a tile: 1.2 MB and 220,000 triangles.
+  Budget for a tile: 1.3 MB and 220,000 triangles.
 - `skyline.glb` — what stands in for the tiles that are not loaded, always there: one node `skyline_<i>_<j>` per tile
   with material `building` and the same attributes. Every building from about 18 m up as a plain prism with the walls,
   tint, style, seed and floors it has in its tile, so that the windows stay where they are when one takes over from the
@@ -159,11 +160,12 @@ stairwell (its parapets are in `collision.json`), and a landmark below ground ca
         "landmarks": [{ "id","district","name","nameJa","x","z","spawn": [x,z,yawRadians],"height" }],
         "streets": [{ "name","nameEn"?, "points":[x,z,...] }],              // for the "where am I" label
         "areas": [{ "name","nameJa","x","z","r" }],                           // Kabukicho, Nishi-Shinjuku, ...
-        "signs": [{ "t": text, "x","y","z","nx","nz", "w","h", "v": 0|1, "c": 0..7 }],
-                 // centre, outward normal in xz, size in m; v=1 vertical blade sign projecting from the wall; c = palette index
+        "signs": [{ "t": text, "x","y","z","nx","nz", "w","h", "v": 0|1, "c": 0..7, "k"?: 0..7 }],
+                 // centre, outward normal in xz, size in m; v=1 vertical blade sign projecting from the wall; c = palette index;
+                 // k = its look (lightbox, neon, ...), picked by the text where it is left out
         "props": { "tree": [x,z,scale,...], "lamp": [x,z,yaw,...], "vending": [x,z,yaw,...],
                    "signal": [x,z,yaw,...], "signal_ped": [x,z,yaw,...] },
-        "walks": [[x,z,x,z,...], ...],                                         // open-air lines pedestrians can follow
+        "walks": [[x,z,x,z,...], ...],                                         // lines pedestrians can follow at street level
         "busy": [0..1, ...],                                                   // how busy each walk is
         "traffic": { "lanes": [{ "p": [x,z,...], "v": m/s, "next": [lane, ...],
                                  "turn"?: -1|0|1, "group"?: g, "cross"?: [lane, ...], "yield"?: [lane, ...] }],
@@ -253,6 +255,7 @@ mouth of a small street (not tertiary or up) that a pavement carries on across, 
   residential, living and unclassified streets, about 1 m out, less where walls are close, none where there is no room.
   Nobody walks in such a street where neither side has any. Buildings are solid across their courtyards, as in
   `collision.json`.
+- What is made by hand may bring lines of its own (`Monument.walks`), as JR's concourses do.
 - `tools/kerbs.py` joins the crosswalks to those, and moves what would run along the road to its kerb or cuts it, so no
   line begins or ends on the road; one that reaches a road without a crosswalk ends there. No crossing is longer than
   40 m, as nobody gets further within one red, or turns a corner out on the road, where no one light speaks for all

@@ -55,7 +55,7 @@ function lookFor(sign: Sign): Look {
   const c = ((sign.c % PALETTE.length) + PALETTE.length) % PALETTE.length;
   const color = new Color(PALETTE[c]);
   const pale = c === 2 || c === 7;
-  const kind = hashString(sign.t) % 8;
+  const kind = sign.k ?? hashString(sign.t) % 8;
   if (kind <= 2) {
     // lightbox: white lettering on colour
     return { fg: new Color(pale ? 0x1b130d : 0xfffdf6), bg: color, fgGlow: pale ? 0.3 : 1.5, bgGlow: pale ? 0.85 : 0.8, frame: kind === 0 };
@@ -226,7 +226,7 @@ export class Signs {
       const fit = Math.min(1, limit / (Math.max(sign.w, sign.h) * density));
       const w = Math.max(16, Math.round(sign.w * density * fit));
       const h = Math.max(16, Math.round(sign.h * density * fit));
-      const key = `${sign.t}\u0000${w}x${h}:${sign.v}:${sign.c}`;
+      const key = `${sign.t}\u0000${w}x${h}:${sign.v}:${sign.c}:${sign.k}`;
       let entry = entries.get(key);
       if (!entry) {
         entry = { sign, look: lookFor(sign), w, h, x: 0, y: 0, boards: [] };

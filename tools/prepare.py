@@ -135,7 +135,7 @@ def main() -> None:
     solids = simplified(buildings.cut_passage(solids, shapely.union_all([cut, aprons, holes.buffer(0.5, join_style="mitre")])))
     solids = traffic.clear_lanes(solids, network)
     log(f"{len(solids)} solids after streets, deck and passage")
-    site = handmade.Site(solids, roads, deck)
+    site = handmade.Site(solids, roads, deck, shapely.union_all([cut, aprons, holes]))
     made = [m for module in district_modules("monuments") for m in module.plan(site)]
     solids = handmade.make_way(solids, made)
     made_solids = [solid for m in made for solid in m.solids]
@@ -155,12 +155,12 @@ def main() -> None:
     gate = guide.ichibangai_gate(footprint)
     gate_blocks = monuments.gate_posts(gate, 1.0)
     keep_clear = shapely.union_all([cut, holes.buffer(1.0), aprons, *gate_blocks])
-    pillars = streets.columns(deck, layers["road"], footprint, keep_clear)
+    kept_clear = [m.clear for m in made if m.clear is not None]
+    pillars = streets.columns(deck, layers["road"], footprint, shapely.union_all([keep_clear, *kept_clear]))
     gyoen_gate, gyoen_solids = monuments.gyoen_gate(footprint)
     log(f"{len(paint)} markings, {len(pillars)} deck columns")
 
     paint += scramble.stop_lines(network.scrambles, network.lanes)
-    kept_clear = [m.clear for m in made if m.clear is not None]
     taken = expressway.occupied(flyover, roads, scrambles, network.lanes, footprint, deck, [keep_clear, *kept_clear])
     legs, beams = expressway.piers(highways, flyover, taken)
     under_lamps = expressway.lamps(highways)
@@ -190,6 +190,7 @@ def main() -> None:
 
     walk_lines = walks.build_walks(roads, obstacles, layers["road"], scrambles)
     walk_lines += scramble.walk_lines(scrambles, walk_lines, obstacles, layers["road"])
+    walk_lines += [line for m in made for line in m.walks]
     log(f"{len(walk_lines)} walk lines")
     lanes = traffic.records(network)
     log(f"{len(lanes)} lanes, {len(network.groups)} light groups; one-way road no car can use: "
@@ -306,6 +307,8 @@ def main() -> None:
         "shrine": shrine,
         "gyoen_gate": gyoen_gate,
         "monuments": [m.record for m in made],
+        # holes in the underside of the deck, where stairs climb through it
+        "shafts": [m.spec["shaft"] for m in made if "shaft" in m.spec],
         "canopy": [rings(w) for w in wood],
     })
     write_json(OUT / "collision.json", {"polygons": collision_rows(collision, fences, sites)})
@@ -314,7 +317,8 @@ def main() -> None:
     lit = props["lamp"] + [v for x, z in under_lamps for v in (x, z, 0.0)]
     write_atomic(OUT / "glow.png", maps.glow(lit, signs, screens, edges, layers["concourse"], buildings.in_nightlife, sites))
     footprints = [(sol["geom"], sol["y1"]) for sol in ground_solids] + standing
-    write_atomic(OUT / "minimap.png", maps.minimap(layers, shapely.union(deck, flyover), footprints))
+    floors = shapely.union_all([m.floor for m in made if m.floor is not None])
+    write_atomic(OUT / "minimap.png", maps.minimap(layers, shapely.union(deck, flyover), footprints, floors))
     log("done")
 
 

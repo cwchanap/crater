@@ -86,8 +86,9 @@ def glow(lamps: list, signs: list, screens: list, edges: list, concourse, in_nig
     return _png(Image.fromarray((mapped * 255).astype(np.uint8), "RGB"))
 
 
-def minimap(layers: dict, deck, footprints: list) -> bytes:
-    """North-up dark map without text, drawn at double size and scaled down. `footprints`: (polygon, height)."""
+def minimap(layers: dict, deck, footprints: list, floors) -> bytes:
+    """North-up dark map without text, drawn at double size and scaled down. `footprints`: (polygon, height);
+    `floors`: what one can walk indoors, lighter than the walls around it."""
     width, height, px = image_size(2)
     image = Image.new("RGB", (width, height), (30, 34, 46))
     draw = ImageDraw.Draw(image)
@@ -115,6 +116,7 @@ def minimap(layers: dict, deck, footprints: list) -> bytes:
     fill(deck, (84, 72, 62))
     for geom, top in footprints:
         fill(geom, (58, 68, 96) if top < 60 else (102, 120, 164))
+    fill(floors, (140, 128, 112))
     smooth = image.resize((width // 2, height // 2), Image.LANCZOS)
     return _png(smooth.quantize(COLOURS, dither=Image.Dither.NONE))
 

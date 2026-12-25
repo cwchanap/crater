@@ -4,10 +4,18 @@ The walkable network under the city, rebuilt from the surveyed 3D model that MLI
 passage, the east exit concourse, the Metro Promenade, the west-side subway passages down to Shinjuku-nishiguchi, the
 Subnade mall and its arm to Seibu-Shinjuku. About 25,000 m2 on several levels, joined to the street by its real stairs.
 
-Not in the survey, so not here: JR's ticketed concourses and platforms, the Odakyu and Keio stations, the west exit
-plaza and everything south of about z = -78. Where the survey stops, the opening is closed with a shutter or a row of
-ticket gates; nothing is invented behind it. One exception: `WEST_STAIR`, a made-up stair at the west end of the free
-passage, stands in for the west exit plaza so that the passage can be walked from side to side.
+Not in the survey, so not here: JR's ticketed concourses, the Odakyu and Keio stations, the west exit plaza and
+everything south of about z = -78. Where the survey stops, the opening is closed with a shutter or a row of ticket gates;
+nothing is invented behind it. One exception: `WEST_STAIR`, a made-up stair at the west end of the free passage, stands in
+for the west exit plaza so that the passage can be walked from side to side.
+
+## JR's concourses, under the tracks
+
+These are part of the city, not of `station.glb`: at street level, under the rail deck. `tools/monuments_shinjuku.py`
+plans them from the `JR_` tables of `tools/districts/shinjuku.py`, which were read off the footways, gates and stairs that
+OpenStreetMap has for the real ones (B1 in the north, 2F in the south), and `tools/landmarks_shinjuku.py` builds them.
+Whatever is no passage there is solid. The gates are open; the stairs to platforms 1 to 16 are shut at the foot, as there
+are no platforms to walk on. Shops, posters and lockers along the walls are made up.
 
 ## Source
 

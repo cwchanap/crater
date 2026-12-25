@@ -430,17 +430,19 @@ export class Walkers {
       x = w.x;
       z = w.z;
     }
-    // nobody stays in a wall: close in on the line, fast but not in one jump
+    const cx = ax + ux * w.s;
+    const cz = az + uz * w.s;
+    // what follows moves them from where they are now: a shove from this frame shows from the next one on.
+    // nobody stays in a wall: close in on the line, fast but not in one jump, and all the less if shoved that way
     if (this.boundsOf(walk).isInside(x, z)) {
-      const keep = Math.exp(-RETREAT * dt);
+      const nearer = Math.hypot(w.x - cx, w.z - cz) * Math.exp(-RETREAT * dt);
+      const keep = Math.min(nearer / Math.max(Math.hypot(x - cx, z - cz), 0.01), 1);
       w.side *= keep;
       w.dx *= keep;
       w.dz *= keep;
-      x = ax + ux * w.s + uz * w.side + w.dx;
-      z = az + uz * w.s - ux * w.side + w.dz;
+      x = cx + (x - cx) * keep;
+      z = cz + (z - cz) * keep;
     }
-    const cx = ax + ux * w.s;
-    const cz = az + uz * w.s;
     // nor walks along with a foot over the kerb
     const off = Math.hypot(x - cx, z - cz);
     if (!w.road && off > 0.01 && this.overKerb(cx, cz, x - cx, z - cz)) {
@@ -448,11 +450,10 @@ export class Walkers {
       w.side *= keep;
       w.dx *= keep;
       w.dz *= keep;
-      x = cx + uz * w.side + w.dx;
-      z = cz - ux * w.side + w.dz;
+      x = cx + (x - cx) * keep;
+      z = cz + (z - cz) * keep;
     }
     // over a crossing they keep to the paint, and draw in to their line where the far kerb leaves them in the road
-    // (as of where they are now: a shove from this frame shows from the next one on)
     const across = (x - cx) * uz - (z - cz) * ux;
     const width = w.late ? 0 : PAINT;
     if (w.road && Math.abs(across) > width) {
