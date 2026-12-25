@@ -18,6 +18,7 @@ import landmarks
 import relief
 import tiling
 from area import BOUNDS, OUT, ROOT, WORK
+from bicycles import build_bikes
 from common import PLAIN, ROOF, polygons, rings, rng
 from landmarks import snap, uv1
 from meshes import Mesh, export_glb, linear, material, reset_scene
@@ -399,6 +400,7 @@ def build_props(path) -> None:
     """props.glb: one node per instanced model."""
     reset_scene()
     build_street_props()
+    build_bikes()
     build_vehicles()
     build_pedestrians()
     export_glb(path)

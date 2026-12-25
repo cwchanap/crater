@@ -2,6 +2,7 @@
 import { Color, Group, Mesh, MeshLambertMaterial, Object3D, Vector3, type BufferGeometry } from 'three';
 import { angleDelta, clamp, damp, forwardFromYaw, rightFromYaw, yawFromDirection } from './math';
 import type { Places } from './places';
+import type { Ride } from './ride';
 import { patchMaterial, ROOM_GLSL, type SharedUniforms } from './shading';
 
 export const PLAYER_RADIUS = 0.35;
@@ -22,6 +23,22 @@ const BACKWARDS = 1.85;
 const FORWARDS = 1.65;
 /** How much of a sidestep the whole body turns into; the legs do the rest and the head keeps looking ahead. */
 const BODY_TURN = 0.45;
+/** Those joints, and how long the limbs are above and below the knee and the elbow. */
+const HIP = 0.9;
+const SHOULDER = 1.39;
+const LEG = [0.42, 0.4] as const;
+const ARM = [0.265, 0.25] as const;
+/** m: how much room someone on a bike needs. */
+const BIKE_RADIUS = 0.45;
+/**
+ * Sitting on a bike (bicycles.py), as [y, z] in its frame: where the hips are, what the hands hold, and the middle of
+ * the cranks with how far from it the pedals are. The back leans forward by LEAN.
+ */
+const SADDLE = [0.98, -0.24] as const;
+const GRIP = [1.04, 0.19] as const;
+const CRANK = [0.28, -0.06] as const;
+const PEDAL = 0.16;
+const LEAN = 0.36;
 
 export interface MoveIntent {
   /** -1 (left) .. 1 (right) */
@@ -62,6 +79,17 @@ export function hinge(geometry: BufferGeometry, joint: number): (angle: number) 
   };
 }
 
+/**
+ * How far a limb of two parts turns at its joint and at its knee or elbow to reach (y, z) from there: `bend` is 1 for a
+ * knee, which points ahead, and -1 for an elbow. Out of reach, it is stretched that way.
+ */
+export function reach([upper, lower]: readonly [number, number], y: number, z: number, bend: 1 | -1): [joint: number, fold: number] {
+  const far = clamp(Math.hypot(y, z), Math.abs(upper - lower) + 0.01, upper + lower - 0.001);
+  const inner = Math.acos((upper * upper + far * far - lower * lower) / (2 * upper * far));
+  const fold = Math.PI - Math.acos((upper * upper + lower * lower - far * far) / (2 * upper * lower));
+  return [Math.atan2(-z, -y) - bend * inner, bend * fold];
+}
+
 export class Player {
   readonly object = new Group();
   readonly position = new Vector3();
@@ -74,6 +102,8 @@ export class Player {
   /** Height of the floor under the player, and of the feet above it. */
   ground = 0;
   hop = 0;
+  /** The bike the player is on. */
+  ride: Ride | null = null;
   /** Lighting: 0 by the sky to 1 by the station's lamps, whose colour is `room`. */
   private readonly indoor = { value: 0 };
   readonly room = { value: new Color(1, 1, 1) };
@@ -141,10 +171,41 @@ export class Player {
     for (const turned of [this.parts.leg_l, this.parts.leg_r, this.rig]) turned.rotation.order = 'YXZ';
     this.rig.add(model);
     this.object.add(this.rig);
+    // on a bike they lean over to the side after turning to where it heads
+    this.object.rotation.order = 'YXZ';
+  }
+
+  /** m: how much room the player takes up. */
+  get radius(): number {
+    return this.ride ? BIKE_RADIUS : PLAYER_RADIUS;
+  }
+
+  /** Gets on a bike that faces `yaw`. */
+  mount(ride: Ride, places: Places): void {
+    this.ride = ride;
+    const at = places.findFree(this.position.x, this.position.z, this.sheet, BIKE_RADIUS);
+    this.position.set(at.x, this.ground, at.z);
+    this.vx = this.vz = this.vy = this.hop = this.stray = 0;
+    this.gait = 1;
+    this.yaw = ride.yaw;
+    this.pedal();
+    this.sync();
+  }
+
+  /** Gets off, to the left of the bike if there is room. */
+  dismount(places: Places): void {
+    if (!this.ride) return;
+    this.ride = null;
+    this.speed = 0;
+    this.rig.position.set(0, 0, 0);
+    this.rig.rotation.set(0, 0, 0);
+    const [rx, rz] = rightFromYaw(this.yaw);
+    this.push(-rx * 0.6, -rz * 0.6, places);
+    this.animate(0);
   }
 
   teleport(x: number, z: number, yaw: number, places: Places, sheet: number | null = null): void {
-    const at = places.findFree(x, z, sheet, PLAYER_RADIUS);
+    const at = places.findFree(x, z, sheet, this.radius);
     this.sheet = at.sheet;
     this.ground = places.floor(at.sheet, at.x, at.z);
     this.position.set(at.x, this.ground, at.z);
@@ -152,14 +213,18 @@ export class Player {
     this.vx = this.vz = this.vy = this.speed = this.hop = this.aside = this.stray = 0;
     this.gait = 1;
     this.rig.rotation.x = 0;
+    // a bike comes along
+    if (this.ride) Object.assign(this.ride, { yaw, speed: 0, lean: 0 });
     this.sync();
   }
 
   /**
    * `heading` is the camera yaw that input is relative to. `locked` keeps the character facing that way, stepping
-   * sideways and backwards; otherwise they turn to where they go.
+   * sideways and backwards; otherwise they turn to where they go. A bike follows a locked view, and is steered by
+   * `intent.x` alone under a free one.
    */
   update(dt: number, intent: MoveIntent, heading: number, locked: boolean, places: Places): void {
+    if (this.ride) return this.cycle(dt, this.ride, intent, heading, locked, places);
     const [fx, fz] = forwardFromYaw(heading);
     const [rx, rz] = rightFromYaw(heading);
     let dx = fx * intent.y + rx * intent.x;
@@ -213,6 +278,58 @@ export class Player {
 
     this.animate(dt);
     this.sync();
+  }
+
+  private cycle(dt: number, ride: Ride, intent: MoveIntent, heading: number, locked: boolean, places: Places): void {
+    const metres = ride.update(dt, intent, locked ? heading : null);
+    const [fx, fz] = forwardFromYaw(ride.yaw);
+    const moved = this.go(fx * metres, fz * metres, places);
+    if (metres !== 0) ride.held(moved / Math.abs(metres));
+    this.speed = dt > 0 ? moved / dt : 0;
+    this.ground = places.floor(this.sheet, this.position.x, this.position.z);
+    this.position.y = this.ground;
+    this.yaw = ride.yaw;
+    // whoever gets off turns to a locked view from here
+    this.aside = angleDelta(heading, this.yaw);
+    this.pedal();
+    this.sync();
+  }
+
+  /** Sits the character on the bike, hands on the bar and feet on the pedals. */
+  private pedal(): void {
+    const { body, head, arm_l, arm_r, leg_l, leg_r } = this.parts;
+    const cos = Math.cos(LEAN);
+    const sin = Math.sin(LEAN);
+    this.rig.rotation.set(LEAN, 0, 0);
+    // leaning turns the whole figure about its feet: put the hips back on the saddle
+    this.rig.position.set(0, SADDLE[0] - HIP * cos, SADDLE[1] - HIP * sin);
+    /** What is at (y, z) in the bike's frame, from a joint at that height of the figure. */
+    const from = (joint: number, y: number, z: number): [number, number] => {
+      const [dy, dz] = [y - this.rig.position.y, z - this.rig.position.z];
+      return [dy * cos + dz * sin - joint, dz * cos - dy * sin];
+    };
+    const [arm, elbow] = reach(ARM, ...from(SHOULDER, ...GRIP), -1);
+    for (const [part, side] of [
+      [arm_l, 1],
+      [arm_r, -1],
+    ] as const) {
+      part.rotation.x = arm;
+      part.rotation.z = side * 0.02;
+    }
+    this.folds.arm_l(elbow);
+    this.folds.arm_r(elbow);
+    const turn = this.ride?.crank ?? 0;
+    // the ankle is over and behind the pedal, which is under the ball of the foot
+    const foot = (angle: number): [number, number] =>
+      reach(LEG, ...from(HIP, CRANK[0] - Math.sin(angle) * PEDAL + 0.1, CRANK[1] + Math.cos(angle) * PEDAL - 0.07), 1);
+    const [left, leftKnee] = foot(turn);
+    const [right, rightKnee] = foot(turn + Math.PI);
+    leg_l.rotation.x = left;
+    leg_r.rotation.x = right;
+    this.folds.leg_l(leftKnee);
+    this.folds.leg_r(rightKnee);
+    body.rotation.y = head.rotation.y = leg_l.rotation.y = leg_r.rotation.y = 0;
+    head.rotation.x = -LEAN * 0.8;
   }
 
   /**
@@ -274,7 +391,7 @@ export class Player {
   /** Walks by (dx, dz) as far as the walls allow, from place to place. Returns the metres covered. */
   private go(dx: number, dz: number, places: Places): number {
     const { x, z } = this.position;
-    const after = places.move({ x, z, sheet: this.sheet }, dx, dz, PLAYER_RADIUS);
+    const after = places.move({ x, z, sheet: this.sheet }, dx, dz, this.radius);
     this.sheet = after.sheet;
     this.position.x = after.x;
     this.position.z = after.z;
@@ -285,5 +402,6 @@ export class Player {
     this.indoor.value = clamp((-this.ground - 0.4) / 1.6, 0, 1);
     this.object.position.copy(this.position);
     this.object.rotation.y = this.yaw + Math.PI;
+    this.object.rotation.z = this.ride?.lean ?? 0;
   }
 }

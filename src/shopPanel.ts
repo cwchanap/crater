@@ -1,24 +1,17 @@
 /**
- * The screens of a convenience store: the prompt for what is in front of you, the purse, and the dialog that shows a
- * shelf, the till, the cash machine or the bag. The shopping itself is shop.ts.
+ * The screens of a convenience store: what the prompt says of what is in front of you, the purse, and the dialog that
+ * shows a shelf, the till, the cash machine or the bag. The shopping itself is shop.ts.
  */
 import { element, make } from './dom';
 import { SHELVES, type Good } from './goods';
 import { onPress } from './input';
+import { say, yen, type Notices, type Words } from './notices';
 import { packSvg } from './packs';
 import { count, GOODS, WITHDRAWAL, type Items, type Shop } from './shop';
 import type { StoreSpot } from './world';
 
-/** m s the line about the basket stays up. */
-const TOLD = 3500;
-
 const ja = (text: string, tag: 'span' | 'b' | 'p' = 'span') => make(tag, { lang: 'ja' }, text);
-const yen = (amount: number): string => `¥${amount.toLocaleString('en-US')}`;
 const shelfOf = (id: string) => SHELVES.find((shelf) => shelf.id === id)!;
-
-function say(node: Element, text: string): void {
-  if (node.textContent !== text) node.textContent = text;
-}
 
 function picture(good: Good): Node {
   const holder = document.createElement('template');
@@ -26,8 +19,8 @@ function picture(good: Good): Node {
   return holder.content.firstChild!;
 }
 
-/** What the prompt says at a spot, in Japanese and English. */
-function prompt({ id, kind }: StoreSpot): [string, string] {
+/** What the prompt says at a spot. */
+function promptAt({ id, kind }: StoreSpot): Words {
   if (kind === 'till') return ['レジで会計する', 'Go to the till'];
   if (kind === 'atm') return ['ATMを使う', 'Use the cash machine'];
   const shelf = shelfOf(id);
@@ -48,25 +41,24 @@ export class ShopPanel {
   private readonly scroll = element('shop-body');
   private readonly note = element('shop-note');
   private readonly go = element<HTMLButtonElement>('shop-go');
-  private readonly useButton = element('use');
   private readonly purse = element('purse');
-  private readonly toast = element('toast');
   private inside: number | null = null;
   private spot: StoreSpot | null = null;
   private bagShown = false;
+  /** Whether there is something to pay for outside the stores. */
+  private paying = false;
   /** Whether the dialog has had a press of its own since it opened. */
   private pressed = false;
-  private hush = 0;
   private act: () => void = () => {};
   private redraw: () => void = () => {};
 
   /** `opening` hands the keyboard and mouse over to the dialog, `closed` takes them back. */
   constructor(
     private readonly shop: Shop,
+    private readonly notices: Pick<Notices, 'tell'>,
     private readonly on: { opening(): void; closed(): void },
   ) {
     const { dialog } = this;
-    onPress(this.useButton, () => this.use());
     onPress(this.purse, () => this.bag());
     this.go.addEventListener('click', () => this.act());
     element('shop-close').addEventListener('click', () => dialog.close());
@@ -98,10 +90,16 @@ export class ShopPanel {
     return this.dialog.open;
   }
 
-  /** Uses what is in front of the player, if anything is. */
-  use(): void {
+  /** What E does here, if it is for this panel. */
+  get prompt(): Words | null {
+    return this.spot && !this.open ? promptAt(this.spot) : null;
+  }
+
+  /** Uses what is in front of the player. False if nothing is. */
+  use(): boolean {
     const { spot } = this;
     if (spot) this.present(() => (spot.kind === 'till' ? this.till() : spot.kind === 'atm' ? this.atm() : this.shelf(spot.id)));
+    return spot !== null;
   }
 
   /** Opens the bag, from anywhere, or closes it. */
@@ -110,39 +108,30 @@ export class ShopPanel {
     else this.present(() => this.contents(), true);
   }
 
-  /** Keeps the prompt and the purse to where the player is. Leaving a store ends its screens and puts the basket back. */
-  update(inside: number | null, spot: StoreSpot | null): void {
+  /**
+   * Keeps the prompt and the purse to where the player is: the purse shows in a store, and wherever else one is `paying`.
+   * Leaving a store ends its screens and puts the basket back.
+   */
+  update(inside: number | null, spot: StoreSpot | null, paying = false): void {
     const left = this.inside !== null && inside !== this.inside;
     this.inside = inside;
     this.spot = spot;
+    this.paying = paying;
     if (left) {
       // whoever opened a screen at a run can still slide out of the door
       if (this.open && !this.bagShown) this.dialog.close();
-      if (this.shop.putAllBack()) this.tell('かごの商品は棚に戻しました', 'Your basket went back on the shelves.');
+      if (this.shop.putAllBack()) this.notices.tell(['かごの商品は棚に戻しました', 'Your basket went back on the shelves.']);
     }
     this.show();
   }
 
   private show(): void {
-    this.useButton.hidden = this.open || !this.spot;
-    if (this.spot) {
-      const [japanese, english] = prompt(this.spot);
-      say(element('use-ja'), japanese);
-      say(element('use-en'), english);
-    }
-    this.purse.hidden = this.open || this.inside === null;
+    this.purse.hidden = this.open || (this.inside === null && !this.paying);
     say(element('purse-yen'), yen(this.shop.purse));
     const basket = count(this.shop.basket);
     element('purse-basket').hidden = !basket;
     say(element('basket-count'), String(basket));
     say(element('purse-bag'), String(count(this.shop.bag)));
-  }
-
-  private tell(japanese: string, english: string): void {
-    clearTimeout(this.hush);
-    this.toast.replaceChildren(ja(japanese), make('small', {}, english));
-    this.toast.classList.add('shown');
-    this.hush = window.setTimeout(() => this.toast.classList.remove('shown'), TOLD);
   }
 
   /** Fills the dialog by `screen`, which says where the focus is to go, and shows it. */

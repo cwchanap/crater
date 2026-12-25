@@ -62,6 +62,7 @@ have to move there, is in [docs/design.md](docs/design.md#hosting).
 | Places (fast travel)| M, Esc to close                      | Places, or tap the minimap     |
 | Shop (in a store)   | E at a shelf, till or ATM            | Tap the prompt                 |
 | Bag                 | B, or click the purse                | Tap the purse (in a store)     |
+| Rental bike         | E at a station; W, Shift, S; A D steer | Tap the prompt; the left stick |
 
 ## Assets (DVC)
 
@@ -123,7 +124,8 @@ stop.
 ## Layout
 
 - `src/` the game, one module per concern. `main.ts` wires them together.
-- `docs/` how the parts fit: `design.md`, the station (`station.md`) and the walk-in convenience stores (`stores.md`).
+- `docs/` how the parts fit: `design.md`, the station (`station.md`), the walk-in convenience stores
+  (`stores.md`) and the rental bikes (`bikes.md`).
 - `tools/` the data and Blender pipeline.
 - `test/` unit tests.
 - `e2e/` end-to-end tests and the generated world they fall back on.

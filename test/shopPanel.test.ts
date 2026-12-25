@@ -2,6 +2,7 @@
 import { readFileSync } from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { element } from '../src/dom';
+import type { Notices } from '../src/notices';
 import { Shop } from '../src/shop';
 import { ShopPanel } from '../src/shopPanel';
 import type { StoreSpot } from '../src/world';
@@ -31,13 +32,15 @@ const tap = (target: HTMLElement): void => {
 
 let shop: Shop;
 let panel: ShopPanel;
+let tell: ReturnType<typeof vi.fn<Notices['tell']>>;
 let on: { opening: ReturnType<typeof vi.fn<() => void>>; closed: ReturnType<typeof vi.fn<() => void>> };
 
 beforeEach(() => {
   document.body.innerHTML = BODY;
   shop = new Shop(() => ({ getItem: () => null, setItem: () => {} }));
   on = { opening: vi.fn<() => void>(), closed: vi.fn<() => void>() };
-  panel = new ShopPanel(shop, on);
+  tell = vi.fn<Notices['tell']>();
+  panel = new ShopPanel(shop, { tell }, on);
 });
 
 afterEach(() => {
@@ -47,15 +50,22 @@ afterEach(() => {
 describe('the prompt and the purse', () => {
   it('show what is in front of the player, and only in a store', () => {
     panel.update(null, null);
-    expect([shown('use'), shown('purse')]).toEqual([false, false]);
+    expect([panel.prompt, shown('purse')]).toEqual([null, false]);
     panel.update(0, null);
-    expect([shown('use'), shown('purse')]).toEqual([false, true]);
+    expect([panel.prompt, shown('purse')]).toEqual([null, true]);
     expect(text('purse-yen')).toBe('¥5,000');
     const said = [DRINKS, TILL, ATM].map((spot) => {
       panel.update(0, spot);
-      return shown('use') && text('use-en');
+      return panel.prompt?.[1];
     });
     expect(said).toEqual(['Look at the drinks', 'Go to the till', 'Use the cash machine']);
+  });
+
+  it('show the purse outside too, where something costs money', () => {
+    panel.update(null, null, true);
+    expect([panel.prompt, shown('purse')]).toEqual([null, true]);
+    panel.update(null, null);
+    expect(shown('purse')).toBe(false);
   });
 
   it('count the basket while there is something in it', () => {
@@ -70,14 +80,16 @@ describe('the prompt and the purse', () => {
   it('give way to the dialog', () => {
     panel.update(0, DRINKS);
     panel.use();
-    expect([shown('use'), shown('purse')]).toEqual([false, false]);
+    expect([panel.prompt, shown('purse')]).toEqual([null, false]);
     dialog().close();
-    expect([shown('use'), shown('purse')]).toEqual([true, true]);
+    expect([panel.prompt?.[1], shown('purse')]).toEqual(['Look at the drinks', true]);
   });
 
-  it('open their screens when pressed', () => {
+  it('open their screens', () => {
+    panel.update(0, null);
+    expect(panel.use()).toBe(false);
     panel.update(0, DRINKS);
-    element('use').dispatchEvent(new PointerEvent('pointerdown', { button: 0 }));
+    expect(panel.use()).toBe(true);
     expect(text('shop-title')).toContain('Drinks');
     dialog().close();
     element('purse').dispatchEvent(new PointerEvent('pointerdown', { button: 0 }));
@@ -86,16 +98,12 @@ describe('the prompt and the purse', () => {
 });
 
 describe('leaving a store', () => {
-  it('puts the basket back and says so for a while', () => {
-    vi.useFakeTimers();
+  it('puts the basket back and says so', () => {
     panel.update(0, null);
     shop.take('cola');
     panel.update(null, null);
     expect(shop.basket.size).toBe(0);
-    expect(text('toast')).toContain('Your basket went back on the shelves.');
-    expect(element('toast').classList.contains('shown')).toBe(true);
-    vi.advanceTimersByTime(4000);
-    expect(element('toast').classList.contains('shown')).toBe(false);
+    expect(tell.mock.lastCall?.[0][1]).toBe('Your basket went back on the shelves.');
   });
 
   it('closes the shelf or the till that is still open, but not the bag', () => {
@@ -103,7 +111,7 @@ describe('leaving a store', () => {
     panel.use();
     tap(takes()[0]!);
     panel.update(null, null);
-    expect([panel.open, shop.basket.size, shown('purse'), shown('use')]).toEqual([false, 0, false, false]);
+    expect([panel.open, shop.basket.size, shown('purse'), panel.prompt]).toEqual([false, 0, false, null]);
     panel.update(0, null);
     panel.bag();
     panel.update(null, null);
@@ -113,7 +121,7 @@ describe('leaving a store', () => {
   it('says nothing about an empty basket', () => {
     panel.update(0, null);
     panel.update(null, null);
-    expect(text('toast')).toBe('');
+    expect(tell).not.toHaveBeenCalled();
   });
 });
 

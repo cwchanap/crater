@@ -120,6 +120,26 @@ interface Swap {
   near: boolean;
 }
 
+/** What the unlit parts of every model of props.glb are drawn with, tinted for each instance. */
+export function propMaterial(uniforms: SharedUniforms): MeshLambertMaterial {
+  const lit = new MeshLambertMaterial({ vertexColors: true });
+  patchMaterial(lit, uniforms, {
+    key: 'prop',
+    // uv.x is props.glb's flag for colours an instance's tint must leave alone
+    vertex: /* glsl */ `
+      #ifdef USE_INSTANCING_COLOR
+        if (uv.x > 0.5) vColor.rgb = color.rgb;
+      #endif
+    `,
+    after: {
+      emissivemap_fragment: /* glsl */ `
+        totalEmissiveRadiance += diffuseColor.rgb * lifted(glowAt(vWorld.xz) * 2.6 * exp(-max(vWorld.y, 0.0) / 9.0) + 0.04, 1.0) * uNight;
+      `,
+    },
+  });
+  return lit;
+}
+
 /** Glowing parts: how bright their own colour is drawn by day and by night (above 1 they bloom). */
 function glowMaterial(uniforms: SharedUniforms, day: number, night: number): MeshBasicMaterial {
   const material = new MeshBasicMaterial({ vertexColors: true });
@@ -288,21 +308,7 @@ export class Props {
     uniforms: SharedUniforms,
     traffic: Pick<TrafficData, 'groups' | 'signals' | 'pedSignals'>,
   ) {
-    const lit = new MeshLambertMaterial({ vertexColors: true });
-    patchMaterial(lit, uniforms, {
-      key: 'prop',
-      // uv.x is props.glb's flag for colours an instance's tint must leave alone
-      vertex: /* glsl */ `
-        #ifdef USE_INSTANCING_COLOR
-          if (uv.x > 0.5) vColor.rgb = color.rgb;
-        #endif
-      `,
-      after: {
-        emissivemap_fragment: /* glsl */ `
-          totalEmissiveRadiance += diffuseColor.rgb * lifted(glowAt(vWorld.xz) * 2.6 * exp(-max(vWorld.y, 0.0) / 9.0) + 0.04, 1.0) * uNight;
-        `,
-      },
-    });
+    const lit = propMaterial(uniforms);
     // lamps and signals bloom at night; the drinks behind a vending window have to stay readable
     const bright = glowMaterial(uniforms, 0.55, 3.2);
     const signal = signalMaterial(uniforms);

@@ -25,7 +25,7 @@ LAYERS = {
     ("transportation", "segment"): ["subtype", "class", "subclass", "names", "connectors", "road_flags", "rail_flags",
                                     "level_rules", "access_restrictions"],
     ("places", "place"): ["id", "names", "basic_category", "confidence"],
-    ("base", "infrastructure"): ["id", "class"],
+    ("base", "infrastructure"): ["id", "class", "names", "source_tags"],
     ("base", "land"): ["id", "class"],
     ("base", "land_use"): ["class"],
     ("base", "water"): ["class"],

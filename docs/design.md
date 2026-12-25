@@ -94,7 +94,7 @@ Rules:
 ## Contract: `public/world/`
 
 `station.glb` and `station.json` are described in [station.md](station.md), `store.glb` and the `stores` of `world.json`
-(convenience stores one can walk into) in [stores.md](stores.md). The ground has a hole over each open
+(convenience stores one can walk into) in [stores.md](stores.md), the `bikes` in [bikes.md](bikes.md). The ground has a hole over each open
 stairwell (its parapets are in `collision.json`), and a landmark below ground carries `"sheet"`.
 
 - `tiles/<i>_<j>.glb` — the city cut into squares of 500 m (`i` counts east from `minX`, `j` south from `minZ`),
@@ -281,8 +281,8 @@ docs/station.md), `underground` (the station in the running game, drawn by `stat
 the `network`), `lights`, `sky` (day/night), `post` (bloom), `quality`, `input` (keyboard/mouse + touch), `hud` (with
 `plan`, the minimap below ground, and `placesPanel`), `wayfinding` (which area, street and district one is in), `line`
 (the line with a stop for each district, on the title, the Places panel and the travel board), `travel` (the dark
-between two places), `dom`, `task` and `math`, and for the stores `stores` (with `storeRooms`), `shop` (with `goods`) and
-`shopPanel` (with `packs`).
+between two places), `notices` (the prompt and what has just happened), `dom`, `task` and `math`, for the stores `stores`
+(with `storeRooms`), `shop` (with `goods`) and `shopPanel` (with `packs`), and for the bikes `bikes`, `rental` and `ride`.
 
 - Third-person by default, first-person toggle. The camera starts locked behind the player: looking around turns them,
   and the keys to the sides and back make them sidestep and walk backwards, as in first person. Unlocked (L), it circles

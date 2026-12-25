@@ -3,7 +3,8 @@ import { describe, expect, it } from 'vitest';
 import { CollisionWorld } from '../src/collision';
 import { angleDelta } from '../src/math';
 import { Places } from '../src/places';
-import { hinge, Player, PLAYER_RADIUS, type MoveIntent } from '../src/player';
+import { hinge, Player, PLAYER_RADIUS, reach, type MoveIntent } from '../src/player';
+import { Ride } from '../src/ride';
 import { createSharedUniforms } from '../src/shading';
 import type { StationData } from '../src/world';
 import { compile } from './shader.fixture';
@@ -320,5 +321,115 @@ describe('the character', () => {
     expect([other.sheet, other.ground]).toEqual([null, 0]);
     other.teleport(20, 0, 0, places, 1);
     expect([other.sheet, other.ground, other.position.y]).toEqual([1, HALL_FLOOR, HALL_FLOOR]);
+  });
+});
+
+describe('reaching with a limb', () => {
+  /** Where the end of the limb comes to, from the angles. */
+  const end = ([a, b]: readonly [number, number], [joint, fold]: readonly [number, number]): [y: number, z: number] => [
+    -a * Math.cos(joint) - b * Math.cos(joint + fold),
+    -a * Math.sin(joint) - b * Math.sin(joint + fold),
+  ];
+
+  it('gets there with a knee ahead or an elbow behind', () => {
+    const leg = [0.42, 0.4] as const;
+    const knee = reach(leg, -0.6, 0.2, 1);
+    expect(end(leg, knee)).toEqual([expect.closeTo(-0.6), expect.closeTo(0.2)]);
+    expect(knee[1]).toBeGreaterThan(0);
+    const elbow = reach(leg, -0.4, 0.3, -1);
+    expect(end(leg, elbow)).toEqual([expect.closeTo(-0.4), expect.closeTo(0.3)]);
+    expect(elbow[1]).toBeLessThan(0);
+  });
+
+  it('stretches towards what is too far', () => {
+    const [joint, fold] = reach([0.4, 0.4], 0, 5, 1);
+    expect(Math.abs(fold)).toBeLessThan(0.2);
+    expect(joint).toBeCloseTo(-Math.PI / 2, 0);
+  });
+});
+
+describe('on a bike', () => {
+  const pedal = { y: 1 };
+
+  it('sits on it with the feet going round, takes more room, and is itself again after getting off', () => {
+    const { player, model, run, part } = walker();
+    const upright = model.parent!.position.y;
+    player.mount(new Ride(0), town);
+    expect(player.radius).toBeGreaterThan(PLAYER_RADIUS);
+    expect(model.parent!.position.y).toBeGreaterThan(upright);
+    run(0.5, pedal);
+    const [left, right] = [part('leg_l').rotation.x, part('leg_r').rotation.x];
+    // both thighs point ahead, one over the other
+    expect(Math.max(left, right)).toBeLessThan(0);
+    expect(Math.abs(left - right)).toBeGreaterThan(0.1);
+    player.dismount(town);
+    expect([player.ride, player.radius, player.speed, model.parent!.position.y]).toEqual([null, PLAYER_RADIUS, 0, expect.closeTo(0, 1)]);
+    // stepped off to the left, which is west
+    expect(player.position.x).toBeCloseTo(-0.6, 1);
+    player.dismount(town);
+    expect(player.position.x).toBeCloseTo(-0.6, 1);
+  });
+
+  it('rides faster than it runs, leans into a turn and does not hop', () => {
+    const { player, run } = walker();
+    player.teleport(0, 60, 0, town);
+    player.mount(new Ride(0), town);
+    run(3, { ...pedal, jump: true }, Math.PI, true);
+    expect(player.speed).toBeGreaterThan(8);
+    expect(player.hop).toBe(0);
+    // the view goes round to the right
+    run(0.3, pedal, Math.PI - 1, true);
+    expect(player.object.rotation.z).toBeGreaterThan(0.1);
+  });
+
+  it('is stopped by a wall, and slides along one it meets at a slant', () => {
+    const { player, run } = walker();
+    player.mount(new Ride(0), town);
+    run(4, pedal);
+    expect(player.position.z).toBeCloseTo(-10 + player.radius, 1);
+    expect(player.speed).toBeLessThan(0.5);
+    const { x } = player.position;
+    run(1.5, pedal, -Math.PI / 2 + 0.2, true);
+    expect(player.position.x).toBeGreaterThan(x + 2);
+  });
+
+  it('takes the bike along to another place', () => {
+    const { player, run } = walker();
+    player.mount(new Ride(0), town);
+    run(1, pedal);
+    player.teleport(30, 40, 2, town);
+    expect([player.position.x, player.position.z, player.yaw]).toEqual([30, 40, 2]);
+    expect(player.ride).toMatchObject({ yaw: 2, speed: 0 });
+  });
+
+  it('is steered by the keys alone under a free camera', () => {
+    const { player, run } = walker();
+    player.teleport(0, 60, 0, town);
+    player.mount(new Ride(0), town);
+    run(1, pedal, 2);
+    expect(player.yaw).toBe(0);
+    run(0.5, { ...pedal, x: 1 }, 2);
+    expect(player.yaw).toBeLessThan(-0.3);
+  });
+
+  it('sits straight however it was walking, and turns to a locked camera bit by bit after getting off', () => {
+    const { player, model, run, part } = walker();
+    run(1, { x: 1 }, 0, true);
+    player.mount(new Ride(0), town);
+    expect([model.parent!.rotation.y, part('head').rotation.y, part('leg_l').rotation.y]).toEqual([0, 0, 0]);
+    run(DT, {}, 1);
+    player.dismount(town);
+    run(DT, {}, 1, true);
+    expect(player.yaw).toBeGreaterThan(0);
+    expect(player.yaw).toBeLessThan(0.4);
+    run(1, {}, 1, true);
+    expect(player.yaw).toBeCloseTo(1, 3);
+  });
+
+  it('goes nowhere in no time', () => {
+    const { player } = walker();
+    player.mount(new Ride(1), town);
+    player.update(0, { ...still, y: 1 }, 1, true, town);
+    expect([player.speed, player.yaw]).toEqual([0, 1]);
   });
 });

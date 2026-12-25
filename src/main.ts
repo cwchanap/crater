@@ -1,4 +1,5 @@
 import { ACESFilmicToneMapping, Group, PCFShadowMap, Scene, Vector3, WebGLRenderer } from 'three';
+import { Bikes } from './bikes';
 import { createWordAtlas } from './boards';
 import { CameraRig } from './camera';
 import { CollisionWorld } from './collision';
@@ -8,11 +9,14 @@ import { Hud, type Pose } from './hud';
 import { Input, onPress, type Action } from './input';
 import { fillLine } from './line';
 import { angleDelta, clamp, forwardFromYaw } from './math';
+import { Notices } from './notices';
 import { Places } from './places';
 import { Player, PLAYER_RADIUS } from './player';
 import { Post } from './post';
 import { createBeacons, Props } from './props';
 import { AdaptiveResolution } from './quality';
+import { Rental } from './rental';
+import { Ride } from './ride';
 import { City } from './scene';
 import { createSharedUniforms } from './shading';
 import { count, Shop } from './shop';
@@ -88,6 +92,9 @@ function drawEverything(scene: Scene, draw: () => void): void {
   for (const undo of restore) undo();
 }
 
+/** s the view takes to come round behind a bike. */
+const SETTLE = 0.8;
+
 /** Where the walk starts: at the first landmark. */
 const startOf = (data: WorldData): [x: number, z: number, yaw: number] => data.landmarks[0]?.spawn ?? [0, 0, 0];
 
@@ -152,6 +159,10 @@ async function boot(): Promise<CraterDebug> {
     busy: data.busy,
   });
   const rig = new CameraRig();
+  const shop = new Shop();
+  const notices = new Notices(() => onAction('use'));
+  const rental = new Rental(data.bikes, shop, (words) => notices.tell(words));
+  const bikes = new Bikes(world.props, rental, uniforms);
 
   const signs = new Signs(uniforms, { density: phone ? 26 : 52, pageSize: phone ? 1024 : 2048, anisotropy });
   const signsOfTile = new Map<string, Sign[]>(grid.names.map((name) => [name, []]));
@@ -178,6 +189,7 @@ async function boot(): Promise<CraterDebug> {
     vehicles.group,
     signs.group,
     stores.group,
+    bikes.group,
     createBeacons(world.polygons, uniforms),
     underground.street,
   );
@@ -199,6 +211,8 @@ async function boot(): Promise<CraterDebug> {
   window.addEventListener('resize', resize);
   resize();
 
+  /** s for which the view still comes round behind a bike that has just been got on. */
+  let settling = 0;
   let movedOnce = false;
   let elapsed = 0;
 
@@ -209,17 +223,20 @@ async function boot(): Promise<CraterDebug> {
     facing: rig.firstPerson ? rig.yaw : player.yaw,
     below: player.ground < -1.5 ? player.sheet : null,
     store: stores.inside,
+    station: rental.station,
+    bike: rental.bike,
   });
 
   /** Cars are solid: moves the player out of any, sliding along walls rather than into them. */
   const clearOfCars = (): void => {
     if (player.sheet !== null) return;
-    const push = traffic.pushOut(player.position.x, player.position.z, PLAYER_RADIUS);
+    const push = traffic.pushOut(player.position.x, player.position.z, player.radius);
     if (push) player.push(push.x, push.z, places);
   };
 
   const teleport = (x: number, z: number, yaw: number, sheet: number | null = null): void => {
     player.teleport(x, z, yaw, places, sheet);
+    settling = 0;
     traffic.reset(player.position);
     clearOfCars();
     rig.yaw = yaw;
@@ -279,8 +296,7 @@ async function boot(): Promise<CraterDebug> {
     input.release();
     if (document.pointerLockElement) document.exitPointerLock();
   };
-  const shop = new Shop();
-  const panel = new ShopPanel(shop, {
+  const panel = new ShopPanel(shop, notices, {
     opening: () => {
       input.enabled = false;
       letGo();
@@ -291,10 +307,32 @@ async function boot(): Promise<CraterDebug> {
     },
   });
 
+  /** Keeps the player on the bike they have, or off it, whichever rental.ts says. */
+  const mountOrNot = (): void => {
+    if (rental.riding === (player.ride !== null)) return;
+    if (!rental.riding) return player.dismount(places);
+    player.mount(new Ride(rideOff()), places);
+    settling = SETTLE;
+  };
+  const useBike = (): void => {
+    if (rental.use()) mountOrNot();
+  };
+  /** Which way to set off on a bike: as the player looks, or from the racks along the street, wherever there is most room. */
+  const rideOff = (): number => {
+    if (rental.station === null) return rig.yaw;
+    const { x, z } = player.position;
+    const out = data.bikes[rental.station].yaw + Math.PI;
+    const room = (yaw: number): number => {
+      const [fx, fz] = forwardFromYaw(yaw);
+      return 14 * collision.raycast(x, 0.6, z, x + fx * 14, 0.6, z + fz * 14) - Math.abs(angleDelta(rig.yaw, yaw));
+    };
+    return [out - Math.PI / 2, out + Math.PI / 2, out].reduce((a, b) => (room(b) > room(a) + 0.01 ? b : a));
+  };
+
   const onAction = (action: Action): void => {
     if (trip.active) return;
     if (action === 'use') {
-      panel.use();
+      if (!panel.use()) useBike();
     } else if (action === 'bag') {
       panel.bag();
     } else if (action === 'view') {
@@ -306,6 +344,8 @@ async function boot(): Promise<CraterDebug> {
       if (rig.firstPerson) return;
       rig.locked = !rig.locked;
       element('btn-lock').setAttribute('aria-pressed', String(rig.locked));
+      // someone on a bike rides on, and the camera comes round behind
+      if (rig.locked) settling = SETTLE;
     } else if (action === 'time') {
       setTime(sky.time === 'night' ? 'day' : 'night');
     } else {
@@ -346,7 +386,17 @@ async function boot(): Promise<CraterDebug> {
 
     const movement = input.movement();
     const jump = input.takeJump();
-    player.update(dt, { ...movement, jump }, rig.yaw, rig.turnsPlayer, places);
+    const { ride } = player;
+    if (ride) settling = dyaw === 0 ? Math.max(0, settling - dt) : 0;
+    /** Whether the bike goes where the camera looks, rather than take the camera along. */
+    const follows = rig.turnsPlayer && settling === 0;
+    if (ride && follows) rig.yaw += ride.steer(movement.x, dt);
+    const headed = ride?.yaw ?? 0;
+    player.update(dt, { ...movement, jump }, rig.yaw, ride ? follows : rig.turnsPlayer, places);
+    if (ride && !follows) {
+      rig.yaw += ride.yaw - headed;
+      if (settling > 0) rig.yaw += angleDelta(rig.yaw, ride.yaw) * Math.min(1, dt * 6);
+    }
     underground.light(dt, player.position.x, player.position.z, player.room.value);
     // the traffic runs on over the station, but the crowd up there stands still: no car should wait for it
     if (outdoors.visible) for (const w of crowd.walkers.list) if (w.walk) traffic.person(w.x, w.z);
@@ -365,8 +415,20 @@ async function boot(): Promise<CraterDebug> {
     player.object.visible = !rig.hidesPlayer;
     stores.update(dt, player.position, player.sheet === null, rig.camera.position);
     player.shopLight(dt, stores.inside !== null);
-    // what it has to say would come and go unseen in the dark of a trip
-    if (!trip.active) panel.update(stores.inside, stores.spot);
+    const { x, z } = player.position;
+    const outside = player.sheet === null && stores.inside === null;
+    rental.update(outside ? { x, z, yaw: player.yaw, speed: player.speed } : null);
+    if (!outside && player.ride) {
+      // no bikes in shops or down in the station: it waits outside, clear of the door
+      rental.leave(1.2);
+      mountOrNot();
+    }
+    bikes.update(player.position, player.ride, player.object);
+    // what they have to say would come and go unseen in the dark of a trip
+    if (!trip.active) {
+      panel.update(stores.inside, stores.spot, rental.offer?.act === 'rent');
+      notices.offer(panel.open ? null : (panel.prompt ?? rental.prompt));
+    }
     sky.update(dt, player.position.x, player.position.z);
     props.update(player.position.x, player.position.z);
 
@@ -530,6 +592,9 @@ async function boot(): Promise<CraterDebug> {
         purse: shop.purse,
         basket: count(shop.basket),
         bag: count(shop.bag),
+        station: rental.station,
+        offer: rental.offer?.act ?? null,
+        bike: rental.bike && { ...rental.bike },
         people: crowd.walkers.list.filter((w) => w.walk).map((w) => [w.x, w.z]),
       };
     },
