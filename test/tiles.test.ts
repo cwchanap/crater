@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { tileAt, tileDistance, tileGrid, Tiles, tilesWithin, type TileGrid } from '../src/tiles';
 
 /** A row of eight 100 m squares from x = 0, named 0_0 to 7_0. */
-const grid: TileGrid = { minX: 0, minZ: 0, size: 100, names: Array.from({ length: 8 }, (_, i) => `${i}_0`) };
+const grid: TileGrid = { minX: 0, minZ: 0, size: 100, columns: 8, rows: 1, names: Array.from({ length: 8 }, (_, i) => `${i}_0`) };
 const RANGE = { near: 150, far: 250 };
 const PARTS = 3;
 
@@ -81,6 +81,13 @@ describe('the grid', () => {
     const at = tileGrid({ bounds: { minX: -1000, maxX: 0, minZ: -500, maxZ: 500 }, tiles: { size: 500, names: [] } });
     expect(tileAt(at, -999, -499)).toBe('0_0');
     expect(tileAt(at, -1, 1)).toBe('1_1');
+  });
+
+  it('gives a point on the far edge or outside the bounds the nearest square', () => {
+    const at = tileGrid({ bounds: { minX: -1000, maxX: 0, minZ: -500, maxZ: 400 }, tiles: { size: 500, names: [] } });
+    expect(tileAt(at, 0, 400)).toBe('1_1');
+    expect(tileAt(at, 3, 520)).toBe('1_1');
+    expect(tileAt(at, -1001, -700)).toBe('0_0');
   });
 });
 

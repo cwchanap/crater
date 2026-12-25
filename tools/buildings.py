@@ -1,6 +1,7 @@
 """Building solids: PLATEAU footprints, tall Overture parts, the rail deck rule and the station passage.
 
-A solid is a dict: geom (Polygon), y0, y1, style, tint (sRGB), floor (m), name, collide, key (seed for randomness).
+A solid is a dict: geom (Polygon), y0, y1, style, tint (sRGB), floor (m), name, collide, key (seed for randomness),
+usage (PLATEAU's, if known).
 """
 import numpy as np
 import shapely
@@ -61,7 +62,13 @@ def _look(key: str, usage: str | None, height: float, centre) -> tuple[int, tupl
 def _solid(geom, y0, y1, key, usage=None, name=None, look=None, floor=None, collide=True) -> dict:
     style, tint = look or KNOWN_LOOK.get(name) or _look(key, usage, y1 - y0, geom.centroid)
     return {"geom": geom, "y0": float(y0), "y1": float(y1), "style": style, "tint": tint,
-            "floor": floor or FLOOR_HEIGHT[style], "name": name, "collide": collide and y0 == 0, "key": key}
+            "floor": floor or FLOOR_HEIGHT[style], "name": name, "collide": collide and y0 == 0, "key": key, "usage": usage}
+
+
+def _repainted(footprint) -> tuple | None:
+    """The (style, tint) that REPAINT gives a footprint, if any."""
+    return next(((style, tint) for point, radius, area, style, tint in REPAINT
+                 if footprint.area < area and footprint.distance(shapely.Point(point)) < radius), None)
 
 
 def _mapped_names():
@@ -112,8 +119,7 @@ def _plateau_solids() -> list[dict]:
                 if row["storeys"] > 1 and 2.6 <= height / row["storeys"] <= 5.0:
                     floor = round(height / row["storeys"], 2)
                 key = f"{row['id']}/{i}" if len(pieces) == 1 else f"{row['id']}/{i}/{j}"
-                look = next(((style, tint) for point, radius, area, style, tint in REPAINT
-                             if geom.area < area and geom.distance(shapely.Point(point)) < radius), None)
+                look = _repainted(geom)
                 if height <= BAR_HEIGHT and alleys.contains(geom.representative_point()):
                     look = (HOUSE, rng("bar", key).choice(TINTS[HOUSE]))
                 out.append(_solid(geom, 0, height, key, row["usage"], name_of(geom), look, floor))
@@ -133,7 +139,8 @@ def _known_heights(solids: list[dict]) -> list[dict]:
         near = [int(i) for i in footprints.query(outline, predicate="intersects")]
         own = max((i for i in near if solids[i]["name"] == name), key=lambda i: solids[i]["geom"].area, default=None)
         if own is not None and solids[own]["geom"].area >= SURVEYED * outline.area:
-            solids[own] = {**solids[own], "y1": float(height)}
+            geom, key, usage = (solids[own][k] for k in ("geom", "key", "usage"))
+            solids[own] = _solid(geom, 0, height, key, usage, name, _repainted(geom))
             continue
         under = {i for i in near if solids[i]["geom"].intersection(outline).area > solids[i]["geom"].area / 2}
         dropped |= under

@@ -165,11 +165,14 @@ describe('loading the world', () => {
 describe('the tiles of the city', () => {
   it('are read one by one as they are asked for', async () => {
     const asked = serveNoting(files);
-    const { world } = await load(() => []);
+    const { world, progress } = await load(() => []);
     expect(asked.filter((name) => name.startsWith('tiles/'))).toEqual([]);
+    const reports = progress.length;
     const tile = await world.loadTile('0_2');
     expect(tile.getObjectByName('buildings_0_2')).toBeDefined();
     expect(asked.at(-1)).toBe('tiles/0_2.glb');
+    // the bar on the title is done by then
+    expect(progress).toHaveLength(reports);
   });
 
   it('that world.json says to start with are waited for, and count as much on the bar however many they are', async () => {

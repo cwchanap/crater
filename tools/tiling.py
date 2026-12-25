@@ -56,5 +56,10 @@ def crossed(ring: list) -> list:
         out.append(a.tolist())
         at = [(line - a[k]) / (b[k] - a[k]) for k in (0, 1) if a[k] != b[k]
               for line in np.arange(BOUNDS[k], max(a[k], b[k]), TILE) if line > min(a[k], b[k])]
-        out += [(a + (b - a) * t).tolist() for t in sorted(at) if 0 < t < 1]
+        last = 0.0
+        for t in sorted(at):
+            # a side through a tile's corner crosses two edges at once
+            if last + 1e-9 < t < 1:
+                out.append((a + (b - a) * t).tolist())
+                last = t
     return out

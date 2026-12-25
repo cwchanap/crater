@@ -29,7 +29,7 @@ const data: StoresData = {
   sites: [0, 20, 200].map((x) => ({ name: `shop at ${x}`, x, z: 0, yaw: 0 })),
 };
 /** The first two in one tile of the city, the third in the next. */
-const grid: TileGrid = { minX: -100, minZ: -100, size: 200, names: ['0_0', '1_0'] };
+const grid: TileGrid = { minX: -100, minZ: -100, size: 200, columns: 2, rows: 1, names: ['0_0', '1_0'] };
 /** Where the clerk stands, straight behind the till. */
 const FEET = new Vector3(3.5, 0, -3);
 const PARTS = ['store', 'store_glass', 'store_door_l', 'store_door_r', 'store_clerk', 'store_far'] as const;
