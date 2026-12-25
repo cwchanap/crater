@@ -10,7 +10,7 @@ import { FIXTURE, readWorld } from './world';
 const R = 0.35;
 
 interface Stats {
-  player: { x: number; y: number; z: number; speed: number };
+  player: { x: number; y: number; z: number; yaw: number; speed: number };
   firstPerson: boolean;
   time: string;
   camera: [number, number, number];
@@ -319,7 +319,7 @@ test('gives the keyboard back to the game after the panel and HUD buttons are us
   await hops();
 });
 
-test('orbits on mouse drag and zooms on the wheel', async ({ page }) => {
+test('turns the player and the camera behind them on mouse drag, and zooms on the wheel', async ({ page }) => {
   await enter(page);
   const [x, z, yaw] = readWorld<WorldData>('world.json').landmarks[0].spawn;
   await page.evaluate(([a, b, c]) => window.__crater.setPose(a, b, c), [x, z, yaw]);
@@ -333,6 +333,16 @@ test('orbits on mouse drag and zooms on the wheel', async ({ page }) => {
   await step(page, 0.2);
   const turned = await stats(page);
   expect(Math.hypot(turned.camera[0] - before.camera[0], turned.camera[2] - before.camera[2])).toBeGreaterThan(0.5);
+  expect(Math.abs(turned.player.yaw - before.player.yaw)).toBeGreaterThan(0.2);
+
+  // a sidestep turns neither
+  await page.keyboard.down('KeyD');
+  await step(page, 0.3);
+  await page.keyboard.up('KeyD');
+  await step(page, 0.5);
+  const aside = await stats(page);
+  expect(Math.hypot(aside.player.x - turned.player.x, aside.player.z - turned.player.z)).toBeGreaterThan(0.3);
+  expect(aside.player.yaw).toBe(turned.player.yaw);
 
   await page.mouse.wheel(0, -400);
   // wheel events are delivered after the call returns

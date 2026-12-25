@@ -7,7 +7,7 @@ import { element } from './dom';
 import { Hud, type Pose } from './hud';
 import { Input, onPress, type Action } from './input';
 import { fillLine } from './line';
-import { angleDelta, clamp, forwardFromYaw } from './math';
+import { clamp, forwardFromYaw } from './math';
 import { Places } from './places';
 import { Player, PLAYER_RADIUS } from './player';
 import { Post } from './post';
@@ -206,7 +206,6 @@ async function boot(): Promise<CraterDebug> {
     x: player.position.x,
     z: player.position.z,
     heading: rig.yaw,
-    facing: rig.firstPerson ? rig.yaw : player.yaw,
     below: player.ground < -1.5 ? player.sheet : null,
     store: stores.inside,
   });
@@ -339,7 +338,7 @@ async function boot(): Promise<CraterDebug> {
 
     const movement = input.movement();
     const jump = input.takeJump();
-    player.update(dt, { ...movement, jump }, rig.yaw, rig.firstPerson, places);
+    player.update(dt, { ...movement, jump }, rig.yaw, places);
     underground.light(dt, player.position.x, player.position.z, player.room.value);
     // the traffic runs on over the station, but the crowd up there stands still: no car should wait for it
     if (outdoors.visible) for (const w of crowd.walkers.list) if (w.walk) traffic.person(w.x, w.z);
@@ -349,9 +348,9 @@ async function boot(): Promise<CraterDebug> {
     if (player.speed > 0.5) {
       if (!movedOnce) hud.dismissHint();
       movedOnce = true;
-      // walking sideways or forward gently brings the camera round behind, as long as the mouse is idle
-      if (document.body.classList.contains('touch') && dyaw === 0 && movement.y > -0.3) {
-        rig.yaw += angleDelta(rig.yaw, player.yaw) * Math.min(1, dt * 0.7);
+      // the stick alone steers too: held to a side it slowly turns the view that way, as long as no finger looks around
+      if (document.body.classList.contains('touch') && !rig.firstPerson && dyaw === 0 && movement.y > -0.3) {
+        rig.yaw -= Math.atan2(movement.x, movement.y) * Math.min(1, dt * 0.7);
       }
     }
     rig.update(dt, player.position, player.hop, places.surroundings(player.sheet, player.position, player.ground));
