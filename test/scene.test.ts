@@ -132,6 +132,16 @@ describe('tiles of the city', () => {
     expect(() => show.next()).toThrow('tiles/0_0.glb: unknown material "lava"');
   });
 
+  it('recognizes a street-level concourse only on its floor while the tile is loaded', () => {
+    const scene = city();
+    showAll(scene, '0_0', model('concourse'));
+    expect(scene.inConcourse(1, 1)).toBe(true);
+    expect(scene.inConcourse(5, 5)).toBe(false);
+    expect(scene.road.covers(1, 1)).toBe(false);
+    scene.hide('0_0');
+    expect(scene.inConcourse(1, 1)).toBe(false);
+  });
+
   it('knows where the road runs only while that tile is in', () => {
     const scene = city();
     const covered = (): boolean[] => [scene.road.covers(100, 100), scene.road.covers(110, 100), scene.road.covers(600, 100)];

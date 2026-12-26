@@ -166,6 +166,21 @@ function findStair(): Spot & { yaw: number } {
   throw new Error('no straight stair in station.json');
 }
 
+test('starts the walk silently if the browser cannot open audio', async ({ page }) => {
+  await page.addInitScript(() => {
+    window.AudioContext = new Proxy(AudioContext, {
+      construct() {
+        throw new Error('Audio unavailable');
+      },
+    });
+  });
+  await enter(page);
+  await expect(page.locator('#hud')).toBeVisible();
+  await page.keyboard.press('KeyM');
+  await expect(page.locator('#places')).toBeVisible();
+  await expect(page.locator('#sound')).toBeHidden();
+});
+
 test('plays sounds and mutes from Places when the sound pack is installed', async ({ page }) => {
   // CI plays the generated world without access to the Drive remote.
   if (!existsSync('src/sfx')) {
@@ -184,6 +199,9 @@ test('plays sounds and mutes from Places when the sound pack is installed', asyn
       const kind = this.loop ? 'loop' : 'shot';
       document.documentElement.dataset[kind] = String(++counts[kind]);
       const context = this.context;
+      if (this.loop && counts.loop === 1 && context instanceof AudioContext) {
+        document.addEventListener('interrupt', () => void context.suspend());
+      }
       context.onstatechange = () => (document.documentElement.dataset.audio = context.state);
       document.documentElement.dataset.audio = context.state;
     };
@@ -216,6 +234,14 @@ test('plays sounds and mutes from Places when the sound pack is installed', asyn
   await expect(html).toHaveAttribute('data-shot', String(shots + 1)); // Only M before mute
   await sound.click();
   await expect(html).toHaveAttribute('data-shot', String(shots + 2));
+  await expect(html).toHaveAttribute('data-audio', 'running');
+  await page.evaluate(() => document.dispatchEvent(new Event('interrupt')));
+  await expect(html).toHaveAttribute('data-audio', 'suspended');
+  await page.locator('#places-close').click();
+  await expect(html).toHaveAttribute('data-audio', 'running');
+  await page.evaluate(() => document.dispatchEvent(new Event('interrupt')));
+  await expect(html).toHaveAttribute('data-audio', 'suspended');
+  await page.keyboard.press('KeyW');
   await expect(html).toHaveAttribute('data-audio', 'running');
   await expect(html).toHaveAttribute('data-loop', '4');
 });

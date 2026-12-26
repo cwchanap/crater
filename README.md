@@ -67,8 +67,8 @@ have to move there, is in [docs/design.md](docs/design.md#hosting).
 Sound starts with **Start walking**. Open **Places** (M or the minimap) and toggle **Sound** to mute or
 restore it. The browser remembers the choice and pauses playback in a hidden tab.
 
-The short effects and ambience loops in `src/sfx/` are bundled by Vite. They were generated for Crater
-with Sound, then trimmed, levelled and crossfaded for the loops. To hear them in the fixture world, run
+Vite bundles the short effects and ambience loops in `src/sfx/`. They were generated with the Sound
+plugin in ChatGPT, then trimmed and levelled. The loops use crossfades. To hear them in the fixture world, run
 `dvc pull src/sfx.dvc` before the tests. Without the pack the game runs silently and hides the toggle.
 
 ## Assets (DVC)

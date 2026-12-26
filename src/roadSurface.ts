@@ -1,4 +1,4 @@
-/** Where there is road underfoot: the triangles of a tile's `road` mesh, filed by ground cell. */
+/** The triangles of a tile's ground surface, filed by ground cell. */
 import { Mesh, Vector3, type BufferGeometry, type Material, type Object3D } from 'three';
 import { cellKey } from './math';
 
@@ -27,13 +27,13 @@ export class RoadSurface {
     }
   }
 
-  /** From the loaded model of a tile, or from just its road. */
-  static of(model: Object3D): RoadSurface {
+  /** From a whole tile or a single mesh with the given material. */
+  static of(model: Object3D, material = 'road'): RoadSurface {
     model.updateMatrixWorld(true);
     const triangles: number[] = [];
     const corner = new Vector3();
     model.traverse((node) => {
-      if (!(node instanceof Mesh) || (node.material as Material).name !== 'road') return;
+      if (!(node instanceof Mesh) || (node.material as Material).name !== material) return;
       const geometry = node.geometry as BufferGeometry;
       const position = geometry.getAttribute('position');
       const count = geometry.index ? geometry.index.count : position.count;
