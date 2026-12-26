@@ -350,7 +350,7 @@ def _way(at: tuple, way: tuple, ahead: tuple, back: tuple) -> Monument:
 
 # what the departure boards show, three lines each
 TIMES = ["快速 東京 10:24", "山手線 渋谷 10:25", "総武線 千葉 10:27", "特急 甲府 10:30", "埼京線 大宮 10:31",
-         "中央線 高尾 10:33", "山手線 池袋 10:34", "総武線 三鷹 10:36", "快速 立川 10:38"]
+         "中央線 高尾 10:33", "湘南新宿 大宮 10:34", "総武線 三鷹 10:36", "快速 立川 10:38"]
 
 
 def _departures(number: int, at: tuple, facing: tuple) -> Monument:
