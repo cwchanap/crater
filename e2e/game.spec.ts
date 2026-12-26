@@ -222,6 +222,9 @@ test('plays sounds and mutes from Places when the sound pack is installed', asyn
   await page.keyboard.down('KeyW');
   await step(page, 1);
   await page.keyboard.up('KeyW');
+  await page.locator('#view').press('Space');
+  await step(page, 0.2);
+  expect((await stats(page)).player.y).toBeGreaterThan(0.3);
   const shots = Number(await html.getAttribute('data-shot'));
   expect(shots).toBeGreaterThan(5);
   await page.keyboard.press('KeyM');
@@ -230,11 +233,15 @@ test('plays sounds and mutes from Places when the sound pack is installed', asyn
   await expect(sound).toHaveAttribute('aria-pressed', 'false');
   await expect(html).toHaveAttribute('data-audio', 'suspended');
   await page.locator('#places-close').click();
+  await step(page, 1); // Land while muted.
+  expect((await stats(page)).player.y).toBe(0);
   await page.locator('#minimap-button').click();
   await expect(html).toHaveAttribute('data-shot', String(shots + 1)); // Only M before mute
   await sound.click();
   await expect(html).toHaveAttribute('data-shot', String(shots + 2));
   await expect(html).toHaveAttribute('data-audio', 'running');
+  await step(page, 0.1);
+  expect(await html.getAttribute('data-shot')).toBe(String(shots + 2)); // No delayed landing.
   await page.evaluate(() => document.dispatchEvent(new Event('interrupt')));
   await expect(html).toHaveAttribute('data-audio', 'suspended');
   await page.locator('#places-close').click();

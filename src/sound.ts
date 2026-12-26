@@ -135,8 +135,13 @@ export class Sound {
   }
 
   update(player: Player, shopping: boolean, inConcourse = false): void {
-    if (!this.enabled || document.hidden) return;
     const { speed, ride, hop, footfall } = player;
+    const wasAirborne = this.airborne;
+    const stepped = footfall !== this.foot;
+    this.foot = footfall;
+    this.airborne = hop > 0;
+    if (!this.enabled || document.hidden) return;
+
     const station = player.sheet === null ? Number(inConcourse) : smooth(0, 3, -player.ground);
     this.mix('street', shopping ? 0.04 : 0.21 * (1 - station));
     this.mix('station', 0.19 * station);
@@ -145,13 +150,11 @@ export class Sound {
     this.mix('bike', 0.16 * Math.min(1, rolling), 0.45 + 0.55 * rolling);
 
     if (!ride && hop === 0) {
-      if (this.airborne) this.play('land', 0.65, 0.85);
-      else if (footfall !== this.foot && speed > 0.5) {
+      if (wasAirborne) this.play('land', 0.65, 0.85);
+      else if (stepped && speed > 0.5) {
         this.step = (this.step % 6) + 1;
         this.play(`step${this.step}`, 0.26 + speed * 0.023, 0.9 + speed * 0.035);
       }
     }
-    this.foot = footfall;
-    this.airborne = hop > 0;
   }
 }
