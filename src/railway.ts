@@ -31,8 +31,9 @@ const APART = 60;
  */
 const LINGER = 1.2;
 const BESIDE_DOOR = 0.4;
-/** m from an open door from which the view starts to come in, and how far it trails aboard. */
+/** m from an open door from which the view starts to come in, from how far behind, and how far it trails aboard. */
 const DOORSTEP = 2.2;
+const NEARBY = 5.5;
 const CAR_REACH = 2.6;
 
 export interface Line {
@@ -387,7 +388,7 @@ export class Railway {
     return {
       ...around,
       raycast: (...ray) => Math.min(around.raycast(...ray), this.raycast(...ray)),
-      reach: CAR_REACH + Math.max(0, around.reach - CAR_REACH) * near * near,
+      reach: near < 1 ? CAR_REACH + Math.max(0, Math.min(around.reach, NEARBY) - CAR_REACH) * near * near : around.reach,
       shoulder: around.shoulder * near,
       // while it still looks in after someone, it is among the straps and poles of the car
       tight: this.doorway > 0,

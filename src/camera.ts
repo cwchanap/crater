@@ -125,7 +125,8 @@ export class CameraRig {
     const ground = player.y - hop;
     const limit = Math.min(around.reach, MAX_DISTANCE);
     const tuning = (this.tuning ??= { reach: limit, pivot: around.pivot, shoulder: around.shoulder, top: MAX_DISTANCE * 2 });
-    tuning.reach = damp(tuning.reach, limit, 3, dt);
+    // closing in starts from where the camera is, not from how far it might have been
+    tuning.reach = damp(Math.min(tuning.reach, Math.max(limit, this.distance)), limit, 3, dt);
     tuning.pivot = damp(tuning.pivot, around.pivot, 4, dt);
     // a place takes it back as the player nears what would be in its way, which does not wait
     tuning.shoulder = Math.min(around.shoulder, damp(tuning.shoulder, around.shoulder, 4, dt));

@@ -79,6 +79,9 @@ export function seenInCar(x: number, z: number, lens: Point, player: Point, firs
   return Math.min(near, Math.max(beside, beyond));
 }
 
+/** Which hand goes up to the strap, 1 the left and 2 the right, of those whose other one carries a bag. */
+const FREE_HAND: Record<string, number> = { person_a: 1, person_c: 2 };
+
 /** The joint heights are tools/people.py's; the hips come down to a seat as the player's do (player.ts). */
 const POSE_GLSL = {
   pars: /* glsl */ `
@@ -308,7 +311,8 @@ export class Passengers {
           const random = mulberry32(Math.floor(rider.seed * 0xffffffff));
           const variant = Math.floor(random() * this.names.length);
           const [top, trousers] = outfit(this.names[variant], random);
-          const pose = rider.seat !== null ? 0 : random() < 0.5 ? 1 : 2;
+          const hand = FREE_HAND[this.names[variant]] ?? (random() < 0.5 ? 1 : 2);
+          const pose = rider.seat !== null ? 0 : hand;
           return { x: rider.x, z: rider.z, yaw: rider.yaw, variant, pose, top: new Color(top), trousers: new Color(trousers) };
         })
       : [];

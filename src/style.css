@@ -502,32 +502,43 @@ body.touch #plate:has(#ride:not([hidden])) ~ #purse {
   }
 }
 
-/* phones held sideways: no height to spare, so the ride is told in less of it */
+/* phones held sideways and windows as low: no height to spare, so the ride is told in less of it */
 @media (max-height: 520px) and (orientation: landscape) {
+  #plate:has(#ride:not([hidden])) {
+    --width: min(330px, 100vw - 110px);
+  }
+
   body.touch #plate:has(#ride:not([hidden])) {
     --width: min(330px, 100vw - 300px);
   }
 
-  body.touch #plate:has(#ride:not([hidden])) .board {
+  #plate:has(#ride:not([hidden])) .board {
     padding-block: 4px;
     border-bottom-width: 4px;
   }
 
-  body.touch #ride {
+  #ride {
     padding: 5px 4px;
   }
 
-  body.touch #ride .stop small {
+  #ride .stop small {
     display: none;
   }
 
-  body.touch #next {
+  #next {
     padding: 4px 8px 5px;
     font-size: 13px;
   }
 
-  body.touch #next small {
+  #next small {
     font-size: 9px;
+  }
+}
+
+/* lower still, the map is right under the plate: the numbers will do, as the next station is named below them */
+@media (max-height: 360px) and (orientation: landscape) {
+  #ride .stop span {
+    display: none;
   }
 }
 

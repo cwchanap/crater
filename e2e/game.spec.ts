@@ -921,6 +921,11 @@ test('boards a train, rides it to the end of the line, and pays on the way out',
   expect(inside.camera[1]).toBeGreaterThan(inside.player.y);
   expect(inside.camera[1]).toBeLessThan(inside.player.y + 2.3);
 
+  // in a window as low as a phone held sideways, too, nothing is over anything
+  await page.setViewportSize({ width: 480, height: 320 });
+  await checkApart(page, ['#plate', '#minimap-button', '#tools'], ['#purse', '#use']);
+  await page.setViewportSize({ width: 640, height: 360 });
+
   // the doors shut, the train goes, and comes to the next station
   const calls = ['次は 試験下', 'まもなく 試験下', 'ただいま 試験下'];
   for (const call of calls) {
