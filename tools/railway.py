@@ -164,14 +164,16 @@ def _signs(platforms: list, tracks: dict) -> list:
                 if platform.plan.contains(shapely.Point(at)) and not clear.intersects(shapely.Point(at)):
                     out += railway_signs.number(platform.station, number, LINE["nameJa"], BOUND[track], at, way)
         for flight in platform.flights:
-            number = next(n for t, n, _, _ in platform.served if t == flight.track)
+            # both sides of an island, though its flight is listed under one of them
+            across = flight.at(0, 1) - flight.at(0, 0)
+            faces = sorted(platform.served, key=lambda face: rt.at(tracks[face[0]], face[2]) @ across)
+            served = [(number, BOUND[track]) for track, number, _, _ in faces]
             if platform.plan.contains(shapely.Point(flight.at(RUN + 1.6))):
-                out.append(railway_signs.departures(platform.station, number, BOUND[flight.track], flight))
+                out += railway_signs.departures(platform.station, served, flight)
             out.append(railway_signs.way_out(platform.station, flight))
             if "hall" in station:
-                out.append(railway_signs.way_up(platform.station, number, BOUND[flight.track], flight))
-                out += railway_signs.way_beside(platform.station, number, BOUND[flight.track], flight,
-                                                railway_halls.gate_row(station["hall"]))
+                out += railway_signs.way_up(platform.station, served, flight)
+                out += railway_signs.way_beside(platform.station, served, flight, railway_halls.gate_row(station["hall"]))
     return out
 
 
@@ -207,7 +209,8 @@ def plan() -> Rail:
     halls = [(i, s) for i, s in enumerate(RAIL_STATIONS) if "hall" in s]
     made = []
     for _, station in halls:
-        numbers = {track: number for track, (number, _) in station["platforms"].items()}
+        faces = station["platforms"].values()
+        numbers = {track: sorted(n for n, other in faces if other == ref) for track, (_, ref) in station["platforms"].items()}
         made += railway_halls.monuments(station["nameJa"], station["hall"], flights_of(station), numbers, YAMANOTE)
 
     # the written tracks, and where on them each stop is

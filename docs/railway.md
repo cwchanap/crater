@@ -18,7 +18,7 @@ the gate on the way out. The railway is a module of its own in the pipeline (`to
   above the street: walking decides where one is, with no triggers and no loading. The city stays in view from them.
 - **Nobody falls onto the tracks.** The platform's edge is a wall, open only where an open door of a standing train is.
 - Trains come from beyond the map and leave it. Who is still aboard after the last station is put down on its platform before
-  the train goes on.
+  the train goes on. Nobody gets on there: its platform, 15 in Shinjuku and 2 in Shibuya, says that it is for arrivals only.
 
 ## In the game
 
@@ -96,7 +96,7 @@ above the street: the game may not take these sheets for underground ones.
 
 The signs are lettered by the game. `name`: the station, along a platform; `platform`: its number (`ja` and `en` begin
 with it); `departures`: over the head of a flight, lettered by the game from its timetable; `way`: out (`出口`) or up to a
-platform; `gate`: the name on the board over an entrance's gates. A sign read from both sides is listed twice. JR's gates in
+platform, one for each side of an island, as with `departures`; `gate`: the name on the board over an entrance's gates. A sign read from both sides is listed twice. JR's gates in
 Shinjuku have boards of their own in the city and so no `gate` sign.
 
 Platforms, stairs, gates and roofs are part of the tiles. What hangs over a way is also in the `boards` of `world.json`.

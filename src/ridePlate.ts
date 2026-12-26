@@ -47,7 +47,9 @@ export class RidePlate {
     // the far end of the way is left out on a narrow screen
     const [near, ...far] = track.name.split(' & ');
     if (place.at === 'platform') {
-      this.street(`${place.platform}番線`, `Platform ${place.platform} · ${near}`, far);
+      if (track.stops[track.stops.length - 1].station === place.station) {
+        this.street(`${place.platform}番線 降車専用`, `Platform ${place.platform} · arrivals only`);
+      } else this.street(`${place.platform}番線`, `Platform ${place.platform} · ${near}`, far);
       return { nameJa: station.nameJa, name: station.name, code, number };
     }
     element('street').hidden = true;

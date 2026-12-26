@@ -22,9 +22,9 @@ const YELLOW = '#ffd400';
 
 type Station = RailwayData['stations'][number];
 
-/** How long until a train that is `eta` s off, as a departure board puts it. */
-export function until(eta: number): [ja: string, en: string] {
-  if (eta <= 0) return ['停車中', 'Boarding'];
+/** How long until a train that is `eta` s off, as a departure board puts it: at its `last` stop it takes nobody on. */
+export function until(eta: number, last = false): [ja: string, en: string] {
+  if (eta <= 0) return last ? ['到着', 'Arrived'] : ['停車中', 'Boarding'];
   if (eta <= ARRIVING) return ['まもなく', 'Arriving'];
   const minutes = Math.ceil(eta / 60);
   return [`${minutes}分`, `${minutes} min`];
@@ -231,6 +231,8 @@ function hang(quads: Quads, sign: RailSign, uv: number[]): void {
 interface Board {
   line: number;
   stop: number;
+  /** Whether the trains end there. */
+  last: boolean;
   ctx: CanvasRenderingContext2D;
   map: CanvasTexture;
   says: string;
@@ -269,7 +271,7 @@ export class RailSigns {
     for (const sign of data.signs) {
       if (sign.kind !== 'departures') continue;
       const found = data.tracks.flatMap((track, line) =>
-        track.stops.map((stop, index) => ({ line, stop: index, station: stop.station, platform: stop.platform })),
+        track.stops.map(({ station, platform }, stop) => ({ line, stop, station, platform, last: stop === track.stops.length - 1 })),
       );
       const here = found.find((s) => s.station === sign.station && (!sign.platform || s.platform === sign.platform));
       if (!here) continue;
@@ -278,14 +280,14 @@ export class RailSigns {
       const quads = new Quads();
       hang(quads, sign, [0, 0, 1, 1]);
       this.group.add(quads.mesh(map));
-      this.boards.push({ line: here.line, stop: here.stop, ctx, map, says: '' });
+      this.boards.push({ line: here.line, stop: here.stop, last: here.last, ctx, map, says: '' });
     }
   }
 
   /** Brings the departure boards up to `clock`. */
   update(lines: readonly Line[], clock: number): void {
     for (const board of this.boards) {
-      const next = lines[board.line].timetable.arrivals(board.stop, clock, 2).map(until);
+      const next = lines[board.line].timetable.arrivals(board.stop, clock, 2).map((eta) => until(eta, board.last));
       const says = next.join();
       if (says === board.says) continue;
       board.says = says;
@@ -294,20 +296,21 @@ export class RailSigns {
     }
   }
 
-  private draw({ line, ctx }: Board, next: readonly [string, string][]): void {
+  private draw({ line, stop, last, ctx }: Board, next: readonly [string, string][]): void {
     const track = this.data.tracks[line];
     const { width: w, height: h } = ctx.canvas;
     ctx.fillStyle = '#05070a';
     ctx.fillRect(0, 0, w, h);
     ctx.fillStyle = this.data.line.color;
     ctx.fillRect(0, 0, w, h * 0.06);
-    write(ctx, `${this.data.line.nameJa} ${track.nameJa}`, h * 0.12, h * 0.23, h * 0.2, '#ffffff', w * 0.55, 'left');
-    write(ctx, track.name, w - h * 0.12, h * 0.23, h * 0.13, GREY, w * 0.4, 'right');
-    next.forEach(([ja, en], i) => {
+    const [ja, en] = last ? ['降車専用', 'Arrivals only'] : [track.nameJa, track.name];
+    write(ctx, `${track.stops[stop].platform}番線 ${ja}`, h * 0.12, h * 0.23, h * 0.2, '#ffffff', w * 0.55, 'left');
+    write(ctx, en, w - h * 0.12, h * 0.23, h * 0.13, GREY, w * 0.4, 'right');
+    next.forEach(([when, soon], i) => {
       const y = h * (0.52 + i * 0.3);
       write(ctx, ['先発', '次発'][i], h * 0.12, y, h * 0.18, GREY, w * 0.16, 'left');
-      write(ctx, ja, w * 0.22, y, h * 0.23, '#ffb52e', w * 0.34, 'left');
-      write(ctx, en, w - h * 0.12, y, h * 0.19, '#ffb52e', w * 0.34, 'right');
+      write(ctx, when, w * 0.22, y, h * 0.23, '#ffb52e', w * 0.34, 'left');
+      write(ctx, soon, w - h * 0.12, y, h * 0.19, '#ffb52e', w * 0.34, 'right');
     });
   }
 }

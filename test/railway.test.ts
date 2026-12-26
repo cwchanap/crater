@@ -93,11 +93,16 @@ describe('getting on', () => {
     expect(railway.aboard).toBeNull();
   });
 
-  it('is not at the last stop', () => {
-    const { railway, run, wait } = walk();
+  it('is not at the last stop, where one is told once which platform to board at', () => {
+    const { railway, run, wait, told } = walk();
     const yaw = wait(0, 1, 4);
     run(2, forward, yaw);
     expect(railway.aboard).toBeNull();
+    const [here, there] = [world.railway.tracks[0].stops[1], world.railway.tracks[1].stops[0]].map((stop) => stop.platform);
+    expect(told.map(([, en]) => en)).toEqual([`Platform ${here} is for arrivals only: board at platform ${there}`]);
+    // and again at the other end, though it is a train of the same number
+    run(2, forward, wait(1, 1, 4));
+    expect(told).toHaveLength(2);
   });
 
   it('and off again is by the same doors', () => {
@@ -192,7 +197,7 @@ describe('a ride', () => {
     // down the flight and out through the gate
     player.teleport(INNER - 3.575, SOUTH - 112, 0, places, base + 1);
     run(14, forward, 0);
-    expect(player.position.z).toBeLessThan(foot({ id: '', x0: 0, x1: 0, s: SOUTH }) + 1.5);
+    expect(player.position.z).toBeLessThan(foot({ s: SOUTH }) + 1.5);
     expect(paid).toEqual([155]);
     expect(told.at(-1)).toEqual(['¥155 いただきました', 'Paid ¥155, Test Upper to Test Lower']);
     expect(railway.ticket.from).toBeNull();

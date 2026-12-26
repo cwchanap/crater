@@ -30,6 +30,11 @@ describe('the plate on the line', () => {
     expect(street()[0]).toBe('1番線');
   });
 
+  it('says that nobody gets on where the trains end', () => {
+    new RidePlate(railway).show({ at: 'platform', line: 0, station: 1, platform: '3' });
+    expect(street()).toEqual(['3番線 降車専用', 'Platform 3 · arrivals only']);
+  });
+
   it('names a gate', () => {
     const head = new RidePlate(railway).show({ at: 'gate', station: 1, ja: '試験改札', en: 'Test Gate' });
     expect(head?.number).toBe('18');

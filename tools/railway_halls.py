@@ -26,9 +26,9 @@ def gate_row(hall: dict) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     return a, b, out
 
 
-def _flight_monument(flight: Flight, platform: str, colour: tuple) -> Monument:
+def _flight_monument(flight: Flight, platforms: list, colour: tuple) -> Monument:
     x, z = flight.footprint.centroid.coords[0]
-    spec = {**flight.record(), "platforms": [[int(platform), list(colour)]]}
+    spec = {**flight.record(), "platforms": [[int(p), list(colour)] for p in platforms]}
     board = [*(round(float(v), 2) for t in (-flight.width / 2, flight.width / 2) for v in flight.at(0.0, t)), 2.82]
     return Monument("rail_flight", float(x), float(z), spec, solids=flight.solids(), boards=[board])
 
@@ -41,7 +41,8 @@ def _name_board(text: str, at, normal, width: float) -> dict:
 
 
 def monuments(station: str, hall: dict, flights: list[Flight], platforms: dict, colour: tuple) -> list[Monument]:
-    """`station`: its name in Japanese; `platforms`: the number of each track's platform."""
+    """`station`: its name in Japanese; `platforms`: the numbers either side of the platform that a flight listed
+    under each track leads to."""
     ring = shapely.Polygon(hall["ring"])
     a, b, out = gate_row(hall)
     ends = [*hall["ring"][1:], hall["ring"][0]]

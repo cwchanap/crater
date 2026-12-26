@@ -28,6 +28,8 @@ const STEP_BACK = 4;
 const SHOVE = 10;
 /** m that anyone is shoved, or goes out of their way round a car, from where their line has got them: at most. */
 const ADRIFT = 2;
+/** m that anyone who can stand where they are is moved in one frame to keep them off the road: at most. */
+const LEAP = 0.3;
 /** Half the width of someone, whom only a step in from the kerb keeps clear of the road, and how fast (m/s) they take it. */
 const SHOULDER = 0.25;
 const EASE_IN = 0.8;
@@ -109,6 +111,14 @@ function segment(walk: number[], at: number, dir: 1 | -1): { ax: number; az: num
   const dz = walk[at + 2 * dir + 1] - az;
   const length = Math.hypot(dx, dz);
   return { ax, az, ux: length > 0 ? dx / length : 0, uz: length > 0 ? dz / length : 1, length };
+}
+
+/** Sends `w` back the way they came along their segment, `length` m long, from where they are and on the same side of it. */
+function turnRound(w: Walker, length: number): void {
+  w.at += 2 * w.dir;
+  w.s = length - w.s;
+  w.dir = w.dir === 1 ? -1 : 1;
+  w.side = -w.side;
 }
 
 /** What keeps walkers where they belong. */
@@ -340,10 +350,7 @@ export class Walkers {
     step = held ? 0 : Math.min(step, kerb);
     w.waited = waiting ? w.waited + dt : 0;
     if (w.waited > GIVE_UP) {
-      w.at += 2 * w.dir;
-      w.s = on.length - w.s;
-      w.dir = w.dir === 1 ? -1 : 1;
-      w.side = -w.side;
+      turnRound(w, on.length);
       w.waited = 0;
       on = segment(walk, w.at, w.dir);
       kerb = this.heed(w, 0, BRISK);
@@ -477,11 +484,20 @@ export class Walkers {
         keep = 0;
         for (let half = 0.5; half > 0.01; half /= 2) if (allowed(cx + ox * (keep + half), cz + oz * (keep + half))) keep += half;
       }
-      w.dx = (ox - uz * w.side) * keep;
-      w.dz = (oz + ux * w.side) * keep;
-      w.side *= keep;
-      x = cx + ox * keep;
-      z = cz + oz * keep;
+      if (Math.hypot(cx + ox * keep - w.x, cz + oz * keep - w.z) > LEAP && allowed(w.x, w.z)) {
+        // a corner of the road lies between them and their line: they stop short of it and go back
+        x = w.x;
+        z = w.z;
+        w.dx = x - cx - uz * w.side;
+        w.dz = z - cz + ux * w.side;
+        turnRound(w, on.length);
+      } else {
+        w.dx = (ox - uz * w.side) * keep;
+        w.dz = (oz + ux * w.side) * keep;
+        w.side *= keep;
+        x = cx + ox * keep;
+        z = cz + oz * keep;
+      }
     }
     const moved = Math.hypot(x - w.x, z - w.z);
     // face the way they really go, so that easing past somebody is a step to the side and not a slide
