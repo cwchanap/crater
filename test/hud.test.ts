@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { element } from '../src/dom';
 import { Hud, type Pose } from '../src/hud';
 import type { District, Landmark, WorldData } from '../src/world';
+import { railway } from '../e2e/fixtureRailway';
 import { fakeCanvas, pageBody } from './canvas.fixture';
 import { station } from './station.fixture';
 
@@ -70,6 +71,7 @@ const pose = (x: number, z: number, more: Partial<Pose> = {}): Pose => ({
   store: null,
   station: null,
   bike: null,
+  rail: null,
   ...more,
 });
 const text = (id: string): string => element(id).textContent ?? '';
@@ -84,7 +86,7 @@ beforeEach(() => {
   document.body.innerHTML = pageBody();
   canvases = fakeCanvas();
   travel = vi.fn();
-  hud = new Hud(data, map, travel, station, halls);
+  hud = new Hud(data, map, travel, station, halls, railway);
 });
 
 afterEach(() => {

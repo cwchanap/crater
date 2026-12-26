@@ -58,7 +58,8 @@ export function visibility(x: number, z: number, lens: Point, player: Point, fir
   return Math.min(near, Math.max(beside, beyond));
 }
 
-function blobMesh(count: number): InstancedMesh {
+/** Soft round shadows to lie under people's feet, `count` of them at most. */
+export function blobMesh(count: number): InstancedMesh {
   const plane = new PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
   const material = new ShaderMaterial({
     transparent: true,
@@ -101,7 +102,8 @@ export class Crowd {
   private readonly trousers: InstancedBufferAttribute[] = [];
   private readonly blobs: InstancedMesh;
   private readonly random = mulberry32(2024);
-  private readonly below?: Below;
+  /** The floor under each walk line, of a crowd that is not at the height of the street. */
+  private readonly floorOf?: Below['floor'];
   /** What each walker wears: the top and the trousers or skirt. */
   private readonly outfits: [top: Color, trousers: Color][] = [];
   private readonly drawn: number[] = [];
@@ -117,11 +119,17 @@ export class Crowd {
     collision: Obstacles | ((walk: number[]) => Obstacles),
     uniforms: SharedUniforms,
     count: number,
-    /** The traffic and the drawn road of a crowd in the street and how busy its walks are, or what is below ground for
-     * one that is there. */
-    { road, surface, busy, below }: { road?: Road; surface?: Pick<RoadSurface, 'covers'>; busy?: readonly number[]; below?: Below },
+    /** The traffic and the drawn road of a crowd in the street and how busy its walks are, what is below ground for one
+     * that is there, or the floor of one that stands on something higher, under the sky. */
+    {
+      road,
+      surface,
+      busy,
+      below,
+      floor,
+    }: { road?: Road; surface?: Pick<RoadSurface, 'covers'>; busy?: readonly number[]; below?: Below; floor?: Below['floor'] },
   ) {
-    this.below = below;
+    this.floorOf = below?.floor ?? floor;
     const material = new MeshLambertMaterial({ vertexColors: true, fog: !below });
     patchMaterial(material, below ? { ...uniforms, uRoom: below.room } : uniforms, {
       key: below ? 'pedestrian-room' : 'pedestrian',
@@ -232,7 +240,7 @@ export class Crowd {
       const shown = visibility(w.x, w.z, view, player, firstPerson);
       // one faded right out takes its shadow with it
       if (shown <= 0.02) continue;
-      const floor = this.below?.floor(w.walk, w.x, w.z) ?? 0;
+      const floor = this.floorOf?.(w.walk, w.x, w.z) ?? 0;
       const variant = index % variants;
       const slot = drawn[variant]++;
       const [top, trousers] = this.outfits[index];
