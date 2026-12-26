@@ -20,6 +20,22 @@ the gate on the way out. The railway is a module of its own in the pipeline (`to
 - Trains come from beyond the map and leave it. Who is still aboard after the last station is put down on its platform before
   the train goes on.
 
+## In the game
+
+- `timetable.ts` where the trains are and what their doors do, from the clock. `consist.ts` the track, the cars on their
+  bogies, and the frame of the train that whoever is aboard is kept in. `fare.ts` and `riders.ts` what a ride costs and
+  who else is on it. No drawing in any of them.
+- `aboard.ts` the player in a train: walls, seats, doors that shut on a doorway, the walk out at the end of the line.
+  `player.ts` moves whoever has such a floor under them.
+- `railway.ts` wires it: the line's sheets among the station's, on and off through the doors, the edge of the platform
+  (a wall but at the open doors of a train), the gates and the fare, the seat prompt.
+- `trains.ts` draws the trains: cars in full within 75 m, their stand-ins to 900 m, lit inside day and night.
+  `passengers.ts` draws those aboard near the camera and those on the platforms, `railSigns.ts` the boards.
+- `carCamera.ts` in a car the camera keeps to the aisle, under the straps, and trails between the seats' ends. It follows
+  someone out or in through a door and only then is outside the car.
+- `ridePlate.ts` what the name plate says: the platform and where its trains go, then the stations of the ride, the next
+  one, and the side its doors are on, as seen facing forwards in the train.
+
 ## Data
 
 Both tracks and all platforms are OpenStreetMap's (`segment` and `infrastructure` of `data/raw`).
