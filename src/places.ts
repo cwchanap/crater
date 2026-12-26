@@ -200,8 +200,6 @@ export interface Raised {
   feet: readonly number[][];
   /** Of each of the line's sheets, the walls that are there to be seen, which the camera keeps to. */
   seen: readonly Pick<SheetData, 'walls' | 'wallFloors' | 'headroom'>[];
-  /** What hangs low over a platform, as `boards`. */
-  boards: readonly (readonly number[])[];
 }
 
 interface Ring {
@@ -251,7 +249,7 @@ export class Places {
     private readonly rooms?: StoreRooms,
     /** What hangs low over a way, as in world.json. */
     private readonly boards: readonly (readonly number[])[] = [],
-    private readonly line: Raised = { from: Infinity, feet: [], seen: [], boards: [] },
+    private readonly line: Raised = { from: Infinity, feet: [], seen: [] },
   ) {
     this.sheets = station.sheets.map((sheet, i) => new Sheet(sheet, street.bounds, i >= line.from));
     this.areas = station.areas;
@@ -455,7 +453,7 @@ export class Places {
     };
     // the platform is the highest of the line's floors: below it one is on a stair
     const onFlight = ground < own.top - 0.3;
-    const boards = this.line.boards.filter(([, , , , low]) => low > ground + 1.7 && low < ground + 6);
+    const boards = this.boards.filter(([, , , , low]) => low > ground + 1.7 && low < ground + 6);
     return {
       raycast: (...ray) => {
         let free = this.street.raycast(...ray);

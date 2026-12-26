@@ -42,9 +42,6 @@ const CRANK = [0.28, -0.06] as const;
 const PEDAL = 0.16;
 const LEAN = 0.36;
 
-/** m: how high the eyes are over the feet, standing and sitting. */
-export const EYE = 1.62;
-export const EYE_SEATED = 1.2;
 /** m over the floor of a seat to where the hips rest on it, and from the feet to the top of the head standing. */
 const SEAT = 0.55;
 const HEIGHT = 1.8;
@@ -270,11 +267,6 @@ export class Player {
     this.rig.position.set(0, 0, 0);
     this.rig.rotation.set(0, 0, 0);
     this.animate(0);
-  }
-
-  /** How high the eyes are. */
-  get eye(): number {
-    return this.seated ? EYE_SEATED : EYE;
   }
 
   teleport(x: number, z: number, yaw: number, places: Places, sheet: number | null = null): void {

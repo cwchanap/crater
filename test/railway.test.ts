@@ -190,6 +190,23 @@ describe('a ride', () => {
     expect(player.position.y).toBeCloseTo(railway.floor, 1);
   });
 
+  it('puts one down on the platform when the clock has run on past the end of the ride', () => {
+    // the train on its way out, and gone altogether
+    for (const late of [5, 3000]) {
+      const { player, railway, run, enter, base } = walk();
+      enter();
+      run(DT);
+      railway.seek(0, 1, DWELL + late, 0);
+      railway.update(DT, 0);
+      expect(railway.aboard).toBeNull();
+      expect(player.sheet).toBe(base + 1);
+      expect(player.position.x).toBeLessThan(INNER - 1.5);
+      expect(Math.abs(player.position.z - SOUTH)).toBeLessThan(110);
+      run(DT);
+      expect(player.position.y).toBeCloseTo(railway.floor, 1);
+    }
+  });
+
   it('is paid for on walking out of another station', () => {
     const { player, railway, paid, told, run, enter, base } = walk();
     enter();

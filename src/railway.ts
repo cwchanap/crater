@@ -92,19 +92,11 @@ function seenWalls(railway: RailwayData): Raised['seen'] {
   });
 }
 
-/** What hangs over the platforms, as world.json gives boards: the ends of each and the height of its lower edge. */
-function signBoards(railway: RailwayData): number[][] {
-  return railway.signs.map(({ x, y, z, nx, nz, w, h }) => {
-    const [tx, tz] = [(-nz * w) / 2, (nx * w) / 2];
-    return [x - tx, z - tz, x + tx, z + tz, y - h / 2];
-  });
-}
-
 /** The station's data with the line's floors after its own, and what else Places needs to know of the line. */
 export function withRailway(station: StationData, railway: RailwayData): { station: StationData; raised: Raised } {
   return {
     station: { ...station, sheets: [...station.sheets, ...railway.sheets] },
-    raised: { from: station.sheets.length, feet: railway.feet, seen: seenWalls(railway), boards: signBoards(railway) },
+    raised: { from: station.sheets.length, feet: railway.feet, seen: seenWalls(railway) },
   };
 }
 
@@ -199,8 +191,8 @@ export class Railway {
     const door = doors.reduce((a, b) => (Math.abs(b.z - aboard.at.z) < Math.abs(a.z - aboard.at.z) ? b : a));
     aboard.at.x = stop.doors * (consist.spec.width / 2 + LEFT + 0.1);
     aboard.at.z = door.z;
-    const run = this.lines[aboard.line].timetable.run(aboard.run, this.clock);
-    if (run) aboard.follow(0, run.s, stop.doors, run.doors);
+    // beside the platform, though the train itself may be gone, or on its way out
+    aboard.follow(0, stop.s, stop.doors, 1);
     this.off(this.base + stop.sheet);
   }
 
