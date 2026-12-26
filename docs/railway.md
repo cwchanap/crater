@@ -28,18 +28,25 @@ Both tracks and all platforms are OpenStreetMap's (`segment` and `infrastructure
 |---|---|---|---|
 | JY17 Shinjuku | 14, doors left | 15 | 580 m |
 | JY18 Yoyogi | 2, doors left | 1 | 1562 m |
-| JY19 Harajuku | 1, doors left | 2 | 1360 m |
-| JY20 Shibuya | 2, doors right | 1 | |
+| JY19 Harajuku | 1, doors right | 2 | 1360 m |
+| JY20 Shibuya | 2, doors right | 1, doors right | |
 
-Trains keep left. An outline is cut back from the track to leave the train its room, so that the gap at the doors is about
-10 cm. The train is modelled after the E235: 11 cars, 220 m, 2.95 m wide, four doors a side, seats along the sides.
-Fares are JR East's for an IC card: ¥199 between Shinjuku and Shibuya, ¥155 between any other two.
+The other doors open on the left. Trains keep left. An outline is cut back from the track to leave the train its room,
+so that the gap at the doors is about 10 cm, more round a curve. The train is modelled after the E235: 11 cars, 220 m,
+2.95 m wide, four doors a side, seats along the sides. Fares are JR East's for an IC card: ¥199 between Shinjuku and
+Shibuya, ¥155 between any other two.
 
-What stands on the rail deck over a track or platform (station halls, platform roofs) is lifted or cut so that there is
-room for trains and people under it, as the real concourses lie over the real platforms. Shinjuku's platforms 13 to 16 are
-reached by the stairs of JR's concourses, opened and lengthened up to the platform; the platforms of the other lines there
-stay shut. Yoyogi, Harajuku and Shibuya have one entrance with gates each, under the deck; Shibuya's is the Hachiko Gate,
-facing the Scramble Crossing.
+What stands on the rail deck over a track or platform (station halls, platform roofs) is lifted so that nothing comes
+under 10.9 m, 3.6 m over a platform, or cut away where too little of it would be left (`tools/railway_clear.py`). What is
+lifted far from the rest of its building stands on columns. A building in the street beside the line that reached up
+through it ends under the deck. The expressway that crosses the line is raised to 12.2 m for the same reason.
+
+Shinjuku's platforms 13 to 16 are reached by the stairs of JR's concourses, opened and lengthened up to the platform
+(`JR_OPEN_STAIRS`); those of the other lines there stay shut, and three that would have stood on a track are gone.
+Yoyogi, Harajuku and Shibuya have one entrance with gates each, under the deck; Shibuya's is the Hachiko Gate, facing the
+Scramble Crossing. Where the trains stop, the platforms and their entrances are in the `RAIL_STATIONS` tables of
+`tools/districts/`. The rail deck is open over each flight, and has no parapet at the edges of the map, where the trains
+go on.
 
 ## Contract: `public/world/railway.json`
 
@@ -50,8 +57,9 @@ facing the Scramble Crossing.
       "train": { "cars": 11, "length": 20, "width": 2.95, "height": 3.62,      // one car, m
                  "floor": 1.13,                                                // over the rails
                  "doors": [z, ...], "doorWidth": 1.3,                          // the same on both sides
+                 "cab": 8.15,                                                  // a leading car's partition, ahead of its middle
                  "aisle": [x0, z0, x1, z1],                                    // what can be walked on, gangways included
-                 "walls": [[x, z, x, z, ...], ...],                            // solid inside: sides, seats, partitions
+                 "walls": [[x, z, x, z, ...], ...],                            // solid inside; the doorways are left open
                  "seats": [[x, z, yaw], ...] },
       "tracks": [{ "id": "inner"|"outer", "name": "for Shibuya & Shinagawa", "nameJa",
                    "points": [x, z, ...],                                      // the way the trains go, across the whole map
@@ -68,12 +76,23 @@ The car's frame: origin on the rails' top in the middle of the car, +Z the way t
 Inside a sheet y rises from 0 at the foot of a flight to the platform (`rail` + `floor`). A `feet` ring covers the lower part
 of a flight, from its foot to where it is over head height; around the rest the street goes on, or is solid.
 
+`seats` face the aisle, `yaw` as the player's (ahead is `(-sin, -cos)`). `headroom` is over a sheet's platform, which is
+above the street: the game may not take these sheets for underground ones.
+
+The signs are lettered by the game. `name`: the station, along a platform; `platform`: its number (`ja` and `en` begin
+with it); `departures`: over the head of a flight, lettered by the game from its timetable; `way`: out (`出口`) or up to a
+platform; `gate`: the name on the board over an entrance's gates. A sign read from both sides is listed twice. JR's gates in
+Shinjuku have their names in `world.json` and so no `gate` sign.
+
 Platforms, stairs, gates and roofs are part of the tiles. What hangs over a way is also in the `boards` of `world.json`.
 
 ## Contract: `public/world/train.glb`
 
 Meshopt-compressed, in the car's frame, vertex-coloured, emissive parts in materials whose names start with `glow_`:
 `car` (a middle car with its interior, without door leaves), `cab` (the leading car; the last one is the same turned round),
-`car_far` and `cab_far` (the outside only, doors drawn on, windows lit by `glow_window`), and `door` (one leaf, in the middle of
-its half of a doorway, closed; it slides along Z). Panels meant to change are nodes of their own: `screen` (over a door, inside) and
-`dest` (the destination, on the side and front). At most 700 kB.
+`car_far` and `cab_far` (the outside only, doors drawn on, windows lit by `glow_window`), and `door` (one leaf, closed, at
+the height it has in a car but with its middle at x = z = 0: the game puts two in every doorway, a quarter of its width to
+either side of it, and slides them apart along Z). Panels meant to change are nodes of their own, with `TEXCOORD_0` from 0
+to 1 across and up each: `screen` (over every door, inside), `dest` (the destination, on the sides) and `dest_front` (on
+the front of `cab`). Faces that are only seen from inside have the material `cabin`, which the car's own lamps light at
+night. The windows are open. At most 700 kB.
