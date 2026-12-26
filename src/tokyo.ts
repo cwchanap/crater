@@ -10,10 +10,12 @@ import gyoen from '../data/yotsuya/gyoen.glb?url';
 import hanzomon from '../data/yotsuya/hanzomon.glb?url';
 import kojimachi from '../data/yotsuya/kojimachi.glb?url';
 import sakurada from '../data/yotsuya/sakurada.glb?url';
+import skyline from '../data/yotsuya/skyline.glb?url';
 import yotsuya from '../data/yotsuya/yotsuya.glb?url';
 import type { Bounds } from './collision';
 import type { District, World, WorldData } from './world';
 
+export { skyline };
 export const models: Record<string, string> = { gyoen, yotsuya, kojimachi, hanzomon, sakurada, tokyo };
 
 export interface TokyoTile extends Pick<WorldData, 'landmarks' | 'areas' | 'streets' | 'signs' | 'walks'> {
@@ -76,10 +78,12 @@ export function addTokyo(data: WorldData, polygons: number[][], tiles: TokyoTile
 }
 
 /** Join each image once at startup. Only the diffuse light map can afford coarser pixels on phones. */
-export function stitchMaps(world: World, east: Awaited<ReturnType<typeof loadTokyo>>, bounds: Bounds, phone: boolean) {
+export async function stitchMaps(world: World, east: Awaited<ReturnType<typeof loadTokyo>>, bounds: Bounds, phone: boolean) {
   const sources = [{ bounds: world.data.bounds, minimap: world.minimap, glow: world.glow.image as ImageBitmap }, ...east];
   const atlas = (key: 'minimap' | 'glow', metres: number) => {
-    const canvas = new OffscreenCanvas(Math.ceil((bounds.maxX - bounds.minX) / metres), Math.ceil((bounds.maxZ - bounds.minZ) / metres));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.ceil((bounds.maxX - bounds.minX) / metres);
+    canvas.height = Math.ceil((bounds.maxZ - bounds.minZ) / metres);
     const ctx = canvas.getContext('2d')!;
     ctx.fillStyle = key === 'glow' ? '#000' : '#10141d';
     ctx.fillRect(0, 0, canvas.width, canvas.height);
@@ -103,8 +107,8 @@ export function stitchMaps(world: World, east: Awaited<ReturnType<typeof loadTok
         ctx.stroke();
       }
     }
-    return canvas.transferToImageBitmap();
+    return createImageBitmap(canvas);
   };
-  world.glow.image = atlas('glow', phone ? 4 : 2);
-  world.minimap = atlas('minimap', 2);
+  world.glow.image = await atlas('glow', phone ? 4 : 2);
+  world.minimap = await atlas('minimap', 2);
 }

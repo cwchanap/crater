@@ -119,12 +119,15 @@ entrances, Gyoko-dori, JP Tower and the Shin-Marunouchi Building. This is a stre
 interior and train services are outside the walk.
 
 The two extensions in `data/yotsuya/` and `data/tokyo/` ship in Git alongside the existing DVC snapshot.
-Five sections of the walk and the station stream as you approach. The maps and guides load at startup.
+Five sections of the walk and the station stream as you approach. The maps, guides and distant skyline load at startup.
 Rebuild either with Python 3.13, the packages in `tools/requirements.txt` and Bun.
 
     bun install --cwd tools --frozen-lockfile
     python tools/yotsuya.py
     python tools/tokyo.py
+    bun tools/east-skyline.mjs
+
+Rebuild the shared skyline after changing either set of models. It keeps the tall facades of each section in one mesh.
 
 The Yotsuya generator caches 18 pinned PLATEAU tiles in `data/work/bldg/`. It projects building outlines
 into game metres and trims them to leave room for the main walk. The road axes and crossings, moat,

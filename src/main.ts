@@ -32,7 +32,7 @@ import { StoreRooms } from './storeRooms';
 import { Stores } from './stores';
 import { nextTask } from './task';
 import { TILE_RANGE, tileAt, tileGrid, Tiles, tilesWithin } from './tiles';
-import { addTokyo, loadTokyo, models, stitchMaps } from './tokyo';
+import { addTokyo, loadTokyo, models, skyline, stitchMaps } from './tokyo';
 import { Traffic } from './traffic';
 import { Trains } from './trains';
 import { HEADWAY } from './timetable';
@@ -143,19 +143,24 @@ async function boot(): Promise<CraterDebug> {
     const [x, z] = startOf(data);
     return tilesWithin(tileGrid(data), x, z, range.near);
   };
-  const [world, east] = await Promise.all([loadWorld('./world/', showProgress, firstTiles), loadTokyo()]).catch((error: unknown) => {
-    fail(`The city could not be loaded.\n${error instanceof Error ? error.message : String(error)}`, true);
-    throw error;
-  });
-  status.textContent = 'Building the streets…';
+  const { world, bounds } = await Promise.all([loadWorld('./world/', showProgress, firstTiles), loadTokyo()])
+    .then(async ([world, east]) => {
+      status.textContent = 'Building the streets…';
+      const bounds = addTokyo(
+        world.data,
+        world.polygons,
+        east.map((e) => e.tile),
+      );
+      const [distant] = await Promise.all([world.loadTile('east-skyline', skyline), stitchMaps(world, east, bounds, phone)]);
+      world.skyline.add(distant);
+      return { world, bounds };
+    })
+    .catch((error: unknown) => {
+      fail(`The city could not be loaded.\n${error instanceof Error ? error.message : String(error)}`, true);
+      throw error;
+    });
 
   const { data } = world;
-  const bounds = addTokyo(
-    data,
-    world.polygons,
-    east.map((e) => e.tile),
-  );
-  stitchMaps(world, east, bounds, phone);
   const uniforms = createSharedUniforms(world.glow, bounds);
   const scene = new Scene();
   const collision = new CollisionWorld(world.polygons, bounds);

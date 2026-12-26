@@ -874,6 +874,21 @@ base('says what went wrong when a file fails to load', async ({ page }) => {
   await expect(page.locator('#retry')).toBeVisible();
 });
 
+base('offers a retry if the browser cannot draw the combined map', async ({ page }) => {
+  await page.addInitScript(() => {
+    const getContext = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = new Proxy(getContext, {
+      apply(target, canvas, args) {
+        if (args[0] === '2d') throw new Error('Map canvas unavailable');
+        return Reflect.apply(target, canvas, args);
+      },
+    });
+  });
+  await page.goto('./');
+  await expect(page.locator('#status')).toContainText('Map canvas unavailable');
+  await expect(page.locator('#retry')).toBeVisible();
+});
+
 base('starts without a tile that fails to load, and asks for it again', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
@@ -1101,6 +1116,7 @@ test.describe('on a touch screen', () => {
 });
 
 test('walks in Tokyo Station and travels back to the western map', async ({ page }) => {
+  await page.addInitScript(() => Reflect.deleteProperty(window, 'OffscreenCanvas'));
   await enter(page);
   const origin = (await stats(page)).player;
   await page.keyboard.press('KeyM');

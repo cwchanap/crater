@@ -5,7 +5,7 @@ import avenue from '../data/yotsuya/avenue.json';
 import { CollisionWorld } from '../src/collision';
 import { RoadSurface } from '../src/roadSurface';
 import { tileAt, tileGrid, tilesWithin } from '../src/tiles';
-import { addTokyo, loadTokyo, models, stitchMaps, type TokyoTile } from '../src/tokyo';
+import { addTokyo, loadTokyo, models, skyline, stitchMaps, type TokyoTile } from '../src/tokyo';
 import { locate } from '../src/wayfinding';
 import type { WorldData } from '../src/world';
 import { isBuilt, read, readPolygons } from './builtCity';
@@ -22,27 +22,20 @@ const grid = tileGrid(data);
 const readAsset = async (url: string) => new Response(new Uint8Array(readFileSync(url.slice(url.indexOf('data/')).split('?')[0])));
 
 describe('Tokyo Station', () => {
-  it('aligns all three maps and keeps the line sharp on phones without drawing it on the light map', () => {
+  it('aligns all three maps and keeps the line sharp on phones without drawing it on the light map', async () => {
     const close = vi.fn();
     const image = { close } as unknown as ImageBitmap;
     const contexts: FakeContext[] = [];
-    vi.stubGlobal(
-      'OffscreenCanvas',
-      class {
-        constructor(
-          readonly width: number,
-          readonly height: number,
-        ) {}
+    vi.stubGlobal('document', {
+      createElement: () => ({
         getContext() {
           const context = new FakeContext(this as unknown as HTMLCanvasElement);
           contexts.push(context);
           return context;
-        }
-        transferToImageBitmap() {
-          return { width: this.width, height: this.height };
-        }
-      },
-    );
+        },
+      }),
+    });
+    vi.stubGlobal('createImageBitmap', async ({ width, height }: HTMLCanvasElement) => ({ width, height }));
     try {
       const west = { ...world, data, minimap: image, glow: world.glow.clone() };
       west.glow.image = image;
@@ -51,13 +44,26 @@ describe('Tokyo Station', () => {
         return { tile, bounds: { minX, minZ, maxX, maxZ }, glow: image, minimap: image };
       };
       // A district without a route may be loaded first.
-      stitchMaps(west, [preview(tile as TokyoTile), preview(avenue as unknown as TokyoTile)], bounds, true);
+      await stitchMaps(west, [preview(tile as TokyoTile), preview(avenue as unknown as TokyoTile)], bounds, true);
       const [glow, map] = contexts;
-      expect(glow.canvas.width).toBe(Math.ceil(map.canvas.width / 2));
+      expect(west.glow.image).toMatchObject({ width: Math.ceil(west.minimap.width / 2) });
       expect(glow.of('lineTo')).toHaveLength(0);
       expect(map.of('drawImage').map((call) => call.at[0])).toEqual([0, (5520 - bounds.minX) / 2, (860 - bounds.minX) / 2]);
       expect(map.of('lineTo').flatMap((call) => call.args)).toEqual(avenue.district.route.points);
       expect(close).toHaveBeenCalledTimes(6);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('has a distant building mesh for every eastern section before its streets stream in', async () => {
+    vi.stubGlobal('fetch', readAsset);
+    try {
+      const distant = await world.loadTile('east-skyline', skyline);
+      for (const name of Object.keys(models)) {
+        const mesh = distant.getObjectByName('skyline_' + name);
+        expect(mesh).toBeDefined();
+      }
     } finally {
       vi.unstubAllGlobals();
     }
