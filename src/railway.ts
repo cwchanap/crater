@@ -4,23 +4,16 @@
  */
 import { Aboard, LEFT, PAST_DOOR, PASSABLE } from './aboard';
 import type { Surroundings } from './camera';
-import type { Bounds, Point } from './collision';
+import type { Point } from './collision';
 import { carYaw, Consist, fromCar, toCar, Track, type CarPose } from './consist';
 import { goesOut, Ticket } from './fare';
 import { forwardFromYaw, rightFromYaw, yawFromDirection } from './math';
 import { yen, type Words } from './notices';
-import { Sheet, type Places, type Raised } from './places';
+import type { Places, Raised } from './places';
 import type { MoveIntent, Player } from './player';
 import { Timetable, type Run } from './timetable';
-import type { RailStop, RailTrack, RailwayData, SheetData, StationData } from './world';
+import type { RailStop, RailTrack, RailwayData, StationData } from './world';
 
-/** m from the middle of a track to the edge of a platform, as the train's side and the gap make it. */
-const GAP = 0.1;
-/** m: how thick a platform's edge is as a wall, and how far beyond it floor is looked for. */
-const EDGE_STEP = 1;
-const BEYOND_EDGE = 0.45;
-/** m: how far either way from where a train stops a platform may run. */
-const PLATFORM_REACH = 300;
 /** m past the side of the car within which a doorway can be stepped into. */
 const STEP_IN = 0.65;
 /** s before it starts at which whoever is still aboard at the last stop is walked off, and at which they are put off. */
@@ -72,47 +65,6 @@ export type RailPlace =
       side: -1 | 1;
     };
 
-/** Metres along the track to the world, `off` metres to the right of it (negative: to the left). */
-function beside(track: Track, s: number, off: number): [x: number, z: number] {
-  const [x, z] = track.at(s);
-  const [bx, bz] = track.at(s - 0.5);
-  const [ax, az] = track.at(s + 0.5);
-  const way = Math.hypot(ax - bx, az - bz);
-  return [x - ((az - bz) / way) * off, z + ((ax - bx) / way) * off];
-}
-
-/**
- * The line's floors as sheets for places.ts: the platforms and their stairs, with a wall along every platform edge that a
- * train stops beside, which only an open door gets one through.
- */
-export function platformSheets(railway: RailwayData, bounds: Bounds): SheetData[] {
-  const height = railway.rail + railway.train.floor;
-  const edge = railway.train.width / 2 + GAP;
-  const sheets = railway.sheets.map((s) => ({ ...s, walls: [...s.walls], wallFloors: [...s.wallFloors] }));
-  for (const line of railway.tracks) {
-    const track = new Track(line.points);
-    for (const stop of line.stops) {
-      const sheet = sheets[stop.sheet];
-      const floor = new Sheet(sheet, bounds);
-      let wall: number[] = [];
-      const close = (): void => {
-        if (wall.length >= 4) {
-          sheet.walls.push(wall);
-          sheet.wallFloors.push(new Array<number>(wall.length / 2).fill(height));
-        }
-        wall = [];
-      };
-      for (let s = stop.s - PLATFORM_REACH; s <= stop.s + PLATFORM_REACH; s += EDGE_STEP) {
-        const found = floor.floorAt(...beside(track, s, stop.doors * (edge + BEYOND_EDGE)));
-        if (found !== null && Math.abs(found - height) < 0.5) wall.push(...beside(track, s, stop.doors * edge));
-        else close();
-      }
-      close();
-    }
-  }
-  return sheets;
-}
-
 /**
  * The walls of the line's floors that are there to be seen. Those along a track are only the edge of a platform, which
  * the camera looks over.
@@ -148,9 +100,9 @@ function signBoards(railway: RailwayData): number[][] {
 }
 
 /** The station's data with the line's floors after its own, and what else Places needs to know of the line. */
-export function withRailway(station: StationData, railway: RailwayData, bounds: Bounds): { station: StationData; raised: Raised } {
+export function withRailway(station: StationData, railway: RailwayData): { station: StationData; raised: Raised } {
   return {
-    station: { ...station, sheets: [...station.sheets, ...platformSheets(railway, bounds)] },
+    station: { ...station, sheets: [...station.sheets, ...railway.sheets] },
     raised: { from: station.sheets.length, feet: railway.feet, seen: seenWalls(railway), boards: signBoards(railway) },
   };
 }
@@ -168,8 +120,6 @@ export class Railway {
   private walkingOff = false;
   /** Where the player was at the last look, for the gates. */
   private last: Point | null = null;
-  /** The middle of each gate line, and what its sign calls it. */
-  private readonly gates: { x: number; z: number; station: number; ja: string; en: string }[];
 
   constructor(
     readonly data: RailwayData,
@@ -188,16 +138,16 @@ export class Railway {
       return { data: line, track, timetable: new Timetable(track.length, stops, i * APART) };
     });
     this.ticket = new Ticket(data.fares);
-    this.gates = data.gates.map(({ station, line: [x0, z0, x1, z1] }) => {
-      const [x, z] = [(x0 + x1) / 2, (z0 + z1) / 2];
-      const sign = data.signs.find((s) => s.kind === 'gate' && s.station === station && Math.hypot(s.x - x, s.z - z) < 8);
-      return { x, z, station, ja: sign?.ja ?? '改札', en: sign?.en ?? 'Ticket gate' };
-    });
   }
 
   /** y of the floor of the cars and platforms. */
   get floor(): number {
     return this.data.rail + this.data.train.floor;
+  }
+
+  /** Whether the player is down where the gates are, and not on a platform over them. */
+  private get atStreet(): boolean {
+    return this.player.ground < this.data.rail / 2;
   }
 
   /** The stop a run stands at, is coming to, or else its last. */
@@ -291,17 +241,18 @@ export class Railway {
     const { x, z } = player.position;
     if (aboard) {
       const run = this.lines[aboard.line].timetable.run(aboard.run, this.clock);
-      if (!run || run.at === null || !aboard.open) return;
+      if (!run || run.at === null) return;
       const stop = this.lines[aboard.line].data.stops[run.at];
       const sheet = this.base + stop.sheet;
-      const out = aboard.at.x * stop.doors > this.consist.spec.width / 2 + LEFT;
+      // nobody walks along the outside of a car: beside its wall one is on the platform at once
+      const out = aboard.at.x * stop.doors > this.consist.spec.width / 2 + (aboard.byDoor ? LEFT : 0);
       if (out && this.places.sheets[sheet].floorAt(x, z, 0.5) !== null) this.off(sheet);
       return;
     }
     if (player.sheet !== null && player.sheet >= this.base && !player.ride) this.board(intent, heading);
     if (this.aboard) return;
     const from = this.last;
-    if (!from) return;
+    if (!from || !this.atStreet) return;
     for (const gate of this.data.gates) {
       if (!goesOut(gate, from, { x, z })) continue;
       const due = this.ticket.leave(gate.station);
@@ -408,8 +359,8 @@ export class Railway {
       };
     }
     const { x, z } = player.position;
-    const gate = this.gates.find((g) => Math.hypot(g.x - x, g.z - z) < NEAR_GATE);
-    if (gate && (player.sheet === null || player.sheet >= this.base)) {
+    const gate = this.data.gates.find(({ line: [x0, z0, x1, z1] }) => Math.hypot((x0 + x1) / 2 - x, (z0 + z1) / 2 - z) < NEAR_GATE);
+    if (gate && this.atStreet && (player.sheet === null || player.sheet >= this.base)) {
       return { at: 'gate', station: gate.station, ja: gate.ja, en: gate.en };
     }
     if (player.sheet === null || player.sheet < this.base) return null;

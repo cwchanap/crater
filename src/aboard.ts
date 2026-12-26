@@ -81,6 +81,8 @@ export class Aboard implements Carrier {
   }
 
   walk(dx: number, dz: number): number {
+    // a bench would push whoever is on their way off it back in
+    if (this.shift) return 0;
     const { x, z } = this.at;
     // a doorway that is shutting lets one finish the step through it
     const within = Math.abs(x) <= this.consist.side - RADIUS;
@@ -136,6 +138,11 @@ export class Aboard implements Carrier {
     const { x, z } = this.consist.seats[this.seat];
     this.seat = null;
     this.shift = this.consist.collision(0).findFree(x * 0.4, z, RADIUS);
+  }
+
+  /** Whether there is a doorway beside them, rather than the wall of the car. */
+  get byDoor(): boolean {
+    return this.consist.doors.some((door) => Math.abs(door.z - this.at.z) < this.consist.spec.doorWidth / 2);
   }
 
   /** Being moved onto a seat or off it, during which the legs are not one's own. */

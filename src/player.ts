@@ -246,6 +246,7 @@ export class Player {
     if (!this.carrier) return;
     this.turnVelocity(this.carrier.yaw);
     this.stand();
+    this.sync();
     this.carrier = null;
     this.sheet = sheet;
   }

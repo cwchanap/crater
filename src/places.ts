@@ -478,7 +478,6 @@ export class Places {
     };
   }
 
-  /** The highest floor of a sheet: of a platform's, the platform. */
   /** What the camera has to deal with around someone at `at` whose floor there is at `ground`. */
   surroundings(sheet: number | null, at: Point, ground: number): Surroundings {
     if (sheet === null) return this.outdoors(at);

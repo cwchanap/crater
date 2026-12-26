@@ -181,22 +181,22 @@ def _gates() -> list:
     for index, station in enumerate(RAIL_STATIONS):
         if "hall" in station:
             a, b, way = railway_halls.gate_row(station["hall"])
-            rows = [(a, b, way)]
+            rows = [(*station["hall"]["gate"], a, b, way)]
         else:
             rows = []
-            for _, _, a, b, into in JR_GATES:
+            for ja, en, a, b, into in JR_GATES:
                 u = np.subtract(b, a) / np.linalg.norm(np.subtract(b, a))
                 n = np.array((-u[1], u[0]))
-                rows.append((np.asarray(a), np.asarray(b), -n if n @ np.asarray(into) > 0 else n))
-        out += [{"station": index, "line": [round(float(v), 2) for v in (*a, *b)],
-                 "out": [round(float(v), 3) for v in way]} for a, b, way in rows]
+                rows.append((ja, en, np.asarray(a), np.asarray(b), -n if n @ np.asarray(into) > 0 else n))
+        out += [{"station": index, "ja": ja, "en": en, "line": [round(float(v), 2) for v in (*a, *b)],
+                 "out": [round(float(v), 3) for v in way]} for ja, en, a, b, way in rows]
     return out
 
 
 def _train() -> dict:
     return {"cars": train.CARS, "length": train.CAR_LENGTH, "width": train.WIDTH, "height": train.HEIGHT,
             "floor": train.FLOOR, "doors": list(train.DOORS), "doorWidth": train.DOOR_WIDTH, "cab": train.CAB,
-            "aisle": train.aisle(), "walls": train.walls(), "seats": train.seats()}
+            "walls": train.walls(), "seats": train.seats()}
 
 
 def plan() -> Rail:
@@ -213,16 +213,8 @@ def plan() -> Rail:
     # the written tracks, and where on them each stop is
     points = {track: np.round(line, 2) for track, line in tracks.items()}
     stops: dict = {track: [] for track in tracks}
-    sheets, areas, walks = [], [], []
+    walks = []
     for k, platform in enumerate(platforms):
-        station = RAIL_STATIONS[platform.station]
-        sheets.append(railway_sheets.sheet(f"r{k}", platform.plan, platform.flights,
-                                           [square(x, z, COLUMN) for x, z in platform.columns]))
-        numbers = "・".join(number for _, number, _, _ in platform.served)
-        ring = platform.plan.simplify(1.0).exterior.coords[:-1]
-        areas.append({"name": f"{station['name']} Station Platform {numbers.replace('・', ' & ')}",
-                      "nameJa": f"{station['nameJa']}駅 {numbers}番線", "level": "2F",
-                      "ring": [round(float(v), 1) for p in ring for v in p]})
         walks += [{"sheet": k, "points": p} for p in _walk(platform, tracks)]
         for track, number, stop, side in platform.served:
             s = rt.along(points[track], rt.at(tracks[track], stop))
@@ -241,9 +233,8 @@ def plan() -> Rail:
         "tracks": [{"id": track, "name": BOUND[track][0], "nameJa": BOUND[track][1],
                     "points": points[track].ravel().tolist(),
                     "stops": sorted(stops[track], key=lambda s: s["s"])} for track in tracks],
-        "sheets": sheets,
+        "sheets": [],  # once it is known what stands on the platforms
         "walks": walks,
-        "areas": areas,
         "feet": [[round(float(v), 2) for p in f.feet.exterior.coords[:-1] for v in p] for f in flights],
         "gates": _gates(),
         "signs": _signs(platforms, tracks),
@@ -295,8 +286,8 @@ def structures(rail: Rail, lifted: list, deck) -> list[Monument]:
     for k, platform in enumerate(rail.platforms):
         own = [square(x, z, COLUMN) for x, z, y in posts
                if y == PLATFORM and platform.plan.contains(shapely.Point(x, z))]
-        rail.data["sheets"][k] = railway_sheets.sheet(f"r{k}", platform.plan, platform.flights,
-                                                      [square(x, z, COLUMN) for x, z in platform.columns] + own)
+        rail.data["sheets"].append(railway_sheets.sheet(f"r{k}", platform.plan, platform.flights,
+                                                        [square(x, z, COLUMN) for x, z in platform.columns] + own))
     return out
 
 

@@ -19,7 +19,7 @@ import { read, readPolygons } from './builtCity';
 
 /** m walked at a time. */
 const STRIDE = 0.4;
-const DT = 1 / 30;
+const DT = 1 / 60;
 const still: MoveIntent = { x: 0, y: 0, run: false, jump: false };
 
 /** The parts a player is made of, as boxes: how they look is nothing to the walk. */
@@ -45,7 +45,7 @@ describe.runIf(existsSync('public/world/railway.json'))('the built line', () => 
     rail = read<RailwayData>('railway.json');
     station = read<StationData>('station.json');
     base = station.sheets.length;
-    const line = withRailway(station, rail, world.bounds);
+    const line = withRailway(station, rail);
     places = new Places(new CollisionWorld(readPolygons(), world.bounds), line.station, undefined, undefined, world.boards, line.raised);
     tracks = rail.tracks.map((t) => new Track(t.points));
   });
@@ -176,6 +176,26 @@ describe.runIf(existsSync('public/world/railway.json'))('the built line', () => 
     expect(failed).toEqual([]);
     expect(tried).toBeGreaterThan(200);
   }, 60_000);
+
+  it('takes the fare at the gates in the street, not on a platform that lies over them', () => {
+    const { player, railway, run } = walker();
+    const under: number[] = [];
+    railway.ticket.board(0);
+    rail.gates.forEach((gate) => {
+      const [x0, z0, x1, z1] = gate.line;
+      const [x, z] = [(x0 + x1) / 2, (z0 + z1) / 2];
+      const sheet = rail.sheets.findIndex((_, i) => places.sheets[base + i].floorAt(x, z) !== null);
+      if (sheet < 0 || gate.station === 0) return;
+      under.push(gate.station);
+      player.teleport(x - gate.out[0] * 2, z - gate.out[1] * 2, yawFromDirection(...gate.out), places, base + sheet);
+      expect(player.ground).toBeGreaterThan(rail.rail);
+      run(2, { ...still, y: 1 }, yawFromDirection(...gate.out));
+      expect(railway.ticket.from).toBe(0);
+      expect(railway.place()).toMatchObject({ at: 'platform' });
+    });
+    // Yoyogi's lie under its platform 2
+    expect(under).toContain(1);
+  });
 
   it('loads a train with all the parts that are drawn', async () => {
     const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);

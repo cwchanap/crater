@@ -58,7 +58,6 @@ const train: TrainSpec = {
   doors: DOORS,
   doorWidth: DOOR,
   cab: CAB,
-  aisle: [-SIDE, -10, SIDE, 10],
   walls,
   seats,
 };
@@ -128,7 +127,7 @@ const STATION = [0, 1, 1];
 const gates: Gate[] = PLATFORMS.map((p, i) => {
   const [f0, f1] = flight(p);
   const z = foot(p) + 1.5;
-  return { station: STATION[i], line: [f0, z, f1, z], out: [0, -1] };
+  return { station: STATION[i], ja: '試験改札', en: 'Test Gate', line: [f0, z, f1, z], out: [0, -1] };
 });
 
 const signs: RailSign[] = PLATFORMS.flatMap((p, i) => {
@@ -186,12 +185,6 @@ export const railway: RailwayData = {
   walks: PLATFORMS.map((p, i) => ({
     sheet: i,
     points: [(p.x0 + p.x1) / 2 + 0.6, p.s - 90, (p.x0 + p.x1) / 2 + 0.6, p.s + 90],
-  })),
-  areas: PLATFORMS.map((p, i) => ({
-    name: `${['Test Upper', 'Test Lower'][STATION[i]]} Station`,
-    nameJa: `${['試験上', '試験下'][STATION[i]]}駅`,
-    level: 'platform',
-    ring: [p.x0, head(p), p.x1, head(p), p.x1, p.s + HALF, p.x0, p.s + HALF],
   })),
   feet,
   gates,

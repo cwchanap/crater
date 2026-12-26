@@ -44,11 +44,6 @@ def seats() -> list[list[float]]:
     return out
 
 
-def aisle() -> list[float]:
-    """[x0, z0, x1, z1] of what can be walked on, the gangways at both ends included."""
-    return [-INNER, -CAR_LENGTH / 2, INNER, CAR_LENGTH / 2]
-
-
 def walls() -> list[list[float]]:
     """Lines [x, z, x, z, ...] of what is solid inside a middle car: the benches and the panels at their ends, and the
     ends of the car beside the gangways. The doorways are left open: the game shuts them while the doors are."""
