@@ -10,8 +10,9 @@ from roadgraph import CARS
 from scramble import side_lines
 from streets import Road, crossing_lines, segments
 
-# m above the ground: the underside of the deck, its roadway, and the height of the parapets on it
-UNDER, TOP, PARAPET = 10.0, 11.4, 1.1
+# m above the ground: the underside of the deck, its roadway, and the height of the parapets on it. High enough that
+# its beams, 1.2 m under the deck, pass over the trains and platforms of the railway where it crosses them.
+UNDER, TOP, PARAPET = 12.2, 13.6, 1.1
 # half the width of one carriageway's deck; two that are less than twice MERGE apart share one deck
 HALF, MERGE = 4.5, 4.0
 # metres of deck from one pier to the next: at least, and where the ground allows at most this much more

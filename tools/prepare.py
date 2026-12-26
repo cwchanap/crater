@@ -15,6 +15,8 @@ import kerbs
 import maps
 import monuments
 import places
+import railway
+import railway_clear
 import scatter
 import scramble
 import station
@@ -69,7 +71,7 @@ def building_records(solids: list[dict], sites: list[dict]) -> list[dict]:
         roofed = 6.0 <= tall < 140 and s["geom"].area > 30 and s["style"] != PLAIN
         out.append({"r": rings(s["geom"]), "i": parapet_ring(s["geom"]) if roofed else None,
                     "y0": round(s["y0"], 2), "y1": round(s["y1"], 2), "s": s["style"], "t": s["tint"],
-                    "f": s["floor"], "k": s["key"], "name": s["name"], "open": openings.get(s["key"], [])})
+                    "f": s["floor"], "k": s.get("look", s["key"]), "name": s["name"], "open": openings.get(s["key"], [])})
     return out
 
 
@@ -127,16 +129,21 @@ def main() -> None:
     corridors += [(line, 2.5) for _, line in streets.segments("road", ("pedestrian",))]
     solids = buildings.carve_streets(solids, corridors)
     rails = streets.rail_lines()
-    deck = streets.deck_area(rails)
+    line = railway.plan()
+    # the rail deck carries the platforms and entrances of the Yamanote Line too
+    deck = shapely.union(streets.deck_area(rails), line.deck)
     solids = buildings.place_on_deck(solids, deck)
     highways = expressway.centre_lines()
     flyover = expressway.deck(highways)
     solids = expressway.cut_under(solids, flyover)
     solids = simplified(buildings.cut_passage(solids, shapely.union_all([cut, aprons, holes.buffer(0.5, join_style="mitre")])))
     solids = traffic.clear_lanes(solids, network)
-    log(f"{len(solids)} solids after streets, deck and passage")
+    solids, lifted = railway_clear.clear(solids, line.envelope)
+    log(f"{len(solids)} solids after streets, deck and passage, {len(lifted)} lifted over the railway")
     site = handmade.Site(solids, roads, deck, shapely.union_all([cut, aprons, holes]))
     made = [m for module in district_modules("monuments") for m in module.plan(site)]
+    made += line.monuments + railway.structures(line, lifted, deck)
+    write_json(OUT / "railway.json", line.data)
     solids = handmade.make_way(solids, made)
     made_solids = [solid for m in made for solid in m.solids]
 
@@ -150,7 +157,8 @@ def main() -> None:
     paved = shapely.union_all([m.paved for m in made if m.paved is not None])
     forests = forest.closed_forests()
     grounds = forest.shrine_grounds(forests)
-    layers = streets.ground_layers(road, deck, footprint, cut, paved, grounds)
+    # the ground behind the gates of the railway's entrances is lit at night, as the concourses are
+    layers = streets.ground_layers(road, deck, footprint, shapely.union(cut, line.halls), paved, grounds)
     paint = streets.markings(roads, layers["road"], scrambles) + scramble.zebras(scrambles, layers["road"])
     gate = guide.ichibangai_gate(footprint)
     gate_blocks = monuments.gate_posts(gate, 1.0)
@@ -214,6 +222,7 @@ def main() -> None:
     in_the_way = [(shapely.Polygon(s["geom"].exterior), s["y0"], s["y1"] + 0.9) for s in solids]
     in_the_way += [(g, 0.0, h) for g, h in collision[len(ground_solids):] if h > WATER_HEIGHT]
     in_the_way += [(hole, 0.0, FRAME_HEIGHT) for hole in under.holes]
+    in_the_way += [(part, streets.RAIL_TOP, railway_clear.CLEAR) for part in polygons(line.envelope)]
     in_the_way += [(slab, streets.DECK_UNDER, streets.DECK_TOP + 1.1) for slab in polygons(deck)]
     in_the_way += [(part, expressway.UNDER - 0.5, expressway.TOP + expressway.PARAPET) for part in polygons(flyover)]
     # the gate's sign panel spans from post to post
@@ -309,6 +318,7 @@ def main() -> None:
         "gyoen_gate": gyoen_gate,
         "monuments": [m.record for m in made],
         "shafts": [rings(m.shaft)[0] for m in made if m.shaft is not None],
+        "wells": [rings(well)[0] for well in line.wells],
         "canopy": [rings(w) for w in wood],
     })
     write_json(OUT / "collision.json", {"polygons": collision_rows(collision, fences, sites)})

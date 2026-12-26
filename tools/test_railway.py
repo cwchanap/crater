@@ -1,0 +1,181 @@
+"""Tests of the Yamanote Line's geometry: its tracks, the train that runs on them, the platforms cut to it, the flights
+up to them and the room made over them. Needs no downloads."""
+import unittest
+
+import numpy as np
+import shapely
+
+import railway
+import railway_clear
+import railway_platforms
+import railway_sheets
+import railway_track as rt
+import train_spec as train
+from railway_flights import PLATFORM, RUN, Flight
+
+# going south (z grows), so its left is east; and a curve of the sharpness of the line's sharpest
+SOUTH = np.array([(0.0, -200.0), (0.0, 200.0)])
+CURVE = np.array([(180.0 * np.cos(t), 180.0 * np.sin(t)) for t in np.linspace(-1.0, 1.0, 361)])
+
+
+class Tracks(unittest.TestCase):
+    def test_pieces_are_joined_whichever_way_they_were_mapped(self):
+        pieces = [[(0, 0), (0, 10)], [(0, 30), (0, 10)], [(5, 0), (5, 30)]]
+        found = sorted(rt.joined(pieces), key=lambda p: p[0, 0])
+        self.assertEqual(len(found), 2)
+        self.assertEqual(sorted(found[0][:, 1].tolist()), [0.0, 10.0, 30.0])
+
+    def test_a_loop_goes_its_way(self):
+        np.testing.assert_array_equal(rt.directed(SOUTH, southbound=True), SOUTH)
+        np.testing.assert_array_equal(rt.directed(SOUTH, southbound=False), SOUTH[::-1])
+
+    def test_goes_on_straight_beyond_its_ends(self):
+        np.testing.assert_allclose(rt.at(SOUTH, [-10.0, 0.0, 410.0]), [(0, -210), (0, -200), (0, 210)])
+
+    def test_smoothing_rounds_a_kink_and_keeps_the_ends(self):
+        kink = np.array([(0.0, 0.0), (0.0, 100.0), (20.0, 200.0)])
+        line = rt.smooth(kink)
+        np.testing.assert_allclose(line[[0, -1]], kink[[0, -1]], atol=0.05)
+        ways = np.diff(rt.at(line, np.arange(0.0, rt.lengths(line)[-1], 5.0)), axis=0)
+        turns = np.abs(np.diff(np.arctan2(ways[:, 0], ways[:, 1])))
+        self.assertLess(turns.max(), 0.05)
+
+    def test_a_car_lies_on_its_bogies_and_swings_out_round_a_curve(self):
+        middle, way = rt.pose(CURVE, 180.0)
+        # the chord cuts inside the arc: nearer its centre than the track
+        self.assertAlmostEqual(180.0 - np.linalg.norm(middle), train.BOGIE ** 2 / (2 * 180.0), places=2)
+        self.assertAlmostEqual(float(np.linalg.norm(way)), 1.0)
+        swept = rt.swept(CURVE, 100.0, 250.0)
+        here = rt.at(CURVE, 180.0)
+        outward = here / np.linalg.norm(here)
+        self.assertTrue(swept.contains(shapely.Point(here - outward * (train.WIDTH / 2 + 0.1))))
+        self.assertFalse(swept.contains(shapely.Point(here - outward * (train.WIDTH / 2 + 0.2))))
+
+    def test_left_of_someone_going_south_is_east(self):
+        np.testing.assert_array_equal(rt.left(np.array((0.0, 1.0))), (1.0, 0.0))
+
+
+class Train(unittest.TestCase):
+    def test_no_bench_or_seat_stands_in_a_doorway(self):
+        half = train.DOOR_WIDTH / 2
+        for z0, z1 in train.benches():
+            self.assertTrue(all(z1 < d - half or z0 > d + half for d in train.DOORS), (z0, z1))
+        self.assertTrue(all(any(a <= z <= b for a, b in train.benches()) for _, z, _ in train.seats()))
+
+    def test_seats_face_the_aisle(self):
+        for x, _, yaw in train.seats():
+            self.assertLess(x * -np.sin(yaw), 0.0)
+
+
+class Platforms(unittest.TestCase):
+    def setUp(self):
+        # one to the east of the track, so on the left of a train going south
+        self.base = shapely.box(1.0, -130.0, 7.0, 130.0)
+        self.stop = 200.0
+        self.plan = railway_platforms.platform(self.base, [(SOUTH, self.stop, 1)], [SOUTH], [], [])
+
+    def test_the_side_it_is_on(self):
+        self.assertEqual(railway_platforms.side_of(SOUTH, self.stop, self.base), 1)
+        self.assertEqual(railway_platforms.side_of(SOUTH[::-1], self.stop, self.base), -1)
+
+    def test_is_cut_back_to_leave_the_gap_along_the_whole_train(self):
+        for z in np.arange(-railway_platforms.HALF, railway_platforms.HALF, 5.0):
+            edge = self.plan.distance(shapely.Point(0.0, z))
+            self.assertAlmostEqual(edge, train.WIDTH / 2 + train.GAP, delta=0.01)
+
+    def test_follows_a_curve(self):
+        beside = rt.band(CURVE, 100.0, 260.0, 0.5, 6.0)
+        plan = railway_platforms.platform(beside, [(CURVE, 180.0, 1)], [CURVE], [], [])
+        for s in np.arange(110.0, 250.0, 7.0):
+            middle, way = rt.pose(CURVE, s)
+            for z in train.DOORS:
+                # outside a curve a straight car stands off by what its ends swing out and its middle cuts in
+                gap = plan.distance(shapely.Point(middle + way * z + rt.left(way) * train.WIDTH / 2))
+                self.assertTrue(0.0 < gap < 0.4, (s, z, gap))
+
+    def test_keeps_clear_of_another_line(self):
+        other = shapely.LineString([(5.0, -200.0), (5.0, 200.0)])
+        plan = railway_platforms.platform(self.base, [(SOUTH, self.stop, 1)], [SOUTH], [other], [])
+        self.assertLessEqual(plan.bounds[2], 5.0 - railway_platforms.OTHERS + 0.01)
+
+    def test_has_a_way_round_each_flight(self):
+        flight = Flight("inner", (6.5, -10.0), (0.0, 1.0), 2.4)
+        plan = railway_platforms.platform(self.base, [(SOUTH, self.stop, 1)], [SOUTH], [], [flight])
+        self.assertTrue(plan.covers(flight.footprint.buffer(1.0, join_style="mitre")))
+
+    def test_is_found_in_the_middle_on_a_line_across_it(self):
+        point, towards, width = railway.middle(self.plan, SOUTH, self.stop, 1)
+        self.assertAlmostEqual(float(point[1]), 0.0, delta=0.01)
+        np.testing.assert_allclose(towards, (-1.0, 0.0), atol=1e-6)
+        self.assertAlmostEqual(width, self.plan.bounds[2] - self.plan.bounds[0], delta=0.01)
+
+    def test_where_a_train_stops_on_a_track(self):
+        self.assertAlmostEqual(railway.at_z(SOUTH, -15.0), 185.0)
+        self.assertAlmostEqual(railway.at_z(SOUTH[::-1], -15.0), 215.0)
+
+
+class Flights(unittest.TestCase):
+    flight = Flight("inner", (4.0, 0.0), (0.0, 1.0), 2.0)
+
+    def test_climbs_from_the_street_to_the_platform(self):
+        heights = [y for tri in self.flight.triangles() for _, y, _ in tri]
+        np.testing.assert_allclose((min(heights), max(heights)), (0.0, PLATFORM))
+        self.assertLess(0.0, self.flight.headroom_from)
+        self.assertLess(self.flight.headroom_from, self.flight.opens)
+        self.assertLess(self.flight.opens, RUN)
+
+    def test_its_stairwell_is_cut_from_the_platform_and_open_at_the_top(self):
+        plan = shapely.box(0.0, -20.0, 8.0, 30.0)
+        sheet = railway_sheets.sheet("r0", plan, [self.flight], [])
+        points = np.reshape(sheet["points"], (-1, 3))
+        flat = [shapely.Polygon(points[t][:, [0, 2]]) for t in np.reshape(sheet["triangles"], (-1, 3))
+                if np.all(points[t][:, 1] == PLATFORM)]
+        self.assertFalse(shapely.union_all(flat).contains(shapely.Point(4.0, 6.0)))
+        walls = shapely.union_all([shapely.LineString(np.reshape(w, (-1, 2))) for w in sheet["walls"]])
+        # one steps off the top of the flight, and nowhere else into the stairwell
+        self.assertGreater(walls.distance(shapely.Point(4.0, RUN)), 0.9)
+        self.assertLess(walls.distance(shapely.Point(3.0, 6.0)), 0.05)
+        self.assertEqual([len(w) / 2 for w in sheet["walls"]], [len(f) for f in sheet["wallFloors"]])
+
+    def test_a_flight_across_the_whole_platform_is_told(self):
+        with self.assertRaisesRegex(ValueError, "2 pieces"):
+            railway_sheets.floor(shapely.box(3.0, -20.0, 5.0, 30.0), [self.flight])
+
+
+class Room(unittest.TestCase):
+    envelope = shapely.box(-2.0, -50.0, 2.0, 50.0)
+
+    def solid(self, y0: float, y1: float, box=(-10.0, -5.0, 10.0, 5.0)) -> dict:
+        return {"geom": shapely.box(*box), "y0": y0, "y1": y1, "key": "a"}
+
+    def test_what_stands_on_the_deck_is_lifted_over_the_trains(self):
+        out, lifted = railway_clear.clear([self.solid(6.0, 20.0)], self.envelope)
+        over = [s for s in out if s["geom"].intersects(self.envelope.buffer(-0.1))]
+        self.assertEqual([(s["y0"], s["y1"], s["collide"]) for s in over], [(railway_clear.CLEAR, 20.0, False)])
+        self.assertEqual((len(lifted), sum(s["y0"] == 6.0 for s in out)), (1, 2))
+        # three parts to tell apart, painted as the one building
+        self.assertEqual((len({s["key"] for s in out}), {s["look"] for s in out}), (3, {"a"}))
+
+    def test_what_is_too_low_to_lift_is_cut_away(self):
+        out, lifted = railway_clear.clear([self.solid(6.0, 9.0)], self.envelope)
+        self.assertFalse(any(s["geom"].intersects(self.envelope.buffer(-0.1)) for s in out))
+        self.assertEqual(lifted, [])
+
+    def test_a_building_in_the_street_ends_under_the_deck(self):
+        out, _ = railway_clear.clear([self.solid(0.0, 30.0)], self.envelope)
+        self.assertEqual(sorted(s["y1"] for s in out), [4.8, 30.0, 30.0])
+
+    def test_what_passes_clear_is_left_alone(self):
+        solids = [self.solid(12.0, 20.0), self.solid(0.0, 5.0), self.solid(0.0, 30.0, (5.0, 0.0, 9.0, 9.0))]
+        self.assertEqual(railway_clear.clear(solids, self.envelope), (solids, []))
+
+    def test_columns_stand_under_what_is_far_from_the_rest(self):
+        part, rest = shapely.box(0.0, 0.0, 30.0, 10.0), [shapely.box(-10.0, 0.0, 0.0, 10.0)]
+        found = railway_clear.columns([(part, rest)], [(shapely.box(0.0, 0.0, 30.0, 10.0), 6.0)],
+                                      shapely.box(20.0, 0.0, 30.0, 10.0))
+        self.assertTrue(found)
+        self.assertTrue(all(x > railway_clear.REACH and x < 20.0 and y == 6.0 for x, _, y in found))
+
+
+if __name__ == "__main__":
+    unittest.main()
