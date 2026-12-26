@@ -153,6 +153,62 @@ button {
   opacity: 0.7;
 }
 
+/* aboard the line (ridePlate.ts): the plate carries the ride, its stations as the title's line has them */
+#plate:has(#ride:not([hidden])) {
+  width: var(--width);
+}
+
+#ride {
+  background: var(--paper);
+  padding: 10px 6px 9px;
+  margin-top: -1px;
+}
+
+#ride .stop {
+  gap: 4px;
+  font-size: 13px;
+}
+
+#ride .stop b {
+  width: 32px;
+  height: 32px;
+  font-size: 12px;
+}
+
+#ride .route::before,
+#ride .route::after {
+  top: 10px;
+  height: 12px;
+}
+
+#next {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px 14px;
+  align-items: center;
+  justify-content: space-between;
+  background: var(--ink);
+  color: var(--paper);
+  padding: 8px 12px 9px;
+  font: 700 16px/1.2 var(--ja);
+}
+
+#next small {
+  display: block;
+  font-family: var(--latin);
+  font-size: 11px;
+  opacity: 0.75;
+}
+
+#next .side {
+  color: var(--exit);
+  font-size: 13px;
+}
+
+#next .side small {
+  opacity: 1;
+}
+
 #corner {
   position: absolute;
   left: var(--edge);
@@ -412,6 +468,92 @@ body.touch #hint .fingers {
 
   body.touch #plate {
     --width: calc(100vw - 280px);
+  }
+}
+
+/* aboard on a small screen: the purse keeps under the plate (hud.ts tells how tall it is), and the plate keeps to it */
+body.touch #plate:has(#ride:not([hidden])) ~ #purse {
+  top: calc(max(12px, env(safe-area-inset-top)) + var(--plate) + 8px);
+}
+
+@media (max-width: 640px) {
+  #plate:has(#ride:not([hidden])) ~ #purse {
+    top: calc(max(12px, env(safe-area-inset-top)) + var(--plate) + 8px);
+  }
+}
+
+@media (max-width: 560px) {
+  /* what the line's own signs say in full */
+  #plate .far {
+    display: none;
+  }
+}
+
+@media (max-width: 360px) {
+  #ride .stop small {
+    display: none;
+  }
+}
+
+/* short upright phones have their tools two by two, which reach further out */
+@media (max-width: 560px) and (max-height: 620px) and (orientation: portrait) {
+  body.touch #plate:has(#ride:not([hidden])) {
+    --width: calc(100vw - 172px);
+  }
+}
+
+/* phones held sideways and windows as low: no height to spare, so the ride is told in less of it */
+@media (max-height: 520px) and (orientation: landscape) {
+  #plate:has(#ride:not([hidden])) {
+    /* short of the middle, where the player is */
+    --width: min(330px, 50vw - 40px);
+  }
+
+  body.touch #plate:has(#ride:not([hidden])) {
+    --width: min(330px, 100vw - 300px);
+  }
+
+  #plate:has(#ride:not([hidden])) .board {
+    padding-block: 4px;
+    border-bottom-width: 4px;
+  }
+
+  #ride {
+    padding: 5px 4px;
+  }
+
+  #ride .stop small {
+    display: none;
+  }
+
+  #next {
+    padding: 4px 8px 5px;
+    font-size: 13px;
+  }
+
+  #next small {
+    font-size: 9px;
+  }
+}
+
+/* lower still, the map is right under the plate: the numbers will do, as the next station is named below them */
+@media (max-height: 360px) and (orientation: landscape) {
+  #ride .stop span {
+    display: none;
+  }
+}
+
+/* and in the smallest windows the next station alone is told, with the map close below */
+@media (max-height: 360px) and (max-width: 520px) and (orientation: landscape) {
+  body:not(.touch) #ride {
+    display: none;
+  }
+}
+
+/* and on the narrowest of those, no room for the purse either: there is nothing to buy aboard */
+@media (max-height: 520px) and (max-width: 520px) and (orientation: landscape) {
+  body.touch #plate:has(#ride:not([hidden])) ~ #purse {
+    display: none;
   }
 }
 

@@ -137,3 +137,16 @@ OPEN_LINES = [("Meiji Shrine's south approach", (118, 2170), (112, 2010)),
               ("Takeshita Street", (244, 2045), (296, 2058))]
 WALKABLE = [("Meiji Shrine's north entrance", (150, 1215)), ("Yoyogi Park's lawn", (-300, 2230)),
             ("under the tracks at Harajuku", (190, 2290))]
+
+# ---- the Yamanote Line (railway.py), see RAIL_STATIONS in shinjuku.py
+
+RAIL_STATIONS = [
+    # the Takeshita Gate, facing east across the road to Takeshita-dori
+    {"id": "harajuku", "code": "JY19", "name": "Harajuku", "nameJa": "原宿", "z": 2080.0,
+     "platforms": {"inner": ("1", "1"), "outer": ("2", "2")},
+     "hall": {
+         "gate": ("竹下口改札", "Takeshita Gate"),
+         "ring": [(215.5, 2045.8), (211.9, 2063.4), (186.5, 2058.2), (190.1, 2040.6)],
+         "flights": [("outer", (188.9, 2055.0), (0.2, -0.98), 2.4), ("inner", (198.0, 2055.0), (0.19, -0.98), 2.4)],
+     }},
+]

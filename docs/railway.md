@@ -1,0 +1,113 @@
+# The Yamanote Line
+
+A train one can really ride, between Shinjuku, Yoyogi, Harajuku and Shibuya, both ways. The player walks up the stairs of
+a station, waits, walks into the car, stands, walks about or sits while the live city goes by, and pays the real fare at
+the gate on the way out. The railway is a module of its own in the pipeline (`tools/railway.py` and the
+`railway_*.py` beside it) and in the game (`src/railway.ts` and what it uses): another line later is more data.
+
+## What decides what
+
+- **One timetable.** Where every train is, which doors are open and what comes next is a pure function of the game clock
+  (as `lights.ts` is for the signals). Trains, doors, platform signs, the screens in the cars and the name plate all read it,
+  so they cannot disagree and nothing is stored. On each track a train every 120 s; at most 25 m/s, 0.85 m/s² up and down;
+  20 s at a stop with the doors open for most of it.
+- **A car is a floor that moves.** Someone aboard is held in the car's own frame (which train, which car, x and z in it).
+  Walking, walls and the camera work there as on any floor, and the frame carries them along. The cars are straight, 20 m
+  each, and one walks from car to car through the gangways.
+- **Platforms and the stairs up to them are sheets**, as the station's floors are (see [station.md](station.md)), only
+  above the street: walking decides where one is, with no triggers and no loading. The city stays in view from them.
+- **Nobody falls onto the tracks.** The platform's edge is a wall, open only where an open door of a standing train is.
+- Trains come from beyond the map and leave it. Who is still aboard after the last station is put down on its platform before
+  the train goes on. Nobody gets on there: its platform, 15 in Shinjuku and 2 in Shibuya, says that it is for arrivals only.
+
+## In the game
+
+- `timetable.ts` where the trains are and what their doors do, from the clock. `consist.ts` the track, the cars on their
+  bogies, and the frame of the train that whoever is aboard is kept in. `fare.ts` and `riders.ts` what a ride costs and
+  who else is on it. No drawing in any of them.
+- `aboard.ts` the player in a train: walls, seats, doors that shut on a doorway, the walk out at the end of the line.
+  `player.ts` moves whoever has such a floor under them.
+- `railway.ts` wires it: the line's sheets among the station's, on and off through the doors, the edge of the platform
+  (a wall but at the open doors of a train), the gates and the fare, the seat prompt.
+- `trains.ts` draws the trains: cars in full within 75 m, their stand-ins to 900 m, lit inside day and night.
+  `passengers.ts` draws those aboard near the camera and those on the platforms, `railSigns.ts` the boards.
+- `carCamera.ts` in a car the camera keeps to the aisle, under the straps, and trails between the seats' ends. It follows
+  someone out or in through a door and only then is outside the car.
+- `ridePlate.ts` what the name plate says: the platform and where its trains go, then the stations of the ride, the next
+  one, and the side its doors are on, as seen facing forwards in the train.
+
+## Data
+
+Both tracks and all platforms are OpenStreetMap's (`segment` and `infrastructure` of `data/raw`).
+
+| Station | Inner loop, south | Outer loop, north | To the next stop |
+|---|---|---|---|
+| JY17 Shinjuku | 14, doors left | 15 | 709 m |
+| JY18 Yoyogi | 2, doors left | 1 | 1447 m |
+| JY19 Harajuku | 1, doors right | 2 | 1474 m |
+| JY20 Shibuya | 2, doors right | 1, doors right | |
+
+The other doors open on the left. Trains keep left. An outline is cut back from the track to leave the train its room,
+so that the gap at the doors is about 10 cm, more round a curve. The train is modelled after the E235: 11 cars, 220 m,
+2.95 m wide, four doors a side, seats along the sides. Fares are JR East's for an IC card: ¥199 between Shinjuku and
+Shibuya, ¥155 between any other two.
+
+What stands on the rail deck over a track or platform (station halls, platform roofs) is lifted so that nothing comes
+under 10.9 m, 3.6 m over a platform, or cut away where too little of it would be left (`tools/railway_clear.py`). What is
+lifted far from the rest of its building stands on columns. A building in the street beside the line that reached up
+through it ends under the deck. The expressway that crosses the line is raised to 12.2 m for the same reason.
+
+Shinjuku's platforms 13 to 16 are reached by the stairs of JR's concourses, opened and lengthened up to the platform
+(`JR_OPEN_STAIRS`); those of the other lines there stay shut, and three that would have stood on a track are gone.
+Yoyogi, Harajuku and Shibuya have one entrance with gates each, under the deck; Shibuya's is the Hachiko Gate, facing the
+Scramble Crossing. Where the trains stop, the platforms and their entrances are in the `RAIL_STATIONS` tables of
+`tools/districts/`. The rail deck is open over each flight, and has no parapet at the edges of the map, where the trains
+go on.
+
+## Contract: `public/world/railway.json`
+
+    { "line": { "code": "JY", "name", "nameJa", "color": "#rrggbb" },
+      "stations": [{ "id", "code": "JY17", "name", "nameJa" }],               // north to south
+      "fares": [[yen, ...], ...],                                              // from station to station
+      "rail": 6.16,                                                            // y of the rails' top
+      "train": { "cars": 11, "length": 20, "width": 2.95, "height": 3.62,      // one car, m
+                 "floor": 1.13,                                                // over the rails
+                 "doors": [z, ...], "doorWidth": 1.3,                          // the same on both sides
+                 "cab": 8.15,                                                  // a leading car's partition, ahead of its middle
+                 "walls": [[x, z, x, z, ...], ...],                            // solid inside; the doorways are left open
+                 "seats": [[x, z, yaw], ...] },
+      "tracks": [{ "id": "inner"|"outer", "name": "for Shibuya & Shinagawa", "nameJa",
+                   "points": [x, z, ...],                                      // the way the trains go, across the whole map
+                   "stops": [{ "station": index, "platform": "14", "sheet": index,
+                               "s": m,                                         // along the track, where the train's middle stops
+                               "doors": -1|1 }] }],                            // the side that opens: -1 left, 1 right
+      "sheets": [ ... ], "walks": [ ... ],                                      // as in station.json; "sheet" counts within this file
+      "feet": [[x, z, ...], ...],                                              // where a flight takes the street's place
+      "gates": [{ "station": index, "ja", "en", "line": [x, z, x, z], "out": [nx, nz] }],
+      "signs": [{ "kind": "name"|"departures"|"platform"|"gate"|"way", "station": index, "platform"?,
+                  "ja"?, "en"?, "x","y","z", "nx","nz", "w","h", "arrow"? }] }
+
+The car's frame: origin on the rails' top in the middle of the car, +Z the way the train goes, +X to its left. Car 0 leads.
+Inside a sheet y rises from 0 at the foot of a flight to the platform (`rail` + `floor`). A `feet` ring covers the lower part
+of a flight, from its foot to where it is over head height; around the rest the street goes on, or is solid.
+
+`seats` face the aisle, `yaw` as the player's (ahead is `(-sin, -cos)`). `headroom` is over a sheet's platform, which is
+above the street: the game may not take these sheets for underground ones.
+
+The signs are lettered by the game. `name`: the station, along a platform; `platform`: its number (`ja` and `en` begin
+with it); `departures`: over the head of a flight, lettered by the game from its timetable; `way`: out (`出口`) or up to a
+platform, one for each side of an island, as with `departures`; `gate`: the name on the board over an entrance's gates. A sign read from both sides is listed twice. JR's gates in
+Shinjuku have boards of their own in the city and so no `gate` sign.
+
+Platforms, stairs, gates and roofs are part of the tiles. What hangs over a way is also in the `boards` of `world.json`.
+
+## Contract: `public/world/train.glb`
+
+Meshopt-compressed, in the car's frame, vertex-coloured, emissive parts in materials whose names start with `glow_`:
+`car` (a middle car with its interior, without door leaves), `cab` (the leading car; the last one is the same turned round),
+`car_far` and `cab_far` (the outside only, doors drawn on, windows lit by `glow_window`), and `door` (one leaf, closed, at
+the height it has in a car but with its middle at x = z = 0: the game puts two in every doorway, a quarter of its width to
+either side of it, and slides them apart along Z). Panels meant to change are nodes of their own, with `TEXCOORD_0` from 0
+to 1 across and up each: `screen` (over every door, inside), `dest` (the destination, on the sides) and `dest_front` (on
+the front of `cab`). Faces that are only seen from inside have the material `cabin`, which the car's own lamps light at
+night. The windows are open. At most 700 kB.

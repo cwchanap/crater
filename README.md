@@ -2,7 +2,8 @@
 
 A walkable Tokyo in the browser, from Shinjuku through Harajuku to Shibuya: real building footprints and heights,
 streets and shop names from open data, turned into a night (or day) city you can stroll through, with the underground
-halls of Shinjuku Station below it. TypeScript, Three.js and Vite; the world files are built with Blender's Python module.
+halls of Shinjuku Station below it and the Yamanote Line to ride from one end to the other. TypeScript, Three.js and
+Vite; the world files are built with Blender's Python module.
 
 ## Run it
 
@@ -63,6 +64,7 @@ have to move there, is in [docs/design.md](docs/design.md#hosting).
 | Shop (in a store)   | E at a shelf, till or ATM            | Tap the prompt                 |
 | Bag                 | B, or click the purse                | Tap the purse (in a store)     |
 | Rental bike         | E at a station; W, Shift, S; A D steer | Tap the prompt; the left stick |
+| Yamanote Line       | Walk in and out by the doors; E at a seat | Tap the prompt at a seat    |
 
 Sound starts with **Start walking**. Open **Places** (M or the minimap) and toggle **Sound** to mute or
 restore it. The browser remembers the choice and pauses playback in a hidden tab.
@@ -115,7 +117,7 @@ without a GPU, downloads aside:
 | `compress.mjs`, `build_station.py` | `tiles/`, `skyline.glb`, `station.glb` | 10 s |
 | `check_world.py` | nothing: it holds the result against the contract | 1.5 min |
 
-The city comes to about 36 MB: the 40 tiles 24 MB (the largest 1 MB), `glow.png` 2.5 MB, `world.json` 2.3 MB, the
+The city comes to about 37 MB: the 40 tiles 24 MB (the largest 1 MB), `glow.png` 2.5 MB, `world.json` 2.3 MB, the
 skyline and `collision.json` 2 MB each, and `minimap.png` 1 MB.
 
 To add a district, grow the box and bounds in `tools/area.py` (with the PLATEAU wards they touch), delete `data/raw/`
@@ -132,7 +134,7 @@ stop.
 
 - `src/` the game, one module per concern. `main.ts` wires them together.
 - `docs/` how the parts fit: `design.md`, the station (`station.md`), the walk-in convenience stores
-  (`stores.md`) and the rental bikes (`bikes.md`).
+  (`stores.md`), the rental bikes (`bikes.md`) and the Yamanote Line (`railway.md`).
 - `tools/` the data and Blender pipeline.
 - `test/` unit tests.
 - `e2e/` end-to-end tests and the generated world they fall back on.

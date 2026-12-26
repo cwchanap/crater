@@ -49,8 +49,9 @@ real line runs in a cutting; this keeps east and west connected everywhere and m
 under the tracks. Round Shinjuku Station its ground is solid but for the streets and JR's concourses, see
 [station.md](station.md). Koshu-kaido passes under it too. With no cutting there is no bridge over one: a railway tunnel
 of up to 30 m, or one of a main road of up to 60 m, stays open. A line that shows for a few hundred metres only has no
-deck (`NO_RAIL`, the Inokashira Line). The expressways are viaducts higher up, without their ramps. Subway platforms and
-trains are not modelled. The inside of the Meiji Shrine forest is closed to visitors, as it is in reality: a solid
+deck (`NO_RAIL`, the Inokashira Line). The expressways are viaducts higher up, without their ramps. The Yamanote Line
+between Shinjuku and Shibuya has its platforms and trains one can ride, see [railway.md](railway.md); no other platforms
+or trains are modelled. The inside of the Meiji Shrine forest is closed to visitors, as it is in reality: a solid
 canopy, with single trees along its paths and edges.
 
 ## Data
@@ -75,7 +76,8 @@ Rules:
   Sumitomo Building's atrium). A part without a height does not count. What is still wrong is listed in the district's
   file: a named building whose height is missing or wrong (`KNOWN_HEIGHT`), added from the map where PLATEAU has
   nothing, and a tower that LOD1 draws as wide as its podium, with its own outline (`PLATEAU_CLAMP`).
-- PLATEAU footprints mostly over the rail deck (platform roofs, station halls) sit ON the deck, no collision below.
+- PLATEAU footprints mostly over the rail deck (platform roofs, station halls) sit ON the deck, no collision below. Over
+  the Yamanote Line's tracks and platforms they are lifted or cut away ([railway.md](railway.md)).
 - In the bar alleys (Golden Gai, Omoide Yokocho, Nonbei Yokocho) low buildings are style 5, small mixed-use, at their
   measured height.
 - Hanazono Shrine's main hall is not extruded: an original shrine model stands on its footprint.
@@ -98,7 +100,8 @@ Rules:
 ## Contract: `public/world/`
 
 `station.glb` and `station.json` are described in [station.md](station.md), `store.glb` and the `stores` of `world.json`
-(convenience stores one can walk into) in [stores.md](stores.md), the `bikes` in [bikes.md](bikes.md). The ground has a hole over each open
+(convenience stores one can walk into) in [stores.md](stores.md), the `bikes` in [bikes.md](bikes.md), `railway.json` and
+`train.glb` in [railway.md](railway.md). The ground has a hole over each open
 stairwell (its parapets are in `collision.json`), and a landmark below ground carries `"sheet"`.
 
 - `tiles/<i>_<j>.glb` — the city cut into squares of 500 m (`i` counts east from `minX`, `j` south from `minZ`),
@@ -291,7 +294,8 @@ the `network`), `lights`, `sky` (day/night), `post` (bloom), `quality`, `input` 
 `plan`, the minimap below ground, and `placesPanel`), `wayfinding` (which area, street and district one is in), `line`
 (the line with a stop for each district, on the title, the Places panel and the travel board), `travel` (the dark
 between two places), `notices` (the prompt and what has just happened), `dom`, `task` and `math`, for the stores `stores`
-(with `storeRooms`), `shop` (with `goods`) and `shopPanel` (with `packs`), and for the bikes `bikes`, `rental` and `ride`.
+(with `storeRooms`), `shop` (with `goods`) and `shopPanel` (with `packs`), for the bikes `bikes`, `rental` and `ride`,
+and for the Yamanote Line `railway` and what it uses (see docs/railway.md).
 
 - Third-person by default, first-person toggle. The camera starts locked behind the player: looking around turns them,
   and the keys to the sides and back make them sidestep and walk backwards, as in first person. Unlocked (L), it circles

@@ -1,5 +1,6 @@
 /** The walking character: movement against collision, hopping, and code-driven animation. */
 import { Color, Group, Mesh, MeshLambertMaterial, Object3D, Vector3, type BufferGeometry } from 'three';
+import type { Point } from './collision';
 import { angleDelta, clamp, damp, forwardFromYaw, rightFromYaw, yawFromDirection } from './math';
 import type { Places } from './places';
 import type { Ride } from './ride';
@@ -10,8 +11,9 @@ const WALK_SPEED = 3.5;
 export const RUN_SPEED = 8;
 const HOP_SPEED = 3.9;
 const GRAVITY = 13;
-/** A shop's cool white, for its customers. */
+/** A shop's cool white, for its customers, and that of a car of the train. */
 const SHOP_LIGHT = new Color(0.9, 0.97, 1.06);
+const CAR_LIGHT = new Color(1, 0.98, 0.95);
 /** Knee and elbow, as heights below the hip and shoulder joints of character.glb. */
 const KNEE = -0.42;
 const ELBOW = -0.265;
@@ -39,6 +41,25 @@ const GRIP = [1.04, 0.19] as const;
 const CRANK = [0.28, -0.06] as const;
 const PEDAL = 0.16;
 const LEAN = 0.36;
+
+/** m over the floor of a seat to where the hips rest on it, and from the feet to the top of the head standing. */
+const SEAT = 0.55;
+const HEIGHT = 1.8;
+
+/**
+ * What carries the player along, a train: walking is worked out in its own frame, whose yaw is `yaw` in the world, and
+ * the world follows (aboard.ts).
+ */
+export interface Carrier {
+  readonly yaw: number;
+  /** y of its floor, and m from that to its ceiling. */
+  readonly floor: number;
+  readonly headroom: number;
+  /** Walks by (dx, dz) of the frame, as far as what is in it allows. Returns the metres covered. */
+  walk(dx: number, dz: number): number;
+  /** The world x, z of where the player is in the frame. */
+  where(): Point;
+}
 
 export interface MoveIntent {
   /** -1 (left) .. 1 (right) */
@@ -97,8 +118,12 @@ export class Player {
   yaw = 0;
   /** Ground speed actually achieved, which is lower than intended when pushing into a wall. */
   speed = 0;
-  /** The sheet of the station the player is on, or null on the street. */
+  /** The sheet of the station or of a platform the player is on, or null on the street and aboard. */
   sheet: number | null = null;
+  /** The train the player is aboard, the way they face in its frame, and whether they sit. */
+  carrier: Carrier | null = null;
+  private facing = 0;
+  seated = false;
   /** Height of the floor under the player, and of the feet above it. */
   ground = 0;
   hop = 0;
@@ -204,7 +229,49 @@ export class Player {
     this.animate(0);
   }
 
+  /** Is carried from here on: the way they go goes over into the frame. */
+  board(carrier: Carrier): void {
+    this.turnVelocity(-carrier.yaw);
+    this.carrier = carrier;
+    this.facing = this.yaw - carrier.yaw;
+    this.sheet = null;
+    this.ride = null;
+  }
+
+  /** Steps off onto a sheet, where they are. */
+  alight(sheet: number): void {
+    if (!this.carrier) return;
+    this.turnVelocity(this.carrier.yaw);
+    this.stand();
+    this.sync();
+    this.carrier = null;
+    this.sheet = sheet;
+  }
+
+  private turnVelocity(by: number): void {
+    const [cos, sin] = [Math.cos(by), Math.sin(by)];
+    [this.vx, this.vz] = [this.vx * cos + this.vz * sin, this.vz * cos - this.vx * sin];
+  }
+
+  /** Sits down, facing `yaw` of the frame. */
+  sit(yaw: number): void {
+    this.seated = true;
+    this.facing = yaw;
+    this.vx = this.vz = this.vy = this.speed = this.hop = this.aside = this.stray = 0;
+    this.pose();
+  }
+
+  stand(): void {
+    if (!this.seated) return;
+    this.seated = false;
+    this.rig.position.set(0, 0, 0);
+    this.rig.rotation.set(0, 0, 0);
+    this.animate(0);
+  }
+
   teleport(x: number, z: number, yaw: number, places: Places, sheet: number | null = null): void {
+    this.stand();
+    this.carrier = null;
     const at = places.findFree(x, z, sheet, this.radius);
     this.sheet = at.sheet;
     this.ground = places.floor(at.sheet, at.x, at.z);
@@ -225,6 +292,14 @@ export class Player {
    */
   update(dt: number, intent: MoveIntent, heading: number, locked: boolean, places: Places): void {
     if (this.ride) return this.cycle(dt, this.ride, intent, heading, locked, places);
+    const { carrier } = this;
+    /** The yaw of the frame walked in: all below is of that frame until the end. */
+    const frame = carrier?.yaw ?? 0;
+    if (this.seated) return this.sync();
+    if (carrier) {
+      heading -= frame;
+      this.yaw = this.facing;
+    }
     const [fx, fz] = forwardFromYaw(heading);
     const [rx, rz] = rightFromYaw(heading);
     let dx = fx * intent.y + rx * intent.x;
@@ -239,17 +314,19 @@ export class Player {
     this.vx = damp(this.vx, dx * top, rate, dt);
     this.vz = damp(this.vz, dz * top, rate, dt);
 
-    const moved = this.go(this.vx * dt, this.vz * dt, places);
+    const moved = carrier ? carrier.walk(this.vx * dt, this.vz * dt) : this.go(this.vx * dt, this.vz * dt, places);
     this.speed = dt > 0 ? moved / dt : 0;
 
     // the feet stay on the floor, up and down stairs; the small jump between two places is taken as a quick step
     const most = (this.speed + 2) * dt;
-    this.ground += clamp(places.floor(this.sheet, this.position.x, this.position.z) - this.ground, -most, most);
+    this.ground += clamp((carrier?.floor ?? places.floor(this.sheet, this.position.x, this.position.z)) - this.ground, -most, most);
 
     if (intent.jump && this.hop === 0) this.vy = HOP_SPEED;
     if (this.vy !== 0 || this.hop > 0) {
       this.vy -= GRAVITY * dt;
       this.hop += this.vy * dt;
+      // a hop in a car stops short of its ceiling
+      if (carrier && this.hop > carrier.headroom - HEIGHT) [this.hop, this.vy] = [carrier.headroom - HEIGHT, Math.min(this.vy, 0)];
       if (this.hop <= 0) {
         this.hop = 0;
         this.vy = 0;
@@ -277,6 +354,10 @@ export class Player {
     this.stray = damp(this.stray, stray, 10, dt);
 
     this.animate(dt);
+    if (carrier) {
+      this.facing = this.yaw;
+      this.yaw += frame;
+    }
     this.sync();
   }
 
@@ -293,6 +374,31 @@ export class Player {
     this.aside = angleDelta(heading, this.yaw);
     this.pedal();
     this.sync();
+  }
+
+  /** Sits the character on a seat of the train, hands in the lap. */
+  private pose(): void {
+    const { body, head, arm_l, arm_r, leg_l, leg_r } = this.parts;
+    this.rig.rotation.set(0, 0, 0);
+    this.rig.position.set(0, SEAT - HIP, 0);
+    for (const [leg, side] of [
+      [leg_l, 1],
+      [leg_r, -1],
+    ] as const) {
+      leg.rotation.set(-Math.PI / 2 + 0.04, 0, side * 0.03, 'YXZ');
+    }
+    this.folds.leg_l(Math.PI / 2 - 0.04);
+    this.folds.leg_r(Math.PI / 2 - 0.04);
+    for (const [arm, side] of [
+      [arm_l, 1],
+      [arm_r, -1],
+    ] as const) {
+      arm.rotation.x = -0.35;
+      arm.rotation.z = -side * 0.08;
+    }
+    this.folds.arm_l(-0.85);
+    this.folds.arm_r(-0.85);
+    body.rotation.y = head.rotation.y = head.rotation.x = 0;
   }
 
   /** Sits the character on the bike, hands on the bar and feet on the pedals. */
@@ -337,6 +443,12 @@ export class Player {
    * has made of `indoor` and `room`, so it comes after those each frame.
    */
   shopLight(dt: number, inside: boolean): void {
+    // aboard a train it is the car's own light, by day and by night
+    if (this.carrier) {
+      this.indoor.value = 1;
+      this.room.value.copy(CAR_LIGHT);
+      return;
+    }
     this.shop = damp(this.shop, inside ? 1 : 0, 6, dt);
     this.indoor.value = Math.max(this.indoor.value, this.shop);
     this.room.value.lerp(SHOP_LIGHT, this.shop);
@@ -404,6 +516,13 @@ export class Player {
   }
 
   private sync(): void {
+    const { carrier } = this;
+    if (carrier) {
+      const { x, z } = carrier.where();
+      this.ground = carrier.floor;
+      this.position.set(x, this.ground + this.hop, z);
+      this.yaw = this.facing + carrier.yaw;
+    }
     this.indoor.value = clamp((-this.ground - 0.4) / 1.6, 0, 1);
     this.object.position.copy(this.position);
     this.object.rotation.y = this.yaw + Math.PI;

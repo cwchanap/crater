@@ -1,5 +1,5 @@
-"""Assert that public/world/ honours the contracts in docs/design.md, docs/station.md and docs/stores.md. Exits non-zero
-on any failure."""
+"""Assert that public/world/ honours the contracts in docs/design.md, docs/station.md, docs/stores.md and
+docs/railway.md. Exits non-zero on any failure."""
 import functools
 import graphlib
 import json
@@ -16,6 +16,7 @@ from PIL import Image
 from shapely.ops import substring
 
 import bikes
+import check_railway
 import check_station
 import maps
 import relief
@@ -26,14 +27,15 @@ from area import BOUNDS, CHUNK, OUT, ROOT, TILE, WORK
 from common import PLAIN, lines as line_parts, write_json
 from crosswalks import StopLines
 from districts import DISTRICTS, OPEN_LINES, STATION_BOARDS, WALKABLE, district_of
-from districts.shinjuku import CONCOURSE, JR_GATES, PASSAGE
+from districts.shinjuku import CONCOURSE, JR_GATES, JR_OPEN_STAIRS, PASSAGE
 from monuments_shinjuku import PAVEMENT, halls
 from grid import PLAYER_RADIUS, WalkGrid
 from kerbs import KEEP, Area, inside
 from meshes import Mesh
 from places import BLOCKED
+from railway_flights import Flight
 from scatter import lit_crossings, painted_crossings, split_crossings
-from streets import GRID, STREET_NAME, crosswalks, deck_area, park_area, rail_lines, road_area, vehicle_roads
+from streets import GRID, RAIL_TOP, STREET_NAME, crosswalks, deck_area, park_area, rail_lines, road_area, vehicle_roads
 from roadgraph import CARS
 
 GROUND_LAYERS = ["sidewalk", "road", "path", "gravel", "park", "water", "concourse"]
@@ -391,12 +393,14 @@ def check_concourse() -> None:
     deck = deck_area(rail_lines())
     solids = read_collision()[1]
     rows = [shapely.LineString([a, b]) for _, _, a, b, _ in JR_GATES]
-    ways = shapely.union_all([halls(), PASSAGE, road_area(vehicle_roads()).buffer(PAVEMENT)]).buffer(0.5)
+    stairs = [Flight("", foot, way, width).footprint for _, foot, way, width in JR_OPEN_STAIRS]
+    ways = shapely.union_all([halls(), PASSAGE, road_area(vehicle_roads()).buffer(PAVEMENT), *stairs]).buffer(0.5)
     bare = deck.intersection(shapely.box(*CONCOURSE)).difference(shapely.union(ways, shapely.union_all(solids))).area
     check(bare < 30.0, f"{bare:.0f} m2 under the station deck are neither solid nor a passage or street")
     boards = json.loads((OUT / "world.json").read_text())["boards"]
     hung = shapely.union_all([shapely.LineString([b[:2], b[2:4]]).buffer(0.1) for b in boards])
-    check(all(2.6 < b[4] < 4.0 for b in boards) and all(hung.covers(row) for row in rows),
+    # (check_railway looks at what hangs over the platforms, higher up)
+    check(all(2.6 < b[4] < 4.0 for b in boards if b[4] < RAIL_TOP) and all(hung.covers(row) for row in rows),
           f"{len(boards)} boards for the camera to duck under, one over every gate row")
     grid = WalkGrid([*solids, *(row.buffer(0.5) for row in rows)])
     for (_, name, _, _, into), row in zip(JR_GATES, rows):
@@ -1128,9 +1132,13 @@ def check_bikes() -> None:
     check(not away, f"every station can be walked to {away[:5]}")
 
 
+def check_line() -> None:
+    check_railway.check_railway(check, inspect("train.glb"), read_collision()[1])
+
+
 def main() -> None:
     for part in (check_tiles, check_relief, check_models, check_images, check_concourse, check_world, check_traffic,
-                 check_pavements, check_stores, check_bikes):
+                 check_pavements, check_stores, check_bikes, check_line):
         print(part.__name__)
         part()
     files = [p for p in sorted(OUT.rglob("*")) if p.is_file() and not p.name.startswith(".")]

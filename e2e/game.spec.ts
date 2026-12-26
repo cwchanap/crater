@@ -39,6 +39,9 @@ interface Stats {
   textures: number;
   geometries: number;
   people: [x: number, z: number][];
+  /** Cars of trains drawn in full and as stand-ins, and those riding in them. */
+  trainsDrawn: [number, number];
+  riders: number;
 }
 
 /** Every test also fails if its page logs or throws an error. */
@@ -102,6 +105,27 @@ async function enter(page: Page): Promise<void> {
   await page.locator('#start').click();
   await page.evaluate(() => window.__crater.stop());
 }
+
+/** Fails if any two of the HUD's parts that are on screen overlap, or one of `shown` is not there. */
+async function checkApart(page: Page, shown: string[], maybe: string[] = []): Promise<void> {
+  const boxes = await Promise.all(
+    [...shown, ...maybe].map(async (id) => {
+      const box = (await page.locator(id).isVisible()) ? await page.locator(id).boundingBox() : null;
+      if (!box && shown.includes(id)) throw new Error(`${id} is not shown`);
+      return box && { id, ...box };
+    }),
+  );
+  const there = boxes.filter((box) => box !== null);
+  for (const [i, a] of there.entries()) {
+    for (const b of there.slice(i + 1)) {
+      const apart = a.x + a.width <= b.x || b.x + b.width <= a.x || a.y + a.height <= b.y || b.y + b.height <= a.y;
+      expect(apart, `${a.id} and ${b.id} overlap at ${JSON.stringify(page.viewportSize())}`).toBe(true);
+    }
+  }
+}
+
+/** The parts of the HUD that a finger always has. */
+const TOUCH_HUD = ['#plate', '#minimap-button', '#tools', '#btn-run', '#btn-jump'];
 
 /** A long, straight wall with open ground in front of it, near the first landmark. */
 function findWall(): { mx: number; mz: number; nx: number; nz: number; tx: number; tz: number } {
@@ -864,6 +888,70 @@ base('starts without a tile that fails to load, and asks for it again', async ({
   expect(errors).toEqual([]);
 });
 
+test('boards a train, rides it to the end of the line, and pays on the way out', async ({ page }) => {
+  test.skip(!FIXTURE, "knows its way round the fixture's line only");
+  await enter(page);
+  /** Holds `keys` until the player has got where `there` says. */
+  const walk = async (keys: string[], there: (s: Stats) => boolean, most = 100): Promise<Stats> => {
+    for (const key of keys) await page.keyboard.down(key);
+    let now = await stats(page);
+    for (let i = 0; i < most && !there(now); i++) {
+      await step(page, 0.1);
+      now = await stats(page);
+    }
+    for (const key of [...keys].reverse()) await page.keyboard.up(key);
+    expect(there(now)).toBe(true);
+    await step(page, 0.1);
+    return stats(page);
+  };
+
+  // on the platform at the first station, four seconds after a train has come in, facing its door
+  await page.evaluate(() => window.__crater.ride(0, 0, 4));
+  expect(await stats(page)).toMatchObject({ place: 'north', purse: 5000 });
+  await expect(page.locator('#area-number')).toHaveText('17');
+  await expect(page.locator('#street-ja')).toHaveText('1番線');
+
+  await walk(['KeyW'], (s) => s.place === 'train');
+  await expect(page.locator('#next-ja')).toHaveText('ただいま 試験上');
+  await expect(page.locator('#side-en')).toHaveText('Doors open on the left');
+  await page.evaluate(() => window.__crater.renderOnce());
+  const inside = await stats(page);
+  expect(inside.trainsDrawn[0]).toBeGreaterThan(0);
+  expect(inside.riders).toBeGreaterThan(0);
+  expect(inside.camera[1]).toBeGreaterThan(inside.player.y);
+  expect(inside.camera[1]).toBeLessThan(inside.player.y + 2.3);
+
+  // in a window as low as a phone held sideways, too, nothing is over anything
+  await page.setViewportSize({ width: 480, height: 320 });
+  await checkApart(page, ['#plate', '#minimap-button', '#tools'], ['#purse', '#use']);
+  await page.setViewportSize({ width: 640, height: 360 });
+
+  // the doors shut, the train goes, and comes to the next station
+  const calls = ['次は 試験下', 'まもなく 試験下', 'ただいま 試験下'];
+  for (const call of calls) {
+    for (let i = 0; i < 80 && (await page.locator('#next-ja').textContent()) !== call; i++) {
+      await step(page, 1);
+      const now = await stats(page);
+      expect(now.place).toBe('train');
+      // the floor of the car is under the player all the way, and the camera under its ceiling
+      expect(now.player.y).toBeCloseTo(inside.player.y, 1);
+      expect(now.camera[1]).toBeLessThan(now.player.y + 2.3);
+    }
+    await expect(page.locator('#next-ja')).toHaveText(call);
+  }
+  // which is the last: whoever is still aboard is walked off
+  for (let i = 0; i < 40 && (await stats(page)).place === 'train'; i++) await step(page, 1);
+  expect((await stats(page)).place).toBe('south_inner');
+  await expect(page.locator('#toast')).toContainText('End of the line');
+  await expect(page.locator('#ride')).toBeHidden();
+
+  // along to the head of the flight, down it and out through the gate; the view still looks the way it got on
+  await walk(['KeyW'], (s) => s.player.x < 62.7);
+  const out = await walk(['ShiftLeft', 'KeyD'], (s) => s.place === 'street' && s.player.z < 652, 300);
+  expect(out.purse).toBe(4845);
+  await expect(page.locator('#toast')).toContainText('Paid ¥155, Test Upper to Test Lower');
+});
+
 test.describe('on a touch screen', () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
 
@@ -874,22 +962,8 @@ test.describe('on a touch screen', () => {
     await page.evaluate(() => window.__crater.stop());
     await page.evaluate(() => window.__crater.setPose(-6.4, -15.2, 0));
     await step(page, 0.5);
-    const checkApart = async (): Promise<void> => {
-      const boxes = await Promise.all(
-        ['#use', '#purse', '#plate', '#minimap-button', '#tools', '#btn-run', '#btn-jump'].map(async (id) => {
-          const box = await page.locator(id).boundingBox();
-          if (!box) throw new Error(`${id} is not shown`);
-          return { id, ...box };
-        }),
-      );
-      for (const [i, a] of boxes.entries()) {
-        for (const b of boxes.slice(i + 1)) {
-          const apart = a.x + a.width <= b.x || b.x + b.width <= a.x || a.y + a.height <= b.y || b.y + b.height <= a.y;
-          expect(apart, `${a.id} and ${b.id} overlap`).toBe(true);
-        }
-      }
-    };
-    await checkApart();
+    const apart = (): Promise<void> => checkApart(page, ['#use', '#purse', ...TOUCH_HUD]);
+    await apart();
     await page.locator('#use').tap();
     await expect(page.locator('#shop')).toBeVisible();
     await page.locator('.take').first().tap();
@@ -897,7 +971,7 @@ test.describe('on a touch screen', () => {
     await expect(page.locator('#shop')).toBeHidden();
     await step(page, 0.1);
     await expect(page.locator('#purse-basket')).toBeVisible();
-    await checkApart();
+    await apart();
 
     // nor do they meet on a small phone, upright or held sideways, on either side of the narrow layout's limit
     for (const [width, height] of [
@@ -907,15 +981,56 @@ test.describe('on a touch screen', () => {
       [560, 320],
     ]) {
       await page.setViewportSize({ width, height });
-      await checkApart();
+      await apart();
     }
     // where the screen stands at the right edge and leaves the shelf in view
     await page.setViewportSize({ width: 568, height: 320 });
-    await checkApart();
+    await apart();
     await page.locator('#use').tap();
     const sheet = await page.locator('#shop').boundingBox();
     expect(sheet?.width).toBe(430);
     expect(sheet && sheet.x + sheet.width).toBe(560);
+  });
+
+  test('tells the station and the ride on the line with nothing over anything', async ({ page }) => {
+    await page.goto('./');
+    await page.locator('#start').tap();
+    await page.evaluate(() => window.__crater.stop());
+    const sizes = [
+      [390, 844],
+      [320, 640],
+      [360, 560],
+      [480, 320],
+      [568, 320],
+    ];
+    // the longest of the line's notices, which may be up at any of this
+    await page.locator('#toast').evaluate((toast) => {
+      toast.textContent = 'End of the line: stepping off onto the platform';
+      toast.style.transition = 'none';
+    });
+    const everywhere = async (): Promise<void> => {
+      for (const [width, height] of sizes) {
+        await page.setViewportSize({ width, height });
+        await step(page, 0.1);
+        await page.locator('#toast').evaluate((toast) => toast.classList.add('shown'));
+        await checkApart(page, [...TOUCH_HUD, '#toast'], ['#purse', '#use']);
+        const plate = await page.locator('#plate').boundingBox();
+        expect(plate && plate.x >= 0 && plate.x + plate.width <= width && plate.y + plate.height <= height).toBe(true);
+      }
+    };
+
+    // on the platform
+    await page.evaluate(() => window.__crater.ride(0, 0, 4));
+    await expect(page.locator('#street')).toBeVisible();
+    await everywhere();
+
+    // aboard, standing at the first station and then on the way
+    await page.evaluate(() => window.__crater.ride(0, 0, 4, true));
+    await expect(page.locator('#ride')).toBeVisible();
+    await everywhere();
+    await step(page, 25);
+    await expect(page.locator('#next-ja')).not.toContainText('ただいま');
+    await everywhere();
   });
 
   test('walks with the left thumb and looks with the right', async ({ page }) => {

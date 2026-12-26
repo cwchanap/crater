@@ -7,6 +7,7 @@ import numpy as np
 import shapely
 from shapely.ops import substring
 
+import railway_track
 from area import BOUNDS
 from common import bounds_box, lines, near, overture, polygons, primary_name
 from districts import NO_LAWN, NO_RAIL, PATH_WIDTHS
@@ -14,6 +15,8 @@ from districts.shinjuku import CONCOURSE
 from scramble import painted
 
 DECK_TOP, DECK_UNDER = 6.0, 4.8
+# the top of the rails, which lie on the deck
+RAIL_TOP = DECK_TOP + 0.16
 # The flat city has no footbridge or deck to dive under: a shorter "tunnel" (m) of a railway or main road stays open.
 SHORT_RAIL_TUNNEL, SHORT_ROAD_TUNNEL = 30.0, 60.0
 
@@ -129,8 +132,11 @@ def road_area(roads: list[Road]):
 
 
 def rail_lines() -> list:
+    """The surface railways; the Yamanote Line's tracks as its trains run on them (railway_track.py)."""
     left_out = shapely.union_all([shapely.box(*box) for box in NO_RAIL])
-    rails = [line for _, line in segments("rail", ("standard_gauge", "narrow_gauge", "light_rail"))]
+    rails = [line for row, line in segments("rail", ("standard_gauge", "narrow_gauge", "light_rail"))
+             if not railway_track.is_ours(row)]
+    rails += [shapely.LineString(line) for line in railway_track.tracks().values()]
     return [line for line in rails if not line.intersection(bounds_box()).within(left_out)]
 
 
@@ -475,7 +481,7 @@ def columns(deck, road, buildings, keep_clear) -> list:
 def tracks(rails: list, deck) -> list:
     """Track centrelines on top of the deck, as [x, z] point lists."""
     on_deck = [part for line in rails for part in lines(line.intersection(deck.buffer(-1.0)))]
-    return [np.round(p.simplify(0.3).coords, 2).tolist() for p in on_deck if p.length > 4]
+    return [np.round(p.simplify(0.05).coords, 2).tolist() for p in on_deck if p.length > 4]
 
 
 def street_names(roads: list[Road]) -> list:

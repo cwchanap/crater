@@ -125,6 +125,16 @@
   font-weight: 700;
 }
 
+/* phones held sideways: down beside the round buttons, clear of the plate and the map above */
+@media (max-height: 520px) and (orientation: landscape) {
+  body.touch #toast {
+    left: var(--edge);
+    bottom: calc(max(14px, env(safe-area-inset-bottom)) + 18px);
+    max-width: calc(100vw - 180px);
+    transform: none;
+  }
+}
+
 /* narrow screens and fingers: the right edge is for the map and the tools, so the purse goes under the plate */
 body.touch #purse {
   top: calc(max(12px, env(safe-area-inset-top)) + 108px);

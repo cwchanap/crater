@@ -201,6 +201,93 @@ export interface StationData {
   areas: StationArea[];
 }
 
+/** The Yamanote Line, see docs/railway.md. */
+export interface RailStop {
+  /** Index into stations. */
+  station: number;
+  /** The platform's number, as on its signs. */
+  platform: string;
+  /** Index into the railway's sheets: the floor of the platform. */
+  sheet: number;
+  /** m along the track to where the middle of a train stops. */
+  s: number;
+  /** The side of the train that opens: -1 left, 1 right. */
+  doors: -1 | 1;
+}
+
+export interface RailTrack {
+  id: 'inner' | 'outer';
+  /** Where its trains go: "for Shibuya & Shinagawa". */
+  name: string;
+  nameJa: string;
+  /** x, z, ... the way the trains go, across the whole map. */
+  points: number[];
+  stops: RailStop[];
+}
+
+/** One car of the train, in its frame: origin on the rails' top in its middle, +z the way it goes, +x to its left. */
+export interface TrainSpec {
+  cars: number;
+  length: number;
+  width: number;
+  height: number;
+  /** The floor over the rails. */
+  floor: number;
+  /** z of the middle of each doorway, the same on both sides. */
+  doors: number[];
+  doorWidth: number;
+  /** How far ahead of its middle a leading car's driver's partition is: nobody goes past there. */
+  cab: number;
+  /** Solid inside: x, z, x, z, ... */
+  walls: number[][];
+  /** x, z and the way one sitting there faces. */
+  seats: [number, number, number][];
+}
+
+export interface RailSign {
+  kind: 'name' | 'departures' | 'platform' | 'gate' | 'way';
+  station: number;
+  platform?: string;
+  ja?: string;
+  en?: string;
+  x: number;
+  y: number;
+  z: number;
+  nx: number;
+  nz: number;
+  w: number;
+  h: number;
+  arrow?: 'left' | 'right' | 'up';
+}
+
+export interface Gate {
+  station: number;
+  ja: string;
+  en: string;
+  /** x, z of both ends. */
+  line: [number, number, number, number];
+  /** x, z of the way out. */
+  out: [number, number];
+}
+
+export interface RailwayData {
+  line: { code: string; name: string; nameJa: string; color: string };
+  /** From north to south. */
+  stations: { id: string; code: string; name: string; nameJa: string }[];
+  /** Yen from one station to another. */
+  fares: number[][];
+  /** y of the rails' top. */
+  rail: number;
+  train: TrainSpec;
+  tracks: RailTrack[];
+  sheets: SheetData[];
+  walks: StationData['walks'];
+  /** Where a flight takes the street's place: x, z, x, z, ... */
+  feet: number[][];
+  gates: Gate[];
+  signs: RailSign[];
+}
+
 export interface World {
   data: WorldData;
   station: StationData;
@@ -213,6 +300,8 @@ export interface World {
   props: Object3D;
   store: Object3D;
   character: Object3D;
+  railway: RailwayData;
+  train: Object3D;
   glow: Texture;
   minimap: ImageBitmap;
 }
@@ -336,7 +425,7 @@ export async function loadWorld(
     await Promise.allSettled(first.values());
   });
 
-  const [data, skyline, station, stationModel, collision, props, store, character, glowImage, minimap] = await Promise.all([
+  const [data, skyline, station, stationModel, collision, props, store, character, railway, train, glowImage, minimap] = await Promise.all([
     dataLoaded,
     get('skyline.glb', model),
     get('station.json', json<StationData>),
@@ -345,6 +434,8 @@ export async function loadWorld(
     get('props.glb', model),
     get('store.glb', model),
     get('character.glb', model),
+    get('railway.json', json<RailwayData>),
+    get('train.glb', model),
     get('glow.png', image),
     get('minimap.png', image),
     firstLoaded,
@@ -372,6 +463,8 @@ export async function loadWorld(
     props,
     store,
     character,
+    railway,
+    train,
     glow,
     minimap,
   };
