@@ -38,6 +38,8 @@ export interface Surroundings {
   reach: number;
   pivot: number;
   shoulder: number;
+  /** The eye's height over the floor, for first person: standing unless said otherwise. */
+  eye?: number;
 }
 
 export class CameraRig {
@@ -51,6 +53,7 @@ export class CameraRig {
   /** Distance after pulling in for obstructions. */
   private reach = 5.5;
   private lift = 0;
+  private eye = EYE_HEIGHT;
   /** 0 in the open to 1 beside a wall, eased; null takes the next value as it is. */
   private beside: number | null = null;
   /** The place's limits, eased from one place to the next; null likewise. */
@@ -69,6 +72,7 @@ export class CameraRig {
   snap(): void {
     this.reach = this.distance;
     this.lift = 0;
+    this.eye = EYE_HEIGHT;
     this.beside = null;
     this.tuning = null;
   }
@@ -97,8 +101,10 @@ export class CameraRig {
     this.lift = damp(this.lift, hop * 0.55, 14, dt);
     const [fx, fz] = forwardFromYaw(this.yaw);
 
+    this.eye = damp(this.eye, around.eye ?? EYE_HEIGHT, 8, dt);
+
     if (this.firstPerson) {
-      this.camera.position.set(player.x + fx * 0.08, player.y + EYE_HEIGHT, player.z + fz * 0.08);
+      this.camera.position.set(player.x + fx * 0.08, player.y + this.eye, player.z + fz * 0.08);
       this.camera.rotation.set(this.pitch, this.yaw, 0, 'YXZ');
       return;
     }

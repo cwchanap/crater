@@ -1,12 +1,14 @@
 /** DOM heads-up display, styled after Tokyo station signage: place plate, minimap, places panel. */
-import { element } from './dom';
+import { element, make } from './dom';
 import type { Places } from './places';
 import { PlacesPanel } from './placesPanel';
 import { StationPlan } from './plan';
+import type { RailPlace } from './railway';
+import { RidePlate } from './ridePlate';
 import { SERVICES, type RentedBike } from './rental';
 import type { TimeOfDay } from './sky';
 import { drawArrow, locate } from './wayfinding';
-import type { Landmark, StationData, World, WorldData } from './world';
+import type { Landmark, RailwayData, StationData, World, WorldData } from './world';
 
 const MAP_METRES = 120;
 /** Halls are small beside streets, so the plan below ground is drawn closer. */
@@ -27,6 +29,8 @@ export interface Pose {
   store: number | null;
   /** The bike station they are at, and the bike they have out. */
   station: number | null;
+  /** Where on the line, if on a platform of it or aboard. */
+  rail: RailPlace | null;
   bike: Pick<RentedBike, 'service' | 'x' | 'z' | 'ridden'> | null;
 }
 
@@ -43,6 +47,7 @@ export class Hud {
   private readonly hint = element('hint');
   private nextPlateAt = 0;
   private readonly plan: StationPlan;
+  private readonly line: RidePlate;
 
   constructor(
     private readonly data: WorldData,
@@ -50,7 +55,12 @@ export class Hud {
     travel: (landmark: Landmark) => void,
     station: StationData,
     private readonly halls: Pick<Places, 'areaAt'>,
+    railway: RailwayData,
   ) {
+    this.line = new RidePlate(railway);
+    // on a small screen the purse stands under the plate, however tall that is with what it carries
+    const plate = element('plate');
+    new ResizeObserver(() => element('hud').style.setProperty('--plate', `${plate.offsetHeight}px`)).observe(plate);
     this.panel = new PlacesPanel(data, map, travel);
     this.plan = new StationPlan(station.sheets);
   }
@@ -204,16 +214,20 @@ export class Hud {
     if (node.textContent !== text) node.textContent = text;
   }
 
-  private setPlate(nameJa: string, name: string, code: string, number: string): void {
+  private setPlate(nameJa: string, name: string, code: string, number: string, lead = ''): void {
     this.setText('area-ja', nameJa);
-    this.setText('area-en', name);
+    const en = element('area-en');
+    // a narrow screen leaves the lead out (style.css)
+    if (en.textContent !== lead + name) en.replaceChildren(...(lead ? [make('span', { className: 'far' }, lead)] : []), name);
     this.setText('area-code', code);
     this.setText('area-number', number);
     // style.css shrinks a long name to fit the plate
     element('plate').style.setProperty('--chars', String(nameJa.length));
   }
 
-  private updatePlate({ x, z, below, store, station }: Pose): void {
+  private updatePlate({ x, z, below, store, station, rail }: Pose): void {
+    const head = this.line.show(rail);
+    if (head) return this.setPlate(head.nameJa, head.name, head.code, head.number, head.lead);
     const { district, area, number } = locate(this.data, x, z);
     if (below !== null) {
       const hall = this.halls.areaAt(x, z);

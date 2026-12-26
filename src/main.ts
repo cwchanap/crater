@@ -1,7 +1,8 @@
 import { ACESFilmicToneMapping, Group, PCFShadowMap, Scene, Vector3, WebGLRenderer } from 'three';
 import { Bikes } from './bikes';
 import { createWordAtlas } from './boards';
-import { CameraRig } from './camera';
+import { CameraRig, type Surroundings } from './camera';
+import { CarCamera } from './carCamera';
 import { CollisionWorld } from './collision';
 import { Crowd } from './crowd';
 import { element } from './dom';
@@ -15,6 +16,9 @@ import { Player, PLAYER_RADIUS } from './player';
 import { Post } from './post';
 import { createBeacons, Props } from './props';
 import { AdaptiveResolution } from './quality';
+import { Passengers } from './passengers';
+import { RailSigns } from './railSigns';
+import { Railway, withRailway } from './railway';
 import { Rental } from './rental';
 import { Ride } from './ride';
 import { City } from './scene';
@@ -29,6 +33,8 @@ import { Stores } from './stores';
 import { nextTask } from './task';
 import { TILE_RANGE, tileAt, tileGrid, Tiles, tilesWithin } from './tiles';
 import { Traffic } from './traffic';
+import { Trains } from './trains';
+import { HEADWAY } from './timetable';
 import { arrivalPitch, FastTravel, travelBoard } from './travel';
 import { Underground } from './underground';
 import { Vehicles } from './vehicles';
@@ -58,6 +64,11 @@ interface CraterDebug {
   /** Stop adapting the resolution and draw at this pixel ratio, or the screen's own if that is lower. */
   holdResolution(ratio: number): void;
   stats(): Record<string, unknown>;
+  /**
+   * Sets the line's clock to `seconds` after a train of track `line` arrives at its stop `stop`, and puts the player on
+   * that platform by one of its doors, or `aboard` it there.
+   */
+  ride(line: number, stop: number, seconds: number, aboard?: boolean): void;
   stop(): void;
   start(): void;
 }
@@ -146,7 +157,8 @@ async function boot(): Promise<CraterDebug> {
   const grid = tileGrid(data);
   const city = new City(world.skyline, data, uniforms, words);
   const rooms = new StoreRooms(data.stores);
-  const places = new Places(collision, world.station, city.ceiling, rooms, data.boards);
+  const line = withRailway(world.station, world.railway, data.bounds);
+  const places = new Places(collision, line.station, city.ceiling, rooms, data.boards, line.raised);
   const stores = new Stores(world.store, rooms, grid);
   const underground = new Underground(world, places, uniforms, words, { people: phone ? 70 : 170, anisotropy });
   const sky = new Sky(scene, uniforms, phone ? 1024 : 2048);
@@ -165,7 +177,22 @@ async function boot(): Promise<CraterDebug> {
   const notices = new Notices(() => onAction('use'));
   const rental = new Rental(data.bikes, shop, (words) => notices.tell(words));
   const bikes = new Bikes(world.props, rental, uniforms);
+  const carCamera = new CarCamera(world.train, world.railway.train.length);
+  const railway = new Railway(
+    world.railway,
+    places,
+    world.station.sheets.length,
+    player,
+    { pay: (amount) => shop.spend(amount), tell: (words) => notices.tell(words) },
+    // the line has been running all day: a walk starts at any moment of it
+    Math.random() * HEADWAY * 10,
+  );
+  const tracks = railway.lines.map((l) => l.track);
+  const trains = new Trains(world.train, world.railway, railway.consist, tracks, uniforms, anisotropy);
+  const platforms = world.station.sheets.length;
+  const passengers = new Passengers(world.props, world.railway, railway.consist, tracks, places, platforms, uniforms, phone ? 30 : 70);
 
+  const railSigns = new RailSigns(world.railway, anisotropy);
   const signs = new Signs(uniforms, { density: phone ? 26 : 52, pageSize: phone ? 1024 : 2048, anisotropy });
   const signsOfTile = new Map<string, Sign[]>(grid.names.map((name) => [name, []]));
   for (const sign of data.signs) signsOfTile.get(tileAt(grid, sign.x, sign.z))?.push(sign);
@@ -192,6 +219,9 @@ async function boot(): Promise<CraterDebug> {
     signs.group,
     stores.group,
     bikes.group,
+    trains.group,
+    passengers.group,
+    railSigns.group,
     createBeacons(world.polygons, uniforms),
     underground.street,
   );
@@ -227,16 +257,21 @@ async function boot(): Promise<CraterDebug> {
     store: stores.inside,
     station: rental.station,
     bike: rental.bike,
+    rail: railway.place(),
   });
+
+  /** Is the player on the ground of the city, rather than on a floor of the station or the line, or aboard a train? */
+  const inStreet = (): boolean => player.sheet === null && !player.carrier;
 
   /** Cars are solid: moves the player out of any, sliding along walls rather than into them. */
   const clearOfCars = (): void => {
-    if (player.sheet !== null) return;
+    if (!inStreet()) return;
     const push = traffic.pushOut(player.position.x, player.position.z, player.radius);
     if (push) player.push(push.x, push.z, places);
   };
 
   const teleport = (x: number, z: number, yaw: number, sheet: number | null = null): void => {
+    railway.leave();
     player.teleport(x, z, yaw, places, sheet);
     settling = 0;
     traffic.reset(player.position);
@@ -244,6 +279,7 @@ async function boot(): Promise<CraterDebug> {
     rig.yaw = yaw;
     rig.snap();
     crowd.reset();
+    passengers.reset();
     underground.reset();
     underground.light(Infinity, player.position.x, player.position.z, player.room.value);
   };
@@ -284,7 +320,7 @@ async function boot(): Promise<CraterDebug> {
     // at once: a key pressed before the next frame would be held all the way
     gateInput();
   };
-  const hud = new Hud(data, world.minimap, travel, world.station, places);
+  const hud = new Hud(data, world.minimap, travel, world.station, places, world.railway);
 
   const setTime = (time: TimeOfDay, instant = false): void => {
     sky.set(time, instant);
@@ -341,7 +377,9 @@ async function boot(): Promise<CraterDebug> {
   const onAction = (action: Action): void => {
     if (trip.active) return;
     if (action === 'use') {
-      if (!panel.use()) useBike();
+      if (panel.use()) return;
+      if (railway.use()) sound.click();
+      else useBike();
       return;
     }
     if (action === 'bag') return panel.bag();
@@ -404,6 +442,8 @@ async function boot(): Promise<CraterDebug> {
     const [dyaw, dpitch] = input.takeLook();
     rig.look(dyaw, dpitch);
     rig.zoom(input.takeZoom());
+    // the trains go on, and the view turns with the one the player is aboard
+    rig.yaw += railway.update(dt, elapsed);
 
     const movement = input.movement();
     const jump = input.takeJump();
@@ -413,7 +453,9 @@ async function boot(): Promise<CraterDebug> {
     const follows = rig.turnsPlayer && settling === 0;
     if (ride && follows) rig.yaw += ride.steer(movement.x, dt);
     const headed = ride?.yaw ?? 0;
-    player.update(dt, { ...movement, jump }, rig.yaw, ride ? follows : rig.turnsPlayer, places);
+    const steered = railway.steer({ ...movement, jump }, rig.yaw, ride ? follows : rig.turnsPlayer);
+    player.update(dt, steered.intent, steered.heading, steered.locked, places);
+    railway.walked(steered.intent, steered.heading);
     if (ride && !follows) {
       rig.yaw += ride.yaw - headed;
       if (settling > 0) rig.yaw += angleDelta(rig.yaw, ride.yaw) * Math.min(1, dt * 6);
@@ -421,7 +463,7 @@ async function boot(): Promise<CraterDebug> {
     underground.light(dt, player.position.x, player.position.z, player.room.value);
     // the traffic runs on over the station, but the crowd up there stands still: no car should wait for it
     if (outdoors.visible) for (const w of crowd.walkers.list) if (w.walk) traffic.person(w.x, w.z);
-    if (player.sheet === null) traffic.person(player.position.x, player.position.z);
+    if (inStreet()) traffic.person(player.position.x, player.position.z);
     traffic.update(dt, elapsed, player.position);
     clearOfCars();
     if (player.speed > 0.5) {
@@ -432,12 +474,12 @@ async function boot(): Promise<CraterDebug> {
         rig.yaw += angleDelta(rig.yaw, player.yaw) * Math.min(1, dt * 0.7);
       }
     }
-    rig.update(dt, player.position, player.hop, places.surroundings(player.sheet, player.position, player.ground));
+    rig.update(dt, player.position, player.hop, inView());
     player.object.visible = !rig.hidesPlayer;
-    stores.update(dt, player.position, player.sheet === null, rig.camera.position);
+    stores.update(dt, player.position, inStreet(), rig.camera.position);
     player.shopLight(dt, stores.inside !== null);
     const { x, z } = player.position;
-    const outside = player.sheet === null && stores.inside === null;
+    const outside = inStreet() && stores.inside === null;
     rental.update(outside ? { x, z, yaw: player.yaw, speed: player.speed } : null);
     if (!outside && player.ride) {
       // no bikes in shops or down in the station: it waits outside, clear of the door, on the side it came from
@@ -449,7 +491,7 @@ async function boot(): Promise<CraterDebug> {
     // what they have to say would come and go unseen in the dark of a trip
     if (!trip.active) {
       panel.update(stores.inside, stores.spot, rental.offer?.act === 'rent');
-      notices.offer(panel.open ? null : (panel.prompt ?? rental.prompt));
+      notices.offer(panel.open ? null : (panel.prompt ?? railway.prompt ?? rental.prompt));
     }
     sky.update(dt, player.position.x, player.position.z);
     props.update(player.position.x, player.position.z);
@@ -459,13 +501,37 @@ async function boot(): Promise<CraterDebug> {
     const halfFov = Math.atan(Math.tan((camera.fov * Math.PI) / 360) * camera.aspect);
     const view = { x: camera.position.x, z: camera.position.z, fx, fz, cosHalf: Math.cos(halfFov + 0.25) };
     const wasShown = outdoors.visible;
+    /** The floor of the street or of the station, where their crowds draw the player's shadow: not up on the line. */
+    const raised = player.carrier !== null || (player.sheet !== null && places.sheets[player.sheet].raised);
     if (underground.show(scene, sky, outdoors, player.sheet, player.ground, camera.position)) {
       // whoever was left standing when the city went out of sight may be far behind by now
-      if (!wasShown) crowd.reset();
-      crowd.update(dt, view, player.position, rig.firstPerson, player.sheet === null ? player.ground : null);
+      if (!wasShown) {
+        crowd.reset();
+        passengers.reset();
+      }
+      crowd.update(dt, view, player.position, rig.firstPerson, inStreet() ? player.ground : null);
       vehicles.update(view, camera.position, player.position, rig.firstPerson);
+      const running = railway.trains();
+      trains.update(running, view, camera.position);
+      railSigns.update(railway.lines, railway.clock);
+      const onPlatform = player.carrier === null && raised ? player.ground : null;
+      passengers.update(dt, running, view, camera.position, player.position, rig.firstPerson, railway.aboard, onPlatform);
     }
-    underground.update(dt, view, player.position, rig.firstPerson, player.sheet === null ? null : player.ground);
+    underground.update(dt, view, player.position, rig.firstPerson, player.sheet === null || raised ? null : player.ground);
+  };
+
+  /** What the camera has to deal with where the player is. */
+  const inView = (): Surroundings => {
+    const { aboard } = railway;
+    if (aboard) {
+      const { track, timetable } = railway.lines[aboard.line];
+      const run = timetable.run(aboard.run, railway.clock);
+      if (run) {
+        return carCamera.surroundings(railway.consist, track, run.s, world.railway.rail, aboard, run.doors, player.seated);
+      }
+    }
+    const seen = places.surroundings(player.sheet, player.position, player.ground);
+    return player.sheet !== null && places.sheets[player.sheet].raised ? railway.platformView(seen) : seen;
   };
 
   const render = (): void => {
@@ -605,7 +671,11 @@ async function boot(): Promise<CraterDebug> {
         camera: new Vector3().copy(rig.camera.position).toArray(),
         firstPerson: rig.firstPerson,
         locked: rig.locked,
-        place: player.sheet === null ? 'street' : world.station.sheets[player.sheet].id,
+        place: player.carrier ? 'train' : player.sheet === null ? 'street' : places.sheets[player.sheet].id,
+        rail: railway.stats(),
+        trainsDrawn: trains.drawn,
+        riders: passengers.drawn,
+        waiting: passengers.waiting,
         cars: traffic.cars.length,
         carsDrawn: vehicles.drawn,
         carsMoving: traffic.cars.filter((car) => car.speed > 1).length,
@@ -620,6 +690,19 @@ async function boot(): Promise<CraterDebug> {
         bike: rental.bike && { ...rental.bike },
         people: crowd.walkers.list.filter((w) => w.walk).map((w) => [w.x, w.z]),
       };
+    },
+    ride(line, stop, seconds, aboard = false) {
+      enter();
+      title.hidden = true;
+      trip.cancel();
+      const at = railway.seek(line, stop, seconds, elapsed);
+      teleport(at.x, at.z, at.yaw, at.sheet);
+      if (aboard && railway.enter(line, stop)) {
+        rig.yaw = at.yaw;
+        rig.snap();
+      }
+      simulate(0);
+      hud.refresh(pose());
     },
     stop() {
       cancelAnimationFrame(frame);

@@ -1,0 +1,92 @@
+/**
+ * What the name plate says on the Yamanote Line: at a gate and on a platform the station with its number on the line,
+ * and aboard the line, its stations with how far the train has come, the next one and the side its doors open on.
+ */
+import { element, make } from './dom';
+import { buildLine, fillLine } from './line';
+import { say } from './notices';
+import type { RailPlace } from './railway';
+import type { RailwayData } from './world';
+
+/** The words for a train that is coming to a station, near it and at it. */
+const CALL = {
+  next: ['次は', 'Next: '],
+  arriving: ['まもなく', 'Arriving at '],
+  now: ['ただいま', 'Now at '],
+} as const;
+
+/** A station's code, JY17, as its sign has it: the letters over the number. */
+const badge = (code: string): [letters: string, number: string] => [code.replace(/\d+$/, ''), code.slice(code.search(/\d+$/))];
+
+export class RidePlate {
+  private readonly ride = element('ride');
+  private readonly next = element('next');
+  private readonly line = element('ride-line');
+  private stops: HTMLElement[] = [];
+  /** Which line's stops are up, and the platform line that is. */
+  private shown: number | null = null;
+  private platform = '';
+
+  constructor(private readonly data: RailwayData) {}
+
+  /**
+   * Puts the plate to the line's use, and returns what its head says; null off the line, where it is the walk's. `lead`
+   * goes before the name, where there is room for it.
+   */
+  show(place: RailPlace | null): { nameJa: string; name: string; code: string; number: string; lead?: string } | null {
+    const aboard = place?.at === 'aboard';
+    this.ride.hidden = this.next.hidden = !aboard;
+    if (!place) return null;
+    const station = this.data.stations[place.station];
+    const [code, number] = badge(station.code);
+    if (place.at === 'gate') {
+      this.street(place.ja, place.en);
+      return { nameJa: station.nameJa, name: station.name, code, number };
+    }
+    const track = this.data.tracks[place.line];
+    // the far end of the way is left out on a narrow screen
+    const [near, ...far] = track.name.split(' & ');
+    if (place.at === 'platform') {
+      this.street(`${place.platform}番線`, `Platform ${place.platform} · ${near}`, far);
+      return { nameJa: station.nameJa, name: station.name, code, number };
+    }
+    element('street').hidden = true;
+    this.platform = '';
+    this.aboard(
+      place,
+      track.stops.map((stop) => stop.station),
+    );
+    const lead = `${this.data.line.name} · `;
+    return { nameJa: this.data.line.nameJa, name: near, lead, code: this.data.line.code, number: '山' };
+  }
+
+  private street(ja: string, en: string, far: string[] = []): void {
+    element('street').hidden = false;
+    const key = [ja, en, ...far].join('|');
+    // the walk may have written the line since: it is known by what stands there
+    if (key === this.platform && element('street-ja').textContent === ja) return;
+    this.platform = key;
+    element('street-ja').textContent = ja;
+    element('street-en').replaceChildren(en, ...far.map((rest) => make('span', { className: 'far' }, ` & ${rest}`)));
+  }
+
+  private aboard(place: Extract<RailPlace, { at: 'aboard' }>, stations: number[]): void {
+    if (this.shown !== place.line) {
+      this.shown = place.line;
+      const stops = stations.map((i) => this.data.stations[i]).map((s) => ({ ...s, code: badge(s.code)[1] }));
+      this.stops = buildLine(this.line, stops, 'div');
+    }
+    fillLine(this.line, place.done);
+    this.stops.forEach((stop, i) => {
+      if (stations[i] === place.station) stop.setAttribute('aria-current', 'true');
+      else stop.removeAttribute('aria-current');
+    });
+    const { name, nameJa } = this.data.stations[place.station];
+    const [ja, en] = CALL[place.state];
+    say(element('next-ja'), `${ja} ${nameJa}`);
+    say(element('next-en'), `${en}${name}`);
+    const left = place.side < 0;
+    say(element('side-ja'), left ? '← お出口は左側' : 'お出口は右側 →');
+    say(element('side-en'), `Doors open on the ${left ? 'left' : 'right'}`);
+  }
+}

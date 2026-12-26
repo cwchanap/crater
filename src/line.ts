@@ -18,7 +18,7 @@ export function fillLine(line: HTMLElement, done: number): void {
 /** Puts a stop for each district on a line, fills it all the way and returns the stops. */
 export function buildLine<K extends 'div' | 'button'>(
   line: HTMLElement,
-  districts: readonly District[],
+  districts: readonly Pick<District, 'code' | 'name' | 'nameJa'>[],
   tag: K,
 ): HTMLElementTagNameMap[K][] {
   const stops = districts.map(({ code, name, nameJa }) => {
