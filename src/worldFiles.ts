@@ -12,6 +12,8 @@ export const START_FILES = {
   'props.glb': 4,
   'store.glb': 2,
   'character.glb': 1,
+  'railway.json': 1,
+  'train.glb': 2,
   'glow.png': 8,
   'minimap.png': 12,
 } as const;
