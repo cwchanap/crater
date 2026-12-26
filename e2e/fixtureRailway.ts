@@ -132,6 +132,14 @@ const gates: Gate[] = PLATFORMS.map((p, i) => {
   return { station: STATION[i], ja: '試験改札', en: 'Test Gate', line: [f0, z, f1, z], out: [0, -1] };
 });
 
+/** Where the trains of each platform go. */
+const BOUND: Record<string, [ja: string, en: string]> = {
+  1: ['下方面', 'for Lower & Beyond'],
+  2: ['上方面', 'for Upper & Beyond'],
+  3: ['下方面', 'for Lower & Beyond'],
+  4: ['上方面', 'for Upper & Beyond'],
+};
+
 const signs: RailSign[] = PLATFORMS.flatMap((p, i) => {
   const station = STATION[i];
   const x = (p.x0 + p.x1) / 2;
@@ -148,9 +156,44 @@ const signs: RailSign[] = PLATFORMS.flatMap((p, i) => {
       w: 1.8,
       h: 0.6,
     })),
-    { ...board, kind: 'platform' as const, y: TOP + 2.8, z: p.s + 12, w: 0.9, h: 0.45 },
+    ...p.numbers.map((platform, k) => ({
+      ...board,
+      kind: 'platform' as const,
+      platform,
+      ja: `${platform}番線 試験線 ${BOUND[platform][0]}`,
+      en: `${platform}  ${BOUND[platform][1]}`,
+      x: x + (k - (p.numbers.length - 1) / 2) * 1.9,
+      y: TOP + 2.8,
+      z: p.s + 12,
+      w: 1.8,
+      h: 0.45,
+    })),
+    ...p.numbers.map((platform, k) => ({
+      ...board,
+      kind: 'way' as const,
+      platform,
+      ja: BOUND[platform][0],
+      en: BOUND[platform][1],
+      y: 2.6 + k * 0.45,
+      z: foot(p) - 0.1,
+      w: 2,
+      h: 0.4,
+      arrow: 'up' as const,
+    })),
     { ...board, kind: 'gate' as const, ja: '試験改札', en: 'Test Gate', y: 3.4, z: foot(p) + 1.5, w: 2, h: 0.45 },
-    { ...board, kind: 'way' as const, ja: '出口', en: 'Exit', y: TOP + 2.6, z: head(p) + 0.5, nz: 1, w: 1.6, h: 0.4, arrow: 'up' as const },
+    {
+      ...board,
+      kind: 'way' as const,
+      ja: '出口',
+      en: 'Exit',
+      y: TOP + 2.6,
+      z: head(p) + 0.5,
+      platform: undefined,
+      nz: 1,
+      w: 1.6,
+      h: 0.4,
+      arrow: 'up' as const,
+    },
   ];
 });
 

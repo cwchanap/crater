@@ -44,14 +44,16 @@ code of its own: it is the files of `dist/`, world included, as static assets.
 Cloudflare builds every push to GitHub (Workers Builds). `main` goes live; any other branch gets a public preview address,
 which Cloudflare writes on its pull request. The build fetches the world and the sounds from Drive
 (`scripts/fetch-assets.mjs`) with the build secret `GDRIVE_CREDENTIALS_DATA`: the JSON key of a Google service account that
-the Drive folder is shared with as a viewer. Without it the build stops, and the live game stays as it is. The deploy command
-there has to be `bun run deploy`, which checks that no file is missing.
+the Drive folder is shared with as a viewer. Without it the build stops, and the live game stays as it is. The build command
+there is `bun run build`, which the previews need, and the deploy command `bun run deploy`. That one also works alone on a
+clean checkout: it fetches, builds, checks that no file is missing and uploads. After the build command it builds a second
+time, with the files already there.
 
 To deploy from a computer:
 
     bunx wrangler login  # once per computer
     dvc pull public.dvc src/sfx.dvc
-    bun run deploy       # typecheck, build, upload what changed
+    bun run deploy       # typecheck, build, check, upload what changed
 
 Why the world is not in R2, and when it would have to move there, is in [docs/design.md](docs/design.md#hosting).
 

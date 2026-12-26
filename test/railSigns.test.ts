@@ -22,7 +22,7 @@ const written = (): string[] => canvases.all.flatMap((context) => context.of('fi
 
 describe('how long until a train', () => {
   it('is said as a board says it', () => {
-    expect(until(0)).toEqual(['停車中', 'Boarding']);
+    expect(until(0)).toEqual(['停車中', 'Stopped']);
     expect(until(ARRIVING)).toEqual(['まもなく', 'Arriving']);
     expect(until(ARRIVING + 1)).toEqual(['1分', '1 min']);
     expect(until(121)).toEqual(['3分', '3 min']);
@@ -43,12 +43,36 @@ describe('the stations either side', () => {
 describe('the signs of the line', () => {
   it('are lettered with the names, numbers and ways of their stations', () => {
     new RailSigns(railway, 1);
-    for (const words of ['試験上', 'Test Lower', 'JY', '18', '番線', '出口', 'Exit', '試験改札', 'Test Gate']) {
+    for (const words of ['試験上', 'Test Lower', 'JY', '18', '3', '出口', 'Exit', '試験改札', 'Test Gate']) {
       expect(written()).toContain(words);
     }
   });
 
-  it('can be read from either side', () => {
+  it('say arrivals only on the numbers and ways of the platforms where the trains end', () => {
+    new RailSigns(railway, 1);
+    const standing = written();
+    for (const { name, nameJa, stops } of railway.tracks) {
+      const [first, last] = stops;
+      expect(standing).toContain(`試験線 ${nameJa}`);
+      // one on the number of the platform it starts from, one on the way up to it, and none for the last
+      expect(standing.filter((words) => words === name)).toHaveLength(2);
+      expect([first.platform, last.platform].every((platform) => standing.includes(platform))).toBe(true);
+    }
+    expect(standing.filter((words) => words === '試験線 降車専用')).toHaveLength(2);
+    expect(standing.filter((words) => words === '降車専用')).toHaveLength(2);
+    expect(standing.filter((words) => words === 'Arrivals only')).toHaveLength(4);
+  });
+
+  it('show a way only to whoever it faces, and plain black behind', () => {
+    const way = railway.signs.find((s) => s.kind === 'way' && !s.platform)!;
+    const [mesh] = new RailSigns({ ...railway, signs: [way] }, 1).group.children as Mesh[];
+    const color = mesh.geometry.getAttribute('color');
+    expect(color.getX(0)).toBeGreaterThan(0.9);
+    // the four corners of its back
+    expect([4, 5, 6, 7].map((i) => color.getX(i))).toEqual([0, 0, 0, 0]);
+  });
+
+  it('hang so that either side can be seen', () => {
     const signs = new RailSigns(railway, 1);
     for (const mesh of signs.group.children as Mesh[]) {
       const position = mesh.geometry.getAttribute('position');
