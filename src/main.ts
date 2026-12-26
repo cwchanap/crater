@@ -527,7 +527,8 @@ async function boot(): Promise<CraterDebug> {
       const { track, timetable } = railway.lines[aboard.line];
       const run = timetable.run(aboard.run, railway.clock);
       if (run) {
-        return carCamera.surroundings(railway.consist, track, run.s, world.railway.rail, aboard, run.doors, player.seated);
+        const { consist, doorway } = railway;
+        return carCamera.surroundings(consist, track, run.s, world.railway.rail, aboard, player.seated, doorway);
       }
     }
     const seen = places.surroundings(player.sheet, player.position, player.ground);

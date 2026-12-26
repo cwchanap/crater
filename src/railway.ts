@@ -2,7 +2,7 @@
  * The Yamanote Line in the running game (docs/railway.md), as underground.ts is the station's wiring: the trains by the
  * clock, getting on and off, the seats, the end of the line, the gates, and what the plate and the camera need to know.
  */
-import { Aboard, LEFT, PASSABLE } from './aboard';
+import { Aboard, LEFT, PAST_DOOR, PASSABLE } from './aboard';
 import type { Surroundings } from './camera';
 import type { Bounds, Point } from './collision';
 import { carYaw, Consist, fromCar, toCar, Track, type CarPose } from './consist';
@@ -32,6 +32,12 @@ export const ARRIVING = 25;
 const NEAR_GATE = 4;
 /** s by which the outer loop's trains follow the inner's. */
 const APART = 60;
+/**
+ * s for which the view takes to follow the player through a door, and how far beside it (m) the lines that keep the
+ * camera's width clear may pass meanwhile.
+ */
+const LINGER = 1.2;
+const BESIDE_DOOR = 0.4;
 /** m from an open door from which the view starts to come in, and how far it trails aboard. */
 const DOORSTEP = 2.2;
 const CAR_REACH = 2.6;
@@ -156,6 +162,8 @@ export class Railway {
   readonly ticket: Ticket;
   /** s on the line's clock. */
   clock = 0;
+  /** 1 as the player comes through a door, on or off, down to 0 as the view follows them. */
+  doorway = 0;
   /** Whether the player is being walked off at the end of the line. */
   private walkingOff = false;
   /** Where the player was at the last look, for the gates. */
@@ -211,6 +219,7 @@ export class Railway {
   /** Takes the trains to where they are now, and the player along. Returns how far the player's view has to turn. */
   update(dt: number, elapsed: number): number {
     this.clock = elapsed + this.phase;
+    this.doorway = Math.max(0, this.doorway - dt / LINGER);
     this.last = { x: this.player.position.x, z: this.player.position.z };
     const { aboard } = this;
     if (!aboard) return 0;
@@ -246,6 +255,7 @@ export class Railway {
     this.player.stand();
     this.player.alight(sheet);
     this.aboard = null;
+    this.doorway = 1;
     this.walkingOff = false;
   }
 
@@ -341,6 +351,7 @@ export class Railway {
     aboard.follow(0, run.s, this.stopOf(line, run).doors, run.doors);
     this.aboard = aboard;
     this.walkingOff = false;
+    this.doorway = 1;
     this.player.board(aboard);
   }
 
@@ -370,6 +381,7 @@ export class Railway {
     this.rise();
     this.aboard = null;
     this.walkingOff = false;
+    this.doorway = 0;
     this.last = null;
     this.ticket.drop();
   }
@@ -426,6 +438,8 @@ export class Railway {
       raycast: (...ray) => Math.min(around.raycast(...ray), this.raycast(...ray)),
       reach: CAR_REACH + Math.max(0, around.reach - CAR_REACH) * near * near,
       shoulder: around.shoulder * near,
+      // while it still looks in after someone, it is among the straps and poles of the car
+      tight: this.doorway > 0,
     };
   }
 
@@ -445,13 +459,16 @@ export class Railway {
     return nearest;
   }
 
-  /** Fraction of the segment a->b that no train is in the way of. */
+  /**
+   * Fraction of the segment a->b that no train is in the way of. Whoever has just stepped out of one is still looked at
+   * from inside, through the doorway.
+   */
   raycast(ax: number, ay: number, az: number, bx: number, by: number, bz: number): number {
     const { consist } = this;
     const { rail } = this.data;
     const { width, height, length } = consist.spec;
     let free = 1;
-    for (const { line, run } of this.trains()) {
+    for (const { line, run, side } of this.trains()) {
       const { track } = this.lines[line];
       const [mx, mz] = track.at(run.s);
       if (Math.hypot(mx - ax, mz - az) > consist.half + Math.hypot(bx - ax, bz - az) + 10) continue;
@@ -475,7 +492,19 @@ export class Railway {
           enter = Math.max(enter, Math.min(a, b));
           leave = Math.min(leave, Math.max(a, b));
         }
-        if (enter < leave) free = enter;
+        if (enter >= leave) continue;
+        // come in by the side of the platform at a doorway? A little beside it will do: this is not a thing that is seen
+        const [x, z] = [x0 + (x1 - x0) * enter, z0 + (z1 - z0) * enter];
+        const half = consist.spec.doorWidth / 2 + BESIDE_DOOR;
+        const through =
+          this.doorway > 0 &&
+          run.doors > 0 &&
+          Math.abs(x - (side * width) / 2) < 0.01 &&
+          consist.doors.some((door) => door.car === car && Math.abs(door.z - z) < half);
+        // on in as far as the view still lags, but not out through the far side
+        const depth = Math.min(PAST_DOOR * this.doorway, width - 0.5);
+        const stop = through ? (side * (width / 2 - depth) - x0) / (x1 - x0) : enter;
+        free = Math.min(free, stop);
       }
     }
     return free;

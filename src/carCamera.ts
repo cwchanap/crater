@@ -1,27 +1,33 @@
 /**
- * What the camera has to deal with inside a train: the drawn car itself, ray for ray, and the box of its inside, which it
- * leaves only by an open doorway, as far as the leaves have slid.
+ * What the camera has to deal with inside a train: the drawn car itself, ray for ray, and the aisle it keeps to, so that
+ * it trails between the seats and their ends instead of catching on them. Only coming in after someone is it outside.
  */
-import { BufferGeometry, Object3D } from 'three';
-import { CEILING, type Aboard } from './aboard';
+import { BufferGeometry, Object3D, Vector3 } from 'three';
+import { CEILING, PAST_DOOR, type Aboard } from './aboard';
 import type { Surroundings } from './camera';
-import { toCar, type Consist, type Track } from './consist';
-import { clamp } from './math';
-import { EYE, EYE_SEATED } from './player';
+import { fromCar, toCar, type Consist, type Track } from './consist';
+import { smooth } from './math';
+import { EYE_SEATED } from './player';
 import { trianglesOf } from './trains';
 
 /** m: the slices along a car that its triangles are filed under. */
 const SLICE = 0.5;
-/** m from the walls, the floor and the ceiling that the camera keeps to. */
-const OFF_SIDE = 0.28;
+/** m from the middle of a car that the camera keeps within, and the point it looks at, short of the seats' ends. */
+const AISLE = 0.8;
+const MIDDLE = 0.5;
+/** m from the middle of a car from where someone at an open door is on their way out, and the camera with them. */
+const IN_DOORWAY = 1.15;
+/** m short of the end of a car. */
+const BEFORE_END = 0.4;
+/** m below the ceiling. */
 const OFF_CEILING = 0.18;
-/** m past a side that the camera may be, behind someone in an open doorway. */
-const BEHIND = 3;
 /** m: how far it may trail, the height above the floor it looks at, standing and seated, and to the side. */
 const REACH = 2.6;
 const PIVOT = 1.45;
 const PIVOT_SEATED = 1.15;
-const SHOULDER = 0.2;
+/** A little under the street's, to pass below the straps. */
+const EYE_ABOARD = 1.52;
+const SHOULDER = 0.1;
 
 /** The triangles of one car model, filed along it. */
 export class CarSolids {
@@ -99,41 +105,45 @@ export class CarCamera {
     this.cab = new CarSolids(node('cab'));
   }
 
-  /** The camera's limits around someone aboard a train whose middle is `s` along the track, seated or not. */
-  surroundings(consist: Consist, track: Track, s: number, rail: number, aboard: Aboard, doors: number, seated: boolean): Surroundings {
+  /**
+   * The camera's limits around someone aboard a train whose middle is `s` along the track, seated or not. `entering` is 1
+   * as they come through a door, down to 0 once the view has had time to follow them in.
+   */
+  surroundings(consist: Consist, track: Track, s: number, rail: number, aboard: Aboard, seated: boolean, entering: number): Surroundings {
     const floor = aboard.floor;
-    const { doorWidth } = consist.spec;
-    const open = aboard.open;
+    const top = floor + CEILING - OFF_CEILING;
     const pose = (car: number) => track.car(s + consist.middle(car));
-    const limit = consist.side - OFF_SIDE;
-    /**
-     * As far as the box lets a line go: from inside it, out through the sides only by a doorway as wide as it is open,
-     * and never through the floor or ceiling.
-     */
-    const box = (ax: number, ay: number, az: number, bx: number, by: number, bz: number): number => {
-      const car = aboard.car;
-      const here = pose(car);
-      const [x0, z0] = toCar(here, consist.middle(car), ax, az);
-      const [x1, z1] = toCar(here, consist.middle(car), bx, bz);
-      // someone in a doorway or beyond it is looked at from wherever nothing drawn is in the way
-      if (Math.abs(x0) > limit + 0.02) return 1;
-      let free = 1;
-      if (Math.abs(x1) > limit) {
-        const side = Math.sign(x1);
-        const t = Math.max(0, (side * limit - x0) / (x1 - x0));
-        const z = z0 + (z1 - z0) * t;
-        const half = (doorWidth / 2) * doors - 0.12;
-        const through = side === open && consist.doors.some((door) => door.car === car && Math.abs(door.z - z) < half);
-        // out through an open door only for someone who is by it, and less the further in they are: no jump either way
-        const out = through ? limit + BEHIND * clamp((x0 * side - 0.15) / 0.8, 0, 1) : limit;
-        if (Math.abs(x1) > out) free = Math.max(0, (side * out - x0) / (x1 - x0));
+    /** How far the player is toward the open door, and how much of the way out. */
+    const out = aboard.open * aboard.at.x;
+    const leaving = smooth(IN_DOORWAY, consist.side, out);
+    /** How far past its limit it may be to the side of x: with someone on their way in or out by the door there. */
+    const past = (x: number): number => (Math.sign(x) === aboard.open ? Math.max(PAST_DOOR * entering, leaving * (out - MIDDLE)) : 0);
+    const confine = (point: Vector3): void => {
+      const middle = consist.middle(aboard.car);
+      const here = pose(aboard.car);
+      const [x, z] = toCar(here, middle, point.x, point.z);
+      const limit = MIDDLE + past(x);
+      if (Math.abs(x) > limit) [point.x, point.z] = fromCar(here, middle, Math.sign(x) * limit, z);
+    };
+    /** Fraction of the way from a to b that is within the aisle and under the ceiling. */
+    const inside = (ax: number, ay: number, az: number, bx: number, by: number, bz: number): number => {
+      const middle = consist.middle(aboard.car);
+      const here = pose(aboard.car);
+      const [x0] = toCar(here, middle, ax, az);
+      const [x1] = toCar(here, middle, bx, bz);
+      const limit = AISLE + past(x1);
+      let free = by > top && by > ay ? Math.max(0, (top - ay) / (by - ay)) : 1;
+      if (Math.abs(x1) > limit && x1 !== x0) free = Math.min(free, Math.max(0, (Math.sign(x1) * limit - x0) / (x1 - x0)));
+      // from a seat it stays this side of the car's ends: whoever sits does not walk through them
+      if (seated) {
+        const [from, to] = [ax, bx].map((x, i) => -toCar(here, middle, x, i ? bz : az)[1] - middle);
+        const end = this.length / 2 - BEFORE_END;
+        if (Math.abs(to) > end && to !== from) free = Math.min(free, Math.max(0, (Math.sign(to) * end - from) / (to - from)));
       }
-      if (by > floor + CEILING - OFF_CEILING && by > ay)
-        free = Math.min(free, Math.max(0, (floor + CEILING - OFF_CEILING - ay) / (by - ay)));
       return free;
     };
     const raycast = (ax: number, ay: number, az: number, bx: number, by: number, bz: number): number => {
-      let free = box(ax, ay, az, bx, by, bz);
+      let free = inside(ax, ay, az, bx, by, bz);
       // every car the line passes is tried as it is drawn: straight, on its own bogies
       const at = aboard.car;
       for (let car = Math.max(0, at - 1); car <= Math.min(consist.cars - 1, at + 1); car++) {
@@ -153,15 +163,17 @@ export class CarCamera {
     };
     return {
       raycast,
+      confine,
       wallDistance: (_x, _z, reach) => reach,
       floor: () => floor,
-      ceiling: () => floor + CEILING - OFF_CEILING,
+      ceiling: () => top,
       under: () => Infinity,
-      cap: floor + CEILING - OFF_CEILING,
+      cap: top,
       reach: REACH,
       pivot: seated ? PIVOT_SEATED : PIVOT,
       shoulder: SHOULDER,
-      eye: seated ? EYE_SEATED : EYE,
+      eye: seated ? EYE_SEATED : EYE_ABOARD,
+      tight: true,
     };
   }
 }
