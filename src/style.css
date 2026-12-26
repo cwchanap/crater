@@ -505,7 +505,8 @@ body.touch #plate:has(#ride:not([hidden])) ~ #purse {
 /* phones held sideways and windows as low: no height to spare, so the ride is told in less of it */
 @media (max-height: 520px) and (orientation: landscape) {
   #plate:has(#ride:not([hidden])) {
-    --width: min(330px, 100vw - 110px);
+    /* short of the middle, where the player is */
+    --width: min(330px, 50vw - 40px);
   }
 
   body.touch #plate:has(#ride:not([hidden])) {
@@ -538,6 +539,13 @@ body.touch #plate:has(#ride:not([hidden])) ~ #purse {
 /* lower still, the map is right under the plate: the numbers will do, as the next station is named below them */
 @media (max-height: 360px) and (orientation: landscape) {
   #ride .stop span {
+    display: none;
+  }
+}
+
+/* and in the smallest windows the next station alone is told, with the map close below */
+@media (max-height: 360px) and (max-width: 520px) and (orientation: landscape) {
+  body:not(.touch) #ride {
     display: none;
   }
 }
