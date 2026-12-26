@@ -780,13 +780,15 @@ test('rents an apartment at its door, sleeps up there, comes down again, and fin
   await settled(page);
   expect(await stats(page)).toMatchObject({ time: 'day', apartment: home.id });
 
-  // from anywhere in the city Places leads straight up
-  await page.evaluate(([x, z, yaw]) => window.__crater.setPose(x, z, yaw), [x, z, yaw]);
-  expect(await stats(page)).toMatchObject({ apartment: null, player: { y: 0 } });
+  // from anywhere in the city Places leads straight up, out of a train too
+  await page.evaluate(() => window.__crater.ride(0, 0, 4, true));
+  expect(await stats(page)).toMatchObject({ apartment: null, place: 'train' });
   await page.keyboard.press('KeyM');
   await page.locator('#place-list .home.rented button').click();
   await settled(page);
-  expect((await stats(page)).apartment).toBe(home.id);
+  const again = await stats(page);
+  expect(again).toMatchObject({ apartment: home.id, place: 'street', rail: { aboard: null } });
+  expect(again.player.y).toBeCloseTo(home.y);
 
   // back out by the front door, behind where one comes in
   await walk('KeyS', (s) => s.homeOffer === 'leave');
