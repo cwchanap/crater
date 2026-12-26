@@ -23,7 +23,7 @@ import scramble
 import stores
 import tiling
 from area import BOUNDS, CHUNK, OUT, ROOT, TILE, WORK
-from common import PLAIN, lines as line_parts
+from common import PLAIN, lines as line_parts, write_json
 from crosswalks import StopLines
 from districts import DISTRICTS, OPEN_LINES, STATION_BOARDS, WALKABLE, district_of
 from grid import WalkGrid
@@ -1014,7 +1014,7 @@ def check_stores() -> None:
                 px, pz = (round(float(v), 3) for v in frame.point(x, 0.6))
                 out.append([px, y, pz, dx, dz, 1.2])
     rays = WORK / "rays.json"
-    rays.write_text(json.dumps(open_rays + shut_rays))
+    write_json(rays, open_rays + shut_rays)
     tiles = [str(OUT / "tiles" / f"{tiling.tile_name(tile)}.glb") for tile in tiling.tiles()]
     hit = json.loads(subprocess.run(["bun", str(ROOT / "tools" / "rays.mjs"), str(rays), *tiles],
                                     check=True, capture_output=True, text=True).stdout)

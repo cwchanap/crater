@@ -84,6 +84,24 @@ describe('loading the world', () => {
     expect(world.minimap.width).toBe(64);
   });
 
+  it('loads the Shibuya guide by landmark ID even if the city uses a different display name', async () => {
+    const city = JSON.parse(new TextDecoder().decode(files.get('world.json'))) as WorldData;
+    city.landmarks.push({
+      id: 'scramble',
+      district: 'south',
+      name: 'Scramble',
+      nameJa: '渋谷駅前交差点',
+      x: -12,
+      z: 3345,
+      spawn: [24, 3406, 0.533],
+      height: 40,
+    });
+    serve(changed('world.json', JSON.stringify(city)));
+    const { world } = await load();
+    expect(world.data.landmarks.find((l) => l.id === 'scramble')).toMatchObject({ x: 5, z: 3383 });
+    expect(world.data.landmarks.find((l) => l.id === 'shinsen_station')?.nameJa).toBe('神泉駅');
+  });
+
   it('keeps the glow map as the shaders sample it: in sRGB, the north row first, unmipped', async () => {
     serve(files);
     const { glow } = (await load()).world;

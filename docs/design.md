@@ -16,7 +16,9 @@ no state library, no plugin system.
 `prepare.py` also plans the station under the streets (`tools/station.py` and the `station_*.py` beside it, to
 `station.json` and `data/work/station_mesh.json`), which `tools/build_station.py` turns into `station.glb`.
 
-`public/world/` is the only contract between the pipeline and the game. The game knows nothing about OSM or PLATEAU.
+`public/world/` holds the generated city. The pipeline and the game also read the small Shibuya guide in
+`tools/districts/shibuya.json`. This lets a label or pin correction ship with the game between city builds.
+On the published city the loader adds Shinsen Station and its sign. After a rebuild it uses the generated pair.
 `tools/build.sh` runs the whole pipeline, with its unit tests (`tools/test_*.py`) before and `tools/check_world.py` at
 the end of it.
 
@@ -25,7 +27,7 @@ the player, so the size of the map costs download space, not frame rate. To add 
 
 - `tools/area.py`: grow the bounding box and play bounds, add the PLATEAU wards it touches. Delete `data/raw`, so the
   downloads are made again for the new box.
-- `tools/districts/`: one file per district with everything particular to the place: area names, landmarks and their
+- `tools/districts/`: each district module lists area names, landmarks and their
   spawn points, building overrides (podium and tower heights, clamps, colours), nightlife boxes and alleys, how many
   signs it gets, its sign hot spots, streets with stacked signs and names that are no shop's, how busy its streets are,
   and the places `check_world.py` walks to. `tools/districts/__init__.py` joins them, and the pipeline reads the joined
@@ -57,6 +59,7 @@ canopy, with single trees along its paths and edges.
 | PLATEAU 2023 (MLIT), via Pacific Spatial Solutions' "flateau" GeoPackages | building footprints, measured height, storeys, usage | CC BY 4.0 / PLATEAU site policy |
 | OpenStreetMap, via Overture Maps 2026-12-16 | roads, rail, landmark building parts, trees, lamps, crossings, vending machines, signals, parks | ODbL |
 | Overture Places | shop names on signs | CDLA-Permissive 2.0 |
+| 2020 Census small-area boundaries (e-Stat Japan), via Geolonia | Shibuya neighborhood label positions and radii | CC BY 4.0 |
 | PLATEAU 2025 underground model (MLIT), LOD4 | the station halls and stairs (`data/raw/station.parquet`) | CC BY 4.0 / PLATEAU site policy |
 
 Overture deletes a release after 60 days, so `tools/fetch_overture.py` keeps only what the pipeline reads (the
@@ -156,7 +159,7 @@ stairwell (its parapets are in `collision.json`), and a landmark below ground ca
         "attribution": [string],
         "tiles": { "size": 500, "names": ["<i>_<j>", ...] },                  // the files under tiles/
         "districts": [{ "id","code","name","nameJa","box": [minX,minZ,maxX,maxZ] }],  // cover the bounds, north to south
-        "landmarks": [{ "id","district","name","nameJa","x","z","spawn": [x,z,yawRadians],"height" }],
+        "landmarks": [{ "id","district","name","nameJa","x","z","spawn": [x,z,yawRadians],"height","viewDistance"? }],
         "streets": [{ "name","nameEn"?, "points":[x,z,...] }],              // for the "where am I" label
         "areas": [{ "name","nameJa","x","z","r" }],                           // Kabukicho, Nishi-Shinjuku, ...
         "signs": [{ "t": text, "x","y","z","nx","nz", "w","h", "v": 0|1, "c": 0..7 }],
@@ -172,6 +175,8 @@ stairwell (its parapets are in `collision.json`), and a landmark below ground ca
                      "crossings": [walk, from, to, g, ...] } }                 // see Traffic
 
   All spawn points, walks and props must be clear of collision polygons.
+  A landmark's x and z position its map pin. Where the arrival camera looks past the pin, `viewDistance` gives
+  the distance to the subject for camera tilt. At Shibuya the pin is in the crossing and the view faces Q-FRONT.
 
 ## Traffic
 
@@ -301,7 +306,9 @@ between two places), `notices` (the prompt and what has just happened), `dom`, `
 - HUD: district code and area number, area and street name (Japanese + English), round minimap with heading (landmarks
   out of its reach show at its rim up to 1 km away), fast travel from a Places panel with a tab for each district,
   controls hint, attribution. One is in the area one is deepest inside, whichever district lists it, and the code is
-  that district's; whoever arrives at a landmark that is named like an area is in it. The title's stops are written out
+  that district's. The circles approximate neighborhoods. A landmark named like an area has its arrival point inside it.
+  The Places map shifts crowded numbers away from the player and connects them to the original pins. Distance and
+  travel still use the landmark coordinates. The title's stops are written out
   in `index.html`, as it shows before `world.json` is there.
 - Works on a laptop at 60 fps and on a phone with touch controls.
 - Served as static files from any relative path (`base: './'`, see [Hosting](#hosting)), and has to run inside a

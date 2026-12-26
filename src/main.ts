@@ -8,7 +8,7 @@ import { element } from './dom';
 import { Hud, type Pose } from './hud';
 import { Input, onPress, type Action } from './input';
 import { fillLine } from './line';
-import { angleDelta, clamp, forwardFromYaw } from './math';
+import { angleDelta, forwardFromYaw } from './math';
 import { Notices } from './notices';
 import { Places } from './places';
 import { Player, PLAYER_RADIUS } from './player';
@@ -28,7 +28,7 @@ import { Stores } from './stores';
 import { nextTask } from './task';
 import { TILE_RANGE, tileAt, tileGrid, Tiles, tilesWithin } from './tiles';
 import { Traffic } from './traffic';
-import { FastTravel, travelBoard } from './travel';
+import { arrivalPitch, FastTravel, travelBoard } from './travel';
 import { Underground } from './underground';
 import { Vehicles } from './vehicles';
 import { loadWorld, type Landmark, type Sign, type WorldData } from './world';
@@ -252,9 +252,7 @@ async function boot(): Promise<CraterDebug> {
     const room = sheet === null ? 4.5 : 3.5;
     const at = places.withRoomBehind(free, yaw, room, PLAYER_RADIUS);
     teleport(at.x, at.z, yaw, sheet);
-    // tall places are best met looking up
-    const lookUp = clamp(Math.atan2(landmark.height * 0.45, Math.hypot(landmark.x - x, landmark.z - z) + 10), -0.06, 0.6);
-    rig.pitch = sheet === null ? lookUp : -0.06;
+    rig.pitch = arrivalPitch(landmark);
   };
 
   /**

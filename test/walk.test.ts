@@ -2,13 +2,14 @@
  * Walks the built station with the game's own movement: every way out can be climbed and gone down again, every floor
  * can be reached and every landmark stands clear. Needs the world under public/world/ (tools/build.sh, or DVC).
  */
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync } from 'node:fs';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { CollisionWorld } from '../src/collision';
 import { clamp } from '../src/math';
 import { Places, type Spot } from '../src/places';
 import { PLAYER_RADIUS } from '../src/player';
 import type { SheetData, StationData, WorldData } from '../src/world';
+import { read, readPolygons } from './builtCity';
 
 /** m walked at a time. */
 const STRIDE = 0.4;
@@ -18,9 +19,6 @@ const DOWN = -2.5;
 const SMALL = 5;
 /** The share of a sheet's floor that may go untrodden: the odd nook. */
 const UNREACHED = 0.002;
-
-const file = (name: string): string => `public/world/${name}`;
-const read = <T>(name: string): T => JSON.parse(readFileSync(file(name), 'utf8')) as T;
 
 /** The cell of the walk that a spot is in. */
 const key = (at: Spot): string => `${at.sheet} ${Math.round(at.x / STRIDE)} ${Math.round(at.z / STRIDE)}`;
@@ -62,7 +60,7 @@ function middles({ points, triangles }: SheetData): { m2: number; x: number; y: 
   });
 }
 
-describe.runIf(existsSync(file('station.json')))('the built station, on foot', () => {
+describe.runIf(existsSync('public/world/station.json'))('the built station, on foot', () => {
   let world: WorldData;
   let station: StationData;
   let places: Places;
@@ -74,7 +72,7 @@ describe.runIf(existsSync(file('station.json')))('the built station, on foot', (
   beforeAll(() => {
     world = read<WorldData>('world.json');
     station = read<StationData>('station.json');
-    places = new Places(new CollisionWorld(read<{ polygons: number[][] }>('collision.json').polygons, world.bounds), station);
+    places = new Places(new CollisionWorld(readPolygons(), world.bounds), station);
     const { spawn, sheet } = world.landmarks.find((l) => l.id === 'free_passage')!;
     flood(places, places.findFree(spawn[0], spawn[1], sheet!, PLAYER_RADIUS), (_from, to) => {
       if (to.sheet !== null) {
