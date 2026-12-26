@@ -294,7 +294,8 @@ the `network`), `lights`, `sky` (day/night), `post` (bloom), `quality`, `input` 
 `plan`, the minimap below ground, and `placesPanel`), `wayfinding` (which area, street and district one is in), `line`
 (the line with a stop for each district, on the title, the Places panel and the travel board), `travel` (the dark
 between two places), `notices` (the prompt and what has just happened), `dom`, `task` and `math`, for the stores `stores`
-(with `storeRooms`), `shop` (with `goods`) and `shopPanel` (with `packs`), and for the bikes `bikes`, `rental` and `ride`.
+(with `storeRooms`), `shop` (with `goods`) and `shopPanel` (with `packs`), for the bikes `bikes`, `rental` and `ride`,
+and for the Yamanote Line `railway` and what it uses (see docs/railway.md).
 
 - Third-person by default, first-person toggle. The camera starts locked behind the player: looking around turns them,
   and the keys to the sides and back make them sidestep and walk backwards, as in first person. Unlocked (L), it circles
