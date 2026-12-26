@@ -1,9 +1,12 @@
-/** The Places panel: a tab for each district, with that part of the map and its landmarks to travel to. */
+/** The Places panel: a tab for each district, with that part of the map, its landmarks and its apartments to travel to. */
+import type { Apartment } from './apartments';
 import { element, make } from './dom';
+import type { Homes } from './homes';
 import type { Pose } from './hud';
 import { buildLine } from './line';
 import { yawFromDirection } from './math';
-import { distanceText, drawArrow, locate, mapView } from './wayfinding';
+import { yen } from './notices';
+import { distanceText, districtAt, drawArrow, drawHouse, locate, mapView } from './wayfinding';
 import type { Landmark, World, WorldData } from './world';
 
 interface Pixel {
@@ -12,6 +15,7 @@ interface Pixel {
 }
 
 const BADGE_RADIUS = 8.5;
+const HOUSE = '<svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path d="M10 2 1.5 9.5H4V18h4.5v-5h3v5H16V9.5h2.5Z"/></svg>';
 
 /** Keep the arrow fixed. Look for the closest free spot for each number, in list order. */
 function badges(pins: Pixel[], player: Pixel | null, width: number, height: number): Pixel[] {
@@ -55,7 +59,8 @@ export class PlacesPanel {
   constructor(
     private readonly data: WorldData,
     private readonly map: World['minimap'],
-    private readonly travel: (landmark: Landmark) => void,
+    private readonly homes: Pick<Homes, 'isRented'>,
+    private readonly go: { travel(landmark: Landmark): void; visit(home: Apartment): void },
   ) {
     const line = element('districts');
     this.tabs = buildLine(line, data.districts, 'button');
@@ -128,8 +133,18 @@ export class PlacesPanel {
       .map((place, i) => ({
         place,
         label: String(i + 1),
-        distance: distanceText(Math.hypot(place.x - this.at.x, place.z - this.at.z)),
+        distance: this.away(place),
       }));
+  }
+
+  /** How far something is from the player, as the crow flies. */
+  private away({ x, z }: { x: number; z: number }): string {
+    return distanceText(Math.hypot(x - this.at.x, z - this.at.z));
+  }
+
+  private apartments(): Apartment[] {
+    const { apartments, districts } = this.data;
+    return apartments.filter(({ x, z }) => districtAt(districts, x, z) === districts[this.chosen]);
   }
 
   private choose(index: number): void {
@@ -140,7 +155,13 @@ export class PlacesPanel {
       tab.tabIndex = i === index ? 0 : -1;
     });
     element('district-panel').setAttribute('aria-labelledby', this.tabs[index].id);
-    this.list.replaceChildren(...this.stops().map(({ place, label, distance }) => this.item(place, label, distance)));
+    this.list.replaceChildren(
+      ...this.stops().map(({ place, label, distance }) => {
+        const mark = make('b', { className: 'number', textContent: label });
+        return this.item(mark, place.nameJa, place.name, distance, () => this.go.travel(place));
+      }),
+      ...this.apartments().map((home) => this.home(home)),
+    );
     // whichever of the two scrolls on this screen
     this.list.scrollTop = 0;
     this.dialog.querySelector('.sheet')?.scrollTo(0, 0);
@@ -149,18 +170,28 @@ export class PlacesPanel {
     this.drawMap();
   }
 
-  private item(landmark: Landmark, label: string, distance: string): HTMLLIElement {
+  /** One for rent, which leads to its door, or the player's own, which leads inside. */
+  private home(home: Apartment): HTMLLIElement {
+    const rented = this.homes.isRented(home);
+    const mark = make('b', { className: 'number', innerHTML: HOUSE });
+    const about = rented ? 'Your home · go in' : `For rent · ${yen(home.rent)} a month`;
+    const item = this.item(mark, `${home.nameJa} ${home.number}`, about, this.away(home), () => this.go.visit(home));
+    item.className = rented ? 'home rented' : 'home';
+    return item;
+  }
+
+  private item(mark: HTMLElement, japanese: string, english: string, distance: string, go: () => void): HTMLLIElement {
     const button = make(
       'button',
       { type: 'button' },
-      make('b', { className: 'number', textContent: label }),
-      make('span', { className: 'ja', lang: 'ja', textContent: landmark.nameJa }),
-      make('span', { className: 'en', textContent: landmark.name }),
+      mark,
+      make('span', { className: 'ja', lang: 'ja', textContent: japanese }),
+      make('span', { className: 'en', textContent: english }),
       make('span', { className: 'distance', textContent: distance }),
     );
     button.addEventListener('click', () => {
       this.close();
-      this.travel(landmark);
+      go();
     });
     return make('li', {}, button);
   }
@@ -180,7 +211,9 @@ export class PlacesPanel {
     const { route } = this.data.districts[this.chosen];
     // The route passes through both station districts. Leave room for the player at either end.
     const here = this.chosen === this.here || (route && landmarks.some((l) => l.district === this.data.districts[this.here].id));
-    const view = mapView(here ? [...landmarks, this.at] : landmarks, route ? width - 24 : width, height, this.data.bounds);
+    const apartments = this.apartments();
+    const shown = [...landmarks, ...apartments];
+    const view = mapView(here ? [...shown, this.at] : shown, route ? width - 24 : width, height, this.data.bounds);
     const px = (x: number): number => width / 2 + (x - view.x) * view.scale;
     const pz = (z: number): number => height / 2 + (z - view.z) * view.scale;
     const { minX, maxX, minZ, maxZ } = this.data.bounds;
@@ -202,6 +235,7 @@ export class PlacesPanel {
       ctx.font = '12px system-ui, sans-serif';
       ctx.fillText(route.caption, width / 2, height > 190 ? height - 24 : height - 6);
     }
+    for (const home of apartments) drawHouse(ctx, px(home.x), pz(home.z), 8, this.homes.isRented(home));
     const pins = landmarks.map(({ x, z }) => ({ x: px(x), y: pz(z) }));
     const player = here ? { x: px(this.at.x), y: pz(this.at.z) } : null;
     const numbers = badges(pins, player, width, height);

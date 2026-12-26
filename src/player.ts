@@ -2,7 +2,7 @@
 import { Color, Group, Mesh, MeshLambertMaterial, Object3D, Vector3, type BufferGeometry } from 'three';
 import type { Point } from './collision';
 import { angleDelta, clamp, damp, forwardFromYaw, rightFromYaw, yawFromDirection } from './math';
-import type { Places } from './places';
+import type { Ground } from './places';
 import type { Ride } from './ride';
 import { patchMaterial, ROOM_GLSL, type SharedUniforms } from './shading';
 
@@ -12,7 +12,7 @@ export const RUN_SPEED = 8;
 const HOP_SPEED = 3.9;
 const GRAVITY = 13;
 /** A shop's cool white, for its customers, and that of a car of the train. */
-const SHOP_LIGHT = new Color(0.9, 0.97, 1.06);
+export const SHOP_LIGHT = new Color(0.9, 0.97, 1.06);
 const CAR_LIGHT = new Color(1, 0.98, 0.95);
 /** Knee and elbow, as heights below the hip and shoulder joints of character.glb. */
 const KNEE = -0.42;
@@ -206,7 +206,7 @@ export class Player {
   }
 
   /** Gets on a bike that faces `yaw`. */
-  mount(ride: Ride, places: Places): void {
+  mount(ride: Ride, places: Ground): void {
     this.ride = ride;
     const at = places.findFree(this.position.x, this.position.z, this.sheet, BIKE_RADIUS);
     this.position.set(at.x, this.ground, at.z);
@@ -218,7 +218,7 @@ export class Player {
   }
 
   /** Gets off, to the left of the bike if there is room. */
-  dismount(places: Places): void {
+  dismount(places: Ground): void {
     if (!this.ride) return;
     this.ride = null;
     this.speed = 0;
@@ -269,7 +269,7 @@ export class Player {
     this.animate(0);
   }
 
-  teleport(x: number, z: number, yaw: number, places: Places, sheet: number | null = null): void {
+  teleport(x: number, z: number, yaw: number, places: Ground, sheet: number | null = null): void {
     this.stand();
     this.carrier = null;
     const at = places.findFree(x, z, sheet, this.radius);
@@ -290,7 +290,7 @@ export class Player {
    * sideways and backwards; otherwise they turn to where they go. A bike follows a locked view, and is steered by
    * `intent.x` alone under a free one.
    */
-  update(dt: number, intent: MoveIntent, heading: number, locked: boolean, places: Places): void {
+  update(dt: number, intent: MoveIntent, heading: number, locked: boolean, places: Ground): void {
     if (this.ride) return this.cycle(dt, this.ride, intent, heading, locked, places);
     const { carrier } = this;
     /** The yaw of the frame walked in: all below is of that frame until the end. */
@@ -361,7 +361,7 @@ export class Player {
     this.sync();
   }
 
-  private cycle(dt: number, ride: Ride, intent: MoveIntent, heading: number, locked: boolean, places: Places): void {
+  private cycle(dt: number, ride: Ride, intent: MoveIntent, heading: number, locked: boolean, places: Ground): void {
     const metres = ride.update(dt, intent, locked ? heading : null);
     const [fx, fz] = forwardFromYaw(ride.yaw);
     const moved = this.go(fx * metres, fz * metres, places);
@@ -439,10 +439,10 @@ export class Player {
   }
 
   /**
-   * Lets a shop's light take over from the sky inside a store and give way again outside. It goes over what the station
+   * Lets a shop's light, or that of the room one is in, take over from the sky and give way again outside. It goes over what the station
    * has made of `indoor` and `room`, so it comes after those each frame.
    */
-  shopLight(dt: number, inside: boolean): void {
+  shopLight(dt: number, inside: boolean, light = SHOP_LIGHT): void {
     // aboard a train it is the car's own light, by day and by night
     if (this.carrier) {
       this.indoor.value = 1;
@@ -451,7 +451,7 @@ export class Player {
     }
     this.shop = damp(this.shop, inside ? 1 : 0, 6, dt);
     this.indoor.value = Math.max(this.indoor.value, this.shop);
-    this.room.value.lerp(SHOP_LIGHT, this.shop);
+    this.room.value.lerp(light, this.shop);
   }
 
   /** Changes when either leg reaches the end of its swing, in either direction. */
@@ -500,13 +500,13 @@ export class Player {
   }
 
   /** Moves out of the way by (dx, dz), sliding along walls. */
-  push(dx: number, dz: number, places: Places): void {
+  push(dx: number, dz: number, places: Ground): void {
     this.go(dx, dz, places);
     this.sync();
   }
 
   /** Walks by (dx, dz) as far as the walls allow, from place to place. Returns the metres covered. */
-  private go(dx: number, dz: number, places: Places): number {
+  private go(dx: number, dz: number, places: Ground): number {
     const { x, z } = this.position;
     const after = places.move({ x, z, sheet: this.sheet }, dx, dz, this.radius);
     this.sheet = after.sheet;

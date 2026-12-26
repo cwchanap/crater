@@ -12,13 +12,16 @@ const HOLD = 0.15;
 /** m past the walls someone has to be to count as out again, so that standing on the threshold does not flicker. */
 const LEAVE = 0.3;
 
+/** Where a store's own frame, or anything's with a front, stands in the city. */
+type Frame = Pick<StoreSite, 'x' | 'z' | 'yaw'>;
+
 /** World to a store's own frame: +x to the right of someone looking in, +z out to the street. */
-export function toLocal({ x, z, yaw }: StoreSite, wx: number, wz: number): [x: number, z: number] {
+export function toLocal({ x, z, yaw }: Frame, wx: number, wz: number): [x: number, z: number] {
   const [cos, sin, dx, dz] = [Math.cos(yaw), Math.sin(yaw), wx - x, wz - z];
   return [dx * cos - dz * sin, dx * sin + dz * cos];
 }
 
-export function toWorld({ x, z, yaw }: StoreSite, lx: number, lz: number): [x: number, z: number] {
+export function toWorld({ x, z, yaw }: Frame, lx: number, lz: number): [x: number, z: number] {
   const [cos, sin] = [Math.cos(yaw), Math.sin(yaw)];
   return [x + lx * cos + lz * sin, z - lx * sin + lz * cos];
 }

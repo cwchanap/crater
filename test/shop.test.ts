@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { SHELVES } from '../src/goods';
-import { count, GOODS, Shop, START_MONEY, WITHDRAWAL, type Kept } from '../src/shop';
+import { count, GOODS, Shop, START_MONEY, WITHDRAWALS, type Kept } from '../src/shop';
 
 const TEA = 173;
 const COLA = 184;
@@ -73,7 +73,7 @@ describe('shopping', () => {
     expect(count(s.basket)).toBe(5);
     expect(s.bag.size).toBe(0);
     s.withdraw();
-    expect(s.purse).toBe(START_MONEY + WITHDRAWAL);
+    expect(s.purse).toBe(START_MONEY + WITHDRAWALS[0]);
     expect(s.pay()).toBe(true);
   });
 
@@ -98,7 +98,7 @@ describe('what is remembered', () => {
     expect([...again.bag]).toEqual([['green-tea', 1]]);
     expect(again.basket.size).toBe(0);
     again.withdraw();
-    expect(shop(storage).purse).toBe(START_MONEY - TEA + WITHDRAWAL);
+    expect(shop(storage).purse).toBe(START_MONEY - TEA + WITHDRAWALS[0]);
   });
 
   it.each([

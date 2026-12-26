@@ -134,7 +134,8 @@ export class Sound {
     }
   }
 
-  update(player: Player, shopping: boolean, inConcourse = false): void {
+  /** `room` is the kind of room the player is in, up on or over the street. */
+  update(player: Player, room: 'store' | 'apartment' | null, inConcourse = false): void {
     const { speed, ride, hop, footfall } = player;
     const wasAirborne = this.airborne;
     const stepped = footfall !== this.foot;
@@ -143,9 +144,9 @@ export class Sound {
     if (!this.enabled || document.hidden) return;
 
     const station = player.sheet === null ? Number(inConcourse) : smooth(0, 3, -player.ground);
-    this.mix('street', shopping ? 0.04 : 0.21 * (1 - station));
+    this.mix('street', room ? 0.04 : 0.21 * (1 - station));
     this.mix('station', 0.19 * station);
-    this.mix('store', shopping ? 0.16 : 0);
+    this.mix('store', room === 'store' ? 0.16 : 0);
     const rolling = ride ? clamp(speed / CRUISE, 0, 1.5) : 0;
     this.mix('bike', 0.16 * Math.min(1, rolling), 0.45 + 0.55 * rolling);
 

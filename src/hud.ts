@@ -1,5 +1,7 @@
 /** DOM heads-up display, styled after Tokyo station signage: place plate, minimap, places panel. */
+import type { Apartment } from './apartments';
 import { element, make } from './dom';
+import { ordinal, type Homes } from './homes';
 import { segmentDistance } from './math';
 import type { Places } from './places';
 import { PlacesPanel } from './placesPanel';
@@ -8,7 +10,7 @@ import type { RailPlace } from './railway';
 import { RidePlate } from './ridePlate';
 import { SERVICES, type RentedBike } from './rental';
 import type { TimeOfDay } from './sky';
-import { drawArrow, locate } from './wayfinding';
+import { drawArrow, drawHouse, locate } from './wayfinding';
 import type { Landmark, RailwayData, StationData, World, WorldData } from './world';
 
 const MAP_METRES = 120;
@@ -28,6 +30,9 @@ export interface Pose {
   below: number | null;
   /** The convenience store the player is in. */
   store: number | null;
+  /** The apartment they are in, or at the street door of. */
+  home: Apartment | null;
+  indoors: boolean;
   /** The bike station they are at, and the bike they have out. */
   station: number | null;
   /** Where on the line, if on a platform of it or aboard. */
@@ -50,12 +55,14 @@ export class Hud {
     station: StationData,
     private readonly halls: Pick<Places, 'areaAt'>,
     railway: RailwayData,
+    private readonly homes: Pick<Homes, 'isRented'>,
+    visit: (home: Apartment) => void,
   ) {
     this.line = new RidePlate(railway);
     // on a small screen the purse stands under the plate, however tall that is with what it carries
     const plate = element('plate');
     new ResizeObserver(() => element('hud').style.setProperty('--plate', `${plate.offsetHeight}px`)).observe(plate);
-    this.panel = new PlacesPanel(data, map, travel);
+    this.panel = new PlacesPanel(data, map, homes, { travel, visit });
     this.plan = new StationPlan(station.sheets);
   }
 
@@ -121,7 +128,15 @@ export class Hud {
       }
     }
 
-    if (pose.below === null) this.drawBikes(ctx, pose, radius, perMetre);
+    if (pose.below === null) {
+      this.drawBikes(ctx, pose, radius, perMetre);
+      for (const home of this.data.apartments) {
+        const dx = (home.x - pose.x) * perMetre;
+        const dz = (home.z - pose.z) * perMetre;
+        if (Math.hypot(dx, dz) > radius - 8) continue;
+        drawHouse(ctx, radius + dx * cos - dz * sin, radius + dx * sin + dz * cos, 7, this.homes.isRented(home));
+      }
+    }
 
     // landmarks, held at the rim when far away
     this.data.landmarks.forEach((landmark) => {
@@ -219,7 +234,18 @@ export class Hud {
     element('plate').style.setProperty('--chars', String(nameJa.length));
   }
 
-  private updatePlate({ x, z, below, store, station, rail }: Pose): void {
+  /** What stands where the street's name would: the store, the bike station or the apartment building one is at. */
+  private site({ store, station, home, indoors }: Pose): [name: string, kind: string] | null {
+    if (store !== null) return [this.data.stores.sites[store].name, 'Convenience store'];
+    if (home && indoors) return [`${home.nameJa} ${home.number}`, `Your home, ${ordinal(home.storey)} floor`];
+    if (home) return [home.nameJa, this.homes.isRented(home) ? 'Your home' : 'Apartment for rent'];
+    if (station === null) return null;
+    const { name, service } = this.data.bikes[station];
+    return [name, SERVICES[service].en];
+  }
+
+  private updatePlate(pose: Pose): void {
+    const { x, z, below, rail } = pose;
     const head = this.line.show(rail);
     if (head) return this.setPlate(head.nameJa, head.name, head.code, head.number, head.lead);
     const { district, area, number } = locate(this.data, x, z);
@@ -244,11 +270,9 @@ export class Hud {
         }
       }
     }
-    // in a store or at a bike station, its name stands where the street's would
-    const site = store !== null ? this.data.stores.sites[store] : station !== null ? this.data.bikes[station] : undefined;
-    const kind = store !== null ? 'Convenience store' : station !== null ? SERVICES[this.data.bikes[station].service].en : '';
-    this.setText('street-ja', site?.name ?? street?.name ?? '');
-    this.setText('street-en', site ? kind : street?.nameEn && street.nameEn !== street.name ? street.nameEn : '');
+    const site = this.site(pose);
+    this.setText('street-ja', site?.[0] ?? street?.name ?? '');
+    this.setText('street-en', site ? site[1] : street?.nameEn && street.nameEn !== street.name ? street.nameEn : '');
     // a street that only repeats the name above it is left out
     element('street').hidden = !site && (!street || street.name === nameJa);
   }

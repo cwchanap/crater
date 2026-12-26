@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { APARTMENTS, type Apartment } from '../src/apartments';
 import { element } from '../src/dom';
 import { PlacesPanel } from '../src/placesPanel';
 import type { District, Landmark, WorldData } from '../src/world';
@@ -51,6 +52,7 @@ const data: WorldData = {
   traffic: { lanes: [], groups: [], signals: [], crossings: [], pedSignals: [] },
   stores: { size: [8, 8, 2.9], door: [1, 2.6], spots: [], sites: [] },
   bikes: [],
+  apartments: [],
 };
 const map = { width: 1000, height: 2500 } as ImageBitmap;
 
@@ -73,6 +75,7 @@ function press(code: string, more: KeyboardEventInit = {}): KeyboardEvent {
 
 let canvases: ReturnType<typeof fakeCanvas>;
 let travel: ReturnType<typeof vi.fn<(landmark: Landmark) => void>>;
+let visit: ReturnType<typeof vi.fn<(home: Apartment) => void>>;
 let panel: PlacesPanel;
 /** The size the map's canvas has on screen, and a change of it as the browser reports one. */
 let size: { width: number; height: number };
@@ -97,7 +100,8 @@ beforeEach(() => {
     },
   );
   travel = vi.fn();
-  panel = new PlacesPanel(data, map, travel);
+  visit = vi.fn();
+  panel = new PlacesPanel(data, map, { isRented: () => false }, { travel, visit });
 });
 
 afterEach(() => {
@@ -182,7 +186,7 @@ describe('the list of places', () => {
         { id: 'Crossing', label: 'SB', metres: 2434 },
       ],
     };
-    const walk = new PlacesPanel(guide, map, travel);
+    const walk = new PlacesPanel(guide, map, { isRented: () => false }, { travel, visit });
     walk.show(at(-200, 100));
     expect(listed()).toEqual([
       ['SJ', '門', 'Gate', '0 m'],
@@ -264,6 +268,35 @@ describe('the places panel', () => {
     expect(panel.open).toBe(false);
     expect(game).toHaveBeenCalledTimes(2);
     window.removeEventListener('keydown', game);
+  });
+});
+
+describe('the apartments', () => {
+  const [free, mine]: Apartment[] = [
+    { ...APARTMENTS[0], x: 0, z: 1800 },
+    { ...APARTMENTS[1], x: 60, z: 1700 },
+  ];
+  beforeEach(() => {
+    element('districts').replaceChildren();
+    panel = new PlacesPanel({ ...data, apartments: [free, mine] }, map, { isRented: (home) => home === mine }, { travel, visit });
+    panel.show(at(0, 1500));
+  });
+
+  it('come after the landmarks of their district, and are houses on its map', () => {
+    expect(names()).toEqual(['Crossing', 'Statue', 'For rent · ¥98,000 a month', 'Your home · go in']);
+    expect(rows().map((row) => row.parentElement!.className)).toEqual(['', '', 'home', 'home rented']);
+    expect(listed()[2].slice(1)).toEqual([`${free.nameJa} 1303`, 'For rent · ¥98,000 a month', '300 m']);
+    const fills = canvases.of(canvas()).of('fill');
+    expect(fills.some((call) => call.fillStyle === '#8fc31f') && fills.some((call) => call.fillStyle === '#d9553a')).toBe(true);
+    tabs()[0].click();
+    expect(names()).toEqual(['Gate', 'Tower']);
+  });
+
+  it('are visited, not travelled to as a landmark', () => {
+    rows()[3].click();
+    expect(panel.open).toBe(false);
+    expect(visit.mock.calls).toEqual([[mine]]);
+    expect(travel).not.toHaveBeenCalled();
   });
 });
 

@@ -12,16 +12,16 @@ it('alternates steps as the legs swing, keeping quiet in the air and on a bike',
   const sound = new Sound();
   const play = vi.spyOn(sound, 'play');
   const player = { speed: 3, footfall: 1, ride: null, hop: 0, sheet: null } as Player;
-  sound.update(player, false);
-  sound.update(player, false);
+  sound.update(player, null);
+  sound.update(player, null);
   Object.assign(player, { footfall: 2 });
-  sound.update(player, false);
+  sound.update(player, null);
   Object.assign(player, { footfall: 3, hop: 0.4 });
-  sound.update(player, false);
+  sound.update(player, null);
   Object.assign(player, { footfall: 4, hop: 0 });
-  sound.update(player, false);
+  sound.update(player, null);
   Object.assign(player, { footfall: 5, ride: {} });
-  sound.update(player, false);
+  sound.update(player, null);
   expect(play.mock.calls.map(([name]) => name)).toEqual(['step1', 'step2', 'land']);
 });
 
@@ -29,15 +29,15 @@ it('skips landings and footsteps that happened while the page was hidden', () =>
   const sound = new Sound();
   const play = vi.spyOn(sound, 'play');
   const player = { speed: 3, footfall: 0, ride: null, hop: 0.4, sheet: null } as Player;
-  sound.update(player, false);
+  sound.update(player, null);
   const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(true);
   Object.assign(player, { hop: 0, footfall: 1 });
-  sound.update(player, false);
+  sound.update(player, null);
   hidden.mockRestore();
-  sound.update(player, false);
+  sound.update(player, null);
   expect(play).not.toHaveBeenCalled();
   Object.assign(player, { footfall: 2 });
-  sound.update(player, false);
+  sound.update(player, null);
   expect(play.mock.calls.map(([name]) => name)).toEqual(['step1']);
 });
 
@@ -86,7 +86,7 @@ it('honours a saved mute before loading files and keeps the same loops across mu
   button.click();
   await vi.waitFor(() => expect(start).toHaveBeenCalledTimes(5));
   expect(localStorage.getItem('crater.sound')).toBe('on');
-  sound.update({ speed: 9, ride: {}, hop: 0, footfall: 0, sheet: null } as Player, false);
+  sound.update({ speed: 9, ride: {}, hop: 0, footfall: 0, sheet: null } as Player, null);
   sound.play('basket');
   expect(start).toHaveBeenCalledTimes(6);
   const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(true);

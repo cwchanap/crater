@@ -70,6 +70,24 @@ export function mapView(points: readonly Point[], width: number, height: number,
   return { x, z, scale };
 }
 
+/** A house on a map: an apartment for rent, or in green the player's own. */
+export function drawHouse(ctx: CanvasRenderingContext2D, x: number, y: number, size: number, rented: boolean): void {
+  ctx.beginPath();
+  ctx.moveTo(x, y - size);
+  ctx.lineTo(x + size, y - size * 0.1);
+  ctx.lineTo(x + size * 0.7, y - size * 0.1);
+  ctx.lineTo(x + size * 0.7, y + size * 0.85);
+  ctx.lineTo(x - size * 0.7, y + size * 0.85);
+  ctx.lineTo(x - size * 0.7, y - size * 0.1);
+  ctx.lineTo(x - size, y - size * 0.1);
+  ctx.closePath();
+  ctx.fillStyle = rented ? '#8fc31f' : '#d9553a';
+  ctx.strokeStyle = '#f6f4ee';
+  ctx.lineWidth = 1.5;
+  ctx.fill();
+  ctx.stroke();
+}
+
 /** The player's arrow on a map, pointing up before it is turned clockwise by `angle`. */
 export function drawArrow(ctx: CanvasRenderingContext2D, x: number, y: number, angle: number, scale: number, colour: string): void {
   ctx.save();

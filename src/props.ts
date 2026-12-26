@@ -141,7 +141,7 @@ export function propMaterial(uniforms: SharedUniforms): MeshLambertMaterial {
 }
 
 /** Glowing parts: how bright their own colour is drawn by day and by night (above 1 they bloom). */
-function glowMaterial(uniforms: SharedUniforms, day: number, night: number): MeshBasicMaterial {
+export function glowMaterial(uniforms: SharedUniforms, day: number, night: number): MeshBasicMaterial {
   const material = new MeshBasicMaterial({ vertexColors: true });
   patchMaterial(material, uniforms, {
     key: `prop-glow-${day}-${night}`,

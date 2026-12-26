@@ -5,7 +5,8 @@
 import { SHELVES, type Good } from './goods';
 
 export const START_MONEY = 5000;
-export const WITHDRAWAL = 5000;
+/** What the cash machine gives at a time: enough for the shopping, and enough for rent. */
+export const WITHDRAWALS = [5000, 50_000, 300_000] as const;
 const KEY = 'crater.shop';
 
 export const GOODS: ReadonlyMap<string, Good> = new Map(SHELVES.flatMap((shelf) => shelf.goods).map((good) => [good.id, good]));
@@ -75,8 +76,8 @@ export class Shop {
   }
 
   /** What the cash machine does. */
-  withdraw(): void {
-    this.purse += WITHDRAWAL;
+  withdraw(amount: number = WITHDRAWALS[0]): void {
+    this.purse += amount;
     this.save();
   }
 

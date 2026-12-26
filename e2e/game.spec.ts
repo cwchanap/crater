@@ -1,10 +1,13 @@
 /** Drives the production build with real key presses, mouse and touch. */
 import { existsSync } from 'node:fs';
 import { test as base, expect, type Locator, type Page } from '@playwright/test';
+import { APARTMENTS } from '../src/apartments';
 import { CollisionWorld } from '../src/collision';
+import { doorstep } from '../src/homes';
 import { yawFromDirection } from '../src/math';
 import { Places, type Spot } from '../src/places';
 import { TILE_RANGE, tileAt, tileGrid, tilesWithin } from '../src/tiles';
+import { districtAt } from '../src/wayfinding';
 import type { StationData, WorldData } from '../src/world';
 import { FIXTURE, readWorld } from './world';
 
@@ -30,6 +33,10 @@ interface Stats {
   station: number | null;
   offer: string | null;
   bike: { service: string; x: number; z: number; ridden: boolean } | null;
+  /** The apartment the player is in, the one they are in or at the door of, and what E does there. */
+  apartment: string | null;
+  entrance: string | null;
+  homeOffer: string | null;
   purse: number;
   basket: number;
   bag: number;
@@ -362,7 +369,7 @@ test('switches view and time of day and opens the places panel from the keyboard
 test('opens Places on the district the player is in, and travels from another tab by keyboard', async ({ page }) => {
   test.skip(readWorld<WorldData>('world.json').districts.length < 2, 'a city of one district shows no tabs');
   await enter(page);
-  const { districts, landmarks } = readWorld<WorldData>('world.json');
+  const { districts, landmarks, apartments = APARTMENTS } = readWorld<WorldData>('world.json');
   const start = tabOf(landmarks[0].district);
   const next = (start + 1) % districts.length;
   const tabs = page.getByRole('tab');
@@ -372,7 +379,8 @@ test('opens Places on the district the player is in, and travels from another ta
     await expect(tabs.nth(index)).toBeFocused();
     await expect(tabs.nth(index)).toHaveAttribute('aria-selected', 'true');
     await expect(page.locator('#places [aria-selected="true"]')).toHaveCount(1);
-    const names = landmarksOf(districts[index].id).map((l) => l.name);
+    const homes = apartments.filter(({ x, z }) => districtAt(districts, x, z) === districts[index]);
+    const names = [...landmarksOf(districts[index].id).map((l) => l.name), ...homes.map((home) => home.number)];
     await expect(items).toHaveCount(names.length);
     await expect(items).toContainText(names);
   };
@@ -721,6 +729,73 @@ test('rents a bike at a station, rides it, leaves it, and returns it at another 
   await use.dispatchEvent('pointerdown', { button: 0 });
   await step(page, 0.1);
   expect(await stats(page)).toMatchObject({ bike: null, purse: 4835, offer: 'rent' });
+});
+
+test('rents an apartment at its door, sleeps up there, comes down again, and finds it in Places', async ({ page }) => {
+  const { apartments = APARTMENTS } = readWorld<Partial<WorldData>>('world.json');
+  const [home] = apartments;
+  await page.addInitScript(() => localStorage.setItem('crater.shop', JSON.stringify({ purse: 700_000, bag: {} })));
+  await enter(page);
+  /** Holds a key until `there`, for 6 s of the game at most. */
+  const walk = async (key: string, there: (s: Stats) => boolean): Promise<Stats> => {
+    await page.keyboard.down(key);
+    for (let i = 0; i < 60 && !there(await stats(page)); i++) await step(page, 0.1);
+    await page.keyboard.up(key);
+    const at = await stats(page);
+    expect(there(at)).toBe(true);
+    return at;
+  };
+  const use = page.locator('#use');
+  const { x, z, yaw } = doorstep(home, 4);
+  await page.evaluate(([x, z, yaw]) => window.__crater.setPose(x, z, yaw), [x, z, yaw]);
+  await settled(page);
+  expect(await walk('KeyW', (s) => s.homeOffer !== null)).toMatchObject({ entrance: home.id, homeOffer: 'see', apartment: null });
+  await expect(use).toContainText('See the apartment for rent');
+  await expect(page.locator('#street')).toContainText('Apartment for rent');
+
+  await page.keyboard.press('KeyE');
+  await expect(page.locator('#lease')).toContainText(home.name);
+  await page.locator('#lease-go').click();
+  expect((await stats(page)).purse).toBe(700_000 - home.rent);
+  await page.locator('#lease-go').click();
+  await settled(page);
+  const up = await stats(page);
+  expect(up).toMatchObject({ apartment: home.id, time: 'night', place: 'street' });
+  expect(up.player.y).toBeCloseTo(home.y);
+  await expect(page.locator('#street')).toContainText('Your home');
+
+  // the room has walls: on to the window, and no further
+  await page.keyboard.down('KeyW');
+  await step(page, 4);
+  await page.keyboard.up('KeyW');
+  const window_ = await stats(page);
+  expect(window_.player.y).toBeCloseTo(home.y);
+  expect(Math.hypot(window_.player.x - home.x, window_.player.z - home.z)).toBeLessThan(3);
+
+  // the bed is on the left of the window in every layout
+  await walk('KeyA', (s) => s.homeOffer === 'sleep');
+  await expect(use).toContainText('Sleep until morning');
+  await page.keyboard.press('KeyE');
+  await expect(page.locator('#travel')).toContainText('Good morning');
+  await settled(page);
+  expect(await stats(page)).toMatchObject({ time: 'day', apartment: home.id });
+
+  // from anywhere in the city Places leads straight up
+  await page.evaluate(([x, z, yaw]) => window.__crater.setPose(x, z, yaw), [x, z, yaw]);
+  expect(await stats(page)).toMatchObject({ apartment: null, player: { y: 0 } });
+  await page.keyboard.press('KeyM');
+  await page.locator('#place-list .home.rented button').click();
+  await settled(page);
+  expect((await stats(page)).apartment).toBe(home.id);
+
+  // back out by the front door, behind where one comes in
+  await walk('KeyS', (s) => s.homeOffer === 'leave');
+  await expect(use).toContainText('Go down to the street');
+  await page.keyboard.press('KeyE');
+  await settled(page);
+  const down = await stats(page);
+  expect(down).toMatchObject({ apartment: null, entrance: home.id, homeOffer: 'enter', player: { y: 0 } });
+  await expect(use).toContainText('Go up to your apartment');
 });
 
 test('draws the scene and its traffic', async ({ page }) => {
