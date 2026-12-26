@@ -56,7 +56,7 @@ export class ShopPanel {
   constructor(
     private readonly shop: Shop,
     private readonly notices: Pick<Notices, 'tell'>,
-    private readonly on: { opening(): void; closed(): void },
+    private readonly on: { opening(): void; closed(): void; sound(cue: 'basket' | 'pay'): void },
   ) {
     const { dialog } = this;
     onPress(this.purse, () => this.bag());
@@ -171,10 +171,12 @@ export class ShopPanel {
       const back = make('button', { type: 'button', className: 'back' });
       take.addEventListener('click', () => {
         this.shop.take(good.id);
+        this.on.sound('basket');
         this.redraw();
       });
       back.addEventListener('click', () => {
         this.shop.putBack(good.id);
+        this.on.sound('basket');
         this.redraw();
         // the button goes with the last one: keep the keyboard on the product
         if (back.hidden) take.focus();
@@ -226,7 +228,10 @@ export class ShopPanel {
     );
     this.scroll.append(counter.list, lines, sums);
     const pay = this.button('支払う', 'Pay', () => {
-      if (this.shop.pay()) this.thanks();
+      if (this.shop.pay()) {
+        this.on.sound('pay');
+        this.thanks();
+      }
     });
     this.redraw = () => {
       counter.draw();
@@ -265,6 +270,7 @@ export class ShopPanel {
     this.redraw();
     return this.button('引き出す', `Withdraw ${yen(WITHDRAWAL)}`, () => {
       this.shop.withdraw();
+      this.on.sound('pay');
       this.redraw();
     });
   }

@@ -15,7 +15,7 @@ till. The street stays in view through the window, and the shop is lit up seen f
 
 Simplifications: one interior for every store, one member of staff and no other customers. Real names are on the sign
 outside, as on the other signs; inside, products carry everyday words, no brands. Prices include tax. Buying fills a bag;
-nothing is eaten or used yet. Money never blocks: the store's cash machine hands out more. Sounds are a separate task.
+nothing is eaten or used yet. Money never blocks: the store's cash machine hands out more. Inside, the street quiets under the fridge hum. Basket changes rustle and successful payments and withdrawals beep.
 
 ## Contract
 

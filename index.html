@@ -105,6 +105,23 @@
       <div class="sheet">
         <header>
           <h2 id="places-title"><span lang="ja">行き先</span> Places</h2>
+          <button id="sound" type="button" aria-label="Sound" aria-pressed="true">
+            <svg
+              width="18"
+              height="18"
+              viewBox="0 0 20 20"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.8"
+              stroke-linecap="round"
+              aria-hidden="true"
+            >
+              <path d="M2 7h3l5-4v14l-5-4H2Z" fill="currentColor" stroke="none" />
+              <path class="waves" d="M13 7q3 3 0 6M16 4q5 6 0 12" />
+              <path class="mute" d="m13 8 4 4m0-4-4 4" />
+            </svg>
+            Sound <span id="sound-state" aria-hidden="true">On</span>
+          </button>
           <button id="places-close" type="button" aria-label="Close">✕</button>
         </header>
         <div class="route" id="districts" role="tablist" aria-label="Parts of the city"></div>

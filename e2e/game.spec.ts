@@ -1,4 +1,5 @@
 /** Drives the production build with real key presses, mouse and touch. */
+import { existsSync } from 'node:fs';
 import { test as base, expect, type Locator, type Page } from '@playwright/test';
 import { CollisionWorld } from '../src/collision';
 import { yawFromDirection } from '../src/math';
@@ -164,6 +165,60 @@ function findStair(): Spot & { yaw: number } {
   }
   throw new Error('no straight stair in station.json');
 }
+
+test('plays sounds and mutes from Places when the sound pack is installed', async ({ page }) => {
+  // CI plays the generated world without access to the Drive remote.
+  if (!existsSync('src/sfx')) {
+    await enter(page);
+    await page.keyboard.press('KeyM');
+    await expect(page.locator('#places')).toBeVisible();
+    await expect(page.locator('#sound')).toBeHidden();
+    return;
+  }
+  // Observe the real Web Audio nodes so a broken URL or undecodable file fails this test.
+  await page.addInitScript(() => {
+    const start = AudioBufferSourceNode.prototype.start;
+    const counts = { loop: 0, shot: 0 };
+    AudioBufferSourceNode.prototype.start = function (...args) {
+      start.apply(this, args);
+      const kind = this.loop ? 'loop' : 'shot';
+      document.documentElement.dataset[kind] = String(++counts[kind]);
+      const context = this.context;
+      context.onstatechange = () => (document.documentElement.dataset.audio = context.state);
+      document.documentElement.dataset.audio = context.state;
+    };
+  });
+  await enter(page);
+  const html = page.locator('html');
+  await expect(html).toHaveAttribute('data-loop', '4');
+  await expect(html).toHaveAttribute('data-audio', 'running');
+  await expect(html).toHaveAttribute('data-shot', '1'); // Start walking
+  await page.locator('#btn-time').click();
+  await expect(html).toHaveAttribute('data-shot', '2');
+  await page.locator('#btn-lock').click(); // pointerdown followed by click
+  await expect(html).toHaveAttribute('data-shot', '3');
+  await page.locator('#btn-places').click();
+  await page.locator('#places-close').press('Enter');
+  await expect(html).toHaveAttribute('data-shot', '5');
+  await step(page, 0.1);
+  await page.keyboard.down('KeyW');
+  await step(page, 1);
+  await page.keyboard.up('KeyW');
+  const shots = Number(await html.getAttribute('data-shot'));
+  expect(shots).toBeGreaterThan(5);
+  await page.keyboard.press('KeyM');
+  const sound = page.getByRole('button', { name: 'Sound' });
+  await sound.click();
+  await expect(sound).toHaveAttribute('aria-pressed', 'false');
+  await expect(html).toHaveAttribute('data-audio', 'suspended');
+  await page.locator('#places-close').click();
+  await page.locator('#minimap-button').click();
+  await expect(html).toHaveAttribute('data-shot', String(shots + 1)); // Only M before mute
+  await sound.click();
+  await expect(html).toHaveAttribute('data-shot', String(shots + 2));
+  await expect(html).toHaveAttribute('data-audio', 'running');
+  await expect(html).toHaveAttribute('data-loop', '4');
+});
 
 test('walks forward in the live loop when W is held', async ({ page }) => {
   await page.goto('./');

@@ -33,12 +33,16 @@ const tap = (target: HTMLElement): void => {
 let shop: Shop;
 let panel: ShopPanel;
 let tell: ReturnType<typeof vi.fn<Notices['tell']>>;
-let on: { opening: ReturnType<typeof vi.fn<() => void>>; closed: ReturnType<typeof vi.fn<() => void>> };
+let on: {
+  sound: ReturnType<typeof vi.fn<(cue: 'basket' | 'pay') => void>>;
+  opening: ReturnType<typeof vi.fn<() => void>>;
+  closed: ReturnType<typeof vi.fn<() => void>>;
+};
 
 beforeEach(() => {
   document.body.innerHTML = BODY;
   shop = new Shop(() => ({ getItem: () => null, setItem: () => {} }));
-  on = { opening: vi.fn<() => void>(), closed: vi.fn<() => void>() };
+  on = { sound: vi.fn(), opening: vi.fn<() => void>(), closed: vi.fn<() => void>() };
   tell = vi.fn<Notices['tell']>();
   panel = new ShopPanel(shop, { tell }, on);
 });
@@ -195,6 +199,7 @@ describe('a shelf', () => {
     backs()[0].click();
     backs()[0].focus();
     backs()[0].click();
+    expect(on.sound.mock.calls.flat()).toEqual(['basket', 'basket', 'basket', 'basket']);
     expect(shop.basket.size).toBe(0);
     expect(backs()[0].hidden).toBe(true);
     // the button that had the focus is gone
@@ -226,6 +231,7 @@ describe('the till', () => {
     expect(lines[1]).toContain('Fried chicken');
     expect(text('shop-go')).toBe('支払うPay ¥586');
     pay().click();
+    expect(on.sound).toHaveBeenLastCalledWith('pay');
     expect([shop.purse, shop.basket.size]).toEqual([5000 - 586, 0]);
     expect([...shop.bag.values()]).toEqual([2, 1]);
     expect(text('shop-body')).toContain('¥4,414');
@@ -251,6 +257,7 @@ describe('the cash machine', () => {
     panel.use();
     element('shop-go').click();
     element('shop-go').click();
+    expect(on.sound.mock.calls.flat()).toEqual(['pay', 'pay']);
     expect(shop.purse).toBe(15000);
     expect(text('shop-note')).toBe('お財布 Purse¥15,000');
     expect(panel.open).toBe(true);
