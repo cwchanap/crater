@@ -170,13 +170,18 @@ def check_reach(check, data: dict, solids) -> None:
     served = [[(np.reshape(t["points"], (-1, 2)), stop) for t in data["tracks"] for stop in t["stops"]
                if stop["sheet"] == k] for k in range(len(data["sheets"]))]
     reached = np.zeros(len(grid.y), dtype=bool)
-    astray = []
+    astray, shut_off = [], []
+    solids = list(solids)
+    index = shapely.STRtree(solids)
     for ring in data["feet"]:
         corners = np.reshape(ring, (-1, 2))
         foot, up = (corners[0] + corners[3]) / 2, corners[1] - corners[0]
         up = up / np.linalg.norm(up)
         start = grid.nearest(*(foot + up * 0.6), y=0.4)
         where = tuple(np.round(foot, 1).tolist())
+        way_in = shapely.LineString([foot - up, foot + up]).buffer(0.4, cap_style="flat")
+        if any(solids[i].intersects(way_in) for i in index.query(way_in)):
+            shut_off.append(where)
         if start < 0:
             astray.append(where)
             continue
@@ -184,6 +189,7 @@ def check_reach(check, data: dict, solids) -> None:
         if shut.component(*(foot - up * 0.7)) not in behind.get(station, ()):
             astray.append(where)
         reached |= np.isfinite(grid.search([start])[0])
+    check(not shut_off, f"nothing stands in the way at the foot of a flight; not {shut_off}")
     check(not astray, f"{len(data['feet'])} flights start behind the gates of their station; not {astray}")
     lost = []
     for stops in served:
