@@ -17,7 +17,7 @@ const BEFORE = 2.2;
 export type HomeOffer = 'see' | 'enter' | 'leave' | 'sleep';
 
 /** In the street before the entrance, facing it. */
-export function doorstep(home: Apartment, out = 1.1): Point & { yaw: number } {
+export function doorstep(home: Apartment, out: number): Point & { yaw: number } {
   const [x, z] = toWorld(home, 0, out);
   return { x, z, yaw: home.yaw };
 }
@@ -54,15 +54,19 @@ export class Homes {
     return this.rented.has(id);
   }
 
-  /** Follows someone on foot in the street or in an apartment; null while they are anywhere else, or on a bike. */
-  update(player: Point | null): void {
+  /**
+   * Follows someone on foot in the street or in an apartment; null while they are anywhere else, or on a bike. `bike` is
+   * how many metres it is to one of their own that they could get on: a door further off than that has to wait for it.
+   */
+  update(player: Point | null, bike = Infinity): void {
     if (this.room) {
       const use = player && this.room.use(player);
       this.offer = use === 'door' ? 'leave' : use === 'bed' ? 'sleep' : null;
       return;
     }
     this.at = (player && this.list.find((home) => this.atDoor(home, player))) ?? null;
-    this.offer = this.at && (this.isRented(this.at) ? 'enter' : 'see');
+    const door = this.at && player ? Math.hypot(player.x - this.at.x, player.z - this.at.z) : Infinity;
+    this.offer = this.at && door <= bike ? (this.isRented(this.at) ? 'enter' : 'see') : null;
   }
 
   private atDoor(home: Apartment, { x, z }: Point): boolean {

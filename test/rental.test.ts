@@ -138,6 +138,13 @@ describe('on the bike', () => {
     expect(shop.purse).toBe(5000 - 165);
   });
 
+  it('is as far away as it stands, for as long as one can get on it', () => {
+    expect([at(50, 20), rental.toBike]).toEqual(['Get off the bike', Infinity]);
+    rental.use();
+    expect([at(51, 20), rental.toBike]).toEqual(['Ride your bike', 1]);
+    expect([at(52, 20), rental.toBike]).toEqual([null, Infinity]);
+  });
+
   it('is handed in at any station of its service, from the saddle', () => {
     expect(at(200, 2.8, 9)).toBeNull();
     expect(at(200, 2.8, 3)).toBe('Return the bike');

@@ -281,7 +281,7 @@ function fittings(layout: Layout, colours: Colours): Solid[] {
     }
   }
 
-  // the front door in its frame, a mat before it, and a picture beside it
+  // the front door in its frame, and a mat before it
   const [d0, d1] = layout.door;
   box([d0 - 0.06, 0, -depth], [d1 + 0.06, 2.1, -depth + 0.03], colours.wood);
   box([d0, 0, -depth + 0.03], [d1, 2.04, -depth + 0.045], FRAME);

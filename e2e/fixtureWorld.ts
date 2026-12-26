@@ -522,7 +522,7 @@ const world: WorldData = {
       z: 40,
       yaw: -Math.PI / 2,
       rent: 98_000,
-      view: ['試験の街', 'All of the test city'],
+      view: 'All of the test city',
       layout: 'studio',
       colours: 'oak',
     },

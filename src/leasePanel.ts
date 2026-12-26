@@ -51,7 +51,7 @@ export class LeasePanel {
         {},
         ...row(['間取り', 'Layout'], `${layout.type[0]} ${layout.type[1]}, ${layout.area} m²`),
         ...row(['階', 'Floor'], ordinal(home.storey)),
-        ...row(['眺め', 'View'], home.view[1]),
+        ...row(['眺め', 'View'], home.view),
       ),
     );
     this.draw();
