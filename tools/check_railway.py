@@ -210,6 +210,12 @@ def check_signs(check, data: dict, world: dict) -> None:
     for station, entry in enumerate(data["stations"]):
         kinds = {s["kind"] for s in signs if s["station"] == station}
         check({"name", "departures", "platform", "way"} <= kinds, f"{entry['name']} has {sorted(kinds)} signs")
+        # whoever comes in is told the way to each platform and what leaves from it; JR's concourses have boards of their own
+        served = {stop["platform"] for track in data["tracks"] for stop in track["stops"] if stop["station"] == station}
+        told = {kind: {s["platform"] for s in signs if s["station"] == station and s["kind"] == kind and "platform" in s}
+                for kind in ("departures", "way")}
+        check(told["departures"] == served and told["way"] in (served, set()),
+              f"{entry['name']}'s platforms {sorted(served)} all have departures and the way up to them")
 
 
 def check_trees(check, data: dict, world: dict) -> None:

@@ -68,19 +68,21 @@ interface Platform {
   x1: number;
   /** Where the middle of a train stops beside it. */
   s: number;
+  /** The number of each of its sides. */
+  numbers: string[];
 }
 
 const PLATFORMS: Platform[] = [
-  { id: 'north', x0: INNER + EDGE, x1: OUTER - EDGE, s: NORTH },
-  { id: 'south_inner', x0: INNER - EDGE - 4, x1: INNER - EDGE, s: SOUTH },
-  { id: 'south_outer', x0: OUTER + EDGE, x1: OUTER + EDGE + 4, s: SOUTH },
+  { id: 'north', x0: INNER + EDGE, x1: OUTER - EDGE, s: NORTH, numbers: ['1', '2'] },
+  { id: 'south_inner', x0: INNER - EDGE - 4, x1: INNER - EDGE, s: SOUTH, numbers: ['3'] },
+  { id: 'south_outer', x0: OUTER + EDGE, x1: OUTER + EDGE + 4, s: SOUTH, numbers: ['4'] },
 ];
 
 /** The flight's x: 2.4 m in the middle of its platform. */
 const flight = ({ x0, x1 }: Platform): [number, number] => [(x0 + x1) / 2 - 1.2, (x0 + x1) / 2 + 1.2];
 /** The z of a platform's north end, where its flight starts down, and of the flight's foot. */
-const head = ({ s }: Platform): number => s - HALF;
-export const foot = (platform: Platform): number => head(platform) - FLIGHT;
+const head = ({ s }: Pick<Platform, 's'>): number => s - HALF;
+export const foot = (platform: Pick<Platform, 's'>): number => head(platform) - FLIGHT;
 
 function sheet(platform: Platform): SheetData {
   const { id, x0, x1, s } = platform;
@@ -133,10 +135,19 @@ const gates: Gate[] = PLATFORMS.map((p, i) => {
 const signs: RailSign[] = PLATFORMS.flatMap((p, i) => {
   const station = STATION[i];
   const x = (p.x0 + p.x1) / 2;
-  const board = { station, platform: String(i + 1), x, nx: 0, nz: -1 };
+  const board = { station, platform: p.numbers[0], x, nx: 0, nz: -1 };
   return [
     { ...board, kind: 'name' as const, y: TOP + 2.2, z: p.s - 30, nx: -1, nz: 0, w: 2.4, h: 0.7 },
-    { ...board, kind: 'departures' as const, y: TOP + 2.8, z: p.s - 12, w: 1.8, h: 0.6 },
+    ...p.numbers.map((platform, k) => ({
+      ...board,
+      kind: 'departures' as const,
+      platform,
+      x: x + (k - (p.numbers.length - 1) / 2) * 1.9,
+      y: TOP + 2.8,
+      z: p.s - 12,
+      w: 1.8,
+      h: 0.6,
+    })),
     { ...board, kind: 'platform' as const, y: TOP + 2.8, z: p.s + 12, w: 0.9, h: 0.45 },
     { ...board, kind: 'gate' as const, ja: '試験改札', en: 'Test Gate', y: 3.4, z: foot(p) + 1.5, w: 2, h: 0.45 },
     { ...board, kind: 'way' as const, ja: '出口', en: 'Exit', y: TOP + 2.6, z: head(p) + 0.5, nz: 1, w: 1.6, h: 0.4, arrow: 'up' as const },

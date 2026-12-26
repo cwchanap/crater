@@ -10,6 +10,7 @@ from drawing import Frame
 from landmarks import uv1
 from landmarks_shinjuku import BAND, BAY_TOP, FLAT, GREEN, PIER, STEEL, TILE, WHITE, framed, glow, number, panel
 from meshes import Mesh, linear
+from railway_flights import board_rows
 from streets import DECK_TOP, DECK_UNDER
 
 # the platform, its pale coping and the yellow line, the roof over it and what holds that up
@@ -121,10 +122,9 @@ def rail_flight(mesh: Mesh, spec: dict) -> None:
     panel(f, -half, half, BAY_TOP + 0.02, BAY_TOP + 0.12, FLAT, GREEN)
     if not spec["platforms"]:
         return
-    wide = min(half + 0.15, 1.85)
+    wide = spec["board"]
     f.box(-wide, wide, 2.82, 3.74, -0.04, 0.04, (28, 30, 36))
-    rows = (3.52, 3.04) if len(spec["platforms"]) > 1 else (3.28,)
-    for (platform, colour), y in zip(spec["platforms"], rows):
+    for (platform, colour), y in zip(spec["platforms"], board_rows(len(spec["platforms"]))):
         glow(f, -wide + 0.09, -wide + 0.67, y - 0.21, y + 0.21, 0.04 + FLAT, tuple(colour), 0.7)
         number(f, str(platform), -wide + 0.38, y, 0.3, 0.04 + 2 * FLAT, WHITE)
 

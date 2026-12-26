@@ -26,6 +26,7 @@ describe('how long until a train', () => {
     expect(until(ARRIVING)).toEqual(['まもなく', 'Arriving']);
     expect(until(ARRIVING + 1)).toEqual(['1分', '1 min']);
     expect(until(121)).toEqual(['3分', '3 min']);
+    expect(until(0, true)).toEqual(['到着', 'Arrived']);
   });
 });
 
@@ -77,6 +78,12 @@ describe('the signs of the line', () => {
     expect(count()).toBeGreaterThan(first);
     expect(written()).toContain('先発');
     expect(written()).toContain('次発');
+    // where the trains end nobody waits for one
+    for (const track of railway.tracks) {
+      expect(written()).toContain(`${track.stops[0].platform}番線 ${track.nameJa}`);
+      expect(written()).toContain(`${track.stops[1].platform}番線 降車専用`);
+    }
+    expect(written()).toContain('Arrivals only');
   });
 
   it('leave out a departure board that no platform answers to', () => {

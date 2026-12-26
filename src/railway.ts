@@ -119,6 +119,8 @@ export class Railway {
   doorway = 0;
   /** Whether the player is being walked off at the end of the line. */
   private walkingOff = false;
+  /** The train the player was last told takes nobody on. */
+  private refused = '';
   /** Where the player was at the last look, for the gates. */
   private last: Point | null = null;
 
@@ -274,8 +276,7 @@ export class Railway {
     const sheet = (player.sheet ?? 0) - this.base;
     for (const [line, { data, track, timetable }] of this.lines.entries()) {
       for (const run of timetable.runs(this.clock)) {
-        // whoever got on at the last stop would be put off again at once
-        if (run.at === null || run.doors < PASSABLE || run.at === data.stops.length - 1) continue;
+        if (run.at === null || run.doors < PASSABLE) continue;
         const stop = data.stops[run.at];
         if (stop.sheet !== sheet) continue;
         for (let car = 0; car < consist.cars; car++) {
@@ -289,11 +290,26 @@ export class Railway {
           // heading in: the car's right in the world, against the side the platform is on
           const [ix, iz] = rightFromYaw(carYaw(pose)).map((v) => -v * stop.doors);
           if (want.x * ix + want.z * iz < 0.3) continue;
+          // whoever got on at the last stop would be put off again at once
+          if (run.at === data.stops.length - 1) return this.refuse(`${line} ${run.n}`, stop);
           this.embark(line, run, { x: a, z: b });
           this.ticket.board(stop.station);
           return;
         }
       }
+    }
+  }
+
+  /** Tells whoever walks at the door of a train at its last stop where to go instead, once for each train. */
+  private refuse(train: string, { station, platform }: RailStop): void {
+    if (this.refused === train) return;
+    this.refused = train;
+    const other = this.lines.flatMap(({ data }) => data.stops.slice(0, -1)).find((stop) => stop.station === station);
+    if (other) {
+      this.says.tell([
+        `${platform}番線は降車専用です。${other.platform}番線からご乗車ください`,
+        `Platform ${platform} is for arrivals only: board at platform ${other.platform}`,
+      ]);
     }
   }
 

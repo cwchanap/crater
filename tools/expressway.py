@@ -12,6 +12,7 @@ from streets import Road, crossing_lines, segments
 
 # m above the ground: the underside of the deck, its roadway, and the height of the parapets on it. High enough that
 # its beams, 1.2 m under the deck, pass over the trains and platforms of the railway where it crosses them.
+# src/ground.ts paints the shadow lines of the deck's edge at these heights.
 UNDER, TOP, PARAPET = 12.2, 13.6, 1.1
 # half the width of one carriageway's deck; two that are less than twice MERGE apart share one deck
 HALF, MERGE = 4.5, 4.0

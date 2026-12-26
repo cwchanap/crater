@@ -274,6 +274,24 @@ describe('pedestrians and the drawn road', () => {
     expect(furthest).toBeLessThan(0.3);
   });
 
+  it('nobody jumps over a corner of the road that lies between them and their line, nor is stuck behind it', () => {
+    // the line turns south round a corner of the road, and someone has been jostled wide of it, to the west
+    const walk = [-20, 0, 0, 0, 0, 20];
+    const covers = (x: number, z: number): boolean => x < -0.3 && z > 0.5;
+    const walkers = new Walkers([walk], open, 1, undefined, undefined, { covers });
+    const [w] = walkers.list;
+    const nobody = { x: 90, z: 90 };
+    walkers.update(DT, looking, nobody);
+    Object.assign(w, { at: 2, dir: 1, s: 0.4, side: 0, x: -1.6, z: 0.4, dx: -1.6, dz: 0, road: false, waited: 0 });
+    for (let frame = 0; frame < 10 / DT; frame++) {
+      const { x, z } = w;
+      walkers.update(DT, looking, nobody);
+      expect(Math.hypot(w.x - x, w.z - z)).toBeLessThan(0.1);
+      expect(covers(w.x, w.z)).toBe(false);
+    }
+    expect(Math.hypot(w.x + 1.6, w.z - 0.4)).toBeGreaterThan(3);
+  });
+
   it('is never shoved far from a crossing, however long the player keeps at it', () => {
     // over a road 20 m wide, with a step of 4 m on the median
     const walk = [0, -60, 0, 0, 4, 0, 4, 60];

@@ -177,10 +177,11 @@ const DETAIL: Record<Surface, string> = {
       diffuseColor.rgb *= 0.8 - 0.3 * fitting;
       surfaceEmit += vec3(1.0, 0.7, 0.4) * (fitting * (0.3 + 3.2 * uNight) + exp(-dot(d, d) * 1.7) * 0.6 * uNight);
     } else if (abs(facing.y) < 0.5) {
-      // pillars and the long sides: pour joints, rain streaks, and the shadow line between edge beam and parapet
+      // pillars and the long sides: pour joints, rain streaks, and the shadow line between edge beam and parapet, at
+      // the heights that tools/expressway.py builds the deck at
       float streak = smoothstep(0.55, 0.85, vnoise(vec2(u * 1.6, y * 0.22)));
       diffuseColor.rgb *= 1.0 - 0.32 * train(u, 12.0, 0.0, 0.09, uFw) - 0.2 * streak * detail(1.5, foot);
-      diffuseColor.rgb *= 1.0 - 0.45 * span(y, 11.2, 11.42, yFw) - 0.15 * span(y, 10.0, 10.25, yFw);
+      diffuseColor.rgb *= 1.0 - 0.45 * span(y, 13.4, 13.62, yFw) - 0.15 * span(y, 12.2, 12.45, yFw);
     } else if (facing.y < 0.0) {
       // the ceiling over the street: shuttering panels, dim by day, lit from below by night
       diffuseColor.rgb *= 0.82 - 0.22 * joints(p, vec2(3.6), 0.1, fw);

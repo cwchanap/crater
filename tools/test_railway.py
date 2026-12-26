@@ -9,6 +9,7 @@ import railway
 import railway_clear
 import railway_platforms
 import railway_sheets
+import railway_signs
 import railway_track as rt
 import train_spec as train
 from railway_flights import PLATFORM, RUN, Flight
@@ -140,6 +141,30 @@ class Flights(unittest.TestCase):
     def test_a_flight_across_the_whole_platform_is_told(self):
         with self.assertRaisesRegex(ValueError, "2 pieces"):
             railway_sheets.floor(shapely.box(3.0, -20.0, 5.0, 30.0), [self.flight])
+
+
+class Signs(unittest.TestCase):
+    flight = Flight("inner", (0.0, 0.0), (0.0, 1.0), 4.0)
+
+    def test_an_island_shows_both_its_sides_beside_each_other(self):
+        served = [("2", ("for Shibuya", "渋谷方面")), ("1", ("for Shinjuku", "新宿方面"))]
+        gate = (np.array((-9.0, 2.0)), np.array((-9.0, 9.0)), np.array((-1.0, 0.0)))
+        for signs in (railway_signs.departures(3, served, self.flight), railway_signs.way_beside(3, served, self.flight, gate)):
+            self.assertEqual({s["platform"] for s in signs}, {"1", "2"})
+            (a, b) = signs
+            self.assertGreaterEqual(np.hypot(a["x"] - b["x"], a["z"] - b["z"]), a["w"])
+        # going up, south, the right hand is in the west
+        two, one = railway_signs.departures(3, served, self.flight)
+        self.assertLess(one["x"], two["x"])
+
+    def test_the_board_over_a_flight_has_a_row_for_each_platform_beside_its_number(self):
+        served = [("2", ("for Shibuya", "渋谷方面")), ("1", ("for Shinjuku", "新宿方面"))]
+        one, two = railway_signs.way_up(3, served, self.flight)
+        self.assertEqual((one["platform"], two["platform"], one["x"]), ("1", "2", two["x"]))
+        self.assertGreater(one["y"] - one["h"] / 2, two["y"] + two["h"] / 2)
+        # to the right of the numbers, which is west, and not past the board's end
+        self.assertLess(one["x"] + one["w"] / 2, self.flight.board - 0.7)
+        self.assertGreater(one["x"] - one["w"] / 2, -self.flight.board)
 
 
 class Room(unittest.TestCase):

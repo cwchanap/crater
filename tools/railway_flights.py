@@ -21,6 +21,11 @@ HEAD = 2.2
 THICK = 0.15
 
 
+def board_rows(count: int) -> tuple:
+    """y of the middle of each row on the board over the foot of a flight that leads to `count` platforms."""
+    return (3.52, 3.04) if count > 1 else (3.28,)
+
+
 @dataclass(frozen=True)
 class Flight:
     """`track`: the one whose platform it reaches. `way`: the unit vector up the flight."""
@@ -90,7 +95,12 @@ class Flight:
         sides = [(self.rect(0.0, RUN, *sorted((k * half, k * (half + THICK)))), DECK_UNDER) for k in (-1, 1)]
         return [*sides, (self.rect(self.headroom_from, RUN), HEAD)]
 
+    @property
+    def board(self) -> float:
+        """Half the width of the board over its foot."""
+        return min(self.width / 2 + 0.15, 1.85)
+
     def record(self) -> dict:
         """What Blender needs of it."""
         return {"foot": [round(float(v), 2) for v in self.foot], "u": [round(float(v), 4) for v in self.u],
-                "width": self.width, "run": RUN, "rise": PLATFORM, "opens": round(self.opens, 2)}
+                "width": self.width, "board": self.board, "run": RUN, "rise": PLATFORM, "opens": round(self.opens, 2)}
