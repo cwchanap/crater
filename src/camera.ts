@@ -6,8 +6,12 @@ const MIN_PITCH = -1.25;
 const MAX_PITCH = 1.3;
 const MIN_DISTANCE = 2;
 const MAX_DISTANCE = 18;
-/** Stay this far in front of whatever blocked the view. */
-const SKIN = 0.3;
+/**
+ * How big the camera is: how far in front of whatever blocks the view it stays, how close to the head it may come all
+ * the same, and how near to it things are still drawn. In a tight place, as a car is, it is smaller and may come right up.
+ */
+const ROOMY = { skin: 0.3, closest: 0.35, near: 0.2 };
+const TIGHT = { skin: 0.12, closest: 0.05, near: 0.1 };
 /**
  * collision.json knows nothing of the canopies, awnings and eaves of tools/relief.py: beside a wall the camera stays
  * below this height, so that they do not come between it and the player.
@@ -40,6 +44,10 @@ export interface Surroundings {
   shoulder: number;
   /** The eye's height over the floor, for first person: standing unless said otherwise. */
   eye?: number;
+  /** Walls, seats and people close on every side. */
+  tight?: boolean;
+  /** Moves the point looked at in from the sides of this place, so that the camera behind it is clear of them. */
+  confine?(point: Vector3): void;
 }
 
 export class CameraRig {
@@ -97,6 +105,11 @@ export class CameraRig {
 
   /** `hop` is how far the player's feet are above the floor. */
   update(dt: number, player: Vector3, hop: number, around: Surroundings): void {
+    const size = around.tight ? TIGHT : ROOMY;
+    if (this.camera.near !== size.near) {
+      this.camera.near = size.near;
+      this.camera.updateProjectionMatrix();
+    }
     // follow hops only half way, so the view does not bounce
     this.lift = damp(this.lift, hop * 0.55, 14, dt);
     const [fx, fz] = forwardFromYaw(this.yaw);
@@ -119,11 +132,12 @@ export class CameraRig {
 
     const [rx, rz] = rightFromYaw(this.yaw);
     const eye = new Vector3(player.x, ground + tuning.pivot + this.lift, player.z);
+    around.confine?.(eye);
     const shoulder = tuning.shoulder * clamp((11 - this.distance) / 7, 0, 1);
     // the shoulder offset gives way first, so the pivot keeps its margin from a wall on that side
-    const probe = shoulder + SKIN;
+    const probe = shoulder + size.skin;
     const side = around.raycast(eye.x, eye.y, eye.z, eye.x + rx * probe, eye.y, eye.z + rz * probe);
-    const offset = Math.max(0, side * probe - SKIN);
+    const offset = Math.max(0, side * probe - size.skin);
     const pivot = new Vector3(eye.x + rx * offset, eye.y, eye.z + rz * offset);
 
     const flat = Math.cos(this.pitch);
@@ -134,7 +148,7 @@ export class CameraRig {
     to.y = Math.max(to.y, around.floor(to.x, to.z) + LOWEST);
     /** The unobstructed fraction of the way from the pivot to a camera there, as wide as the camera is. */
     const sight = (x: number, y: number, z: number): number =>
-      Math.min(...[-SKIN, 0, SKIN].map((o) => around.raycast(pivot.x, pivot.y, pivot.z, x + rx * o, y, z + rz * o)));
+      Math.min(...[-size.skin, 0, size.skin].map((o) => around.raycast(pivot.x, pivot.y, pivot.z, x + rx * o, y, z + rz * o)));
     const free = sight(to.x, to.y, to.z);
     // beside a wall, looking down brings the camera closer instead of lifting it over what hangs there
     const near = clamp((CLEAR - around.wallDistance(player.x, player.z, CLEAR)) / (CLEAR - BESIDE), 0, 1);
@@ -142,7 +156,7 @@ export class CameraRig {
     const rise = Math.sin(-this.pitch);
     const under = rise > 0 ? Math.max(MIN_DISTANCE, (UNDER_EAVES - tuning.pivot) / rise) : Infinity;
     const capped = wanted - Math.max(wanted - under, 0) * this.beside;
-    let allowed = Math.min(capped, free >= 1 ? wanted : Math.max(0.35, free * wanted - SKIN));
+    let allowed = Math.min(capped, free >= 1 ? wanted : Math.max(size.closest, free * wanted - size.skin));
 
     /** The heights the camera may have `d` metres behind the pivot so that its view clears floor and ceiling. */
     const heights = (d: number): [lowest: number, highest: number] => {
@@ -167,13 +181,13 @@ export class CameraRig {
       const y = Math.max(Math.min(pivot.y + back.y * d, highest, ground + top), lowest);
       // off the line looked along above, it may have a wall in its way that that one passes over
       if (Math.abs(y - pivot.y - ((to.y - pivot.y) * d) / wanted) < 1e-3) return true;
-      const s = (d + SKIN) / d;
+      const s = (d + size.skin) / d;
       return sight(pivot.x + back.x * d * s, pivot.y + (y - pivot.y) * s, pivot.z + back.z * d * s) >= 1;
     };
     /** `d`, or as much of it as fits. */
     const closest = (d: number, top: (d: number) => number): number => {
       if (fits(d, top(d))) return d;
-      let short = 0.35;
+      let short = size.closest;
       for (let i = 0; i < 7; i++) {
         const middle = (short + d) / 2;
         if (fits(middle, top(middle))) short = middle;

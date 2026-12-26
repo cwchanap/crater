@@ -11,6 +11,8 @@ import type { Carrier, MoveIntent } from './player';
 
 /** m: how much room someone takes up in a car, which is tighter than the street. */
 const RADIUS = 0.25;
+/** m that the view may be behind a doorway while it comes through after someone, at first. */
+export const PAST_DOOR = 6;
 /** m from the floor to the ceiling inside. */
 export const CEILING = 2.3;
 /** How far open a door has to be to get through it. */
