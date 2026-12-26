@@ -15,7 +15,7 @@ from railway_flights import PLATFORM
 from sheetgrid import SheetGrid
 from train_spec import BOGIE, CARS, CAR_LENGTH, DOOR_WIDTH, DOORS, WIDTH
 
-KEYS = {"line", "stations", "fares", "rail", "train", "tracks", "sheets", "walks", "areas", "feet", "gates", "signs"}
+KEYS = {"line", "stations", "fares", "rail", "train", "tracks", "sheets", "walks", "feet", "gates", "signs"}
 KINDS = {"name", "departures", "platform", "gate", "way"}
 TRAIN_NODES = ["cab", "cab_far", "car", "car_far", "dest", "dest_front", "door", "screen"]
 MAX_TRAIN_BYTES = 700_000

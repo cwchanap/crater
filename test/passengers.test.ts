@@ -18,7 +18,7 @@ let world: World;
 let places: Places;
 beforeAll(async () => {
   world = await fixtureWorld();
-  const line = withRailway(world.station, world.railway, world.data.bounds);
+  const line = withRailway(world.station, world.railway);
   places = new Places(new CollisionWorld(world.polygons, world.data.bounds), line.station, undefined, undefined, [], line.raised);
 });
 

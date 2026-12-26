@@ -238,8 +238,6 @@ export interface TrainSpec {
   doorWidth: number;
   /** How far ahead of its middle a leading car's driver's partition is: nobody goes past there. */
   cab: number;
-  /** x0, z0, x1, z1 of what can be walked on, gangways included. */
-  aisle: [number, number, number, number];
   /** Solid inside: x, z, x, z, ... */
   walls: number[][];
   /** x, z and the way one sitting there faces. */
@@ -264,6 +262,8 @@ export interface RailSign {
 
 export interface Gate {
   station: number;
+  ja: string;
+  en: string;
   /** x, z of both ends. */
   line: [number, number, number, number];
   /** x, z of the way out. */
@@ -282,7 +282,6 @@ export interface RailwayData {
   tracks: RailTrack[];
   sheets: SheetData[];
   walks: StationData['walks'];
-  areas: StationArea[];
   /** Where a flight takes the street's place: x, z, x, z, ... */
   feet: number[][];
   gates: Gate[];

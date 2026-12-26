@@ -42,9 +42,9 @@ Both tracks and all platforms are OpenStreetMap's (`segment` and `infrastructure
 
 | Station | Inner loop, south | Outer loop, north | To the next stop |
 |---|---|---|---|
-| JY17 Shinjuku | 14, doors left | 15 | 580 m |
-| JY18 Yoyogi | 2, doors left | 1 | 1562 m |
-| JY19 Harajuku | 1, doors right | 2 | 1360 m |
+| JY17 Shinjuku | 14, doors left | 15 | 709 m |
+| JY18 Yoyogi | 2, doors left | 1 | 1447 m |
+| JY19 Harajuku | 1, doors right | 2 | 1474 m |
 | JY20 Shibuya | 2, doors right | 1, doors right | |
 
 The other doors open on the left. Trains keep left. An outline is cut back from the track to leave the train its room,
@@ -74,7 +74,6 @@ go on.
                  "floor": 1.13,                                                // over the rails
                  "doors": [z, ...], "doorWidth": 1.3,                          // the same on both sides
                  "cab": 8.15,                                                  // a leading car's partition, ahead of its middle
-                 "aisle": [x0, z0, x1, z1],                                    // what can be walked on, gangways included
                  "walls": [[x, z, x, z, ...], ...],                            // solid inside; the doorways are left open
                  "seats": [[x, z, yaw], ...] },
       "tracks": [{ "id": "inner"|"outer", "name": "for Shibuya & Shinagawa", "nameJa",
@@ -82,9 +81,9 @@ go on.
                    "stops": [{ "station": index, "platform": "14", "sheet": index,
                                "s": m,                                         // along the track, where the train's middle stops
                                "doors": -1|1 }] }],                            // the side that opens: -1 left, 1 right
-      "sheets": [ ... ], "walks": [ ... ], "areas": [ ... ],                   // as in station.json; "sheet" counts within this file
+      "sheets": [ ... ], "walks": [ ... ],                                      // as in station.json; "sheet" counts within this file
       "feet": [[x, z, ...], ...],                                              // where a flight takes the street's place
-      "gates": [{ "station": index, "line": [x, z, x, z], "out": [nx, nz] }],
+      "gates": [{ "station": index, "ja", "en", "line": [x, z, x, z], "out": [nx, nz] }],
       "signs": [{ "kind": "name"|"departures"|"platform"|"gate"|"way", "station": index, "platform"?,
                   "ja"?, "en"?, "x","y","z", "nx","nz", "w","h", "arrow"? }] }
 
@@ -98,7 +97,7 @@ above the street: the game may not take these sheets for underground ones.
 The signs are lettered by the game. `name`: the station, along a platform; `platform`: its number (`ja` and `en` begin
 with it); `departures`: over the head of a flight, lettered by the game from its timetable; `way`: out (`出口`) or up to a
 platform; `gate`: the name on the board over an entrance's gates. A sign read from both sides is listed twice. JR's gates in
-Shinjuku have their names in `world.json` and so no `gate` sign.
+Shinjuku have boards of their own in the city and so no `gate` sign.
 
 Platforms, stairs, gates and roofs are part of the tiles. What hangs over a way is also in the `boards` of `world.json`.
 

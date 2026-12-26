@@ -6,20 +6,21 @@ import { CollisionWorld } from '../src/collision';
 import type { Words } from '../src/notices';
 import { Places } from '../src/places';
 import { Player, type MoveIntent } from '../src/player';
-import { platformSheets, Railway, withRailway } from '../src/railway';
+import { Railway, withRailway } from '../src/railway';
 import { createSharedUniforms } from '../src/shading';
+import { DWELL } from '../src/timetable';
 import type { World } from '../src/world';
 import { fixtureWorld } from './world.fixture';
 
 const still: MoveIntent = { x: 0, y: 0, run: false, jump: false };
 const forward: MoveIntent = { ...still, y: 1 };
-const DT = 1 / 30;
+const DT = 1 / 60;
 
 let world: World;
 let places: Places;
 beforeAll(async () => {
   world = await fixtureWorld();
-  const line = withRailway(world.station, world.railway, world.data.bounds);
+  const line = withRailway(world.station, world.railway);
   places = new Places(new CollisionWorld(world.polygons, world.data.bounds), line.station, undefined, undefined, [], line.raised);
 });
 
@@ -64,13 +65,6 @@ function walk(purse = 1000) {
 }
 
 describe('the platforms', () => {
-  it('are walled along the edges a train stops beside', () => {
-    const sheets = platformSheets(world.railway, world.data.bounds);
-    sheets.forEach((sheet, i) => expect(sheet.walls.length).toBeGreaterThan(world.railway.sheets[i].walls.length));
-    // the north one has a track either side of it
-    expect(sheets[0].walls.length).toBe(world.railway.sheets[0].walls.length + 2);
-  });
-
   it('keep one off the tracks when no door is open there', () => {
     const { player, run, wait } = walk();
     const yaw = wait(0, 0, -12);
@@ -116,6 +110,28 @@ describe('getting on', () => {
     expect(player.sheet).not.toBeNull();
     expect(railway.ticket.from).toBe(0);
   });
+
+  it('is off again at once for one who goes along the outside of the car', () => {
+    const { player, railway, run, wait } = walk();
+    const yaw = wait(0, 0, 3);
+    while (!railway.aboard) run(DT, forward, yaw);
+    // along the train, past the edge of the doorway
+    run(2, forward, yaw + Math.PI / 2);
+    expect(railway.aboard).toBeNull();
+    expect(player.sheet).not.toBeNull();
+  });
+
+  it('leaves nobody hanging outside when the doors shut on the doorstep', () => {
+    for (let before = 0; before < 3; before += 0.1) {
+      const { player, railway, run, wait } = walk();
+      const yaw = wait(0, 0, DWELL - 5 + before);
+      // a step in, and no more
+      for (let i = 0; i < 60 && !railway.aboard; i++) run(DT, forward, yaw);
+      run(8);
+      if (railway.aboard) expect(Math.abs(railway.aboard.at.x)).toBeLessThan(railway.consist.side);
+      else expect(player.position.x).toBeGreaterThan(INNER + 1.5);
+    }
+  });
 });
 
 describe('a ride', () => {
@@ -153,6 +169,20 @@ describe('a ride', () => {
     expect(railway.aboard).toBeNull();
     expect(player.seated).toBe(false);
     expect(player.sheet).toBe(base + 1);
+    expect(player.position.x).toBeLessThan(INNER - 1.5);
+  });
+
+  it('puts one down on the platform, not on the track, who did not get out in time', () => {
+    const { player, railway, run, enter, base } = walk();
+    enter();
+    railway.aboard!.at.x = 0.6;
+    railway.seek(0, 1, DWELL - 1, 0);
+    railway.update(DT, 0);
+    expect(railway.aboard).toBeNull();
+    expect(player.sheet).toBe(base + 1);
+    expect(player.position.x).toBeLessThan(INNER - 1.5);
+    run(DT);
+    expect(player.position.y).toBeCloseTo(railway.floor, 1);
   });
 
   it('is paid for on walking out of another station', () => {
@@ -229,10 +259,14 @@ describe('a seat', () => {
     expect(railway.use()).toBe(true);
     run(1);
     expect(player.seated).toBe(false);
+    expect(aboard.shifting).toBe(false);
     expect(railway.use()).toBe(true);
-    run(1, forward);
+    // the keys get one up too, and away
+    const from = aboard.at.z;
+    run(2, forward, 0);
     expect(player.seated).toBe(false);
     expect(aboard.seat).toBeNull();
+    expect(Math.abs(aboard.at.z - from)).toBeGreaterThan(1);
   });
 });
 
