@@ -3,7 +3,7 @@ import { InstancedMesh, Texture, Vector3 } from 'three';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { INNER, NORTH } from '../e2e/fixtureRailway';
 import { CollisionWorld } from '../src/collision';
-import { Consist, Track } from '../src/consist';
+import { Consist, fromCar, Track } from '../src/consist';
 import { Passengers, seenInCar } from '../src/passengers';
 import { Places } from '../src/places';
 import type { Train } from '../src/railway';
@@ -93,6 +93,33 @@ describe('the passengers', () => {
     update(undefined, { line: 0, run: 3, at: { x: 0, z: 0 } });
     expect(blobs.count).toBeGreaterThanOrEqual(without);
     expect(blobs.count).toBeGreaterThan(0);
+  });
+
+  it('clear the lens over a moment, and are never left by halves', () => {
+    const { consist, passengers, update, view, camera } = people();
+    /** How much of each rider drawn there is. */
+    const presences = (): number[] =>
+      (passengers.group.children as InstancedMesh[]).flatMap((mesh) => {
+        const pose = mesh.geometry?.getAttribute('aPose');
+        return pose ? Array.from({ length: mesh.count }, (_, i) => pose.getY(i)) : [];
+      });
+    const stands = riders(consist, 0, 3, 4).find((r) => r.seat === null)!;
+    const track = new Track(world.railway.tracks[0].points);
+    const pose = track.car(track.nearest(INNER, NORTH) + consist.middle(4));
+    const [x, z] = fromCar(pose, consist.middle(4), stands.x, stands.z);
+    // seen from a little short of one of those who stand, who are then walked up to
+    Object.assign(view, { x, z: z - 2 });
+    camera.set(x, camera.y, z - 2);
+    update();
+    expect(presences().every((p) => p === 1)).toBe(true);
+    camera.set(x, camera.y, z);
+    Object.assign(view, { z });
+    update();
+    expect(presences().some((p) => p > 0 && p < 1)).toBe(true);
+    const going = passengers.drawn;
+    for (let i = 0; i < 20; i++) update();
+    expect(passengers.drawn).toBeLessThan(going);
+    expect(presences().every((p) => p === 1)).toBe(true);
   });
 
   it('lean out of the way of the player aboard', () => {
