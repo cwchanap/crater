@@ -2,6 +2,9 @@
 
 Coordinates are game metres (x east, z south). Boxes are (min_x, min_z, max_x, max_z).
 """
+import json
+from pathlib import Path
+
 import shapely
 
 from common import GLASS, OFFICE, SHOP
@@ -11,18 +14,15 @@ BOX = (-1130.0, 2700.0, 860.0, 4000.0)
 
 # ---- names on the map
 
-AREAS = [
-    ("Scramble Crossing", "渋谷スクランブル交差点", 5, 3383, 52), ("Hachiko Square", "ハチ公前広場", 32, 3425, 34),
-    ("Center-gai", "センター街", -95, 3315, 170), ("Dogenzaka", "道玄坂", -255, 3470, 170),
-    ("Maruyamacho", "円山町", -440, 3440, 110), ("Udagawacho", "宇田川町", -230, 3170, 170),
-    ("Jinnan", "神南", -10, 2990, 210), ("Shibuya Station", "渋谷駅", 105, 3500, 130),
-    ("Miyashita Park", "宮下公園", 118, 3115, 120), ("Miyamasuzaka", "宮益坂", 330, 3330, 130),
-    ("Aoyama", "青山", 700, 3160, 330), ("Shibuya 3-chome", "渋谷三丁目", 400, 3650, 200),
-    ("Sakuragaoka", "桜丘町", 30, 3770, 170), ("Nampeidai", "南平台町", -390, 3800, 210),
-    ("Shoto", "松濤", -580, 3260, 250), ("Shinsen", "神泉", -600, 3560, 150),
-    ("Kamiyamacho", "神山町", -640, 2930, 220), ("Hachiyamacho", "鉢山町", -330, 3960, 150),
-    ("Aobadai", "青葉台", -850, 3920, 240), ("Higashi", "東", 620, 3820, 260),
-]
+# Also read by the game so the guide ships independently of the large city assets.
+GUIDE = json.loads(Path(__file__).with_suffix(".json").read_text(encoding="utf-8"))
+CROSSING = GUIDE["crossing"]
+AREAS = [(a["name"], a["nameJa"], a["x"], a["z"], a["r"]) for a in [CROSSING, *GUIDE["areas"]]]
+SCRAMBLE = (CROSSING["x"], CROSSING["z"])
+# The pin belongs in the junction. The arrival view looks across it at Q-FRONT.
+LANDMARK_PINS = {"scramble": SCRAMBLE}
+SHINSEN = GUIDE["station"]
+SHINSEN_EXIT = (SHINSEN["x"], SHINSEN["z"])
 
 LANDMARKS = [
     ("scramble", "Shibuya Scramble Crossing", "渋谷スクランブル交差点", (-12, 3345), (24, 3406), 40),
@@ -33,6 +33,7 @@ LANDMARKS = [
     ("miyashita", "Miyashita Park", "MIYASHITA PARK", (118, 3108), (172.5, 3135), 18),
     ("nonbei", "Nonbei Yokocho", "のんべい横丁", (94.6, 3325), (94.6, 3306), 8),
     ("koen_dori", "Koen-dori", "公園通り", (-60, 3132), (1, 3186), 25),
+    (SHINSEN["id"], SHINSEN["name"], SHINSEN["nameJa"], SHINSEN_EXIT, (SHINSEN["standX"], SHINSEN["standZ"]), SHINSEN["height"]),
 ]
 
 # ---- buildings
@@ -95,7 +96,7 @@ BAR_ALLEYS = [shapely.box(80.0, 3300.0, 101.0, 3354.0)]
 # widens the ground without lane lines.
 SCRAMBLES = [
     {  # the Scramble
-        "at": (5.0, 3383.0),
+        "at": SCRAMBLE,
         "sides": [((4.7, 3364.9), (19.4, 3367.9)), ((23.5, 3382.0), (23.5, 3393.5)), ((-19.0, 3396.5), (11.0, 3401.0)),
                   ((-24.0, 3374.5), (-24.5, 3387.0))],
         "diagonals": [((16.5, 3375.5), (-18.0, 3393.0)), ((-1.0, 3376.5), (14.0, 3396.0))],
@@ -140,7 +141,7 @@ NOT_SIGNS = (
     "^Shibuya Stream$", "^Shibuya BEAM", "^Shibuya City$", "^Shibuya Humax", "^中古ブランド品$", "ブランド買取専門店",
     "パーソナルカラー", "癒し処", "ノナカ アンナ ホール", "渋谷ホール＆スタジオ",
 )
-SIGNS = 2600
+SIGNS = 2601
 HOT = [
     ((-330, 3180, 40, 3400), 3.5),  # Center-gai and Udagawacho
     ((-430, 3380, -20, 3560), 2.5),  # Dogenzaka and Maruyamacho
@@ -150,7 +151,10 @@ HOT = [
 ]
 # Streets whose buildings carry stacks of blade signs up to the roof, and the box they are limited to.
 SIGN_STREETS = [(("渋谷センター街", "道玄坂", "文化村通り", "井ノ頭通り", "宇田川通り", "道玄坂小路"), (-330, 3180, 40, 3480))]
-STATION_BOARDS = [{"text": "渋谷駅", "near": (52.0, 3420.0), "facing": (-1.0, 0.0)}]
+STATION_BOARDS = [
+    {"text": "渋谷駅", "near": (52.0, 3420.0), "facing": (-1.0, 0.0)},
+    {"text": SHINSEN["nameJa"], "near": SHINSEN_EXIT, "facing": (0.0, 1.0)},
+]
 
 # ---- the crowd
 

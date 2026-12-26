@@ -3,6 +3,7 @@ import { LinearFilter, SRGBColorSpace, Texture, type Group, type Object3D } from
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import type { Bounds } from './collision';
+import { applyShibuyaGuide } from './shibuya';
 import { nextTask } from './task';
 import { START_FILES } from './worldFiles';
 
@@ -27,6 +28,8 @@ export interface Landmark {
   /** x, z, yaw */
   spawn: [number, number, number];
   height: number;
+  /** Distance to the subject when the map pin differs from the camera target. */
+  viewDistance?: number;
   /** For a spawn below ground: the sheet of station.json it is on. */
   sheet?: number;
 }
@@ -319,7 +322,11 @@ export async function loadWorld(
   const model = async (buffer: ArrayBuffer): Promise<Group> => (await gltf.parseAsync(buffer, base)).scene;
   const loadTile = (name: string): Promise<Group> => get(`tiles/${name}.glb`, model);
 
-  const dataLoaded = get('world.json', json<WorldData>);
+  const dataLoaded = get('world.json', (buffer) => {
+    const data = json<WorldData>(buffer);
+    applyShibuyaGuide(data);
+    return data;
+  });
   const first = new Map<string, Promise<Group>>();
   const firstLoaded = dataLoaded.then(async (data) => {
     const wanted = firstTiles(data);

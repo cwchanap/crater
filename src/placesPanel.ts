@@ -5,6 +5,34 @@ import { buildLine } from './line';
 import { distanceText, drawArrow, locate, mapView } from './wayfinding';
 import type { Landmark, World, WorldData } from './world';
 
+interface Pixel {
+  x: number;
+  y: number;
+}
+
+const BADGE_RADIUS = 8.5;
+
+/** Keep the arrow fixed. Look for the closest free spot for each number, in list order. */
+function badges(pins: Pixel[], player: Pixel | null, width: number, height: number): Pixel[] {
+  const placed: Pixel[] = [];
+  function place({ x, y }: Pixel): Pixel {
+    for (let radius = 0; radius <= 80; radius += 2) {
+      for (let i = 0; i < (radius ? 16 : 1); i++) {
+        const angle = (i * Math.PI) / 8;
+        const u = x + radius * Math.sin(angle);
+        const v = y - radius * Math.cos(angle);
+        // Leave room for the outline and a small gap, in CSS pixels.
+        if (u < 10 || v < 10 || u > width - 10 || v > height - 10) continue;
+        if (player && Math.hypot(u - player.x, v - player.y) < 23) continue;
+        if (placed.every((p) => Math.hypot(u - p.x, v - p.y) >= 20)) return { x: u, y: v };
+      }
+    }
+    return { x, y };
+  }
+  for (const pin of pins) placed.push(place(pin));
+  return placed;
+}
+
 export class PlacesPanel {
   private readonly dialog = element<HTMLDialogElement>('places');
   private readonly canvas = element<HTMLCanvasElement>('overview');
@@ -135,21 +163,35 @@ export class PlacesPanel {
     const { minX, maxX, minZ, maxZ } = this.data.bounds;
     ctx.drawImage(this.map, px(minX), pz(minZ), (maxX - minX) * view.scale, (maxZ - minZ) * view.scale);
 
+    const pins = landmarks.map(({ x, z }) => ({ x: px(x), y: pz(z) }));
+    const player = here ? { x: px(this.at.x), y: pz(this.at.z) } : null;
+    const numbers = badges(pins, player, width, height);
+    // Draw the links first so they never cross a number.
+    ctx.strokeStyle = '#ffd400';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    numbers.forEach(({ x, y }, i) => {
+      const pin = pins[i];
+      if (Math.hypot(pin.x - x, pin.y - y) <= BADGE_RADIUS) return;
+      ctx.moveTo(pin.x, pin.y);
+      ctx.lineTo(x, y);
+    });
+    ctx.stroke();
+    ctx.lineWidth = 1;
     ctx.font = '700 11px system-ui, sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.strokeStyle = '#16181d';
-    landmarks.forEach((landmark, i) => {
-      const [x, y] = [px(landmark.x), pz(landmark.z)];
+    numbers.forEach(({ x, y }, i) => {
       ctx.fillStyle = '#ffd400';
       ctx.beginPath();
-      ctx.arc(x, y, 8.5, 0, Math.PI * 2);
+      ctx.arc(x, y, BADGE_RADIUS, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
       ctx.fillStyle = '#16181d';
       ctx.fillText(String(i + 1), x, y + 0.5);
     });
     // white, to stand out from the pins
-    if (here) drawArrow(ctx, px(this.at.x), pz(this.at.z), -this.at.facing, 1.1, '#fff');
+    if (player) drawArrow(ctx, player.x, player.y, -this.at.facing, 1.1, '#fff');
   }
 }

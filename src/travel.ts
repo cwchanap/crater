@@ -1,6 +1,7 @@
 /** Fast travel: the view goes dark under the place's name, the player is moved, and it lifts when the city there is in. */
 import { element } from './dom';
 import { buildLine } from './line';
+import { clamp } from './math';
 import type { District, Landmark } from './world';
 
 /** ms the view takes to go dark (the transition of #travel in style.css). */
@@ -8,6 +9,14 @@ const FADE = 250;
 /** ms from setting out: a place that has to be waited for stays dark at least MIN and at most MAX. */
 const MIN = 600;
 const MAX = 12_000;
+
+/** Look up at tall subjects, even when the map pin sits closer than the subject. */
+export function arrivalPitch(landmark: Landmark): number {
+  if (landmark.sheet !== undefined) return -0.06;
+  const [x, z] = landmark.spawn;
+  const distance = landmark.viewDistance ?? Math.hypot(landmark.x - x, landmark.z - z);
+  return clamp(Math.atan2(landmark.height * 0.45, distance + 10), -0.06, 0.6);
+}
 
 /** What the board over the dark says. */
 export type Destination = Pick<Landmark, 'name' | 'nameJa' | 'district'>;

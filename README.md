@@ -139,7 +139,10 @@ stop.
 - Map data: © OpenStreetMap contributors (ODbL), via Overture Maps Foundation.
 - Shop names: Overture Maps Places (CDLA-Permissive 2.0).
 - Underground station: PLATEAU 2025 underground model, MLIT Japan (CC BY 4.0).
+- Shibuya neighborhoods use Japan's [2020 Census small-area boundaries](https://www.e-stat.go.jp/) via
+  [Geolonia](https://github.com/geolonia/e-stat-boundary-2020/tree/3ea8f0df8344af4f5cdea871cdb8ab3bb1d5c8ca)
+  ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)). We approximated the boundaries with circles for the location badge.
 
-The same lines are shown in the game's Places panel, from `world.json`. Facades, painted boards and street
+The game's Places panel shows these credits. Facades, painted boards and street
 furniture are procedural or modelled for this project; the painted boards carry everyday words (居酒屋, 喫茶,
 薬 …), no names or brands.

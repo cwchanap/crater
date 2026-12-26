@@ -2,6 +2,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+import { readWorld } from '../e2e/world';
 import { RoadSurface } from '../src/roadSurface';
 import { tileAt, tileGrid } from '../src/tiles';
 import type { WorldData } from '../src/world';
@@ -10,7 +11,7 @@ const DIR = 'public/world';
 
 export const isBuilt = existsSync(`${DIR}/world.json`);
 
-export const read = <T>(file: string): T => JSON.parse(readFileSync(`${DIR}/${file}`, 'utf8')) as T;
+export const read = <T>(file: string): T => readWorld<T>(file, DIR);
 
 export const readPolygons = (): number[][] => read<{ polygons: number[][] }>('collision.json').polygons;
 

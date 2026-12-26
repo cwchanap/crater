@@ -237,20 +237,21 @@ describe('the map of a district', () => {
     drawn()
       .of('fillText')
       .map((c) => [c.args[0], c.at]);
-  /** Where the tip of the player's arrow is, for each time it was drawn. */
+  /** The arrow starts at its tip in local coordinates, unlike the lines on the map. */
   const tips = (): [number, number][] =>
     drawn()
       .of('moveTo')
+      .filter((c) => c.args[0] === 0 && c.args[1] === -9)
       .map((c) => c.at);
   const near = (x: number, y: number): unknown[] => [expect.closeTo(x), expect.closeTo(y)];
 
   it('has each of its places numbered as in the list, and the player pointing the way they face', () => {
-    panel.show(at(10, 1500, Math.PI / 2));
+    panel.show(at(150, -950, Math.PI / 2));
     expect([canvas().width, canvas().height]).toEqual([400, 300]);
-    expect(canvas().getAttribute('aria-label')).toBe('Map of Shibuya');
+    expect(canvas().getAttribute('aria-label')).toBe('Map of Shinjuku');
     // 900 m from top to bottom, around the middle of the two places
     const perMetre = 1 / 3;
-    const middle = [10, 1515];
+    const middle = [150, -950];
     const on = (x: number, z: number): [number, number] => [200 + (x - middle[0]) * perMetre, 150 + (z - middle[1]) * perMetre];
     const [west, north] = on(-1000, -2000);
     expect(drawn().of('drawImage')[0].args).toEqual([
@@ -258,11 +259,11 @@ describe('the map of a district', () => {
       ...[west, north, 2000 * perMetre, 5000 * perMetre].map((v) => expect.closeTo(v)),
     ]);
     expect(numbers()).toEqual([
-      ['1', near(on(0, 1500)[0], on(0, 1500)[1] + 0.5)],
-      ['2', near(on(20, 1530)[0], on(20, 1530)[1] + 0.5)],
+      ['1', near(on(0, -900)[0], on(0, -900)[1] + 0.5)],
+      ['2', near(on(300, -1000)[0], on(300, -1000)[1] + 0.5)],
     ]);
     // facing west: the tip of the arrow is left of the player, level with them
-    const [x, y] = on(10, 1500);
+    const [x, y] = on(150, -950);
     expect(tips()).toEqual([near(x - 9 * 1.1, y)]);
     // white, to stand out from the yellow pins
     expect(
@@ -270,6 +271,20 @@ describe('the map of a district', () => {
         .of('fill')
         .map((c) => c.fillStyle),
     ).toEqual(['#ffd400', '#ffd400', '#fff']);
+  });
+
+  it('keeps close numbers clear of each other and of the player on a small map', () => {
+    size = { width: 322, height: 185 };
+    panel.show(at(0, 1500));
+    const [a, b] = drawn()
+      .of('arc')
+      .map((c) => c.at);
+    const [x, tip] = tips()[0];
+    expect(Math.hypot(a[0] - b[0], a[1] - b[1])).toBeGreaterThanOrEqual(18);
+    for (const [u, v] of [a, b]) expect(Math.hypot(u - x, v - (tip + 9 * 1.1))).toBeGreaterThanOrEqual(21);
+    expect(rows().map((row) => row.querySelector('.distance')!.textContent)).toEqual(['0 m', '36 m']);
+    rows()[0].click();
+    expect(travel).toHaveBeenCalledWith(expect.objectContaining({ x: 0, z: 1500 }));
   });
 
   it('takes in a player who has strayed far from its places', () => {

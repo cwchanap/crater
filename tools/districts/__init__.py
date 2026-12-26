@@ -23,6 +23,7 @@ def _table(name: str) -> dict:
 
 
 AREAS = _list("AREAS")
+LANDMARK_PINS = _table("LANDMARK_PINS")
 
 PODIUM = _table("PODIUM")
 HAND_MODELLED = _table("HAND_MODELLED")

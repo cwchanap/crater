@@ -11,9 +11,8 @@ import shapely
 import shapely.affinity
 
 from common import GLASS, OFFICE, PLAIN, SHOP, near, overture, polygons, primary_name, rings
+from districts.shibuya import SCRAMBLE
 from handmade import STAND_OFF, Monument, Site, between_walls
-
-SCRAMBLE = (5.0, 3383.0)
 
 # Hachiko: the middle of his planter, the way he looks, and the planter's radius (m).
 HACHIKO, HACHIKO_FACING, PLANTER = (14.0, 3436.0), (0.7071, -0.7071), 1.75

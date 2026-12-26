@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { distanceText, districtAt, locate, mapView } from '../src/wayfinding';
-import type { Area, District } from '../src/world';
+import type { Area, District, WorldData } from '../src/world';
+import { applyShibuyaGuide } from '../src/shibuya';
+import { arrivalPitch } from '../src/travel';
 
 const NORTH: District = { id: 'north', code: 'NN', name: 'North', nameJa: '北', box: [-500, -1000, 500, 0] };
 const SOUTH: District = { id: 'south', code: 'SS', name: 'South', nameJa: '南', box: [-500, 0, 500, 1000] };
@@ -47,6 +49,73 @@ describe('the area of a point', () => {
     const city = { ...CITY, areas };
     expect(locate(city, 0, -10)).toMatchObject({ district: NORTH, area: { name: 'North end' }, number: 1 });
     expect(locate(city, 0, 10)).toMatchObject({ district: SOUTH, area: { name: 'South end' }, number: 1 });
+  });
+});
+
+describe('Shibuya wayfinding', () => {
+  // The published map points at Q-FRONT, with a separate area at the crossing.
+  const city: Pick<WorldData, 'districts' | 'areas' | 'attribution' | 'landmarks' | 'signs'> = {
+    districts: [NORTH, { id: 'shibuya', code: 'SB', name: 'Shibuya', nameJa: '渋谷', box: [-1130, 2700, 860, 4000] }],
+    areas: [area('Gate', 0, -500, 100), area('Aoyama', 700, 3160, 330)],
+    attribution: [],
+    signs: [],
+    landmarks: [
+      {
+        id: 'scramble',
+        name: 'Shibuya Scramble Crossing',
+        nameJa: '渋谷スクランブル交差点',
+        district: 'shibuya',
+        x: -12,
+        z: 3345,
+        spawn: [24, 3406, 0.533],
+        height: 40,
+      },
+    ],
+  };
+  applyShibuyaGuide(city);
+
+  it('keeps other districts intact and adds the station and its credits only once', () => {
+    const built = structuredClone(city);
+    applyShibuyaGuide(built);
+    expect(built).toEqual(city);
+    expect(locate(city, 0, -500).area?.name).toBe('Gate');
+    expect(city.attribution).toHaveLength(1);
+  });
+
+  it('marks the junction while keeping Q-FRONT in view on arrival', () => {
+    const crossing = city.landmarks.find((l) => l.id === 'scramble')!;
+    expect(crossing).toMatchObject({ x: 5, z: 3383 });
+    const [x, z, yaw] = crossing.spawn;
+    expect(arrivalPitch(crossing)).toBeCloseTo(Math.atan2(18, Math.hypot(36, 61) + 10), 5);
+    expect(yaw).toBeCloseTo(Math.atan2(x + 12, z - 3345), 3);
+    expect(crossing.viewDistance).toBeCloseTo(Math.hypot(x + 12, z - 3345));
+    expect(distanceText(Math.hypot(x - crossing.x, z - crossing.z))).toBe('30 m');
+  });
+
+  it('gives the right neighborhood at the disputed points and both stations', () => {
+    const name = (x: number, z: number) => locate(city, x, z).area?.nameJa;
+    expect(name(700, 3160)).toBe('渋谷二丁目');
+    expect(name(-330, 3960)).toBe('南平台町');
+    expect(name(-133.9, 3804.1)).toBe('桜丘町');
+    expect(name(-200, 3620)).toBe('道玄坂一丁目');
+    expect(name(484.1, 3229.4)).toBe('渋谷一丁目');
+    expect(name(735.2, 3310.4)).toBe('渋谷二丁目');
+    expect(name(-440, 3440)).toBe('道玄坂');
+    expect(name(-600, 3560)).toBe('円山町');
+    expect(name(112, 3567)).toBe('渋谷駅');
+    expect(name(-647, 3641)).toBe('神泉');
+    expect(name(482, 3765)).toBe('渋谷三丁目');
+    expect(name(-810, 3741)).toBe('神泉');
+    expect(name(-939, 3735)).toBe('駒場');
+    expect(name(-1010, 3899)).toBe('大橋');
+    expect(name(-948, 3369)).toBe('松濤二丁目');
+    expect(name(137, 2957)).toBe('神宮前六丁目');
+    expect(name(94.6, 3306)).toBe('のんべい横丁');
+    const station = city.landmarks.find((l) => l.id === 'shinsen_station')!;
+    expect(arrivalPitch(station)).toBeCloseTo(Math.atan2(13 * 0.45, Math.hypot(1, 14) + 10), 5);
+    expect(arrivalPitch({ ...station, sheet: 0 })).toBe(-0.06);
+    expect(name(station.spawn[0], station.spawn[1])).toBe('神泉');
+    expect(city.signs.some((s) => s.t === '神泉駅' && Math.hypot(s.x - station.x, s.z - station.z) < 3)).toBe(true);
   });
 });
 
