@@ -25,22 +25,26 @@ export class Sound {
     const sync = (confirm = false): void => {
       button.setAttribute('aria-pressed', String(this.enabled));
       element('sound-state').textContent = this.enabled ? 'On' : 'Off';
-      if (this.enabled && !document.hidden) {
-        if (!this.context) {
-          const context = (this.context = new AudioContext());
-          // The first press starts audio. Confirm it as soon as its short sample is ready.
-          for (const [path, url] of Object.entries(this.assets)) {
-            const name = path.slice('./sfx/'.length, -4);
-            this.load(context, name, url).catch(() => console.warn(`Could not load sound: ${name}`));
-          }
-        } else if (confirm) {
-          void this.context.resume().then(() => this.click());
+      if (!this.enabled || document.hidden) {
+        void this.context?.suspend();
+        return;
+      }
+      if (!this.context) {
+        try {
+          this.context = new AudioContext();
+        } catch {
+          this.enabled = false;
+          button.hidden = true;
           return;
         }
-        void this.context.resume();
-      } else {
-        void this.context?.suspend();
+        // The first press is confirmed when the click sample loads.
+        for (const [path, url] of Object.entries(this.assets)) {
+          const name = path.slice('./sfx/'.length, -4);
+          this.load(this.context, name, url).catch(() => console.warn(`Could not load sound: ${name}`));
+        }
+        confirm = false;
       }
+      void this.resume(confirm);
     };
     if (!window.AudioContext || !Object.keys(this.assets).length) {
       button.hidden = true;
@@ -61,7 +65,24 @@ export class Sound {
       }
     });
     document.addEventListener('visibilitychange', () => sync());
+    // Calls and voice assistants can interrupt audio without hiding the page.
+    const resumeOnInput = (): void => {
+      if (this.enabled && !document.hidden && this.context && this.context.state !== 'running') void this.resume();
+    };
+    document.addEventListener('pointerdown', resumeOnInput, true);
+    document.addEventListener('touchend', resumeOnInput, true);
+    document.addEventListener('keydown', resumeOnInput, true);
     sync();
+  }
+
+  private async resume(confirm = false): Promise<void> {
+    try {
+      await this.context?.resume();
+    } catch {
+      // The interruption may still be active. Try again on the next input.
+      return;
+    }
+    if (confirm) this.click();
   }
 
   private async load(context: AudioContext, name: string, url: string): Promise<void> {
@@ -113,12 +134,12 @@ export class Sound {
     }
   }
 
-  update(player: Player, shopping: boolean): void {
+  update(player: Player, shopping: boolean, inConcourse = false): void {
     if (!this.enabled || document.hidden) return;
     const { speed, ride, hop, footfall } = player;
-    const below = player.sheet === null ? 0 : smooth(0, 3, -player.ground);
-    this.mix('street', shopping ? 0.04 : 0.21 * (1 - below));
-    this.mix('station', 0.19 * below);
+    const station = player.sheet === null ? Number(inConcourse) : smooth(0, 3, -player.ground);
+    this.mix('street', shopping ? 0.04 : 0.21 * (1 - station));
+    this.mix('station', 0.19 * station);
     this.mix('store', shopping ? 0.16 : 0);
     const rolling = ride ? clamp(speed / CRUISE, 0, 1.5) : 0;
     this.mix('bike', 0.16 * Math.min(1, rolling), 0.45 + 0.55 * rolling);

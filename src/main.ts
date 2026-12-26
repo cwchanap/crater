@@ -445,7 +445,7 @@ async function boot(): Promise<CraterDebug> {
       mountOrNot();
     }
     bikes.update(player.position, player.ride, player.object);
-    if (started) sound.update(player, stores.inside !== null);
+    if (started) sound.update(player, stores.inside !== null, outside && city.inConcourse(x, z));
     // what they have to say would come and go unseen in the dark of a trip
     if (!trip.active) {
       panel.update(stores.inside, stores.spot, rental.offer?.act === 'rent');

@@ -25,18 +25,33 @@ it('alternates steps as the legs swing, keeping quiet in the air and on a bike',
   expect(play.mock.calls.map(([name]) => name)).toEqual(['step1', 'step2', 'land']);
 });
 
+it('lets the walk start silently when the browser cannot create an audio context', () => {
+  document.body.innerHTML = '<button id="sound"><span id="sound-state"></span></button>';
+  const unavailable = vi.fn(function () {
+    throw new Error('Audio unavailable');
+  });
+  vi.stubGlobal('AudioContext', unavailable);
+  new Sound({ './sfx/click.mp3': 'click' }).start();
+  expect(document.querySelector('button')!.hidden).toBe(true);
+  document.dispatchEvent(new Event('visibilitychange'));
+  expect(unavailable).toHaveBeenCalledOnce();
+});
+
 it('honours a saved mute before loading files and keeps the same loops across mute and tab changes', async () => {
   document.body.innerHTML = '<button id="sound"><span id="sound-state"></span></button>';
   const button = document.querySelector('button')!;
   localStorage.setItem('crater.sound', 'off');
   const start = vi.fn();
+  let state = 'running';
   const suspend = vi.fn();
   const resume = vi.fn(async () => {});
   const param = () => ({ value: 0, setTargetAtTime: vi.fn() });
   vi.stubGlobal(
     'AudioContext',
     class {
-      state = 'running';
+      get state() {
+        return state;
+      }
       currentTime = 0;
       resume = resume;
       suspend = suspend;
@@ -61,10 +76,23 @@ it('honours a saved mute before loading files and keeps the same loops across mu
   const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(true);
   document.dispatchEvent(new Event('visibilitychange'));
   expect(suspend).toHaveBeenCalledOnce();
+  state = 'suspended';
+  document.dispatchEvent(new KeyboardEvent('keydown'));
+  expect(resume).toHaveBeenCalledOnce();
   hidden.mockRestore();
   document.dispatchEvent(new Event('visibilitychange'));
   expect(resume).toHaveBeenCalledTimes(2);
+  document.dispatchEvent(new PointerEvent('pointerdown'));
+  state = 'interrupted';
+  document.dispatchEvent(new KeyboardEvent('keydown'));
+  expect(resume).toHaveBeenCalledTimes(4);
+  state = 'running';
+  document.dispatchEvent(new KeyboardEvent('keydown'));
+  expect(resume).toHaveBeenCalledTimes(4);
   button.click();
+  state = 'suspended';
+  document.dispatchEvent(new PointerEvent('pointerdown'));
+  expect(resume).toHaveBeenCalledTimes(4);
   sound.click();
   sound.play('basket');
   expect(start).toHaveBeenCalledTimes(6);

@@ -84,6 +84,7 @@ export class City {
   readonly ceiling = new CoverMask();
   /** Where the road runs, as far as it is there. */
   readonly road: Pick<RoadSurface, 'covers'> = { covers: (x, z) => this.roads.get(tileAt(this.grid, x, z))?.covers(x, z) ?? false };
+  private readonly concourses = new Map<string, RoadSurface>();
   private readonly grid: TileGrid;
   private readonly roads = new Map<string, RoadSurface>();
   /** By the name a mesh has its material under in the model files. */
@@ -136,6 +137,7 @@ export class City {
       if (i > 0) yield;
       const { name: kind } = mesh.material as Material;
       if (kind === 'road') this.roads.set(name, RoadSurface.of(mesh));
+      if (kind === 'concourse') this.concourses.set(name, RoadSurface.of(mesh, kind));
       this.place(mesh, kind, `tiles/${name}.glb`);
       // the mask keeps what it was told: once is enough, however often a tile comes back
       if (!this.covered.has(name) && (kind === 'building' || kind === 'rail_deck')) addCover(this.ceiling, mesh);
@@ -146,6 +148,11 @@ export class City {
     this.standIn(name, false);
   }
 
+  /** JR's concourses under the tracks are part of the street-level tiles. */
+  inConcourse(x: number, z: number): boolean {
+    return this.concourses.get(tileAt(this.grid, x, z))?.covers(x, z) ?? false;
+  }
+
   /** Takes a tile down, however much of it is up. */
   hide(name: string): void {
     for (const mesh of this.tiles.get(name) ?? []) {
@@ -154,6 +161,7 @@ export class City {
     }
     this.tiles.delete(name);
     this.roads.delete(name);
+    this.concourses.delete(name);
     this.standIn(name, true);
   }
 
