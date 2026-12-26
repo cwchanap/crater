@@ -23,6 +23,7 @@ import { count, Shop } from './shop';
 import { ShopPanel } from './shopPanel';
 import { Signs } from './signs';
 import { Sky, type TimeOfDay } from './sky';
+import { Sound } from './sound';
 import { StoreRooms } from './storeRooms';
 import { Stores } from './stores';
 import { nextTask } from './task';
@@ -160,6 +161,7 @@ async function boot(): Promise<CraterDebug> {
   });
   const rig = new CameraRig();
   const shop = new Shop();
+  const sound = new Sound();
   const notices = new Notices(() => onAction('use'));
   const rental = new Rental(data.bikes, shop, (words) => notices.tell(words));
   const bikes = new Bikes(world.props, rental, uniforms);
@@ -297,11 +299,14 @@ async function boot(): Promise<CraterDebug> {
     if (document.pointerLockElement) document.exitPointerLock();
   };
   const panel = new ShopPanel(shop, notices, {
+    sound: (cue) => sound.play(cue, cue === 'pay' ? 0.22 : 0.42),
     opening: () => {
+      sound.click();
       input.enabled = false;
       letGo();
     },
     closed: () => {
+      sound.click();
       gateInput();
       canvas.focus({ preventScroll: true });
     },
@@ -315,7 +320,11 @@ async function boot(): Promise<CraterDebug> {
     settling = SETTLE;
   };
   const useBike = (): void => {
-    if (rental.use()) mountOrNot();
+    const before = rental.bike;
+    if (!rental.use()) return;
+    if (rental.bike !== before) sound.play('lock');
+    else sound.click();
+    mountOrNot();
   };
   /** Which way to set off on a bike: as the player looks, or from the racks along the street, wherever there is most room. */
   const rideOff = (): number => {
@@ -333,9 +342,12 @@ async function boot(): Promise<CraterDebug> {
     if (trip.active) return;
     if (action === 'use') {
       if (!panel.use()) useBike();
-    } else if (action === 'bag') {
-      panel.bag();
-    } else if (action === 'view') {
+      return;
+    }
+    if (action === 'bag') return panel.bag();
+    if (action === 'lock' && rig.firstPerson) return;
+    sound.click();
+    if (action === 'view') {
       // a bike goes on straight, not to where a free camera happened to look
       if (player.ride && !rig.turnsPlayer) rig.yaw = player.ride.yaw;
       rig.firstPerson = !rig.firstPerson;
@@ -343,7 +355,6 @@ async function boot(): Promise<CraterDebug> {
       // first person has nothing to lock
       element<HTMLButtonElement>('btn-lock').disabled = rig.firstPerson;
     } else if (action === 'lock') {
-      if (rig.firstPerson) return;
       rig.locked = !rig.locked;
       element('btn-lock').setAttribute('aria-pressed', String(rig.locked));
       // someone on a bike rides on, and the camera comes round behind
@@ -372,9 +383,17 @@ async function boot(): Promise<CraterDebug> {
   element('btn-view').addEventListener('click', () => onAction('view'));
   // the dialog hands focus back to the button that opened it, where Space would open it again
   element('places').addEventListener('close', () => canvas.focus({ preventScroll: true }));
-  onPress(element('btn-jump'), () => input.jump());
+  // Includes the district tabs and the landmark buttons rebuilt on each tab change.
+  element('places').addEventListener('click', (e) => {
+    if (e.target instanceof Element && e.target.closest('button:enabled:not(#sound)')) sound.click();
+  });
+  onPress(element('btn-jump'), () => {
+    sound.click();
+    input.jump();
+  });
   onPress(element('btn-lock'), () => onAction('lock'));
   onPress(element('btn-run'), (button) => {
+    sound.click();
     input.runLatched = !input.runLatched;
     button.setAttribute('aria-pressed', String(input.runLatched));
   });
@@ -426,6 +445,7 @@ async function boot(): Promise<CraterDebug> {
       mountOrNot();
     }
     bikes.update(player.position, player.ride, player.object);
+    if (started) sound.update(player, stores.inside !== null);
     // what they have to say would come and go unseen in the dark of a trip
     if (!trip.active) {
       panel.update(stores.inside, stores.spot, rental.offer?.act === 'rent');
@@ -480,6 +500,7 @@ async function boot(): Promise<CraterDebug> {
   const enter = (): void => {
     if (started) return;
     started = true;
+    sound.start();
     input.enabled = true;
     title.classList.add('leaving');
     element('hud').hidden = false;

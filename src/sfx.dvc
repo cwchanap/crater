@@ -1,0 +1,6 @@
+outs:
+- md5: 47f19f909eac13da83bdc767ff1057ee.dir
+  size: 586500
+  nfiles: 15
+  hash: md5
+  path: sfx

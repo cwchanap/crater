@@ -1,4 +1,4 @@
-/** Stops a deploy without the whole city: git does not hold the world files, and a rebuild that broke off leaves gaps. */
+/** Require the DVC sound pack and the complete city before deploying. */
 import { readFileSync, statSync } from 'node:fs';
 import { START_FILES } from '../src/worldFiles.ts';
 
@@ -10,9 +10,9 @@ function stop(problem) {
 }
 
 /** Stops unless all of them are there with something in them. */
-function need(files) {
-  const missing = files.filter((file) => !statSync(WORLD + file, { throwIfNoEntry: false })?.size);
-  if (missing.length) stop(`Missing or empty in ${WORLD}: ${missing.join(', ')}`);
+function need(files, directory = WORLD) {
+  const missing = files.filter((file) => !statSync(directory + file, { throwIfNoEntry: false })?.size);
+  if (missing.length) stop(`Missing or empty in ${directory}: ${missing.join(', ')}`);
 }
 
 function tileNames() {
@@ -23,6 +23,12 @@ function tileNames() {
   }
 }
 
+const sounds = ['street', 'station', 'store', 'bike', 'click', 'lock', 'pay', 'basket', 'land'];
+for (let step = 1; step <= 6; step++) sounds.push(`step${step}`);
+need(
+  sounds.map((name) => `${name}.mp3`),
+  'src/sfx/',
+);
 need(Object.keys(START_FILES));
 const tiles = tileNames();
 if (!Array.isArray(tiles) || !tiles.length) stop(`${WORLD}world.json is cut off or names no tiles`);

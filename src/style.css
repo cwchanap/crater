@@ -605,6 +605,42 @@ body.touch #hint .fingers {
   margin-right: 6px;
 }
 
+#sound {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin-left: auto;
+  padding: 0 10px;
+  height: 44px;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+#sound-state {
+  min-width: 30px;
+  padding: 3px 4px;
+  border-radius: 4px;
+  background: var(--ink);
+  color: var(--exit);
+  font-size: 12px;
+}
+
+#sound[aria-pressed='false'] #sound-state {
+  color: var(--ink);
+  background: var(--paper);
+}
+
+#sound[aria-pressed='true'] .mute,
+#sound[aria-pressed='false'] .waves {
+  display: none;
+}
+
+@media (max-width: 360px) {
+  #places-title span {
+    display: none;
+  }
+}
+
 #places-close {
   width: 44px;
   height: 44px;

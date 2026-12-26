@@ -6,8 +6,8 @@ halls of Shinjuku Station below it. TypeScript, Three.js and Vite; the world fil
 
 ## Run it
 
-Needs [Bun](https://bun.com) 1.4 or newer, and a browser with WebGL 2. The world files are not
-in git: fetch them first, see [Assets](#assets-dvc).
+Needs [Bun](https://bun.com) 1.4 or newer, and a browser with WebGL 2. Fetch the world and sound files
+with DVC first (see [Assets](#assets-dvc)).
 
     bun install
     bun run dev          # http://127.0.0.1:5173
@@ -41,10 +41,10 @@ The game is at <https://crater.cwchanap.dev>, served by a Cloudflare Worker name
 code of its own: it is the files of `dist/`, world included, as static assets.
 
     bunx wrangler login  # once per computer
-    dvc pull             # the world that public.dvc names, see Assets
+    dvc pull public.dvc src/sfx.dvc
     bun run deploy       # typecheck, build, upload what changed
 
-Deploy from a computer with the world files; CI has no access to them. Why the world is not in R2, and when it would
+Deploy from a computer with the world and sound files. CI has no access to them. Why the world is not in R2, and when it would
 have to move there, is in [docs/design.md](docs/design.md#hosting).
 
 ## Controls
@@ -64,10 +64,17 @@ have to move there, is in [docs/design.md](docs/design.md#hosting).
 | Bag                 | B, or click the purse                | Tap the purse (in a store)     |
 | Rental bike         | E at a station; W, Shift, S; A D steer | Tap the prompt; the left stick |
 
+Sound starts with **Start walking**. Open **Places** (M or the minimap) and toggle **Sound** to mute or
+restore it. The browser remembers the choice and pauses playback in a hidden tab.
+
+The short effects and ambience loops in `src/sfx/` are bundled by Vite. They were generated for Crater
+with Sound, then trimmed, levelled and crossfaded for the loops. To hear them in the fixture world, run
+`dvc pull src/sfx.dvc` before the tests. Without the pack the game runs silently and hides the toggle.
+
 ## Assets (DVC)
 
-`public/` (the generated world) and `data/raw/` (the source data cut down to the play area) are tracked by
-[DVC](https://dvc.org): git holds `public.dvc` and `data/raw.dvc`, the files are in the
+[DVC](https://dvc.org) tracks the world in `public/`, audio in `src/sfx/` and source data in `data/raw/`.
+Git holds the corresponding `.dvc` files. The assets live in the
 [Crater folder on Google Drive](https://drive.google.com/drive/folders/1W3NAIf-d6dVOWgW1WIh3J-rJnImI9NzL).
 
     alias dvc="uv run --no-project --python 3.12 --with-requirements requirements-dvc.txt dvc"
@@ -77,7 +84,7 @@ have to move there, is in [docs/design.md](docs/design.md#hosting).
 
 After changing them, for example by rebuilding the world, push the files before the commit that points at them:
 
-    dvc add public data/raw
+    dvc add src/sfx       # for audio changes, or dvc add public data/raw for a world rebuild
     dvc push
     git commit
 

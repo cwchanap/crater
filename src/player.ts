@@ -342,6 +342,11 @@ export class Player {
     this.room.value.lerp(SHOP_LIGHT, this.shop);
   }
 
+  /** Changes when either leg reaches the end of its swing, in either direction. */
+  get footfall(): number {
+    return Math.round(this.phase / Math.PI);
+  }
+
   private animate(dt: number): void {
     const moving = Math.min(1, this.speed / WALK_SPEED);
     const running = Math.min(1, Math.max(0, (this.speed - WALK_SPEED) / (RUN_SPEED - WALK_SPEED)));
