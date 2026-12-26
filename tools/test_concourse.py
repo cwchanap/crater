@@ -6,7 +6,8 @@ import shapely
 
 import monuments_shinjuku as jr
 from common import rings
-from districts.shinjuku import CONCOURSE, JR_GATES, JR_STAIRS
+from districts.shinjuku import CONCOURSE, JR_GATES, JR_OPEN_STAIRS, JR_STAIRS
+from railway_flights import Flight
 
 X, Z = CONCOURSE[0] + 100.0, CONCOURSE[1] + 100.0
 
@@ -111,6 +112,19 @@ class Stairs(unittest.TestCase):
         for i, well in enumerate(wells):
             for other in wells[i + 1:]:
                 self.assertLess(well.intersection(other).area, 0.5, rings(well)[0])
+
+
+class OpenStairs(unittest.TestCase):
+    def test_the_boards_say_where_the_yamanote_line_takes_passengers_and_where_it_ends(self):
+        seen = set()
+        for platforms, foot, way, width in JR_OPEN_STAIRS:
+            said = [sign["t"] for sign in jr._open_stair(platforms, Flight("", foot, way, width)).signs]
+            self.assertEqual(said, {
+                (13, 14): ["総武線 代々木・千葉", "for Chiba", "山手線 渋谷・品川", "for Shibuya"],
+                (15, 16): ["山手線 降車専用", "Arrivals only", "総武線 中野・三鷹", "for Mitaka"],
+            }[platforms])
+            seen.add(platforms)
+        self.assertEqual(seen, {(13, 14), (15, 16)})
 
 
 if __name__ == "__main__":

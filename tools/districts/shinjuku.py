@@ -208,7 +208,8 @@ JR_PLATFORMS = {
     9: ("特急あずさ 松本", "Azusa", CHUO), 10: ("特急かいじ 甲府", "Kaiji", CHUO),
     11: ("中央線 立川方面", "for Tachikawa", CHUO), 12: ("中央線 高尾方面", "for Takao", CHUO),
     13: ("総武線 代々木・千葉", "for Chiba", SOBU), 14: ("山手線 渋谷・品川", "for Shibuya", YAMANOTE),
-    15: ("山手線 池袋・上野", "for Ikebukuro", YAMANOTE), 16: ("総武線 中野・三鷹", "for Mitaka", SOBU),
+    # the game's Yamanote Line ends at platform 15
+    15: ("山手線 降車専用", "Arrivals only", YAMANOTE), 16: ("総武線 中野・三鷹", "for Mitaka", SOBU),
 }
 # Where the real toilets are, or near it: the wall next to each has one.
 JR_TOILETS = [(21.0, -114.0), (-49.0, -92.0), (26.0, 15.0), (0.5, 138.0)]
