@@ -15,11 +15,12 @@ import canopy
 import expressway
 import forest
 import landmarks
+import railway_mesh
 import relief
 import tiling
 from area import BOUNDS, OUT, ROOT, WORK
 from bicycles import build_bikes
-from common import PLAIN, ROOF, polygons, rings, rng
+from common import PLAIN, ROOF, bounds_box, polygons, rings, rng
 from landmarks import snap, uv1
 from meshes import Mesh, export_glb, linear, material, reset_scene
 from models import build_street_props
@@ -29,10 +30,13 @@ from districts.shinjuku import CROWNED, MASTED
 from shrine import shrine
 from store import build_store
 from stores import FRONT_HEIGHT
-from streets import DECK_TOP, DECK_UNDER
+from streets import DECK_TOP, DECK_UNDER, RAIL_TOP
+from train import build_train
 from vehicles import build_vehicles
 
 PARAPET_HEIGHT = 0.9
+# how far in from a slab's outline its parapet still stands (prepare.py's PARAPET and a little)
+PARAPET_REACH = 0.5
 ROOFS = [(96, 98, 102), (118, 116, 112), (84, 90, 88), (134, 128, 120), (104, 100, 104), (90, 112, 98)]
 
 # ground layers and their heights (m); they do not overlap in plan, only paint lies on top of road. The game gives
@@ -40,7 +44,8 @@ ROOFS = [(96, 98, 102), (118, 116, 112), (84, 90, 88), (134, 128, 120), (104, 10
 GROUND = {"road": 0.0, "sidewalk": 0.02, "path": 0.02, "gravel": 0.02, "park": 0.02, "water": 0.02, "concourse": 0.02}
 MARKING_Y = 0.015
 # The models that monuments_*.py place, by name.
-BUILDERS = {name: build for module in district_modules("landmarks") for name, build in module.BUILDERS.items()}
+BUILDERS = {name: build for module in [*district_modules("landmarks"), railway_mesh]
+            for name, build in module.BUILDERS.items()}
 # Buildings and hand-made models from this height (m) stand in for a tile that is not loaded; the outlines of the
 # buildings are simplified by this much.
 SKYLINE_FROM, SKYLINE_SIMPLIFY = 18.0, 1.0
@@ -284,10 +289,15 @@ def on_grid(ring) -> list:
     return (np.round(np.asarray(ring) * 16) / 16).tolist()
 
 
-def on_border(a, b) -> bool:
-    """True for edges that lie along the play bounds."""
+def on_border(a, b, within: float = 0.1) -> bool:
+    """True for edges that lie along the play bounds, or inside them no further than `within`."""
     x0, z0, x1, z1 = BOUNDS
-    return any(abs(a[k] - v) < 0.1 and abs(b[k] - v) < 0.1 for k, v in ((0, x0), (0, x1), (1, z0), (1, z1)))
+    return any(abs(a[k] - v) < within and abs(b[k] - v) < within for k, v in ((0, x0), (0, x1), (1, z0), (1, z1)))
+
+
+def crosses_border(ring: list) -> bool:
+    """Has this outline an edge along the play bounds?"""
+    return any(on_border(a, b) for a, b in zip(ring, ring[1:] + ring[:1]))
 
 
 def middle(a, b) -> tuple[float, float]:
@@ -309,20 +319,25 @@ def build_ground(parts: Parts, city: dict) -> None:
         parts.at(*np.mean(quad, axis=0), "marking").face([(x, MARKING_Y, z) for x, z in on_grid(quad)])
 
 
-def build_slab(parts: Parts, name: str, slab: dict, under: float, top: float, parapet: float, shafts=()) -> None:
+def build_slab(parts: Parts, name: str, slab: dict, under: float, top: float, parapet: float, shafts=(),
+               wells=()) -> None:
     """A slab in the air from `under` to `top`, cut along the tiles' edges into the meshes `name`. It has a parapet up
     to `parapet` where its outline, slab["r"], is plain enough for one: slab["i"] is the parapet's inner edge. Its
-    underside is open over the `shafts`, rings that stairs climb into."""
+    underside is open over the `shafts`, rings that stairs climb into, and it is open right through over the `wells`.
+    No parapet stands along the edge of the map, where the railway's trains go on."""
 
     def walls(ring: list, y0: float, y1: float) -> None:
         run = 0.0
         for a, b in zip(ring, ring[1:] + ring[:1]):
-            run = parts.at(*middle(a, b), name).wall(a, b, y0, y1, u0=run)
+            high = min(y1, top) if on_border(a, b, PARAPET_REACH) else y1
+            if high > y0:
+                run = parts.at(*middle(a, b), name).wall(a, b, y0, high, u0=run)
 
     def flat(outline: list, y: float, down: bool = False) -> None:
         shape = shapely.Polygon(outline[0], outline[1:])
-        if down and shafts:
-            shape = shape.difference(shapely.union_all([shapely.Polygon(ring) for ring in shafts]))
+        holes = [*wells, *shafts] if down else wells if y == top else ()
+        if holes:
+            shape = shape.difference(shapely.union_all([shapely.Polygon(ring) for ring in holes]))
         for part in polygons(shape, 0.01):
             for tile, piece in tiling.cut(part):
                 parts.of(tile, name).flat(rings(piece), y, down=down)
@@ -335,15 +350,16 @@ def build_slab(parts: Parts, name: str, slab: dict, under: float, top: float, pa
         walls(ring[::-1], top, parapet)
     if inner:
         band = shapely.Polygon(outer[0], outer[1:]).difference(shapely.Polygon(inner[0], inner[1:]))
-        for part in polygons(band, 0.01):
+        for part in polygons(band.intersection(bounds_box(-PARAPET_REACH)), 0.01):
             flat(rings(part), parapet)
-    flat(inner or outer, top)
+    # (with no parapet the roadway or deck reaches the outline itself)
+    flat(outer if inner and crosses_border(outer[0]) else inner or outer, top)
     flat(outer, under, down=True)
 
 
 def build_rail(parts: Parts, city: dict) -> None:
     for slab in city["deck"]:
-        build_slab(parts, "rail_deck", slab, DECK_UNDER, DECK_TOP, DECK_TOP + 1.1, city["shafts"])
+        build_slab(parts, "rail_deck", slab, DECK_UNDER, DECK_TOP, DECK_TOP + 1.1, city["shafts"], city["wells"])
     for x, z in city["columns"]:
         deck = parts.at(x, z, "rail_deck")
         deck.box((x, 0.0, z), (0.8, DECK_UNDER - 0.35, 0.8))
@@ -359,7 +375,7 @@ def build_rail(parts: Parts, city: dict) -> None:
             track = parts.at(*middle(a, b), "rail_track")
             for offset in (-0.6, 0.6):
                 lo, hi = side * (offset - 0.07), side * (offset + 0.07)
-                y = DECK_TOP + 0.16
+                y = RAIL_TOP
                 track.face([(p[0], y, p[1]) for p in (a + lo, a + hi, b + hi, b + lo)])
                 for edge, p, q in ((lo, b, a), (hi, a, b)):
                     track.face([(p[0] + edge[0], DECK_TOP, p[1] + edge[1]), (q[0] + edge[0], DECK_TOP, q[1] + edge[1]),
@@ -412,14 +428,15 @@ def build_props(path) -> None:
 
 
 def build_models() -> None:
-    """props.glb, character.glb and store.glb: quick to rebuild on their own with `build_world.py models`."""
+    """props.glb, character.glb, store.glb and train.glb: quick to rebuild on their own with `build_world.py models`."""
     OUT.mkdir(parents=True, exist_ok=True)
     for name, build in (("props", build_props), ("character", build_character)):
         build(WORK / f"{name}.glb")
         os.replace(WORK / f"{name}.glb", OUT / f"{name}.glb")
-    build_store(WORK / "store.glb")
-    subprocess.run(["bun", str(ROOT / "tools" / "compress.mjs"), str(WORK / "store.glb"), str(OUT / "store.glb")],
-                   check=True)
+    for name, build in (("store", build_store), ("train", build_train)):
+        build(WORK / f"{name}.glb")
+        subprocess.run(["bun", str(ROOT / "tools" / "compress.mjs"), str(WORK / f"{name}.glb"), str(OUT / f"{name}.glb")],
+                       check=True)
 
 
 def main() -> None:

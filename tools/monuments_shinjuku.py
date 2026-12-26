@@ -9,9 +9,10 @@ import numpy as np
 import shapely
 
 from common import polygons, rings, rng
-from districts.shinjuku import (CONCOURSE, JR_DEPARTURES, JR_GATES, JR_HALLS, JR_PASSAGES, JR_PLATFORMS, JR_STAIRS,
-                                JR_TOILETS, JR_WALKS, JR_WAYS, PASSAGE)
+from districts.shinjuku import (CONCOURSE, JR_DEPARTURES, JR_GATES, JR_HALLS, JR_OPEN_STAIRS, JR_PASSAGES,
+                                JR_PLATFORMS, JR_STAIRS, JR_TOILETS, JR_WALKS, JR_WAYS, PASSAGE)
 from handmade import Monument, Site
+from railway_flights import RUN, Flight
 from streets import DECK_TOP, DECK_UNDER, road_area
 
 # m kept open beside the carriageways, for the pavements
@@ -241,12 +242,15 @@ def furnish(pieces: list[dict], wells) -> list[dict]:
     return signs
 
 
-def _walls(deck, buildings, road, keep_open, stairs: list) -> list[Monument]:
+def _walls(deck, buildings, road, keep_open, stairs: list, flights: list) -> list[Monument]:
+    """`stairs`: the shut ones; `flights`: those that are open, whose footprints stop nobody: their own walls do."""
     hall = halls()
-    wells = shapely.union_all([s["well"] for s in stairs])
+    taken = shapely.union_all([f.footprint for f in flights])
+    wells = shapely.union_all([taken, *(s["well"] for s in stairs)])
     open_ground = shapely.union_all([hall, PASSAGE, keep_open, road.buffer(PAVEMENT, quad_segs=2)])
     solids = solid_ground(deck, open_ground, buildings, wells)
-    mouths = shapely.union_all([s["mouth"] for s in stairs])
+    mouths = shapely.union_all([*(s["mouth"] for s in stairs),
+                                *(f.rect(-0.6, RUN, -f.width / 2 + 0.02, f.width / 2 - 0.02) for f in flights)])
     pieces = wall_pieces(solids, shapely.union(hall, PASSAGE), mouths, buildings)
     signs = furnish(pieces, wells)
     cells: dict = {}
@@ -257,7 +261,8 @@ def _walls(deck, buildings, road, keep_open, stairs: list) -> list[Monument]:
     for (i, j), walls in sorted(cells.items()):
         out.append(Monument("jr_walls", (i + 0.5) * CELL, (j + 0.5) * CELL, {"walls": walls}))
     out[0].signs = signs
-    out[0].solids = [(part, DECK_UNDER) for part in solids]
+    stops = shapely.union_all(solids).difference(taken.buffer(0.01, join_style="mitre"))
+    out[0].solids = [(part, DECK_UNDER) for part in polygons(stops, 0.5)]
     out[0].clear = shapely.union(hall, wells)
     out[0].floor = hall.intersection(deck)
     out[0].walks = [through_gates(line, JR_GATES) for line in JR_WALKS]
@@ -269,7 +274,9 @@ def _board(at, u: np.ndarray, s0: float, s1: float, low: float) -> list:
     return [*_xz(np.asarray(at, float) + u * s0), *_xz(np.asarray(at, float) + u * s1), low]
 
 
-def _gate(name: str, english: str, a: tuple, b: tuple, into: tuple) -> Monument:
+def gate(name: str, english: str, a: tuple, b: tuple, into: tuple, named: bool = True) -> Monument:
+    """A row of ticket gates from `a` to `b` with its name over it, `into` the ticketed side. One not `named` leaves
+    its board blank, for the railway's own sign."""
     a, b = np.asarray(a, float), np.asarray(b, float)
     u = _unit(b - a)
     n = _left(u)
@@ -281,7 +288,7 @@ def _gate(name: str, english: str, a: tuple, b: tuple, into: tuple) -> Monument:
     solids.append((_rect(a, u, office[0], office[1], OFFICE_DEPTH / 2), OFFICE_HEIGHT))
     middle = (a + b) / 2
     signs = []
-    for k in (-1, 1):  # the name faces both ways
+    for k in (-1, 1) if named else ():  # the name faces both ways
         signs.append(_sign(name, middle + n * k * 0.1, n * k, 3.55, 3.6, 0.6, 3))
         signs.append(_sign(english, middle + n * k * 0.1, n * k, 3.04, 2.8, 0.34, 3))
     office_middle = a + u * (office[0] + office[1]) / 2 - n * (OFFICE_DEPTH / 2)
@@ -294,16 +301,30 @@ def _gate(name: str, english: str, a: tuple, b: tuple, into: tuple) -> Monument:
                     boards=[_board(a, u, 0.0, length, BOARD_LOW)])
 
 
-def _stair(flight: dict) -> Monument:
-    foot, u, width = flight["foot"], flight["u"], flight["width"]
+def _line_boards(foot: np.ndarray, u: np.ndarray, platforms: tuple) -> list:
+    """The lines and directions on the board over the foot of a flight."""
     n = -u  # towards whoever stands at the foot
     right = _left(u)  # theirs
     signs = []
     board = foot + n * 0.08
-    for platform, y in zip(flight["platforms"], (3.52, 3.04)):
+    for platform, y in zip(platforms, (3.52, 3.04)):
         line, english, _ = JR_PLATFORMS[platform]
         signs.append(_sign(line, board + right * -0.12, n, y, 1.75, 0.42, 7))
         signs.append(_sign(english, board + right * 1.27, n, y, 0.95, 0.42, 7))
+    return signs
+
+
+def _open_stair(platforms: tuple, flight: Flight) -> Monument:
+    spec = {**flight.record(), "platforms": [[p, list(JR_PLATFORMS[p][2])] for p in platforms]}
+    x, z = flight.footprint.centroid.coords[0]
+    return Monument("rail_flight", float(x), float(z), spec, solids=flight.solids(),
+                    signs=_line_boards(np.asarray(flight.foot, float), flight.u, platforms),
+                    boards=[_board(flight.foot, _left(flight.u), -1.75, 1.85, BOARD_LOW)])
+
+
+def _stair(flight: dict) -> Monument:
+    foot, u, width = flight["foot"], flight["u"], flight["width"]
+    signs = _line_boards(foot, u, flight["platforms"])
     spec = {"foot": _xz(foot), "u": [round(float(v), 4) for v in u], "width": width, "run": STAIR_RUN,
             "from": SHAFT_FROM, "top": SHAFT_TOP,
             "platforms": [[p, list(JR_PLATFORMS[p][2])] for p in flight["platforms"]]}
@@ -347,9 +368,11 @@ def _departures(number: int, at: tuple, facing: tuple) -> Monument:
 def plan(site: Site) -> list[Monument]:
     buildings = shapely.union_all([s["geom"] for s in site.solids if s["y0"] == 0 and s["collide"]])
     stairs = [stair(*row) for row in JR_STAIRS]
-    out = _walls(site.deck, buildings, road_area(site.roads), site.keep_open, stairs)
-    out += [_gate(*row) for row in JR_GATES]
+    flights = [(platforms, Flight("", foot, way, width)) for platforms, foot, way, width in JR_OPEN_STAIRS]
+    out = _walls(site.deck, buildings, road_area(site.roads), site.keep_open, stairs, [f for _, f in flights])
+    out += [gate(*row) for row in JR_GATES]
     out += [_stair(flight) for flight in stairs]
+    out += [_open_stair(platforms, flight) for platforms, flight in flights]
     out += [_way(*row) for row in JR_WAYS]
     out += [_departures(i, *row) for i, row in enumerate(JR_DEPARTURES)]
     return out

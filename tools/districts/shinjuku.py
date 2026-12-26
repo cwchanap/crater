@@ -170,25 +170,28 @@ JR_GATES = [
 # Stairs up to the platforms, from the mapped flights that start at a passage: (the two platforms, the foot (x, z), the
 # way (x, z) up, width). The platforms run north and south, from 15/16 in the west to 1/2 in the east. South of
 # Koshu-kaido and off the south concourse some stand up to 10 m beside the real ones, where the deck ends or a wall is.
+# Those to platforms 13 to 16, where the Yamanote Line's trains stop, are open and go all the way up: JR_OPEN_STAIRS.
+# The others are shut at their feet.
+JR_OPEN_STAIRS = [
+    ((15, 16), (-52.8, -108.5), (0, 1), 3.2), ((13, 14), (-37.0, -109.8), (0, 1), 3.2),
+    ((15, 16), (-52.0, -49.0), (0, -1), 3.2), ((13, 14), (-34.0, -56.3), (0, -1), 3.2),
+    ((15, 16), (-48.5, -20.4), (0, 1), 3.2), ((13, 14), (-31.0, -26.8), (0, 1), 3.2),
+    ((13, 14), (-23.0, 58.2), (0, -1), 3.2),
+]
 JR_STAIRS = [
     # off the north concourse
-    ((15, 16), (-52.8, -108.5), (0, 1), 3.2), ((13, 14), (-37.0, -109.8), (0, 1), 3.2),
     ((11, 12), (-22.0, -110.9), (0, 1), 3.2), ((9, 10), (-6.0, -112.2), (0, 1), 3.2),
     ((7, 8), (11.0, -113.5), (0, 1), 5.0),
     # off the two arms of the central passage
-    ((15, 16), (-52.0, -49.0), (0, -1), 3.2), ((13, 14), (-34.0, -56.3), (0, -1), 3.2),
     ((7, 8), (14.0, -72.4), (0, -1), 3.2), ((1, 2), (47.0, -60.9), (0, 1), 3.2),
-    ((15, 16), (-48.5, -20.4), (0, 1), 3.2),
-    ((13, 14), (-31.0, -26.8), (0, 1), 3.2), ((11, 12), (-15.5, -32.5), (0, 1), 3.2),
+    ((11, 12), (-15.5, -32.5), (0, 1), 3.2),
     ((9, 10), (1.0, -38.5), (0, 1), 3.2),
     ((3, 4), (43.5, 4.0), (0, 1), 4.0),  # at the end of the east side
     # off the south concourse
-    ((15, 16), (-26.8, 59.3), (0, -1), 3.2), ((13, 14), (-21.0, 58.2), (0, -1), 3.2),
     ((11, 12), (-8.5, 55.1), (0, -1), 3.2), ((9, 10), (6.0, 51.4), (0, -1), 3.2),
     ((7, 8), (31.0, 44.8), (0, -1), 3.2), ((3, 4), (52.5, 50.3), (0, 1), 3.2),
     ((1, 2), (60.0, 48.8), (0, 1), 3.2),
     # south of Koshu-kaido
-    ((15, 16), (-9.2, 138.6), (0, -1), 3.2), ((13, 14), (-4.0, 138.1), (0, -1), 3.2),
     ((11, 12), (5.0, 137.4), (0, -1), 3.2), ((9, 10), (16.5, 136.4), (0, -1), 3.2),
     ((7, 8), (34.5, 134.9), (0, -1), 3.2),
     ((5, 6), (52.0, 161.3), (0, 1), 3.2), ((3, 4), (66.0, 137.3), (0, 1), 3.2),
@@ -223,7 +226,7 @@ JR_WAYS = [
     ((23.0, 22.0), (0.07, 1), ("南口 東南口 ↑", "1-4・7-16番線 ↑"), ("中央通路 ↑", "中央東口 East ↑")),
     ((0.0, 58.3), (1, -0.26), ("東南口 SE ↑", "1-4・7-10番線 ↑"), ("南口 South ←", "11-16番線 ↑")),
     ((37.0, 48.6), (1, -0.26), ("東南口 SE ↑", "1-4番線 ↑"), ("南口 South ↑", "7-16番線 ↑")),
-    ((11.0, 141.3), (1, -0.08), ("甲州街道 Koshu ←", "1-8番線 ↑"), ("ホーム Platforms", "11-16番線 ↑")),
+    ((11.0, 141.3), (1, -0.08), ("甲州街道 Koshu ←", "1-8番線 ↑"), ("ホーム Platforms", "11・12番線 ↑")),
     ((52.0, 135.6), (1, -0.17), ("ミライナタワー ↑", "1-4番線 ↑"), ("甲州街道 Koshu →", "5-16番線 ↑")),
     ((28.6, 146.5), (0.09, 1), ("新南口 South ↑", "5・6番線 ←"), ("甲州街道 Koshu ↑", "1-4・7-16番線 ↑")),
 ]
@@ -247,6 +250,24 @@ JR_WALKS = [
     [(-6.0, 142.8), (24.0, 141.0), (29.5, 152.0), (31.0, 174.0), (35.0, 201.0), (30.0, 206.5), (-4.0, 210.0)],
     [(28.5, 146.0), (31.5, 161.5), (55.0, 157.4)],
     [(-57.0, -266.3), (0.0, -267.6), (12.0, -262.7), (22.0, -256.8)],
+]
+
+# ---- the Yamanote Line (railway.py)
+
+# The stations its trains stop at, north to south. A train's middle stops where its track passes "z". "platforms": for
+# each track, the number of the platform it stops at and the ref of that outline in the map. Where the station has no
+# concourse of its own yet, "hall" is one under the deck: the ground behind the gates, its first side the row of gates,
+# and the flights up from it as (track, foot (x, z), way (x, z) up, width).
+RAIL_STATIONS = [
+    {"id": "shinjuku", "code": "JY17", "name": "Shinjuku", "nameJa": "新宿", "z": -15.0,
+     "platforms": {"inner": ("14", "13;14"), "outer": ("15", "15;16")}},
+    {"id": "yoyogi", "code": "JY18", "name": "Yoyogi", "nameJa": "代々木", "z": 670.0,
+     "platforms": {"inner": ("2", "2;3"), "outer": ("1", "1")},
+     "hall": {
+         "gate": ("改札", "Ticket Gate"),
+         "ring": [(156.4, 761.6), (170.0, 758.3), (164.0, 734.1), (142.7, 739.4), (146.9, 756.8), (154.7, 754.9)],
+         "flights": [("outer", (148.3, 752.0), (-0.29, -0.957), 2.2), ("inner", (161.9, 751.8), (-0.28, -0.96), 2.4)],
+     }},
 ]
 
 # ---- the underground station (station.py)
