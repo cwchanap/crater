@@ -1,0 +1,145 @@
+/**
+ * Walks the built line with the game's own movement: from every platform there is a way down to the street and none onto
+ * the tracks, and every ride ends on a platform. Needs the world under public/world/ (tools/build.sh, or DVC).
+ */
+import { existsSync, readFileSync } from 'node:fs';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+import { BoxGeometry, Group, Mesh, MeshStandardMaterial, Texture } from 'three';
+import { beforeAll, describe, expect, it } from 'vitest';
+import { CollisionWorld } from '../src/collision';
+import { Track } from '../src/consist';
+import { Places, type Spot } from '../src/places';
+import { Player, PLAYER_RADIUS, type MoveIntent } from '../src/player';
+import { Railway, withRailway } from '../src/railway';
+import { createSharedUniforms } from '../src/shading';
+import type { RailwayData, StationData, WorldData } from '../src/world';
+import { read, readPolygons } from './builtCity';
+
+/** m walked at a time. */
+const STRIDE = 0.4;
+const DT = 1 / 30;
+const still: MoveIntent = { x: 0, y: 0, run: false, jump: false };
+
+/** The parts a player is made of, as boxes: how they look is nothing to the walk. */
+function character(): Group {
+  const parts = ['body', 'head', 'arm_l', 'arm_r', 'leg_l', 'leg_r'].map((name) => {
+    const mesh = new Mesh(new BoxGeometry(0.1, 0.1, 0.1), new MeshStandardMaterial());
+    mesh.name = name;
+    return mesh;
+  });
+  return new Group().add(...parts);
+}
+
+describe.runIf(existsSync('public/world/railway.json'))('the built line', () => {
+  let world: WorldData;
+  let rail: RailwayData;
+  let station: StationData;
+  let places: Places;
+  let tracks: Track[];
+  let base: number;
+
+  beforeAll(() => {
+    world = read<WorldData>('world.json');
+    rail = read<RailwayData>('railway.json');
+    station = read<StationData>('station.json');
+    base = station.sheets.length;
+    const line = withRailway(station, rail, world.bounds);
+    places = new Places(new CollisionWorld(readPolygons(), world.bounds), line.station, undefined, undefined, world.boards, line.raised);
+    tracks = rail.tracks.map((t) => new Track(t.points));
+  });
+
+  function walker() {
+    const player = new Player(character(), createSharedUniforms(new Texture(), world.bounds));
+    const railway = new Railway(rail, places, base, player, { pay: () => true, tell: () => {} });
+    let elapsed = 0;
+    let heading = 0;
+    const run = (seconds: number, intent: MoveIntent = still, yaw?: number): void => {
+      if (yaw !== undefined) heading = yaw;
+      for (let frame = 0; frame < seconds / DT; frame++) {
+        elapsed += DT;
+        heading += railway.update(DT, elapsed);
+        const steered = railway.steer(intent, heading, false);
+        player.update(DT, steered.intent, steered.heading, steered.locked, places);
+        railway.walked(steered.intent, steered.heading);
+      }
+    };
+    const wait = (line: number, stop: number): number => {
+      const at = railway.seek(line, stop, 4, elapsed);
+      player.teleport(at.x, at.z, at.yaw, places, at.sheet);
+      return at.yaw;
+    };
+    return { player, railway, run, wait };
+  }
+
+  /** m from (x, z) to the nearest track's middle. */
+  const fromTrack = ({ x, z }: Spot): number =>
+    Math.min(
+      ...tracks.map((track) => {
+        const [tx, tz] = track.at(track.nearest(x, z));
+        return Math.hypot(tx - x, tz - z);
+      }),
+    );
+
+  it('has a way from every platform to the street through a gate, and none onto the tracks', () => {
+    const { player, wait } = walker();
+    const clear = rail.train.width / 2 + PLAYER_RADIUS - 0.05;
+    rail.tracks.forEach((track, line) => {
+      track.stops.forEach((stop, s) => {
+        wait(line, s);
+        const start: Spot = { x: player.position.x, z: player.position.z, sheet: player.sheet };
+        const where = `${track.id} at ${rail.stations[stop.station].name}`;
+        const key = (at: Spot): string => `${at.sheet} ${Math.round(at.x / STRIDE)} ${Math.round(at.z / STRIDE)}`;
+        const seen = new Set([key(start)]);
+        const queue = [start];
+        let street = false;
+        let closest = Infinity;
+        for (let i = 0; i < queue.length; i++) {
+          for (let k = 0; k < 8; k++) {
+            const a = (k * Math.PI) / 4;
+            const to = places.move(queue[i], Math.cos(a) * STRIDE, Math.sin(a) * STRIDE, PLAYER_RADIUS);
+            if (to.sheet === null) {
+              street = true;
+              continue;
+            }
+            if (seen.has(key(to))) continue;
+            seen.add(key(to));
+            queue.push(to);
+            // on the floor of the platforms, not under them on the way down
+            if (places.floor(to.sheet, to.x, to.z) > rail.rail) closest = Math.min(closest, fromTrack(to));
+          }
+        }
+        expect(street, where).toBe(true);
+        expect(closest, where).toBeGreaterThan(clear);
+      });
+    });
+  }, 60_000);
+
+  it('takes one aboard at every platform, and puts one down on another at the end', () => {
+    rail.tracks.forEach((track, line) => {
+      // the last stop takes nobody on
+      for (let s = 0; s + 1 < track.stops.length; s++) {
+        const { player, railway, run, wait } = walker();
+        const where = `${track.id} from ${rail.stations[track.stops[s].station].name}`;
+        const yaw = wait(line, s);
+        run(2.5, { ...still, y: 1 }, yaw);
+        expect(railway.aboard, where).not.toBeNull();
+        for (let second = 0; second < 600 && railway.aboard; second += 5) run(5);
+        expect(railway.aboard, where).toBeNull();
+        const last = track.stops[track.stops.length - 1];
+        expect(player.sheet, where).toBe(base + last.sheet);
+        expect(player.position.y, where).toBeCloseTo(rail.rail + rail.train.floor, 1);
+        expect(fromTrack({ x: player.position.x, z: player.position.z, sheet: null }), where).toBeGreaterThan(rail.train.width / 2);
+      }
+    });
+  }, 60_000);
+
+  it('loads a train with all the parts that are drawn', async () => {
+    const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+    const file = new Uint8Array(readFileSync('public/world/train.glb')).buffer;
+    const { scene } = await loader.parseAsync(file, '');
+    for (const name of ['car', 'cab', 'car_far', 'cab_far', 'door', 'screen', 'dest', 'dest_front']) {
+      expect(scene.getObjectByName(name), name).toBeDefined();
+    }
+  });
+});
