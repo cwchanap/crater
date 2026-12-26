@@ -415,9 +415,9 @@ export class Places {
       wallDistance: (x, z, reach) => street.wallDistance(x, z, reach),
       // someone who has just come down a flight has its steps behind them
       floor: (x, z) => {
-        for (const s of this.sheets.slice(this.line.from)) {
-          const y = s.floorAt(x, z);
-          if (y !== null && y < s.top - LANDING) return y + TREADS;
+        for (let i = this.line.from; i < this.sheets.length; i++) {
+          const y = this.sheets[i].floorAt(x, z);
+          if (y !== null && y < this.sheets[i].top - LANDING) return y + TREADS;
         }
         return 0;
       },
@@ -455,12 +455,14 @@ export class Places {
   /** The camera's limits around someone on a platform of the line or on a stair up to one. */
   private platform(sheet: number, at: Point, ground: number): Surroundings {
     const own = this.sheets[sheet];
+    const floorOf = (s: Sheet, x: number, z: number): { sheet: Sheet; floor: number } | null => {
+      const floor = s.floorAt(x, z, s === own ? SEAM : HAIR);
+      return floor !== null && Math.abs(floor - ground) < 2.5 ? { sheet: s, floor } : null;
+    };
     const floorAt = (x: number, z: number): { sheet: Sheet; floor: number } | null => {
-      for (const s of [own, ...this.sheets.slice(this.line.from).filter((s) => s !== own)]) {
-        const floor = s.floorAt(x, z, s === own ? SEAM : HAIR);
-        if (floor !== null && Math.abs(floor - ground) < 2.5) return { sheet: s, floor };
-      }
-      return null;
+      let found = floorOf(own, x, z);
+      for (let i = this.line.from; !found && i < this.sheets.length; i++) found = floorOf(this.sheets[i], x, z);
+      return found;
     };
     // the platform is the highest of the line's floors: below it one is on a stair
     const onFlight = ground < own.top - LANDING;
