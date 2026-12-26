@@ -18,7 +18,7 @@ import { createBuildingMaterial, prepareBuildingGeometry } from './facade';
 import { createGroundMaterial, SURFACES } from './ground';
 import { RoadSurface } from './roadSurface';
 import { drawOnce, patchMaterial, type SharedUniforms } from './shading';
-import { tileAt, tileCorner, tileGrid, type TileGrid } from './tiles';
+import { tileAt, tileBounds, tileGrid, type TileGrid } from './tiles';
 import type { WorldData } from './world';
 
 /** m: the height of the bare soil, just under the ground layers. */
@@ -112,10 +112,15 @@ export class City {
     // bare earth out to the haze, so the edge of the data is never a cliff into the sky
     lay(earthFrame(data.bounds, 2500));
     this.grid = tileGrid(data);
-    const { names, size } = this.grid;
+    const { names, strips } = this.grid;
+    if (strips) {
+      const east = Math.max(...Object.values(strips).map((b) => b.maxX));
+      lay(ground(data.bounds.maxX + 2500, data.bounds.minZ - 2500, east + 2500, data.bounds.maxZ + 2500));
+    }
     for (const name of names) {
-      const [x, z] = tileCorner(this.grid, name);
-      this.standIns.set(name, [lay(ground(x, z, Math.min(x + size, data.bounds.maxX), Math.min(z + size, data.bounds.maxZ)))]);
+      const { minX, minZ, maxX, maxZ } = tileBounds(this.grid, name);
+      const bounds = strips?.[name] ?? data.bounds;
+      this.standIns.set(name, [lay(ground(minX, minZ, Math.min(maxX, bounds.maxX), Math.min(maxZ, bounds.maxZ)))]);
     }
 
     for (const mesh of meshesOf(skyline)) {

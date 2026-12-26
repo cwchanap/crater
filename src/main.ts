@@ -32,6 +32,7 @@ import { StoreRooms } from './storeRooms';
 import { Stores } from './stores';
 import { nextTask } from './task';
 import { TILE_RANGE, tileAt, tileGrid, Tiles, tilesWithin } from './tiles';
+import { addTokyo, loadTokyo, models, stitchMaps } from './tokyo';
 import { Traffic } from './traffic';
 import { Trains } from './trains';
 import { HEADWAY } from './timetable';
@@ -142,16 +143,22 @@ async function boot(): Promise<CraterDebug> {
     const [x, z] = startOf(data);
     return tilesWithin(tileGrid(data), x, z, range.near);
   };
-  const world = await loadWorld('./world/', showProgress, firstTiles).catch((error: unknown) => {
+  const [world, east] = await Promise.all([loadWorld('./world/', showProgress, firstTiles), loadTokyo()]).catch((error: unknown) => {
     fail(`The city could not be loaded.\n${error instanceof Error ? error.message : String(error)}`, true);
     throw error;
   });
   status.textContent = 'Building the streets…';
 
   const { data } = world;
-  const uniforms = createSharedUniforms(world.glow, data.bounds);
+  const bounds = addTokyo(
+    data,
+    world.polygons,
+    east.map((e) => e.tile),
+  );
+  stitchMaps(world, east, bounds, phone);
+  const uniforms = createSharedUniforms(world.glow, bounds);
   const scene = new Scene();
-  const collision = new CollisionWorld(world.polygons, data.bounds);
+  const collision = new CollisionWorld(world.polygons, bounds);
   const anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
   const words = createWordAtlas(anisotropy);
   const grid = tileGrid(data);
@@ -197,7 +204,7 @@ async function boot(): Promise<CraterDebug> {
   const signsOfTile = new Map<string, Sign[]>(grid.names.map((name) => [name, []]));
   for (const sign of data.signs) signsOfTile.get(tileAt(grid, sign.x, sign.z))?.push(sign);
   const tiles = new Tiles(grid, range, {
-    load: (name) => world.loadTile(name),
+    load: (name) => world.loadTile(name, models[name]),
     *show(name, model) {
       yield* city.show(name, model);
       signs.add(name, signsOfTile.get(name) ?? []);
@@ -320,7 +327,7 @@ async function boot(): Promise<CraterDebug> {
     // at once: a key pressed before the next frame would be held all the way
     gateInput();
   };
-  const hud = new Hud(data, world.minimap, travel, world.station, places, world.railway);
+  const hud = new Hud({ ...data, bounds }, world.minimap, travel, world.station, places, world.railway);
 
   const setTime = (time: TimeOfDay, instant = false): void => {
     sky.set(time, instant);

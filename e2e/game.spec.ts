@@ -282,7 +282,7 @@ test('walks forward in the live loop when W is held', async ({ page }) => {
   await expect(page.locator('#start')).toBeVisible();
   // the line on the title sign is full once the city is in
   await expect(page.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '100');
-  await expect(page.locator('#progress .stop.on')).toHaveCount(3);
+  await expect(page.locator('#progress .stop.on')).toHaveCount(5);
   await page.locator('#start').click();
   const before = (await stats(page)).player;
   await page.keyboard.down('KeyW');
@@ -378,7 +378,7 @@ test('opens Places on the district the player is in, and travels from another ta
   };
 
   await page.keyboard.press('KeyM');
-  await expect(tabs).toHaveCount(districts.length);
+  await expect(tabs).toHaveCount(districts.length + 2);
   await expectTab(start);
   await expect(tabs.nth(start)).toContainText('現在地');
   await page.keyboard.press('ArrowRight');
@@ -1098,4 +1098,83 @@ test.describe('on a touch screen', () => {
     await expect(page.locator('#btn-lock')).toHaveAttribute('aria-pressed', 'false');
     await touch('touchEnd');
   });
+});
+
+test('walks in Tokyo Station and travels back to the western map', async ({ page }) => {
+  await enter(page);
+  const origin = (await stats(page)).player;
+  await page.keyboard.press('KeyM');
+  await page.getByRole('tab', { name: /Tokyo Station/ }).click();
+  await expect(page.locator('#overview')).toHaveAttribute('aria-label', 'Map of Tokyo Station');
+  await expect(page.locator('#attribution')).toContainText('Chiyoda 2025');
+  await pick(page, 0);
+  const station = await stats(page);
+  expect(station.tiles).toEqual(expect.arrayContaining(['sakurada', 'tokyo']));
+  expect(station.signCount).toBeGreaterThan(0);
+  await expect(page.locator('#plate')).toContainText('Marunouchi');
+  await page.keyboard.down('KeyW');
+  await step(page, 2);
+  await page.keyboard.up('KeyW');
+  expect((await stats(page)).player.x).toBeGreaterThan(station.player.x + 2);
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.keyboard.press('KeyM');
+  await expect(page.getByRole('tab', { selected: true })).toContainText('Tokyo Station');
+  // At the end of the line even the smallest phone must leave all district badges unobstructed.
+  const clear = await page.locator('#districts').evaluate((line) => {
+    const marker = line.querySelector('.here')!.getBoundingClientRect();
+    return [...line.querySelectorAll('b')].every((badge) => marker.bottom <= badge.getBoundingClientRect().top);
+  });
+  expect(clear).toBe(true);
+  await page.getByRole('button', { name: /Yaesu/ }).click();
+  await settled(page);
+  await expect(page.locator('#plate')).toContainText('Yaesu');
+  await page.keyboard.press('KeyM');
+  await page.getByRole('tab').first().click();
+  await pick(page, 0);
+  const back = await stats(page);
+  expect(back.tiles).not.toContain('tokyo');
+  expect(back.player.x).toBeCloseTo(origin.x, 0);
+});
+
+test('walks across the Shinjuku and Gyoko-dori joins without opening Places', async ({ page }) => {
+  await enter(page);
+  for (const [x, z, tile] of [
+    [857, 138, 'gyoen'],
+    [5517, 837, 'tokyo'],
+  ] as const) {
+    await page.evaluate(([x, z]) => window.__crater.setPose(x, z, -Math.PI / 2), [x, z]);
+    await settled(page);
+    expect((await stats(page)).tiles).toContain(tile);
+    await page.keyboard.down('KeyW');
+    await step(page, 4);
+    await page.keyboard.up('KeyW');
+    expect((await stats(page)).player.x).toBeGreaterThan(x + 4);
+    await page.keyboard.down('KeyS');
+    await step(page, 4);
+    await page.keyboard.up('KeyS');
+    expect((await stats(page)).player.x).toBeLessThan(x + 3);
+    await expect(page.locator('#travel')).toBeHidden();
+  }
+  await page.keyboard.press('KeyM');
+  await page.getByRole('tab', { name: /Yotsuya/ }).click();
+  const stops = page.locator('#place-list button');
+  await expect(stops.first()).toContainText('Shinjuku Station East Exit');
+  await expect(stops.last()).toContainText('Tokyo Station · Marunouchi');
+  await page.getByRole('button', { name: /Yotsuya Station/ }).click();
+  await settled(page);
+  await expect(page.locator('#plate')).toContainText('Yotsuya Station');
+  expect((await stats(page)).tiles).toContain('yotsuya');
+  await page.keyboard.press('KeyM');
+  await stops.last().click();
+  await settled(page);
+  await expect(page.locator('#plate')).toContainText('Marunouchi');
+  await page.keyboard.press('KeyM');
+  await page.getByRole('tab', { name: /Yotsuya/ }).click();
+  await pick(page, 0);
+  const start = (await stats(page)).player;
+  expect(start.x).toBeCloseTo(120, 0);
+  await page.keyboard.down('KeyW');
+  await step(page, 3);
+  await page.keyboard.up('KeyW');
+  expect((await stats(page)).player.x).toBeGreaterThan(start.x + 4);
 });

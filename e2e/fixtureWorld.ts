@@ -1,7 +1,7 @@
 /**
  * A tiny stand-in for public/world/ (the contract in docs/design.md), for machines that have not fetched the real
- * one, such as CI: a strip of four tiles of flat ground with a few box buildings to walk into, a convenience store in
- * one, their skyline, a small station, five places, a street with cars and lights, and one of most other things.
+ * one, such as CI: two columns of flat ground with a few box buildings to walk into, a convenience store in
+ * one, their skyline, a small station, six places, a street with cars and lights, and one of most other things.
  */
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { DEPTH, PITCH, SIGN } from '../src/rental';
@@ -15,8 +15,8 @@ import { box, emptyShape, glb, part, quad, type Part, type Rect, type Shape, typ
 // no test looks at the two images' pixels: one dark 1 x 1 PNG serves as both
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGOQUzECAADYAHVwMpUoAAAAAElFTkSuQmCC', 'base64');
 
-// long enough for the far end to be out of range of the near one
-const BOUNDS = { minX: -80, maxX: 80, minZ: -80, maxZ: 1920 };
+// Long enough for streaming tests and wide enough to meet Shinjuku-dori at the real join.
+const BOUNDS = { minX: -80, maxX: 860, minZ: -100, maxZ: 1900 };
 const TILE = 500;
 /** The street that the lanes run on, from kerb to kerb. All the rest of the ground is pavement. */
 const STREET = { north: 53, south: 66 };
@@ -125,10 +125,13 @@ const ground = (name: string, ...rects: Rect[]): Part =>
     }
   });
 
-function tile(j: number): Buffer {
-  const { minX, maxX } = BOUNDS;
+function tile(name: string): Buffer {
+  const [i, j] = name.split('_').map(Number);
+  const minX = BOUNDS.minX + i * TILE;
+  const maxX = Math.min(minX + TILE, BOUNDS.maxX);
   const from = BOUNDS.minZ + j * TILE;
   const to = Math.min(from + TILE, BOUNDS.maxZ);
+  if (i === 1) return glb([ground('sidewalk', [minX, from, maxX, to])]);
   const shops = buildings(`buildings_0_${j}`, BUILDINGS[j]);
   const platforms = platformParts(from, to);
   if (j > 0) return glb([shops, ground('sidewalk', [minX, from, maxX, to]), ...platforms]);
@@ -453,7 +456,7 @@ function lanes(first: number, z: number, from: number): LaneData[] {
 const world: WorldData = {
   bounds: BOUNDS,
   attribution: ['Generated test fixture, not Shinjuku'],
-  tiles: { size: TILE, names: BUILDINGS.map((_, j) => `0_${j}`) },
+  tiles: { size: TILE, names: [0, 1].flatMap((i) => BUILDINGS.map((_, j) => `${i}_${j}`)) },
   districts: [
     { id: 'north', code: 'TN', name: 'Test North', nameJa: '試験北', box: [BOUNDS.minX, BOUNDS.minZ, BOUNDS.maxX, 700] },
     { id: 'south', code: 'TS', name: 'Test South', nameJa: '試験南', box: [BOUNDS.minX, 700, BOUNDS.maxX, BOUNDS.maxZ] },
@@ -466,6 +469,8 @@ const world: WorldData = {
     { ...place('hall', 20, STATION_Z, 0, [24, STATION_Z, Math.PI / 2]), sheet: 1 },
     // yaw PI faces south
     place('park', 0, 1770, 30, [0, 1730, Math.PI]),
+    // A station entrance on the same spot as the start of the signed walk.
+    { ...place('east_exit', 60, -95, 12, [120, -90, 1.219]), name: 'Shinjuku Station East Exit', nameJa: '新宿駅東口' },
   ],
   streets: [{ name: '試験通り', nameEn: 'Test Street', points: [-60, 4, 60, 4] }],
   // one in either district
@@ -495,7 +500,7 @@ const world: WorldData = {
   busy: [0.5, 0.8, 0.5],
   // two lanes each way along the south edge, away from where the other tests walk; traffic keeps left
   traffic: {
-    lanes: [...lanes(0, 55, BOUNDS.minX), ...lanes(3, 58, BOUNDS.minX), ...lanes(6, 61, BOUNDS.maxX), ...lanes(9, 64, BOUNDS.maxX)],
+    lanes: [...lanes(0, 55, -80), ...lanes(3, 58, -80), ...lanes(6, 61, 80), ...lanes(9, 64, 80)],
     groups: [[0, 20, 40]],
     signals: [0],
     pedSignals: [0, 0],
@@ -513,7 +518,7 @@ export function writeFixtureWorld(dir: string): void {
     'collision.json': JSON.stringify({ polygons: [...footprints(), ...storeFootprints(), ...racks(), ...PARAPET] }),
     'station.json': JSON.stringify(station),
     'station.glb': stationModel(),
-    ...Object.fromEntries(world.tiles.names.map((name, j) => [`tiles/${name}.glb`, tile(j)])),
+    ...Object.fromEntries(world.tiles.names.map((name) => [`tiles/${name}.glb`, tile(name)])),
     'skyline.glb': skyline(),
     'props.glb': props(),
     'store.glb': store(),
