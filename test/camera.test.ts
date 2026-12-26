@@ -11,7 +11,8 @@ const bounds = { minX: -100, maxX: 100, minZ: -100, maxZ: 100 };
 const street = new CollisionWorld([[10, 0, -50, 8, -50, 8, 50, 0, 50]], bounds);
 const sky = new CoverMask();
 const dt = 1 / 60;
-const places = new Places(street, { sheets: [], holes: [], walks: [], signs: [], areas: [] }, sky);
+const nowhere = { sheets: [], holes: [], walks: [], signs: [], areas: [] };
+const places = new Places(street, nowhere, sky);
 const look = (rig: CameraRig, player: Vector3): void => rig.update(dt, player, 0, places.surroundings(null, player, 0));
 
 function lookingDown(): CameraRig {
@@ -102,12 +103,57 @@ describe('camera at the head of a stair', () => {
   });
 });
 
+describe('camera under what hangs over a way', () => {
+  // a row of ticket gates along x, the board over it with its lower edge at 2.82 m
+  const low = 2.82;
+  const gate = new Places(new CollisionWorld([], bounds), nowhere, sky, undefined, [[-14, 0, 14, 0, low]]);
+
+  it.each([-0.06, -0.35, -0.8])('sees the player under a board, and glides as they walk away from it, at a pitch of %f', (pitch) => {
+    const rig = new CameraRig();
+    rig.pitch = pitch;
+    rig.yaw = Math.PI; // looking along +z
+    const player = new Vector3(0, 0, -8);
+    const step = (): Vector3 => {
+      rig.update(dt, player, 0, gate.surroundings(null, player, 0));
+      return rig.camera.position.clone();
+    };
+    let last = step();
+    const free = last.y;
+    while (player.z < 14) {
+      player.z += 3.5 * dt;
+      const now = step();
+      if (now.z < 0 && player.z > 0) {
+        // where the view of the player's head passes the board
+        const y = 1.6 + ((now.y - 1.6) * player.z) / (player.z - now.z);
+        expect(y).toBeLessThan(low - 0.2);
+      }
+      expect(Math.abs(now.y - last.y)).toBeLessThan(0.25);
+      last = now;
+    }
+    expect(last.y).toBeCloseTo(free, 1);
+  });
+
+  it('takes no notice of one off to the side or behind the camera', () => {
+    const at = (x: number, z: number): number => {
+      const rig = lookingDown();
+      const player = new Vector3(x, 0, z);
+      rig.update(dt, player, 0, gate.surroundings(null, player, 0));
+      return rig.camera.position.y;
+    };
+    // the camera trails towards +z
+    expect(at(0, -3)).toBeLessThan(at(0, 3) - 1);
+    expect(at(20, -3)).toBeCloseTo(at(0, 3), 5);
+    expect(at(0, -8)).toBeCloseTo(at(0, 3), 5);
+  });
+});
+
 /** Nothing in the way of the camera but what a test puts there. */
 const openAir: Surroundings = {
   raycast: () => 1,
   wallDistance: (_x, _z, reach) => reach,
   floor: () => 0,
   ceiling: () => Infinity,
+  under: () => Infinity,
   cap: Infinity,
   reach: 18,
   pivot: 1.6,

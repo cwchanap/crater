@@ -38,6 +38,8 @@ const TREADS = 0.35;
 const UNDER_STREET = -0.4;
 /** The camera's height below the rail deck and overhangs outdoors. */
 const LOW_CEILING = 4.45;
+/** m: the view keeps this far from a board that hangs over a way. */
+const BOARD_GAP = 0.3;
 /** What the camera does outdoors and deep below ground, with a blend between over the first DEPTH metres. */
 const OUTDOORS = { reach: 18, pivot: 1.6, shoulder: 0.55 };
 const INDOORS = { reach: 3.6, pivot: 1.45, shoulder: 0.3 };
@@ -185,6 +187,8 @@ export class Places {
     /** Where something hangs low over the street. */
     private readonly cover = new CoverMask(),
     private readonly rooms?: StoreRooms,
+    /** What hangs low over a way, as in world.json. */
+    private readonly boards: readonly (readonly number[])[] = [],
   ) {
     this.sheets = station.sheets.map((sheet) => new Sheet(sheet, street.bounds));
     this.areas = station.areas;
@@ -312,6 +316,28 @@ export class Places {
     return stands ? { ...at, sheet } : { x, z, sheet };
   }
 
+  /**
+   * The camera's view from over (bx, bz) of a point at height ay over (ax, az) passes under every board in between if it
+   * is no higher than this. It comes down bit by bit as the player walks away from one, and is lowest right under it.
+   */
+  private underBoards(ax: number, ay: number, az: number, bx: number, bz: number): number {
+    const length = Math.hypot(bx - ax, bz - az);
+    if (length < 1e-3) return Infinity;
+    const [ux, uz] = [(bx - ax) / length, (bz - az) / length];
+    let highest = Infinity;
+    for (const [x0, z0, x1, z1, low] of this.boards) {
+      const width = Math.hypot(x1 - x0, z1 - z0);
+      const [ex, ez] = [(x1 - x0) / width, (z1 - z0) / width];
+      const det = ux * ez - uz * ex;
+      if (Math.abs(det) < 1e-6) continue;
+      const along = ((x0 - ax) * ez - (z0 - az) * ex) / det;
+      const across = ((x0 - ax) * uz - (z0 - az) * ux) / det;
+      if (along <= 0 || along > length + BOARD_GAP || across < -BOARD_GAP || across > width + BOARD_GAP) continue;
+      highest = Math.min(highest, ay + ((low - BOARD_GAP - ay) * length) / Math.min(along, length));
+    }
+    return highest;
+  }
+
   /** The camera's limits around someone in the street, which includes the inside of a store. */
   private outdoors(at: Point): Surroundings {
     const { street, cover, rooms } = this;
@@ -321,6 +347,7 @@ export class Places {
       wallDistance: (x, z, reach) => street.wallDistance(x, z, reach),
       floor: () => 0,
       ceiling: low,
+      under: (...view) => this.underBoards(...view),
       cap: low(at.x, at.z),
       ...OUTDOORS,
     };
@@ -404,6 +431,7 @@ export class Places {
         // never up into the slab under the street, though the player's head may be above it on a stair
         return Math.min(seen.floor + seen.sheet.headroom, UNDER_STREET) - UNDER;
       },
+      under: () => Infinity,
       cap: Infinity,
       reach: blend('reach'),
       pivot: blend('pivot'),

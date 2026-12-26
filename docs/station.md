@@ -15,7 +15,8 @@ These are part of the city, not of `station.glb`: at street level, under the rai
 plans them from the `JR_` tables of `tools/districts/shinjuku.py`, which were read off the footways, gates and stairs that
 OpenStreetMap has for the real ones (B1 in the north, 2F in the south), and `tools/landmarks_shinjuku.py` builds them.
 Whatever is no passage there is solid. The gates are open; the stairs to platforms 1 to 16 are shut at the foot, as there
-are no platforms to walk on. Shops, posters and lockers along the walls are made up.
+are no platforms to walk on. Shops, posters and lockers along the walls are made up. The boards over the gates and
+passages are listed as `boards` in `world.json`, so that the camera passes under them.
 
 Which gate, stair and platform is where was checked against JR East's list of platforms and the places of the stairs along
 them. What differs, because everything lies on one level under one deck:

@@ -163,6 +163,7 @@ stairwell (its parapets are in `collision.json`), and a landmark below ground ca
         "signs": [{ "t": text, "x","y","z","nx","nz", "w","h", "v": 0|1, "c": 0..7, "k"?: 0..7 }],
                  // centre, outward normal in xz, size in m; v=1 vertical blade sign projecting from the wall; c = palette index;
                  // k = its look (lightbox, neon, ...), picked by the text where it is left out
+        "boards": [[x,z,x,z, lower edge], ...],                                // what hangs over a way, for the camera to pass under
         "props": { "tree": [x,z,scale,...], "lamp": [x,z,yaw,...], "vending": [x,z,yaw,...],
                    "signal": [x,z,yaw,...], "signal_ped": [x,z,yaw,...] },
         "walks": [[x,z,x,z,...], ...],                                         // lines pedestrians can follow at street level

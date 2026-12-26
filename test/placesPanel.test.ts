@@ -44,6 +44,7 @@ const data: WorldData = {
   areas: [{ name: 'Border', nameJa: '境', x: 0, z: -520, r: 100 }],
   streets: [],
   signs: [],
+  boards: [],
   props: { tree: [], lamp: [], vending: [], signal: [], signal_ped: [] },
   walks: [],
   busy: [],

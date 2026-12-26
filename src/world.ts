@@ -142,6 +142,8 @@ export interface WorldData {
   streets: Street[];
   areas: Area[];
   signs: Sign[];
+  /** What hangs low over a way, for the camera to stay under: x and z of its two ends and the height of its lower edge. */
+  boards: number[][];
   props: Record<'tree' | 'lamp' | 'vending' | 'signal' | 'signal_ped', number[]>;
   walks: number[][];
   /** 0 .. 1 for each walk: how many people are about on it. */

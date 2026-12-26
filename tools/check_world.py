@@ -33,7 +33,7 @@ from kerbs import KEEP, Area, inside
 from meshes import Mesh
 from places import BLOCKED
 from scatter import lit_crossings, painted_crossings, split_crossings
-from streets import GRID, STREET_NAME, crosswalks, park_area, road_area, vehicle_roads
+from streets import GRID, STREET_NAME, crosswalks, deck_area, park_area, rail_lines, road_area, vehicle_roads
 from roadgraph import CARS
 
 GROUND_LAYERS = ["sidewalk", "road", "path", "gravel", "park", "water", "concourse"]
@@ -388,13 +388,16 @@ def check_images() -> None:
 def check_concourse() -> None:
     """Under the deck round the station one walks in the passages, on the street and its pavements, and nowhere else: no
     bare hall is left there. Every gate leads in from the street, and nothing else does."""
-    city = json.loads((ROOT / "data" / "work" / "city.json").read_text())
-    deck = shapely.union_all([shapely.Polygon(d["r"][0]) for d in city["deck"]])
+    deck = deck_area(rail_lines())
     solids = read_collision()[1]
     rows = [shapely.LineString([a, b]) for _, _, a, b, _ in JR_GATES]
     ways = shapely.union_all([halls(), PASSAGE, road_area(vehicle_roads()).buffer(PAVEMENT)]).buffer(0.5)
     bare = deck.intersection(shapely.box(*CONCOURSE)).difference(shapely.union(ways, shapely.union_all(solids))).area
     check(bare < 30.0, f"{bare:.0f} m2 under the station deck are neither solid nor a passage or street")
+    boards = json.loads((OUT / "world.json").read_text())["boards"]
+    hung = shapely.union_all([shapely.LineString([b[:2], b[2:4]]).buffer(0.1) for b in boards])
+    check(all(2.6 < b[4] < 4.0 for b in boards) and all(hung.covers(row) for row in rows),
+          f"{len(boards)} boards for the camera to duck under, one over every gate row")
     grid = WalkGrid([*solids, *(row.buffer(0.5) for row in rows)])
     for (_, name, _, _, into), row in zip(JR_GATES, rows):
         middle, step = np.array(row.centroid.coords[0]), 2.5 * np.array(into) / np.linalg.norm(into)
@@ -855,7 +858,7 @@ def check_world() -> None:
     x0, z0, x1, z1 = BOUNDS
     check(world["bounds"] == {"minX": x0, "maxX": x1, "minZ": z0, "maxZ": z1}, "bounds match area.py")
     keys = {"bounds", "attribution", "tiles", "districts", "landmarks", "streets", "areas", "signs", "props", "walks",
-            "busy", "traffic", "stores", "bikes"}
+            "boards", "busy", "traffic", "stores", "bikes"}
     check(set(world) == keys and len(world["attribution"]) >= 2, "world.json has the contract's keys")
 
     check(all(len(p) >= 7 and len(p) % 2 == 1 and p[0] > 0 for p in collision), f"{len(collision)} collision polygons")
