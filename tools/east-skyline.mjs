@@ -1,0 +1,44 @@
+// Keep the tall facades of the six eastern models as one distant mesh per tile.
+import { execFileSync } from 'node:child_process';
+import { mkdir, readFile } from 'node:fs/promises';
+import { Document, NodeIO } from '@gltf-transform/core';
+import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
+import { copyToDocument, dequantize, joinPrimitives, transformPrimitive, unpartition } from '@gltf-transform/functions';
+import { MeshoptDecoder } from 'meshoptimizer';
+
+await MeshoptDecoder.ready;
+const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'meshopt.decoder': MeshoptDecoder });
+const output = new Document();
+const scene = output.createScene();
+const { tiles } = JSON.parse(await readFile('data/yotsuya/avenue.json', 'utf8'));
+
+for (const name of [...Object.keys(tiles), 'tokyo']) {
+  const source = await io.read(`data/${name === 'tokyo' ? 'tokyo' : 'yotsuya'}/${name}.glb`);
+  await source.transform(dequantize());
+  const parts = [];
+  for (const node of source.getRoot().listNodes()) {
+    if (!node.getName().startsWith('buildings_')) continue;
+    for (const part of node.getMesh().listPrimitives()) {
+      transformPrimitive(part, node.getWorldMatrix());
+      const positions = part.getAttribute('POSITION').getArray();
+      const indices = part.getIndices().getArray();
+      const high = [];
+      // Omit short buildings. Extend towers down to the ground where their podium has been omitted.
+      for (let i = 1; i < positions.length; i += 3) if (positions[i] < 45) positions[i] = 0;
+      for (let i = 0; i < indices.length; i += 3) {
+        const face = indices.subarray(i, i + 3);
+        if (face.some((v) => positions[3 * v + 1] > 0)) high.push(...face);
+      }
+      if (high.length) {
+        part.getIndices().setArray(new Uint32Array(high));
+        parts.push(part);
+      }
+    }
+  }
+  const mesh = source.createMesh().addPrimitive(joinPrimitives(parts));
+  scene.addChild(output.createNode('skyline_' + name).setMesh(copyToDocument(output, source, [mesh]).get(mesh)));
+}
+await output.transform(unpartition());
+await mkdir('data/work', { recursive: true });
+await io.write('data/work/east.glb', output);
+execFileSync('bun', ['tools/compress.mjs', 'data/work/east.glb', 'data/yotsuya/skyline.glb'], { stdio: 'inherit' });
