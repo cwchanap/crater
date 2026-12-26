@@ -7,7 +7,6 @@ import { CEILING, PAST_DOOR, type Aboard } from './aboard';
 import type { Surroundings } from './camera';
 import { fromCar, toCar, type Consist, type Track } from './consist';
 import { smooth } from './math';
-import { EYE_SEATED } from './player';
 import { trianglesOf } from './trains';
 
 /** m: the slices along a car that its triangles are filed under. */
@@ -25,7 +24,8 @@ const OFF_CEILING = 0.18;
 const REACH = 2.6;
 const PIVOT = 1.45;
 const PIVOT_SEATED = 1.15;
-/** A little under the street's, to pass below the straps. */
+/** m: how high the eyes are over the feet, seated, and standing: a little under the street's, to pass below the straps. */
+const EYE_SEATED = 1.2;
 const EYE_ABOARD = 1.52;
 const SHOULDER = 0.1;
 

@@ -1,5 +1,6 @@
 import { Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
+import { FLIGHT, foot, INNER, NORTH, OUTER, railway } from '../e2e/fixtureRailway';
 import { CameraRig, type Surroundings } from '../src/camera';
 import { CollisionWorld, CoverMask } from '../src/collision';
 import { clamp } from '../src/math';
@@ -286,5 +287,50 @@ describe('the camera in the hands of the player', () => {
     expect(rig.camera.rotation.x).toBeGreaterThan(-0.6);
     expect(rig.camera.rotation.x).toBeLessThan(0);
     expect(rig.camera.rotation.x).toBeCloseTo(-Math.atan2(at.y - 1.6, Math.hypot(at.x - aside(rig), at.z)));
+  });
+});
+
+describe('the camera on the raised line', () => {
+  const raised = { from: 0, feet: railway.feet, seen: railway.sheets };
+  const street = new CollisionWorld([], { minX: -1000, maxX: 1000, minZ: -1000, maxZ: 1000 });
+  const middle = (INNER + OUTER) / 2;
+  const top = railway.rail + railway.train.floor;
+  const [low, high] = [foot({ s: NORTH }), foot({ s: NORTH }) + FLIGHT];
+  // one over the foot of the flight, as at Shinjuku, and one over the platform
+  const boards = [
+    [middle - 1.2, low + 1, middle + 1.2, low + 1, 2.8],
+    [middle - 1.2, high + 20, middle + 1.2, high + 20, top + 2.5],
+  ];
+  const line = new Places(street, { ...station, sheets: railway.sheets, holes: [], areas: [] }, undefined, undefined, boards, raised);
+
+  it('has the open sky on a platform, stays up over the tracks, and ducks under what hangs there', () => {
+    const at = { x: middle, z: high + 22 };
+    const around = line.surroundings(0, at, top);
+    expect(around.reach).toBe(18);
+    expect(around.floor(middle, high + 30)).toBeCloseTo(top, 5);
+    expect(around.floor(INNER, high + 30)).toBeCloseTo(top, 5);
+    expect(around.ceiling(INNER, high + 30)).toBe(Infinity);
+    expect(around.under!(at.x, top + 1.6, at.z, middle, high + 20)).toBeLessThan(top + 2.5);
+  });
+
+  it('keeps close behind on a flight, over its steps and under its ceiling', () => {
+    const [z, behind] = [low + FLIGHT / 2, low + FLIGHT / 4];
+    const ground = line.floor(0, middle, z);
+    expect(ground).toBeCloseTo(top / 2, 1);
+    const around = line.surroundings(0, { x: middle, z }, ground);
+    expect(around.reach).toBeLessThan(4);
+    expect(around.floor(middle, behind)).toBeCloseTo(top / 4, 1);
+    // going down, the steps behind stand up over the floor that is walked on
+    expect(around.floor(middle, low + (FLIGHT * 3) / 4)).toBeGreaterThan((top * 3) / 4 + 0.2);
+    expect(around.ceiling(middle, behind)).toBeLessThan(top / 4 + railway.sheets[0].headroom);
+    expect(around.raycast(middle, ground + 1.5, z, middle + 5, ground + 1.5, z)).toBeLessThan(0.3);
+  });
+
+  it('ducks under the board over the foot of a flight, but not under those of another level', () => {
+    const z = low + 2;
+    const ground = line.floor(0, middle, z);
+    const under = (floor: number): number => line.surroundings(0, { x: middle, z }, floor).under!(middle, floor + 1.6, z, middle, low + 1);
+    expect(under(ground)).toBeLessThan(2.8);
+    expect(under(top)).toBeGreaterThan(top);
   });
 });
