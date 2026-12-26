@@ -19,7 +19,7 @@ import {
 import type { Point } from './collision';
 import { carYaw, fromCar, type Consist, type Track } from './consist';
 import { blobMesh, Crowd, outfit } from './crowd';
-import { mulberry32, smooth } from './math';
+import { clamp, mulberry32, smooth } from './math';
 import { sheetObstacles, type Places } from './places';
 import { flattenModel } from './props';
 import type { Train } from './railway';
@@ -33,6 +33,8 @@ const VARIANTS = ['person_a', 'person_b', 'person_c', 'person_d'];
 /** m from the camera: the cars that have people in them, and over how much of the end of that they fade out. */
 const NEAR = 45;
 const FADE = 6;
+/** How fast a rider goes from the lens's way and comes back, in wholes a second. */
+const CLEARING = 6;
 /** How many riders of one figure can be drawn. */
 const CAPACITY = 192;
 /** m that one who stands leans out of the player's way, and from how near. */
@@ -48,6 +50,8 @@ interface Figure {
   pose: number;
   top: Color;
   trousers: Color;
+  /** How much of them the camera's nearness leaves, or nothing while they are not looked at. */
+  clear?: number;
 }
 
 /** Where the player is in a train: of which track and run, and where in its frame. */
@@ -216,10 +220,11 @@ export class Passengers {
     platform: number | null,
   ): void {
     this.platforms.update(dt, view, player, firstPerson, platform);
-    this.ride(trains, view, camera, player, firstPerson, inside);
+    this.ride(dt, trains, view, camera, player, firstPerson, inside);
   }
 
   private ride(
+    dt: number,
     trains: readonly Train[],
     view: Viewer,
     camera: Vector3,
@@ -250,8 +255,15 @@ export class Passengers {
           }
           const [wx, wz] = fromCar(pose, middle, x, figure.z);
           // nobody behind the camera
-          if ((wx - view.x) * view.fx + (wz - view.z) * view.fz < -2) continue;
-          const seen = shown * seenInCar(wx, wz, view, player, firstPerson);
+          if ((wx - view.x) * view.fx + (wz - view.z) * view.fz < -2) {
+            figure.clear = undefined;
+            continue;
+          }
+          // all there or gone, over a moment: by halves they are a haze that stays for as long as the camera does
+          const wanted = seenInCar(wx, wz, view, player, firstPerson) < 0.5 ? 0 : 1;
+          const before = figure.clear ?? wanted;
+          figure.clear = before + clamp(wanted - before, -CLEARING * dt, CLEARING * dt);
+          const seen = shown * figure.clear;
           const variant = figure.variant;
           if (seen <= 0.02 || counts[variant] === CAPACITY) continue;
           const slot = counts[variant]++;
