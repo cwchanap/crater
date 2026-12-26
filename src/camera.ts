@@ -141,8 +141,11 @@ export class CameraRig {
     /** The heights the camera may have `d` metres behind the pivot so that its view clears floor and ceiling. */
     const heights = (d: number): [lowest: number, highest: number] => {
       let lowest = -Infinity;
-      const under = around.under(pivot.x, pivot.y, pivot.z, pivot.x + back.x * d, pivot.z + back.z * d);
-      let highest = Math.min(around.cap, under);
+      let highest = around.cap;
+      // the head, too, is to be seen: the shoulder may look past the end of what hides it
+      for (const from of [pivot, eye]) {
+        highest = Math.min(highest, around.under(from.x, from.y, from.z, pivot.x + back.x * d, pivot.z + back.z * d));
+      }
       for (const f of SAMPLES) {
         const x = pivot.x + back.x * d * f;
         const z = pivot.z + back.z * d * f;

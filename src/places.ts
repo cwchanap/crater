@@ -40,6 +40,8 @@ const UNDER_STREET = -0.4;
 const LOW_CEILING = 4.45;
 /** m: the view keeps this far from a board that hangs over a way. */
 const BOARD_GAP = 0.3;
+/** m per m: how fast it comes down to that as it nears one. */
+const BOARD_SLOPE = 1;
 /** What the camera does outdoors and deep below ground, with a blend between over the first DEPTH metres. */
 const OUTDOORS = { reach: 18, pivot: 1.6, shoulder: 0.55 };
 const INDOORS = { reach: 3.6, pivot: 1.45, shoulder: 0.3 };
@@ -318,22 +320,26 @@ export class Places {
 
   /**
    * The camera's view from over (bx, bz) of a point at height ay over (ax, az) passes under every board in between if it
-   * is no higher than this. It comes down bit by bit as the player walks away from one, and is lowest right under it.
+   * is no higher than this. It comes down bit by bit as the player walks away from one or the camera nears one, and is
+   * lowest where the camera is right under it.
    */
   private underBoards(ax: number, ay: number, az: number, bx: number, bz: number): number {
-    const length = Math.hypot(bx - ax, bz - az);
-    if (length < 1e-3) return Infinity;
-    const [ux, uz] = [(bx - ax) / length, (bz - az) / length];
+    const [dx, dz] = [bx - ax, bz - az];
     let highest = Infinity;
     for (const [x0, z0, x1, z1, low] of this.boards) {
+      /** How high something may be that is `away` metres to the side of the board. */
+      const height = (away: number): number => low - BOARD_GAP + BOARD_SLOPE * Math.max(0, away - BOARD_GAP);
       const width = Math.hypot(x1 - x0, z1 - z0);
       const [ex, ez] = [(x1 - x0) / width, (z1 - z0) / width];
-      const det = ux * ez - uz * ex;
-      if (Math.abs(det) < 1e-6) continue;
-      const along = ((x0 - ax) * ez - (z0 - az) * ex) / det;
-      const across = ((x0 - ax) * uz - (z0 - az) * ux) / det;
-      if (along <= 0 || along > length + BOARD_GAP || across < -BOARD_GAP || across > width + BOARD_GAP) continue;
-      highest = Math.min(highest, ay + ((low - BOARD_GAP - ay) * length) / Math.min(along, length));
+      const s = (bx - x0) * ex + (bz - z0) * ez;
+      const beside = Math.max(0, -s, s - width);
+      highest = Math.min(highest, height(Math.hypot(beside, (bx - x0) * ez - (bz - z0) * ex)));
+      // how much of the way to the camera it is to the line of the board, and how far past an end of it the view crosses that
+      const det = dx * ez - dz * ex;
+      const part = ((x0 - ax) * ez - (z0 - az) * ex) / det;
+      if (!(part > 0 && part <= 1)) continue;
+      const across = ((x0 - ax) * dz - (z0 - az) * dx) / det;
+      highest = Math.min(highest, ay + (height(Math.max(0, -across, across - width)) - ay) / part);
     }
     return highest;
   }

@@ -108,29 +108,53 @@ describe('camera under what hangs over a way', () => {
   const low = 2.82;
   const gate = new Places(new CollisionWorld([], bounds), nowhere, sky, undefined, [[-14, 0, 14, 0, low]]);
 
-  it.each([-0.06, -0.35, -0.8])('sees the player under a board, and glides as they walk away from it, at a pitch of %f', (pitch) => {
-    const rig = new CameraRig();
-    rig.pitch = pitch;
-    rig.yaw = Math.PI; // looking along +z
-    const player = new Vector3(0, 0, -8);
-    const step = (): Vector3 => {
+  /** Whether the view from `camera` to someone's head at (x, z) passes well under the board. */
+  const clear = (camera: Vector3, x: number, z: number): boolean => {
+    if (camera.z * z >= 0) return true;
+    const t = z / (z - camera.z);
+    return Math.abs(x + (camera.x - x) * t) > 14 || 1.6 + (camera.y - 1.6) * t < low - 0.2;
+  };
+  /** Moves the player or the view bit by bit; the camera may neither lose sight of them nor jump. */
+  const glide = (rig: CameraRig, player: Vector3, seconds: number, move: () => void): void => {
+    let last: Vector3 | null = null;
+    for (let t = 0; t < seconds; t += dt) {
       rig.update(dt, player, 0, gate.surroundings(null, player, 0));
-      return rig.camera.position.clone();
-    };
-    let last = step();
-    const free = last.y;
-    while (player.z < 14) {
-      player.z += 3.5 * dt;
-      const now = step();
-      if (now.z < 0 && player.z > 0) {
-        // where the view of the player's head passes the board
-        const y = 1.6 + ((now.y - 1.6) * player.z) / (player.z - now.z);
-        expect(y).toBeLessThan(low - 0.2);
-      }
-      expect(Math.abs(now.y - last.y)).toBeLessThan(0.25);
+      const now = rig.camera.position.clone();
+      expect(clear(now, player.x, player.z)).toBe(true);
+      if (last) expect(Math.abs(now.y - last.y)).toBeLessThan(0.25);
       last = now;
+      move();
     }
-    expect(last.y).toBeCloseTo(free, 1);
+  };
+
+  describe.each([-0.06, -0.35, -0.55, -0.8])('at a pitch of %f', (pitch) => {
+    it.each([
+      ['away from it', Math.PI, 1],
+      ['backwards towards it and on', Math.PI, -1],
+      ['past it at an angle', Math.PI - 0.9, 1],
+      ['past it sideways', Math.PI / 2, 1],
+    ])('sees the player, and glides, as they walk %s', (_way, yaw, dir) => {
+      const rig = new CameraRig();
+      rig.pitch = pitch;
+      rig.yaw = yaw;
+      const player = new Vector3(0, 0, -10 * dir);
+      glide(rig, player, 7, () => (player.z += 3.5 * dir * dt));
+      // back up to where it was before the board
+      expect(rig.camera.position.y).toBeCloseTo(1.6 - 5.5 * Math.sin(pitch), 1);
+    });
+
+    it('sees the player, and glides, as they look around beside it', () => {
+      for (const [x, z] of [
+        [0, 1.2],
+        [0, 3],
+        [13, 2],
+        [16, 2],
+      ]) {
+        const rig = new CameraRig();
+        rig.pitch = pitch;
+        glide(rig, new Vector3(x, 0, z), 8, () => (rig.yaw += 0.8 * dt));
+      }
+    });
   });
 
   it('takes no notice of one off to the side or behind the camera', () => {
