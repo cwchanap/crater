@@ -65,8 +65,8 @@ export class Aboard implements Carrier {
     // nobody is shut into a doorway: in from it, or out if most of the way there
     const inner = this.consist.side - RADIUS - 0.05;
     const beyond = Math.abs(this.at.x) - inner;
-    if (!passable && beyond > 0 && this.seat === null) {
-      const out = Math.abs(this.at.x) > this.consist.side + DOORWAY;
+    if ((this.beside || (!passable && beyond > 0)) && this.seat === null) {
+      const out = this.beside || Math.abs(this.at.x) > this.consist.side + DOORWAY;
       this.at.x += Math.sign(this.at.x) * clamp(out ? SHIFT * dt : -beyond, -SHIFT * dt, SHIFT * dt);
     }
     if (this.shift) {
@@ -88,7 +88,8 @@ export class Aboard implements Carrier {
     const within = Math.abs(x) <= this.consist.side - RADIUS;
     const world = this.consist.collision(this.open || (within ? 0 : x > 0 ? 1 : -1));
     const after = world.move(this.at, dx, dz, RADIUS);
-    this.at.x = after.x;
+    // from along the outside of the car one only goes on out, to the platform
+    this.at.x = this.beside ? Math.sign(x) * Math.max(Math.abs(x), Math.abs(after.x)) : after.x;
     this.at.z = after.z;
     return Math.hypot(after.x - x, after.z - z);
   }
@@ -140,9 +141,10 @@ export class Aboard implements Carrier {
     this.shift = this.consist.collision(0).findFree(x * 0.4, z, RADIUS);
   }
 
-  /** Whether there is a doorway beside them, rather than the wall of the car. */
-  get byDoor(): boolean {
-    return this.consist.doors.some((door) => Math.abs(door.z - this.at.z) < this.consist.spec.doorWidth / 2);
+  /** Whether they are outside, along the wall of the car rather than at a doorway. */
+  private get beside(): boolean {
+    const { doors, side, spec } = this.consist;
+    return Math.abs(this.at.x) > side && !doors.some((door) => Math.abs(door.z - this.at.z) < spec.doorWidth / 2);
   }
 
   /** Being moved onto a seat or off it, during which the legs are not one's own. */

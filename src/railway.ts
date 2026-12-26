@@ -7,7 +7,7 @@ import type { Surroundings } from './camera';
 import type { Point } from './collision';
 import { carYaw, Consist, fromCar, toCar, Track, type CarPose } from './consist';
 import { goesOut, Ticket } from './fare';
-import { forwardFromYaw, rightFromYaw, yawFromDirection } from './math';
+import { forwardFromYaw, rightFromYaw, segmentDistance, smooth, yawFromDirection } from './math';
 import { yen, type Words } from './notices';
 import type { Places, Raised } from './places';
 import type { MoveIntent, Player } from './player';
@@ -21,7 +21,7 @@ const WALK_OFF = 9;
 const PUT_OFF = 1.6;
 /** s before arrival at which the next station is the one arriving at. */
 export const ARRIVING = 25;
-/** m from the middle of a gate within which the plate names it. */
+/** m from a row of gates within which the plate names it. */
 const NEAR_GATE = 4;
 /** s by which the outer loop's trains follow the inner's. */
 const APART = 60;
@@ -245,8 +245,7 @@ export class Railway {
       if (!run || run.at === null) return;
       const stop = this.lines[aboard.line].data.stops[run.at];
       const sheet = this.base + stop.sheet;
-      // nobody walks along the outside of a car: beside its wall one is on the platform at once
-      const out = aboard.at.x * stop.doors > this.consist.spec.width / 2 + (aboard.byDoor ? LEFT : 0);
+      const out = aboard.at.x * stop.doors > this.consist.spec.width / 2 + LEFT;
       if (out && this.places.sheets[sheet].floorAt(x, z, 0.5) !== null) this.off(sheet);
       return;
     }
@@ -360,7 +359,7 @@ export class Railway {
       };
     }
     const { x, z } = player.position;
-    const gate = this.data.gates.find(({ line: [x0, z0, x1, z1] }) => Math.hypot((x0 + x1) / 2 - x, (z0 + z1) / 2 - z) < NEAR_GATE);
+    const gate = this.data.gates.find(({ line }) => segmentDistance(x, z, ...line) < NEAR_GATE);
     if (gate && this.atStreet && (player.sheet === null || player.sheet >= this.base)) {
       return { at: 'gate', station: gate.station, ja: gate.ja, en: gate.en };
     }
@@ -384,7 +383,7 @@ export class Railway {
    */
   platformView(around: Surroundings): Surroundings {
     const { x, z } = this.player.position;
-    const near = Math.min(1, this.doorDistance(x, z) / DOORSTEP);
+    const near = this.doorstep(x, z);
     return {
       ...around,
       raycast: (...ray) => Math.min(around.raycast(...ray), this.raycast(...ray)),
@@ -395,20 +394,27 @@ export class Railway {
     };
   }
 
-  /** m to the nearest open doorway of a train standing by, or Infinity. */
-  private doorDistance(x: number, z: number): number {
+  /** 0 in an open doorway that the player faces, up to 1 from DOORSTEP away, before its doors open and facing along the train. */
+  private doorstep(x: number, z: number): number {
     const { consist } = this;
-    let nearest = Infinity;
+    const [fx, fz] = forwardFromYaw(this.player.yaw);
+    let near = 1;
     for (const { line, run, side } of this.trains()) {
-      if (run.doors < PASSABLE) continue;
+      const opened = (run.doors - PASSABLE) / (1 - PASSABLE);
+      if (opened <= 0) continue;
       const { track } = this.lines[line];
       for (const door of consist.doors) {
         const middle = consist.middle(door.car);
-        const [a, b] = toCar(track.car(run.s + middle), middle, x, z);
-        nearest = Math.min(nearest, Math.hypot(a - (side * consist.spec.width) / 2, b - door.z));
+        const pose = track.car(run.s + middle);
+        const [a, b] = toCar(pose, middle, x, z);
+        const far = Math.hypot(a - (side * consist.spec.width) / 2, b - door.z) / DOORSTEP;
+        if (far >= 1) continue;
+        const [rx, rz] = rightFromYaw(carYaw(pose));
+        const facing = smooth(0.3, 0.7, -side * (fx * rx + fz * rz));
+        near = Math.min(near, 1 - (1 - far) * opened * facing);
       }
     }
-    return nearest;
+    return near;
   }
 
   /**
