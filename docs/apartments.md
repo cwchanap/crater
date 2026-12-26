@@ -53,4 +53,5 @@ ceiling, open ground before it and 60 m of view. `test/apartments.world.test.ts`
 - `leasePanel.ts` the agent's sheet, with a plan that `floorPlan.ts` draws from the same layout as the room.
 - `hud.ts` and `placesPanel.ts` have a house for each: red for rent, green for the player's own.
 
-A bike waits in the street when its rider goes home by Places.
+A bike waits in the street when its rider goes home by Places. Parked before the door, it comes first for E while it is the
+nearer of the two.

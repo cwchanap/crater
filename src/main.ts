@@ -580,7 +580,7 @@ async function boot(): Promise<CraterDebug> {
       mountOrNot();
     }
     bikes.update(player.position, player.ride, player.object);
-    homes.update(room || (outside && !player.ride) ? player.position : null);
+    homes.update(room || (outside && !player.ride) ? player.position : null, rental.toBike);
     entrances.update(player.position);
     interior.show(room && homes.at, room?.frame);
     if (started) sound.update(player, room ? 'apartment' : stores.inside !== null ? 'store' : null, outside && city.inConcourse(x, z));

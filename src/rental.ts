@@ -93,6 +93,12 @@ export class Rental {
     return this.bike?.ridden ?? false;
   }
 
+  /** m to their own bike, if they can get on it from here. */
+  get toBike(): number {
+    const { bike, offer, at } = this;
+    return bike && offer?.act === 'ride' ? Math.hypot(bike.x - at.x, bike.z - at.z) : Infinity;
+  }
+
   /** Follows the player about the streets; null while they are anywhere else, where no bike goes. */
   update(rider: Rider | null): void {
     if (!rider) {

@@ -22,7 +22,7 @@ beforeEach(() => {
 
 describe('at the street door', () => {
   it('one is offered a look at an apartment for rent, from right before it only', () => {
-    homes.update(doorstep(cheap));
+    homes.update(doorstep(cheap, 1.1));
     expect([homes.at, homes.offer]).toEqual([cheap, 'see']);
     expect(homes.prompt(true)).toEqual(['空室を見る ¥98,000', 'See the apartment for rent, ¥98,000']);
     for (const [x, z] of [
@@ -34,10 +34,18 @@ describe('at the street door', () => {
       homes.update(before(x, z));
       expect([homes.at, homes.offer, homes.prompt(true)]).toEqual([null, null, null]);
     }
-    homes.update(doorstep(cheap));
+    homes.update(doorstep(cheap, 1.1));
     // as on a bike, or down in the station
     homes.update(null);
     expect(homes.at).toBeNull();
+  });
+
+  it('a bike of their own that is nearer than the door comes first', () => {
+    const at = before(0, 1.4);
+    homes.update(at, 0.8);
+    expect([homes.at, homes.offer]).toEqual([cheap, null]);
+    homes.update(at, 1.6);
+    expect(homes.offer).toBe('see');
   });
 
   it('one stands facing it', () => {
@@ -55,7 +63,7 @@ describe('renting', () => {
     expect([homes.rent(cheap), homes.rent(cheap)]).toEqual([true, true]);
     expect(shop.purse).toBe(305_000 - cheap.rent);
     expect(homes.rent(dear)).toBe(false);
-    homes.update(doorstep(cheap));
+    homes.update(doorstep(cheap, 1.1));
     expect(homes.offer).toBe('enter');
     expect(homes.prompt(false)![1]).toBe('Go up to your apartment');
     const later = new Homes(APARTMENTS, shop, storage);
@@ -95,7 +103,7 @@ describe('in an apartment', () => {
     expect(homes.offer).toBe('sleep');
     expect([homes.prompt(true)![1], homes.prompt(false)![1]]).toEqual(['Sleep until morning', 'Sleep until night']);
     homes.leave();
-    homes.update(doorstep(dear));
+    homes.update(doorstep(dear, 1.1));
     expect([homes.room, homes.at]).toEqual([null, dear]);
   });
 });
