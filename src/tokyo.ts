@@ -46,6 +46,10 @@ export async function loadTokyo() {
   return Promise.all([load(avenueData, avenueMap, avenueGlow), load(tokyoData, tokyoMap, tokyoGlow)]);
 }
 
+/**
+ * Append the eastern districts in place. Keep data.bounds on the western grid so tileGrid counts only
+ * regular columns. Use the returned bounds for movement and maps across the whole city.
+ */
 export function addTokyo(data: WorldData, polygons: number[][], tiles: TokyoTile[]) {
   const strips: Record<string, Bounds> = {};
   for (const tile of tiles) {
@@ -88,13 +92,16 @@ export function stitchMaps(world: World, east: Awaited<ReturnType<typeof loadTok
       ctx.drawImage(image, minX, minZ, maxX - minX, maxZ - minZ);
       image.close();
     }
-    const points = east[0].tile.district.route?.points;
-    if (key === 'minimap' && points) {
+    if (key === 'minimap') {
       ctx.strokeStyle = '#ffd400';
       ctx.lineWidth = 6;
-      ctx.beginPath();
-      for (let i = 0; i < points.length; i += 2) ctx.lineTo(points[i], points[i + 1]);
-      ctx.stroke();
+      for (const { tile } of east) {
+        const points = tile.district.route?.points;
+        if (!points) continue;
+        ctx.beginPath();
+        for (let i = 0; i < points.length; i += 2) ctx.lineTo(points[i], points[i + 1]);
+        ctx.stroke();
+      }
     }
     return canvas.transferToImageBitmap();
   };

@@ -50,11 +50,12 @@ describe('Tokyo Station', () => {
         const [minX, minZ, maxX, maxZ] = tile.district.box;
         return { tile, bounds: { minX, minZ, maxX, maxZ }, glow: image, minimap: image };
       };
-      stitchMaps(west, [preview(avenue as unknown as TokyoTile), preview(tile as TokyoTile)], bounds, true);
+      // A district without a route may be loaded first.
+      stitchMaps(west, [preview(tile as TokyoTile), preview(avenue as unknown as TokyoTile)], bounds, true);
       const [glow, map] = contexts;
       expect(glow.canvas.width).toBe(Math.ceil(map.canvas.width / 2));
       expect(glow.of('lineTo')).toHaveLength(0);
-      expect(map.of('drawImage').map((call) => call.at[0])).toEqual([0, (860 - bounds.minX) / 2, (5520 - bounds.minX) / 2]);
+      expect(map.of('drawImage').map((call) => call.at[0])).toEqual([0, (5520 - bounds.minX) / 2, (860 - bounds.minX) / 2]);
       expect(map.of('lineTo').flatMap((call) => call.args)).toEqual(avenue.district.route.points);
       expect(close).toHaveBeenCalledTimes(6);
     } finally {

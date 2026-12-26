@@ -192,6 +192,7 @@ export class PlacesPanel {
       ctx.lineWidth = 2;
       ctx.beginPath();
       for (let i = 0; i < route.points.length; i += 2) ctx.lineTo(px(route.points[i]), pz(route.points[i + 1]));
+      ctx.stroke();
       ctx.textAlign = 'center';
       ctx.fillStyle = '#f6f4ee';
       if (height > 190) {
@@ -200,7 +201,6 @@ export class PlacesPanel {
       }
       ctx.font = '12px system-ui, sans-serif';
       ctx.fillText(route.caption, width / 2, height > 190 ? height - 24 : height - 6);
-      ctx.stroke();
     }
     const pins = landmarks.map(({ x, z }) => ({ x: px(x), y: pz(z) }));
     const player = here ? { x: px(this.at.x), y: pz(this.at.z) } : null;
