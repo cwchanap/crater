@@ -25,6 +25,22 @@ it('alternates steps as the legs swing, keeping quiet in the air and on a bike',
   expect(play.mock.calls.map(([name]) => name)).toEqual(['step1', 'step2', 'land']);
 });
 
+it('skips landings and footsteps that happened while the page was hidden', () => {
+  const sound = new Sound();
+  const play = vi.spyOn(sound, 'play');
+  const player = { speed: 3, footfall: 0, ride: null, hop: 0.4, sheet: null } as Player;
+  sound.update(player, false);
+  const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(true);
+  Object.assign(player, { hop: 0, footfall: 1 });
+  sound.update(player, false);
+  hidden.mockRestore();
+  sound.update(player, false);
+  expect(play).not.toHaveBeenCalled();
+  Object.assign(player, { footfall: 2 });
+  sound.update(player, false);
+  expect(play.mock.calls.map(([name]) => name)).toEqual(['step1']);
+});
+
 it('lets the walk start silently when the browser cannot create an audio context', () => {
   document.body.innerHTML = '<button id="sound"><span id="sound-state"></span></button>';
   const unavailable = vi.fn(function () {
