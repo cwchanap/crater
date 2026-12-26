@@ -8,11 +8,12 @@ import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { BoxGeometry, Group, Mesh, MeshStandardMaterial, Texture } from 'three';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { CollisionWorld } from '../src/collision';
-import { Track } from '../src/consist';
+import { carYaw, fromCar, Track } from '../src/consist';
 import { Places, type Spot } from '../src/places';
 import { Player, PLAYER_RADIUS, type MoveIntent } from '../src/player';
 import { Railway, withRailway } from '../src/railway';
 import { createSharedUniforms } from '../src/shading';
+import { rightFromYaw, yawFromDirection } from '../src/math';
 import type { RailwayData, StationData, WorldData } from '../src/world';
 import { read, readPolygons } from './builtCity';
 
@@ -132,6 +133,48 @@ describe.runIf(existsSync('public/world/railway.json'))('the built line', () => 
         expect(fromTrack({ x: player.position.x, z: player.position.z, sheet: null }), where).toBeGreaterThan(rail.train.width / 2);
       }
     });
+  }, 60_000);
+
+  it('lets one on and off again by every door that has a platform beside it', () => {
+    const { player, railway, run, wait } = walker();
+    const { consist } = railway;
+    const failed: string[] = [];
+    let tried = 0;
+    rail.tracks.forEach((track, line) => {
+      // the last stop takes nobody on
+      for (const [s, stop] of track.stops.entries()) {
+        if (s + 1 === track.stops.length) continue;
+        for (const door of consist.doors) {
+          wait(line, s);
+          const middle = consist.middle(door.car);
+          const pose = tracks[line].car(stop.s + middle);
+          const sheet = base + stop.sheet;
+          const [ix, iz] = rightFromYaw(carYaw(pose)).map((v) => -v * stop.doors);
+          const yaw = yawFromDirection(ix, iz);
+          // close by the edge, where a flight down may leave no more than a strip of platform: the first of these places
+          // that there is room to stand in
+          const spots = [0.6, 0.55, 0.5].map((out) => fromCar(pose, middle, stop.doors * (rail.train.width / 2 + out), door.z));
+          if (places.sheets[sheet].floorAt(...spots[0], 0.5) === null) continue;
+          const free = spots.find(([x, z]) => {
+            const at = places.findFree(x, z, sheet, PLAYER_RADIUS);
+            return Math.hypot(at.x - x, at.z - z) < 0.05;
+          });
+          const [x, z] = free ?? spots[0];
+          player.teleport(x, z, yaw, places, sheet);
+          tried++;
+          const where = `${track.id} ${rail.stations[stop.station].name} car ${door.car} door at ${door.z.toFixed(1)}`;
+          run(1.5, { ...still, y: 1 }, yaw);
+          if (!railway.aboard) failed.push(`${where}: did not get on`);
+          else {
+            run(2, { ...still, y: 1 }, yaw + Math.PI);
+            if (railway.aboard) failed.push(`${where}: did not get off`);
+          }
+          railway.leave();
+        }
+      }
+    });
+    expect(failed).toEqual([]);
+    expect(tried).toBeGreaterThan(200);
   }, 60_000);
 
   it('loads a train with all the parts that are drawn', async () => {
