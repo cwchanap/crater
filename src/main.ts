@@ -643,6 +643,7 @@ async function boot(): Promise<CraterDebug> {
       hud.refresh(pose());
     },
     glide(x, z, yaw) {
+      railway.leave();
       player.teleport(x, z, yaw, places);
       rig.yaw = yaw;
       rig.snap();
