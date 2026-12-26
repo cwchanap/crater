@@ -280,6 +280,7 @@ def main() -> None:
         "streets": streets.street_names(roads),
         "areas": guide.areas(),
         "signs": signs,
+        "boards": [board for m in made for board in m.boards],
         "props": props,
         "stores": stores.record(sites),
         "bikes": bikes.record(stations),

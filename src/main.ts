@@ -145,7 +145,7 @@ async function boot(): Promise<CraterDebug> {
   const grid = tileGrid(data);
   const city = new City(world.skyline, data, uniforms, words);
   const rooms = new StoreRooms(data.stores);
-  const places = new Places(collision, world.station, city.ceiling, rooms);
+  const places = new Places(collision, world.station, city.ceiling, rooms, data.boards);
   const stores = new Stores(world.store, rooms, grid);
   const underground = new Underground(world, places, uniforms, words, { people: phone ? 70 : 170, anisotropy });
   const sky = new Sky(scene, uniforms, phone ? 1024 : 2048);

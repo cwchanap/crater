@@ -45,6 +45,7 @@ const data: WorldData = {
     { name: '歌舞伎町', nameEn: 'Kabukicho Street', points: [-30, -30, 30, -30] },
   ],
   signs: [],
+  boards: [],
   props: { tree: [], lamp: [], vending: [], signal: [], signal_ped: [] },
   walks: [],
   busy: [],

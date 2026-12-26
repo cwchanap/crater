@@ -599,6 +599,7 @@ const world: WorldData = {
     { name: 'Test Area', nameJa: '試験', x: 0, z: 0, r: 80 },
     { name: 'Test Gardens', nameJa: '試験公園', x: 0, z: 1730, r: 60 },
   ],
+  boards: [],
   signs: [
     { t: '喫茶 テスト', x: 0, y: 3.5, z: -12, nx: 0, nz: 1, w: 4, h: 0.8, v: 0, c: 0 },
     { t: 'カラオケ', x: 8, y: 6, z: -12, nx: 0, nz: 1, w: 0.9, h: 3, v: 1, c: 4 },

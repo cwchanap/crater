@@ -30,6 +30,8 @@ export interface Surroundings {
   floor(x: number, z: number): number;
   /** The highest the camera may be over (x, z). */
   ceiling(x: number, z: number): number;
+  /** The highest it may be over (bx, bz) to see a point at height ay over (ax, az) under all that hangs in between. */
+  under(ax: number, ay: number, az: number, bx: number, bz: number): number;
   /** The highest it may be at all, wherever it stands. */
   cap: number;
   /** The furthest it may trail, the height above the floor it looks at and how far it stands to the side. */
@@ -139,7 +141,8 @@ export class CameraRig {
     /** The heights the camera may have `d` metres behind the pivot so that its view clears floor and ceiling. */
     const heights = (d: number): [lowest: number, highest: number] => {
       let lowest = -Infinity;
-      let highest = around.cap;
+      const under = around.under(pivot.x, pivot.y, pivot.z, pivot.x + back.x * d, pivot.z + back.z * d);
+      let highest = Math.min(around.cap, under);
       for (const f of SAMPLES) {
         const x = pivot.x + back.x * d * f;
         const z = pivot.z + back.z * d * f;
@@ -172,10 +175,13 @@ export class CameraRig {
     // no height will do where the floor behind rises above the ceiling in between, as on stairs, or where the one
     // that does is behind a wall: come closer
     allowed = closest(allowed, () => Infinity);
-    // a ceiling that lifts, at the mouth of a stairwell, is eased into
+    // a ceiling that lifts, at the mouth of a stairwell or behind a board, is eased into, up to where the camera wants to be
     const easedTop = (d: number): number => {
       const top = Math.min(heights(d)[1] - ground, MAX_DISTANCE * 2);
-      return top < tuning.top ? top : damp(tuning.top, top, 4, dt);
+      if (top < tuning.top) return top;
+      const enough = pivot.y + back.y * d - ground;
+      const eased = damp(tuning.top, Math.min(top, enough), 4, dt);
+      return eased > enough - 0.02 ? top : eased;
     };
     // pull in at once so nothing ever clips, ease back out gently, and then only as far as there is no wall on the way
     this.reach = closest(allowed < this.reach ? allowed : damp(this.reach, allowed, 5, dt), easedTop);

@@ -271,7 +271,7 @@ def jr_gate(mesh: Mesh, spec: dict) -> None:
     box(0.0, length, 3.88, 4.0, -0.09, 0.09, DARK)
     for s in np.arange(0.6, length, 4.0):
         box(s - 0.03, s + 0.03, 4.0, DECK_UNDER, -0.03, 0.03, DARK)
-    box(length / 2 - 2.0, length / 2 + 2.0, 2.82, 3.88, -0.08, 0.08, (24, 60, 44))
+    box(length / 2 - 2.0, length / 2 + 2.0, spec["low"], 3.88, -0.08, 0.08, (24, 60, 44))
     # a green arrow over every lane
     for s0, s1 in zip(spec["machines"], spec["machines"][1:]):
         s = (s0 + s1) / 2
@@ -392,7 +392,7 @@ def jr_way(mesh: Mesh, spec: dict) -> None:
     """What the two boards across a passage hang on."""
     u = np.array(spec["u"])
     f = _frame(mesh, (spec["x"], spec["z"]), (-u[1], u[0]), "jr-way")
-    f.box(-1.66, 1.66, 3.46, 4.46, -0.015, 0.015, DARK)
+    f.box(-1.66, 1.66, spec["low"], 4.46, -0.015, 0.015, DARK)
     for s in (-1.3, 1.3):
         f.box(s - 0.03, s + 0.03, 4.46, DECK_UNDER, -0.03, 0.03, DARK)
 
@@ -400,7 +400,7 @@ def jr_way(mesh: Mesh, spec: dict) -> None:
 def jr_departures(mesh: Mesh, spec: dict) -> None:
     n = np.array(spec["n"])
     f = _frame(mesh, (spec["x"], spec["z"]), (n[1], -n[0]), "jr-departures")
-    f.box(-1.75, 1.75, 2.82, 4.34, -0.12, 0.12, (20, 22, 28))
+    f.box(-1.75, 1.75, spec["low"], 4.34, -0.12, 0.12, (20, 22, 28))
     for s in (-1.4, 1.4):
         f.box(s - 0.03, s + 0.03, 4.34, DECK_UNDER, -0.03, 0.03, DARK)
 

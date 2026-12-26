@@ -30,6 +30,8 @@ BY_GATE = 9.0
 LANE, MACHINE, MACHINE_LENGTH = 1.45, 0.45, 1.7
 OFFICE_WIDTH, OFFICE_DEPTH, OFFICE_HEIGHT = 2.2, 2.0, 2.7
 MACHINE_HEIGHT = 1.05
+# m from the floor to the lower edge of what hangs over a gate row and the departure boards, and of the signs overhead
+BOARD_LOW, WAY_LOW = 2.82, 3.46
 # looks of the boards, as in src/signs.ts: lettering on a lit ground, and glowing on black
 LIGHTBOX, GLOWING = 1, 5
 # what a bay holds: the more often it is named, the more often it is there
@@ -262,6 +264,11 @@ def _walls(deck, buildings, road, keep_open, stairs: list) -> list[Monument]:
     return out
 
 
+def _board(at, u: np.ndarray, s0: float, s1: float, low: float) -> list:
+    """One hung `low` over the floor from `s0` to `s1` along a line from `at`, as in world.json."""
+    return [*_xz(np.asarray(at, float) + u * s0), *_xz(np.asarray(at, float) + u * s1), low]
+
+
 def _gate(name: str, english: str, a: tuple, b: tuple, into: tuple) -> Monument:
     a, b = np.asarray(a, float), np.asarray(b, float)
     u = _unit(b - a)
@@ -279,10 +286,12 @@ def _gate(name: str, english: str, a: tuple, b: tuple, into: tuple) -> Monument:
         signs.append(_sign(english, middle + n * k * 0.1, n * k, 3.04, 2.8, 0.34, 3))
     office_middle = a + u * (office[0] + office[1]) / 2 - n * (OFFICE_DEPTH / 2)
     signs.append(_sign("精算・ご案内", office_middle, -n, 2.45, 1.9, 0.3, 7))
-    spec = {"a": _xz(a), "u": [round(float(v), 4) for v in u], "in": [round(float(v), 4) for v in n],
-            "length": round(float(np.linalg.norm(b - a)), 2), "machines": [round(s, 2) for s in machines],
+    length = float(np.linalg.norm(b - a))
+    spec = {"a": _xz(a), "low": BOARD_LOW, "u": [round(float(v), 4) for v in u], "in": [round(float(v), 4) for v in n],
+            "length": round(length, 2), "machines": [round(s, 2) for s in machines],
             "office": [round(float(v), 2) for v in office]}
-    return Monument("jr_gate", float(middle[0]), float(middle[1]), spec, solids=solids, signs=signs)
+    return Monument("jr_gate", float(middle[0]), float(middle[1]), spec, solids=solids, signs=signs,
+                    boards=[_board(a, u, 0.0, length, BOARD_LOW)])
 
 
 def _stair(flight: dict) -> Monument:
@@ -311,8 +320,9 @@ def _way(at: tuple, way: tuple, ahead: tuple, back: tuple) -> Monument:
     for n, (exits, platforms) in ((-u, ahead), (u, back)):
         signs.append(_sign(exits, at, n, 4.2, 3.2, 0.44, 2))
         signs.append(_sign(platforms, at, n, 3.72, 3.2, 0.44, 7))
-    spec = {"x": float(at[0]), "z": float(at[1]), "u": [round(float(v), 4) for v in u]}
-    return Monument("jr_way", float(at[0]), float(at[1]), spec, signs=signs)
+    spec = {"x": float(at[0]), "z": float(at[1]), "low": WAY_LOW, "u": [round(float(v), 4) for v in u]}
+    return Monument("jr_way", float(at[0]), float(at[1]), spec, signs=signs,
+                    boards=[_board(at, _left(u), -1.66, 1.66, WAY_LOW)])
 
 
 # what the departure boards show, three lines each
@@ -329,8 +339,9 @@ def _departures(number: int, at: tuple, facing: tuple) -> Monument:
         for row in range(3):
             text = TIMES[(number * 3 + row + (k > 0)) % len(TIMES)]
             signs.append(_sign(text, face, n * k, 3.76 - row * 0.3, 3.2, 0.27, 1 if row % 2 else 2, GLOWING))
-    spec = {"x": float(at[0]), "z": float(at[1]), "n": [round(float(v), 4) for v in n]}
-    return Monument("jr_departures", float(at[0]), float(at[1]), spec, signs=signs)
+    spec = {"x": float(at[0]), "z": float(at[1]), "low": BOARD_LOW, "n": [round(float(v), 4) for v in n]}
+    return Monument("jr_departures", float(at[0]), float(at[1]), spec, signs=signs,
+                    boards=[_board(at, _left(n), -1.75, 1.75, BOARD_LOW)])
 
 
 def plan(site: Site) -> list[Monument]:
