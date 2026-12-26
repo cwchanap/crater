@@ -17,8 +17,12 @@ interface Pixel {
 const BADGE_RADIUS = 8.5;
 const HOUSE = '<svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path d="M10 2 1.5 9.5H4V18h4.5v-5h3v5H16V9.5h2.5Z"/></svg>';
 
-/** Keep the arrow fixed. Look for the closest free spot for each number, in list order. */
-function badges(pins: Pixel[], player: Pixel | null, width: number, height: number): Pixel[] {
+/** How far (CSS pixels) the middle of a number stays from that of the player's arrow, and of a house. */
+const OFF_PLAYER = 23;
+const OFF_HOUSE = 19;
+
+/** Look for the closest free spot for each number, in list order. The arrow and the houses are fixed: `taken`, each with the room it needs. */
+function badges(pins: Pixel[], taken: (Pixel & { room: number })[], width: number, height: number): Pixel[] {
   const placed: Pixel[] = [];
   function place({ x, y }: Pixel): Pixel {
     for (let radius = 0; radius <= 80; radius += 2) {
@@ -28,7 +32,7 @@ function badges(pins: Pixel[], player: Pixel | null, width: number, height: numb
         const v = y - radius * Math.cos(angle);
         // Leave room for the outline and a small gap, in CSS pixels.
         if (u < 10 || v < 10 || u > width - 10 || v > height - 10) continue;
-        if (player && Math.hypot(u - player.x, v - player.y) < 23) continue;
+        if (taken.some((t) => Math.hypot(u - t.x, v - t.y) < t.room)) continue;
         if (placed.every((p) => Math.hypot(u - p.x, v - p.y) >= 20)) return { x: u, y: v };
       }
     }
@@ -235,11 +239,12 @@ export class PlacesPanel {
       ctx.font = '12px system-ui, sans-serif';
       ctx.fillText(route.caption, width / 2, height > 190 ? height - 24 : height - 6);
     }
-    for (const home of apartments) drawHouse(ctx, px(home.x), pz(home.z), 8, this.homes.isRented(home));
     const pins = landmarks.map(({ x, z }) => ({ x: px(x), y: pz(z) }));
     const player = here ? { x: px(this.at.x), y: pz(this.at.z) } : null;
-    const numbers = badges(pins, player, width, height);
-    // Draw the links first so they never cross a number.
+    const taken = apartments.map(({ x, z }) => ({ x: px(x), y: pz(z), room: OFF_HOUSE }));
+    if (player) taken.push({ ...player, room: OFF_PLAYER });
+    const numbers = badges(pins, taken, width, height);
+    // Draw the links first so they never cross a number or a house.
     ctx.strokeStyle = '#ffd400';
     ctx.lineWidth = 1.5;
     ctx.beginPath();
@@ -250,6 +255,7 @@ export class PlacesPanel {
       ctx.lineTo(x, y);
     });
     ctx.stroke();
+    for (const home of apartments) drawHouse(ctx, px(home.x), pz(home.z), 8, this.homes.isRented(home));
     ctx.lineWidth = 1;
     ctx.font = '700 11px system-ui, sans-serif';
     ctx.textAlign = 'center';

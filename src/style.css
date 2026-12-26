@@ -293,6 +293,11 @@ small {
   opacity: 0;
 }
 
+/* what E does here stands in the same place, and says more of use just then */
+#hud:has(#use:not([hidden])) #hint {
+  visibility: hidden;
+}
+
 #hint .keys {
   display: flex;
   flex-wrap: wrap;

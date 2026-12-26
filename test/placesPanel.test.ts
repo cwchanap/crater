@@ -292,6 +292,26 @@ describe('the apartments', () => {
     expect(names()).toEqual(['Gate', 'Tower']);
   });
 
+  it.each([1500, -900])('are kept clear of the numbers of the places by them, seen from z = %i', (z) => {
+    size = { width: 322, height: 185 };
+    element('districts').replaceChildren();
+    // on the very spot of the first landmark
+    panel = new PlacesPanel({ ...data, apartments: [{ ...free, x: 0, z: 1500 }] }, map, { isRented: () => false }, { travel, visit });
+    panel.show(at(0, z));
+    canvases.of(canvas()).calls.length = 0;
+    tabs()[2].click();
+    const { calls } = canvases.of(canvas());
+    const painted = calls.findIndex((c) => c.op === 'fill' && c.fillStyle === '#d9553a');
+    // a house is begun at its ridge, 8 px over its middle
+    const [x, ridge] = calls
+      .slice(0, painted)
+      .filter((c) => c.op === 'moveTo')
+      .at(-1)!.at;
+    const numbers = canvases.of(canvas()).of('arc');
+    expect(numbers).toHaveLength(2);
+    for (const { at: number } of numbers) expect(Math.hypot(number[0] - x, number[1] - (ridge + 8))).toBeGreaterThanOrEqual(18);
+  });
+
   it('are visited, not travelled to as a landmark', () => {
     rows()[3].click();
     expect(panel.open).toBe(false);
