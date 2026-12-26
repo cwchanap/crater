@@ -12,6 +12,7 @@ import tiling
 from area import OUT, ROOT, WORK
 from grid import WalkGrid
 from railway_flights import PLATFORM
+from scatter import BRUSH, CROWN
 from sheetgrid import SheetGrid
 from train_spec import BOGIE, CARS, CAR_LENGTH, DOOR_WIDTH, DOORS, WIDTH
 
@@ -211,6 +212,14 @@ def check_signs(check, data: dict, world: dict) -> None:
         check({"name", "departures", "platform", "way"} <= kinds, f"{entry['name']} has {sorted(kinds)} signs")
 
 
+def check_trees(check, data: dict, world: dict) -> None:
+    """No treetop reaches over a platform: the faces of those on it would be in the leaves."""
+    trees = np.reshape(world["props"]["tree"], (-1, 3))
+    away = shapely.distance(shapely.union_all(floors(data)), shapely.points(trees[:, :2]))
+    within = trees[away < CROWN * trees[:, 2] - BRUSH - 0.1]
+    check(not len(within), f"{len(trees)} trees, {len(within)} with their crowns over a platform {within[:4].tolist()}")
+
+
 def check_railway(check, info: dict, solids) -> None:
     """`info`: what inspect.mjs says of train.glb; `solids`: the polygons of collision.json."""
     data = json.loads((OUT / "railway.json").read_text())
@@ -221,3 +230,4 @@ def check_railway(check, info: dict, solids) -> None:
     check_clear(check, data)
     check_reach(check, data, solids)
     check_signs(check, data, world)
+    check_trees(check, data, world)

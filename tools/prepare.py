@@ -178,7 +178,9 @@ def main() -> None:
     # what else the treetops, and the trunks in front of them, keep clear of
     others = [deck, flyover, layers["road"], layers["water"], paved, *kept_clear]
     wood = forest.canopy(forests, ways, footprint, [area.buffer(4) for area in others])
-    wood_trees = forest.edge_trees(wood, ways, footprint, [area.buffer(1) for area in others])
+    # the crowns at a platform's height would be in the faces of those on it
+    wood_trees = forest.edge_trees(wood, ways, footprint,
+                                   [*(area.buffer(1) for area in others), line.envelope.buffer(4.5)])
     log(f"closed forests: {sum(w.area for w in wood) / 1e4:.1f} ha of canopy, {len(wood_trees) // 3} trees along it")
 
     ground_solids = [sol for sol in solids if sol["collide"]]
