@@ -430,6 +430,27 @@ body.touch #use {
   font-size: 17px;
 }
 
+/* larger amounts at the cash machine, over the usual one at the foot */
+.shop .amounts {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  padding: 0 16px 16px;
+}
+
+.shop .amounts button {
+  min-height: 48px;
+  background: #fff;
+  border-bottom: 3px solid var(--shop);
+  font-size: 16px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.shop .amounts button:hover {
+  background: #fff3a8;
+}
+
 .shop .note .change {
   margin-top: 14px;
 }

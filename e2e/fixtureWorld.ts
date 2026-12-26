@@ -509,6 +509,24 @@ const world: WorldData = {
   },
   stores: STORE,
   bikes: BIKES,
+  // up in the tower, over the street west of it
+  apartments: [
+    {
+      id: 'tower',
+      nameJa: '試験タワー',
+      name: 'Test Tower',
+      number: '2001',
+      storey: 20,
+      y: 60,
+      x: 40,
+      z: 40,
+      yaw: -Math.PI / 2,
+      rent: 98_000,
+      view: ['試験の街', 'All of the test city'],
+      layout: 'studio',
+      colours: 'oak',
+    },
+  ],
 };
 
 export function writeFixtureWorld(dir: string): void {

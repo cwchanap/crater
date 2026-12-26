@@ -2,6 +2,7 @@
 import { LinearFilter, SRGBColorSpace, Texture, type Group, type Object3D } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+import { APARTMENTS, type Apartment } from './apartments';
 import type { Bounds } from './collision';
 import { applyShibuyaGuide } from './shibuya';
 import { nextTask } from './task';
@@ -161,6 +162,8 @@ export interface WorldData {
   traffic: TrafficData;
   stores: StoresData;
   bikes: BikeStation[];
+  /** Those the game brings (apartments.ts), unless the file has its own. */
+  apartments: readonly Apartment[];
 }
 
 /** A walkable floor of the underground station, see docs/station.md. */
@@ -421,6 +424,7 @@ export async function loadWorld(
   const dataLoaded = get('world.json', (buffer) => {
     const data = json<WorldData>(buffer);
     applyShibuyaGuide(data);
+    data.apartments ??= APARTMENTS;
     return data;
   });
   const first = new Map<string, Promise<Group>>();

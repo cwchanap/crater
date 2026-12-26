@@ -262,6 +262,16 @@ describe('the cash machine', () => {
     expect(text('shop-note')).toBe('お財布 Purse¥15,000');
     expect(panel.open).toBe(true);
   });
+
+  it('has larger amounts too, for rent', () => {
+    panel.update(0, ATM);
+    panel.use();
+    const larger = [...dialog().querySelectorAll<HTMLButtonElement>('.amounts button')];
+    expect(larger.map((button) => button.textContent)).toEqual(['¥50,000', '¥300,000']);
+    for (const button of larger) button.click();
+    expect(shop.purse).toBe(355_000);
+    expect(text('shop-note')).toBe('お財布 Purse¥355,000');
+  });
 });
 
 describe('the bag', () => {

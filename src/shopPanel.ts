@@ -2,12 +2,13 @@
  * The screens of a convenience store: what the prompt says of what is in front of you, the purse, and the dialog that
  * shows a shelf, the till, the cash machine or the bag. The shopping itself is shop.ts.
  */
+import { sheetDialog } from './dialog';
 import { element, make } from './dom';
 import { SHELVES, type Good } from './goods';
 import { onPress } from './input';
 import { say, yen, type Notices, type Words } from './notices';
 import { packSvg } from './packs';
-import { count, GOODS, WITHDRAWAL, type Items, type Shop } from './shop';
+import { count, GOODS, WITHDRAWALS, type Items, type Shop } from './shop';
 import type { StoreSpot } from './world';
 
 const ja = (text: string, tag: 'span' | 'b' | 'p' = 'span') => make(tag, { lang: 'ja' }, text);
@@ -47,8 +48,7 @@ export class ShopPanel {
   private bagShown = false;
   /** Whether there is something to pay for outside the stores. */
   private paying = false;
-  /** Whether the dialog has had a press of its own since it opened. */
-  private pressed = false;
+  private readonly opened: () => void;
   private act: () => void = () => {};
   private redraw: () => void = () => {};
 
@@ -62,23 +62,7 @@ export class ShopPanel {
     onPress(this.purse, () => this.bag());
     this.go.addEventListener('click', () => this.act());
     element('shop-close').addEventListener('click', () => dialog.close());
-    // the tap that opened the dialog goes on to click whatever has appeared under the finger: that chooses nothing
-    dialog.addEventListener('pointerdown', () => (this.pressed = true), true);
-    dialog.addEventListener(
-      'click',
-      (e) => {
-        if (e.detail > 0 && !this.pressed) e.stopPropagation();
-        else if (e.target === dialog) dialog.close();
-      },
-      true,
-    );
-    // game keys are ignored while the dialog is open, so those that open it are handled here
-    dialog.addEventListener('keydown', (e) => {
-      if ((e.code !== 'KeyE' && e.code !== 'KeyB') || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
-      e.stopPropagation();
-      if (e.code === 'KeyB') this.bag();
-      else dialog.close();
-    });
+    this.opened = sheetDialog(dialog, { KeyB: () => this.bag() });
     dialog.addEventListener('close', () => {
       this.redraw = () => {};
       this.show();
@@ -137,7 +121,7 @@ export class ShopPanel {
   /** Fills the dialog by `screen`, which says where the focus is to go, and shows it. */
   private present(screen: () => HTMLElement, bag = false): void {
     this.on.opening();
-    this.pressed = false;
+    this.opened();
     this.bagShown = bag;
     this.scroll.replaceChildren();
     const first = screen();
@@ -262,17 +246,25 @@ export class ShopPanel {
 
   private atm(): HTMLElement {
     this.title('ATM', 'Cash machine');
-    const about = make('p', {}, `Take out ${yen(WITHDRAWAL)} whenever you run short.`);
+    const [usual, ...larger] = WITHDRAWALS;
+    const about = make('p', {}, 'Take out what you need, as often as you like. The larger amounts are for rent.');
     this.scroll.append(make('div', { className: 'note' }, ja('お引き出しができます。', 'p'), about));
     const money = make('strong');
     this.note.replaceChildren(ja('お財布'), ' Purse', money);
     this.redraw = () => say(money, yen(this.shop.purse));
     this.redraw();
-    return this.button('引き出す', `Withdraw ${yen(WITHDRAWAL)}`, () => {
-      this.shop.withdraw();
+    const take = (amount: number): void => {
+      this.shop.withdraw(amount);
       this.on.sound('pay');
       this.redraw();
+    };
+    const buttons = larger.map((amount) => {
+      const button = make('button', { type: 'button' }, yen(amount));
+      button.addEventListener('click', () => take(amount));
+      return button;
     });
+    this.scroll.append(make('div', { className: 'amounts' }, ...buttons));
+    return this.button('引き出す', `Withdraw ${yen(usual)}`, () => take(usual));
   }
 
   private contents(): HTMLElement {

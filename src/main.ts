@@ -1,4 +1,5 @@
-import { ACESFilmicToneMapping, Group, PCFShadowMap, Scene, Vector3, WebGLRenderer } from 'three';
+import { ACESFilmicToneMapping, Color, Group, PCFShadowMap, Scene, Vector3, WebGLRenderer } from 'three';
+import type { Apartment } from './apartments';
 import { Bikes } from './bikes';
 import { createWordAtlas } from './boards';
 import { CameraRig, type Surroundings } from './camera';
@@ -6,13 +7,17 @@ import { CarCamera } from './carCamera';
 import { CollisionWorld } from './collision';
 import { Crowd } from './crowd';
 import { element } from './dom';
+import { Entrances } from './entrances';
+import { doorstep, Homes } from './homes';
 import { Hud, type Pose } from './hud';
 import { Input, onPress, type Action } from './input';
+import { DAYLIT, Interior, LAMPLIT } from './interior';
+import { LeasePanel } from './leasePanel';
 import { fillLine } from './line';
 import { angleDelta, forwardFromYaw } from './math';
 import { Notices } from './notices';
-import { Places } from './places';
-import { Player, PLAYER_RADIUS } from './player';
+import { Places, type Ground } from './places';
+import { Player, PLAYER_RADIUS, SHOP_LIGHT } from './player';
 import { Post } from './post';
 import { createBeacons, Props } from './props';
 import { AdaptiveResolution } from './quality';
@@ -36,9 +41,10 @@ import { addTokyo, loadTokyo, models, skyline, stitchMaps } from './tokyo';
 import { Traffic } from './traffic';
 import { Trains } from './trains';
 import { HEADWAY } from './timetable';
-import { arrivalPitch, FastTravel, travelBoard } from './travel';
+import { arrivalPitch, FastTravel, travelBoard, type Trip } from './travel';
 import { Underground } from './underground';
 import { Vehicles } from './vehicles';
+import { districtAt } from './wayfinding';
 import { loadWorld, type Landmark, type Sign, type WorldData } from './world';
 
 declare global {
@@ -203,6 +209,9 @@ async function boot(): Promise<CraterDebug> {
   const trains = new Trains(world.train, world.railway, railway.consist, tracks, uniforms, anisotropy);
   const platforms = world.station.sheets.length;
   const passengers = new Passengers(world.props, world.railway, railway.consist, tracks, places, platforms, uniforms, phone ? 30 : 70);
+  const homes = new Homes(data.apartments, shop);
+  const entrances = new Entrances(homes, uniforms);
+  const interior = new Interior(uniforms);
 
   const railSigns = new RailSigns(world.railway, anisotropy);
   const signs = new Signs(uniforms, { density: phone ? 26 : 52, pageSize: phone ? 1024 : 2048, anisotropy });
@@ -234,10 +243,11 @@ async function boot(): Promise<CraterDebug> {
     trains.group,
     passengers.group,
     railSigns.group,
+    entrances.group,
     createBeacons(world.polygons, uniforms),
     underground.street,
   );
-  scene.add(outdoors, sky.group, player.object, underground.inside);
+  scene.add(outdoors, sky.group, player.object, underground.inside, interior.group);
 
   const post = new Post(renderer, phone ? 2 : 4);
   // a 2x screen has four times the pixels of a 1x one: start at 1.5, and let a fast desktop climb
@@ -260,6 +270,9 @@ async function boot(): Promise<CraterDebug> {
   let movedOnce = false;
   let elapsed = 0;
 
+  /** Whatever the player walks about in. */
+  const ground = (): Ground => homes.room ?? places;
+
   const pose = (): Pose => ({
     x: player.position.x,
     z: player.position.z,
@@ -267,13 +280,15 @@ async function boot(): Promise<CraterDebug> {
     facing: rig.firstPerson ? rig.yaw : player.yaw,
     below: player.ground < -1.5 ? player.sheet : null,
     store: stores.inside,
+    home: homes.at,
+    indoors: homes.room !== null,
     station: rental.station,
     bike: rental.bike,
     rail: railway.place(),
   });
 
-  /** Is the player on the ground of the city, rather than on a floor of the station or the line, or aboard a train? */
-  const inStreet = (): boolean => player.sheet === null && !player.carrier;
+  /** Is the player on the ground of the city, rather than on a floor of the station or the line, aboard a train or up in an apartment? */
+  const inStreet = (): boolean => player.sheet === null && !player.carrier && !homes.room;
 
   /** Cars are solid: moves the player out of any, sliding along walls rather than into them. */
   const clearOfCars = (): void => {
@@ -282,9 +297,9 @@ async function boot(): Promise<CraterDebug> {
     if (push) player.push(push.x, push.z, places);
   };
 
-  const teleport = (x: number, z: number, yaw: number, sheet: number | null = null): void => {
+  const put = (x: number, z: number, yaw: number, sheet: number | null = null): void => {
     railway.leave();
-    player.teleport(x, z, yaw, places, sheet);
+    player.teleport(x, z, yaw, ground(), sheet);
     settling = 0;
     traffic.reset(player.position);
     clearOfCars();
@@ -295,13 +310,21 @@ async function boot(): Promise<CraterDebug> {
     underground.reset();
     underground.light(Infinity, player.position.x, player.position.z, player.room.value);
   };
+  /** Puts the player anywhere in the city; out of an apartment, if they were in one. */
+  const teleport: typeof put = (...at) => {
+    homes.leave();
+    put(...at);
+  };
+  /** As `teleport`, with `room` metres behind them for the camera. */
+  const stand = (x: number, z: number, yaw: number, room: number, sheet: number | null = null): void => {
+    const free = places.findFree(x, z, sheet, PLAYER_RADIUS);
+    const at = places.withRoomBehind(free, yaw, room, PLAYER_RADIUS);
+    teleport(at.x, at.z, yaw, sheet);
+  };
   const arrive = (landmark: Landmark): void => {
     const [x, z, yaw] = landmark.spawn;
     const sheet = landmark.sheet ?? null;
-    const free = places.findFree(x, z, sheet, PLAYER_RADIUS);
-    const room = sheet === null ? 4.5 : 3.5;
-    const at = places.withRoomBehind(free, yaw, room, PLAYER_RADIUS);
-    teleport(at.x, at.z, yaw, sheet);
+    stand(x, z, yaw, sheet === null ? 4.5 : 3.5, sheet);
     rig.pitch = arrivalPitch(landmark);
   };
 
@@ -332,7 +355,48 @@ async function boot(): Promise<CraterDebug> {
     // at once: a key pressed before the next frame would be held all the way
     gateInput();
   };
-  const hud = new Hud({ ...data, bounds }, world.minimap, travel, world.station, places, world.railway);
+  /** Goes dark under the name of an apartment meanwhile. */
+  const goHome = (home: Apartment, move: Trip['move']): void => {
+    input.release();
+    const { id: district } = districtAt(data.districts, home.x, home.z);
+    trip.start(
+      { nameJa: `${home.nameJa} ${home.number}`, name: `${home.name} ${home.number}`, district },
+      { move, ready: () => around(250, 120) },
+    );
+    gateInput();
+  };
+  const goUp = (home: Apartment): void =>
+    goHome(home, () => {
+      // the bike waits in the street
+      rental.leave();
+      mountOrNot();
+      const { x, z, yaw } = homes.enter(home).arrival();
+      put(x, z, yaw);
+      rig.pitch = -0.04;
+    });
+  /** To the street before the building: facing its entrance, or with the back to it on the way out. */
+  const goDown = (home: Apartment, out: boolean): void =>
+    goHome(home, () => {
+      const { x, z, yaw } = doorstep(home, out ? 1.4 : 1.8);
+      if (out) teleport(x, z, yaw + Math.PI);
+      else stand(x, z, yaw, 3.5);
+      rig.pitch = 0.02;
+    });
+  const sleep = (): void => {
+    const morning = sky.time === 'night';
+    const from = performance.now();
+    input.release();
+    trip.start(
+      {
+        ...(morning ? { nameJa: 'おはようございます', name: 'Good morning' } : { nameJa: 'こんばんは', name: 'Good evening' }),
+        district: '',
+      },
+      { move: () => setTime(morning ? 'day' : 'night', true), ready: () => performance.now() - from > 1600 },
+    );
+    gateInput();
+  };
+  const visit = (home: Apartment): void => (homes.isRented(home) ? goUp(home) : goDown(home, false));
+  const hud = new Hud({ ...data, bounds }, world.minimap, travel, world.station, places, world.railway, homes, visit);
 
   const setTime = (time: TimeOfDay, instant = false): void => {
     sky.set(time, instant);
@@ -346,19 +410,34 @@ async function boot(): Promise<CraterDebug> {
     if (player.ride) player.ride.speed = 0;
     if (document.pointerLockElement) document.exitPointerLock();
   };
-  const panel = new ShopPanel(shop, notices, {
-    sound: (cue) => sound.play(cue, cue === 'pay' ? 0.22 : 0.42),
-    opening: () => {
+  const takeOver = {
+    opening: (): void => {
       sound.click();
       input.enabled = false;
       letGo();
     },
-    closed: () => {
+    closed: (): void => {
       sound.click();
       gateInput();
       canvas.focus({ preventScroll: true });
     },
-  });
+  };
+  const panel = new ShopPanel(shop, notices, { ...takeOver, sound: (cue) => sound.play(cue, cue === 'pay' ? 0.22 : 0.42) });
+  const lease = new LeasePanel(homes, shop, { ...takeOver, paid: () => sound.play('pay', 0.22), enter: goUp });
+  const dialogOpen = (): boolean => hud.placesOpen || panel.open || lease.open;
+  /** Does what is on offer at an apartment. False if nothing is. */
+  const useHome = (): boolean => {
+    const { at, offer } = homes;
+    if (!at || !offer) return false;
+    if (offer === 'see') lease.show(at);
+    else {
+      sound.click();
+      if (offer === 'enter') goUp(at);
+      else if (offer === 'leave') goDown(at, true);
+      else sleep();
+    }
+    return true;
+  };
 
   /** Keeps the player on the bike they have, or off it, whichever rental.ts says. */
   const mountOrNot = (): void => {
@@ -391,7 +470,7 @@ async function boot(): Promise<CraterDebug> {
     if (action === 'use') {
       if (panel.use()) return;
       if (railway.use()) sound.click();
-      else useBike();
+      else if (!useHome()) useBike();
       return;
     }
     if (action === 'bag') return panel.bag();
@@ -419,13 +498,12 @@ async function boot(): Promise<CraterDebug> {
   const input = new Input(canvas, element('stick'), onAction, () => document.body.classList.add('touch'));
   /** Walking and looking are off on the title screen, under a dialog and on a trip. */
   const gateInput = (): void => {
-    input.enabled = started && !hud.placesOpen && !panel.open && !trip.active;
+    input.enabled = started && !dialogOpen() && !trip.active;
   };
 
   // after a mouse or finger press the keyboard goes back to walking; keyboard users keep their focus
   document.addEventListener('click', (e) => {
-    if (e.detail > 0 && !hud.placesOpen && !panel.open && e.target instanceof Element && e.target.closest('button'))
-      canvas.focus({ preventScroll: true });
+    if (e.detail > 0 && !dialogOpen() && e.target instanceof Element && e.target.closest('button')) canvas.focus({ preventScroll: true });
   });
   element('btn-places').addEventListener('click', () => onAction('map'));
   element('minimap-button').addEventListener('click', () => onAction('map'));
@@ -448,6 +526,7 @@ async function boot(): Promise<CraterDebug> {
     button.setAttribute('aria-pressed', String(input.runLatched));
   });
 
+  const roomLight = new Color();
   const simulate = (dt: number): void => {
     elapsed += dt;
     uniforms.uTime.value = elapsed;
@@ -466,7 +545,7 @@ async function boot(): Promise<CraterDebug> {
     if (ride && follows) rig.yaw += ride.steer(movement.x, dt);
     const headed = ride?.yaw ?? 0;
     const steered = railway.steer({ ...movement, jump }, rig.yaw, ride ? follows : rig.turnsPlayer);
-    player.update(dt, steered.intent, steered.heading, steered.locked, places);
+    player.update(dt, steered.intent, steered.heading, steered.locked, ground());
     railway.walked(steered.intent, steered.heading);
     if (ride && !follows) {
       rig.yaw += ride.yaw - headed;
@@ -489,7 +568,9 @@ async function boot(): Promise<CraterDebug> {
     rig.update(dt, player.position, player.hop, inView());
     player.object.visible = !rig.hidesPlayer;
     stores.update(dt, player.position, inStreet(), rig.camera.position);
-    player.shopLight(dt, stores.inside !== null);
+    const { room } = homes;
+    roomLight.lerpColors(DAYLIT, LAMPLIT, uniforms.uNight.value);
+    player.shopLight(dt, stores.inside !== null || room !== null, room ? roomLight : SHOP_LIGHT);
     const { x, z } = player.position;
     const outside = inStreet() && stores.inside === null;
     rental.update(outside ? { x, z, yaw: player.yaw, speed: player.speed } : null);
@@ -499,11 +580,15 @@ async function boot(): Promise<CraterDebug> {
       mountOrNot();
     }
     bikes.update(player.position, player.ride, player.object);
-    if (started) sound.update(player, stores.inside !== null, outside && city.inConcourse(x, z));
+    homes.update(room || (outside && !player.ride) ? player.position : null);
+    entrances.update(player.position);
+    interior.show(room && homes.at, room?.frame);
+    if (started) sound.update(player, room ? 'apartment' : stores.inside !== null ? 'store' : null, outside && city.inConcourse(x, z));
     // what they have to say would come and go unseen in the dark of a trip
     if (!trip.active) {
-      panel.update(stores.inside, stores.spot, rental.offer?.act === 'rent');
-      notices.offer(panel.open ? null : (panel.prompt ?? railway.prompt ?? rental.prompt));
+      panel.update(stores.inside, stores.spot, rental.offer?.act === 'rent' || homes.offer === 'see');
+      const elsewhere = railway.prompt ?? homes.prompt(sky.time === 'night') ?? rental.prompt;
+      notices.offer(panel.open || lease.open ? null : (panel.prompt ?? elsewhere));
     }
     sky.update(dt, player.position.x, player.position.z);
     props.update(player.position.x, player.position.z);
@@ -534,6 +619,7 @@ async function boot(): Promise<CraterDebug> {
 
   /** What the camera has to deal with where the player is. */
   const inView = (): Surroundings => {
+    if (homes.room) return homes.room.surroundings();
     const { aboard } = railway;
     if (aboard) {
       const { track, timetable } = railway.lines[aboard.line];
@@ -702,6 +788,10 @@ async function boot(): Promise<CraterDebug> {
         station: rental.station,
         offer: rental.offer?.act ?? null,
         bike: rental.bike && { ...rental.bike },
+        /** The apartment in, and the one in or at the door of. */
+        apartment: homes.room && homes.at?.id,
+        entrance: homes.at?.id ?? null,
+        homeOffer: homes.offer,
         people: crowd.walkers.list.filter((w) => w.walk).map((w) => [w.x, w.z]),
       };
     },

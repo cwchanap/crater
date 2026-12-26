@@ -33,7 +33,7 @@ const PILLAR = 4;
 /** What is solid over a wall: it goes on up through the ceiling, though never above the street. */
 const SLAB = 1;
 /** The camera stays this far under a ceiling: on a stair the drawn one dips a little below the sheet's headroom. */
-const UNDER = 0.4;
+export const UNDER = 0.4;
 /** m per m: how fast the line's flights climb. */
 const CLIMB = 0.6;
 /** m under the platform: from there down one is on a flight. */
@@ -50,7 +50,7 @@ const BOARD_GAP = 0.3;
 const BOARD_SLOPE = 1;
 /** What the camera does outdoors and deep below ground, with a blend between over the first DEPTH metres. */
 const OUTDOORS = { reach: 18, pivot: 1.6, shoulder: 0.55 };
-const INDOORS = { reach: 3.6, pivot: 1.45, shoulder: 0.3 };
+export const INDOORS = { reach: 3.6, pivot: 1.45, shoulder: 0.3 };
 /**
  * m: from this near a store's door the view comes down and in behind the player, to be where it is inside by the time
  * they are through; further out it may be as high as OPEN_SKY, more than it ever is.
@@ -236,7 +236,10 @@ export function sheetObstacles(sheet: Sheet): Obstacles {
   };
 }
 
-export class Places {
+/** Whatever one walks about in: all that a walker asks of it. */
+export type Ground = Pick<Places, 'move' | 'floor' | 'findFree'>;
+
+export class Places implements Ground {
   readonly sheets: Sheet[];
   /** Stairwells down from the street, and where a flight up from it stands. */
   private readonly holes: Ring[];

@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { APARTMENTS, type Apartment } from '../src/apartments';
 import { element } from '../src/dom';
 import { Hud, type Pose } from '../src/hud';
 import type { District, Landmark, WorldData } from '../src/world';
@@ -57,6 +58,11 @@ const data: WorldData = {
     { service: 'hello', name: 'Park', x: 60, z: 0, yaw: 0, docks: 4, bikes: 2 },
     { service: 'docomo', name: '駅前', x: 0, z: -400, yaw: 0, docks: 4, bikes: 2 },
   ],
+  apartments: [
+    { ...APARTMENTS[0], x: 60, z: 1560 },
+    { ...APARTMENTS[1], x: -60, z: 1560 },
+    { ...APARTMENTS[2], x: 0, z: 2400 },
+  ],
 };
 const map = { width: 512, height: 256 } as ImageBitmap;
 /** A hall east of x = 100 only. */
@@ -69,6 +75,8 @@ const pose = (x: number, z: number, more: Partial<Pose> = {}): Pose => ({
   facing: 0,
   below: null,
   store: null,
+  home: null,
+  indoors: false,
   station: null,
   bike: null,
   rail: null,
@@ -80,13 +88,16 @@ const street = () => [text('street-ja'), text('street-en'), element('street').hi
 
 let canvases: ReturnType<typeof fakeCanvas>;
 let travel: ReturnType<typeof vi.fn<(landmark: Landmark) => void>>;
+let visit: ReturnType<typeof vi.fn<(home: Apartment) => void>>;
 let hud: Hud;
 
 beforeEach(() => {
   document.body.innerHTML = pageBody();
   canvases = fakeCanvas();
   travel = vi.fn();
-  hud = new Hud(data, map, travel, station, halls, railway);
+  visit = vi.fn();
+  // the first apartment is the player's
+  hud = new Hud(data, map, travel, station, halls, railway, { isRented: (home) => home === data.apartments[0] }, visit);
 });
 
 afterEach(() => {
@@ -121,6 +132,34 @@ describe('the display', () => {
     hud.togglePlaces(pose(0, 0));
     element('place-list').querySelector('button')!.click();
     expect(travel.mock.calls).toEqual([[data.landmarks[0]]]);
+  });
+});
+
+describe('the apartments', () => {
+  it('are houses on the minimap, those near enough, and green if they are rented', () => {
+    const canvas = element<HTMLCanvasElement>('minimap');
+    Object.defineProperty(canvas, 'clientWidth', { value: 200 });
+    hud.update(0, pose(0, 1500));
+    const fills = canvases.of(canvas).of('fill');
+    expect(fills.filter((call) => call.fillStyle === '#8fc31f')).toHaveLength(1);
+    expect(fills.filter((call) => call.fillStyle === '#d9553a')).toHaveLength(1);
+  });
+
+  it('are named under the plate, at the door and inside', () => {
+    const [mine, free] = data.apartments;
+    hud.update(0, pose(0, 0, { home: free }));
+    expect(street()).toEqual([free.nameJa, 'Apartment for rent', false]);
+    hud.refresh(pose(0, 0, { home: mine }));
+    expect(street()).toEqual([mine.nameJa, 'Your home', false]);
+    hud.refresh(pose(0, 0, { home: mine, indoors: true }));
+    expect(street()).toEqual([`${mine.nameJa} ${mine.number}`, 'Your home, 13th floor', false]);
+  });
+
+  it('are visited from the panel', () => {
+    hud.togglePlaces(pose(0, 1500));
+    element('place-list').querySelector<HTMLElement>('.home button')!.click();
+    expect(visit.mock.calls).toEqual([[data.apartments[0]]]);
+    expect(travel).not.toHaveBeenCalled();
   });
 });
 

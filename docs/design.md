@@ -110,7 +110,8 @@ Rules:
 
 `station.glb` and `station.json` are described in [station.md](station.md), `store.glb` and the `stores` of `world.json`
 (convenience stores one can walk into) in [stores.md](stores.md), the `bikes` in [bikes.md](bikes.md), `railway.json` and
-`train.glb` in [railway.md](railway.md). The ground has a hole over each open
+`train.glb` in [railway.md](railway.md). The apartments to rent are not in it but in the game, see
+[apartments.md](apartments.md). The ground has a hole over each open
 stairwell (its parapets are in `collision.json`), and a landmark below ground carries `"sheet"`.
 
 - `tiles/<i>_<j>.glb` — the city cut into squares of 500 m (`i` counts east from `minX`, `j` south from `minZ`),
@@ -304,7 +305,9 @@ the `network`), `lights`, `sky` (day/night), `post` (bloom), `quality`, `input` 
 (the line with a stop for each district, on the title, the Places panel and the travel board), `travel` (the dark
 between two places), `notices` (the prompt and what has just happened), `dom`, `task` and `math`, for the stores `stores`
 (with `storeRooms`), `shop` (with `goods`) and `shopPanel` (with `packs`), for the bikes `bikes`, `rental` and `ride`,
-and for the Yamanote Line `railway` and what it uses (see docs/railway.md).
+for the Yamanote Line `railway` and what it uses (see docs/railway.md), and for the apartments `apartments` (the list and
+the layouts), `homes`, `apartmentRoom`, `interior` (with `furniture`), `entrances` and `leasePanel` (with `floorPlan`).
+`dialog` is what the dialogs of stores and apartments share.
 
 - Third-person by default, first-person toggle. The camera starts locked behind the player: looking around turns them,
   and the keys to the sides and back make them sidestep and walk backwards, as in first person. Unlocked (L), it circles
