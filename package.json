@@ -10,7 +10,7 @@
     "build": "tsc --noEmit && vite build",
     "build:claude": "tsc --noEmit && vite build --mode claude --outDir dist-claude && bun scripts/pack-claude.mjs",
     "preview": "vite preview",
-    "deploy": "bun scripts/check-world.mjs && bun run build && wrangler deploy",
+    "deploy": "bun run build && bun scripts/check-world.mjs && wrangler deploy",
     "bench": "bun scripts/bench.mjs",
     "lint": "eslint .",
     "format": "prettier --write .",

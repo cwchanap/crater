@@ -20,14 +20,29 @@ const INK = '#17181c';
 const GREY = '#9aa0aa';
 const YELLOW = '#ffd400';
 
+/** What stands in place of where the trains go where they end: they take nobody on there. */
+const ARRIVALS_ONLY = ['降車専用', 'Arrivals only'] as const;
+
 type Station = RailwayData['stations'][number];
 
-/** How long until a train that is `eta` s off, as a departure board puts it: at its `last` stop it takes nobody on. */
+/** How long until a train that is `eta` s off, as a departure board puts it: at its `last` stop it goes nowhere else. */
 export function until(eta: number, last = false): [ja: string, en: string] {
-  if (eta <= 0) return last ? ['到着', 'Arrived'] : ['停車中', 'Boarding'];
+  // it stands a while with its doors shut, so not "Boarding"
+  if (eta <= 0) return last ? ['到着', 'Arrived'] : ['停車中', 'Stopped'];
   if (eta <= ARRIVING) return ['まもなく', 'Arriving'];
   const minutes = Math.ceil(eta / 60);
   return [`${minutes}分`, `${minutes} min`];
+}
+
+/** The sign as it is to be read: at the platform where a track ends, arrivals only in place of where its trains go. */
+function told(data: RailwayData, sign: RailSign): RailSign {
+  const track = data.tracks.find(({ stops }) => {
+    const { station, platform } = stops[stops.length - 1];
+    return station === sign.station && platform === sign.platform;
+  });
+  if (!track) return sign;
+  const [ja, en] = ARRIVALS_ONLY;
+  return { ...sign, ja: sign.ja?.replace(track.nameJa, ja), en: sign.en?.replace(track.name, en) };
 }
 
 /** Where each station is: at the first stop there is at it. */
@@ -209,21 +224,23 @@ function rightOf({ nx, nz }: RailSign): [number, number] {
 }
 
 /**
- * Hangs a sign, with `uv` of its picture, to be read from either side. A board that is given as two signs a few
- * centimetres apart shows each its own face.
+ * Hangs a sign, with `uv` of its picture, to be read from either side: but a way only from the side it faces, as its
+ * arrow would point the wrong way from behind, where it is plain black. A board that is given as two signs a
+ * few centimetres apart shows each its own face.
  */
 function hang(quads: Quads, sign: RailSign, uv: number[]): void {
   const [tx, tz] = rightOf(sign);
   const [nx, nz] = [-tz, tx];
   const [hw, hh] = [sign.w / 2, sign.h / 2];
   for (const side of [1, -1]) {
+    const shade = side < 0 && sign.kind === 'way' ? 0 : 0.94;
     const behind = side > 0 ? 0 : -BACK;
     const at = (across: number, up: number): number[] => [
       sign.x + tx * across * side + nx * behind,
       sign.y + up,
       sign.z + tz * across * side + nz * behind,
     ];
-    quads.add([at(-hw, -hh), at(hw, -hh), at(hw, hh), at(-hw, hh)], uv, 0.94);
+    quads.add([at(-hw, -hh), at(hw, -hh), at(hw, hh), at(-hw, hh)], uv, shade);
   }
 }
 
@@ -248,7 +265,7 @@ export class RailSigns {
   ) {
     const standing = data.signs
       .filter((sign) => sign.kind !== 'departures')
-      .map((sign) => ({ sign, x: 0, y: 0, w: Math.round(sign.w * DENSITY), h: Math.round(sign.h * DENSITY), page: 0 }));
+      .map((sign) => ({ sign: told(data, sign), x: 0, y: 0, w: Math.round(sign.w * DENSITY), h: Math.round(sign.h * DENSITY), page: 0 }));
     const pages = shelve(standing);
     for (let page = 0; page < pages; page++) {
       const [canvas, ctx] = canvasOf(PAGE, PAGE);
@@ -303,7 +320,7 @@ export class RailSigns {
     ctx.fillRect(0, 0, w, h);
     ctx.fillStyle = this.data.line.color;
     ctx.fillRect(0, 0, w, h * 0.06);
-    const [ja, en] = last ? ['降車専用', 'Arrivals only'] : [track.nameJa, track.name];
+    const [ja, en] = last ? ARRIVALS_ONLY : [track.nameJa, track.name];
     write(ctx, `${track.stops[stop].platform}番線 ${ja}`, h * 0.12, h * 0.23, h * 0.2, '#ffffff', w * 0.55, 'left');
     write(ctx, en, w - h * 0.12, h * 0.23, h * 0.13, GREY, w * 0.4, 'right');
     next.forEach(([when, soon], i) => {
