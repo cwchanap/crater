@@ -1,5 +1,6 @@
 /** DOM heads-up display, styled after Tokyo station signage: place plate, minimap, places panel. */
 import { element, make } from './dom';
+import { segmentDistance } from './math';
 import type { Places } from './places';
 import { PlacesPanel } from './placesPanel';
 import { StationPlan } from './plan';
@@ -32,13 +33,6 @@ export interface Pose {
   /** Where on the line, if on a platform of it or aboard. */
   rail: RailPlace | null;
   bike: Pick<RentedBike, 'service' | 'x' | 'z' | 'ridden'> | null;
-}
-
-function segmentDistance(x: number, z: number, ax: number, az: number, bx: number, bz: number): number {
-  const dx = bx - ax;
-  const dz = bz - az;
-  const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1)));
-  return Math.hypot(x - ax - dx * t, z - az - dz * t);
 }
 
 export class Hud {

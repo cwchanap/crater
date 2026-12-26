@@ -177,6 +177,36 @@ describe.runIf(existsSync('public/world/railway.json'))('the built line', () => 
     expect(tried).toBeGreaterThan(200);
   }, 60_000);
 
+  it('puts one on the platform, not behind its edge, who goes out of a doorway and along the train', () => {
+    const { player, railway, run, wait } = walker();
+    const { consist } = railway;
+    const failed: string[] = [];
+    rail.tracks.forEach((track, line) => {
+      for (const [s, stop] of track.stops.slice(0, -1).entries()) {
+        for (const door of consist.doors) {
+          for (const way of [-1, 1]) {
+            for (const out of [0.03, 0.18, 0.33, 0.53]) {
+              railway.leave();
+              wait(line, s);
+              railway.enter(line, s);
+              const aboard = railway.aboard!;
+              aboard.at.x = stop.doors * (rail.train.width / 2 + out);
+              aboard.at.z = door.z;
+              run(DT);
+              run(1, { ...still, y: 1 }, aboard.yaw + (way > 0 ? Math.PI : 0));
+              const off = fromTrack({ x: player.position.x, z: player.position.z, sheet: null });
+              if (railway.aboard || off > rail.train.width / 2 + 0.2) continue;
+              failed.push(
+                `${track.id} at ${rail.stations[stop.station].name}, car ${door.car} at ${door.z.toFixed(1)}: ${off.toFixed(2)} m`,
+              );
+            }
+          }
+        }
+      }
+    });
+    expect(failed).toEqual([]);
+  }, 60_000);
+
   it('takes the fare at the gates in the street, not on a platform that lies over them', () => {
     const { player, railway, run } = walker();
     const under: number[] = [];

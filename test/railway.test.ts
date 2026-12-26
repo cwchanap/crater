@@ -314,8 +314,25 @@ describe('seeing', () => {
     const view = railway.platformView(around);
     expect(view.reach).toBeLessThan(around.reach);
     expect(view.shoulder).toBeLessThan(1);
+    // not behind one who walks along past it
+    player.yaw += Math.PI / 2;
+    expect(railway.platformView(around).reach).toBeCloseTo(9);
     player.teleport(70, NORTH + 60, 0, places, player.sheet);
     expect(railway.platformView(around).reach).toBeCloseTo(9);
+  });
+
+  it('comes in by degrees as the doors open', () => {
+    const { railway, wait, run } = walk();
+    const around = { ...places.surroundings(null, { x: 0, z: 0 }, 0), raycast: () => 1, reach: 9, shoulder: 1 };
+    wait(0, 0, 0);
+    let before = 1;
+    for (let i = 0; i < 4 / DT; i++) {
+      run(DT);
+      const { shoulder } = railway.platformView(around);
+      expect(before - shoulder).toBeLessThan(0.1);
+      before = shoulder;
+    }
+    expect(before).toBeLessThan(0.8);
   });
 });
 
