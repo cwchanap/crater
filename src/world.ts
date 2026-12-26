@@ -15,6 +15,13 @@ export interface District {
   nameJa: string;
   /** minX, minZ, maxX, maxZ */
   box: [number, number, number, number];
+  /** A through walk also lists the station in each neighbouring district. */
+  route?: {
+    name: string;
+    caption: string;
+    points: number[];
+    stops: { id: string; label: string; metres: number }[];
+  };
 }
 
 export interface Landmark {
@@ -138,8 +145,8 @@ export interface WorldData {
   bounds: Bounds;
   attribution: string[];
   /** The city model's squares, `size` metres wide: the files under tiles/. */
-  tiles: { size: number; names: string[] };
-  /** From north to south. */
+  tiles: { size: number; names: string[]; strips?: Record<string, Bounds> };
+  /** In the order shown on the line. */
   districts: District[];
   landmarks: Landmark[];
   streets: Street[];
@@ -296,7 +303,7 @@ export interface World {
   /** Stands in for the tiles that are not loaded. */
   skyline: Group;
   /** Downloads and reads the model of one tile. */
-  loadTile(name: string): Promise<Group>;
+  loadTile(name: string, url?: string): Promise<Group>;
   props: Object3D;
   store: Object3D;
   character: Object3D;
@@ -395,10 +402,10 @@ export async function loadWorld(
     onProgress(((files + TILES * share) / weightSum) * 0.92);
   };
 
-  const get = async <T>(name: FileName, parse: (buffer: ArrayBuffer) => Promise<T> | T): Promise<T> => {
+  const get = async <T>(name: FileName, parse: (buffer: ArrayBuffer) => Promise<T> | T, url = base + name): Promise<T> => {
     try {
       const packed = PACKED && name.endsWith('.glb');
-      const file = await download(base + name + (packed ? '.json' : ''), (f) => report(name, f));
+      const file = await download(url + (packed ? '.json' : ''), (f) => report(name, f));
       return await parse(packed ? unpack(file) : file);
     } catch (error) {
       throw new LoadError(name, error);
@@ -455,7 +462,8 @@ export async function loadWorld(
     stationModel,
     polygons: collision.polygons,
     skyline,
-    loadTile(name) {
+    loadTile(name, url) {
+      if (url) return get(`tiles/${name}.glb`, model, url);
       const early = first.get(name);
       first.delete(name);
       return early ?? loadTile(name);

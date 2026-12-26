@@ -13,6 +13,10 @@ export interface Bounds {
   maxZ: number;
 }
 
+export function distanceToBounds(b: Bounds, x: number, z: number): number {
+  return Math.hypot(Math.max(b.minX - x, 0, x - b.maxX), Math.max(b.minZ - z, 0, z - b.maxZ));
+}
+
 /** The lowest and highest floor along the foot of a footprint. */
 export type Levels = readonly [from: number, to: number];
 
@@ -85,7 +89,7 @@ export class CollisionWorld {
 
   constructor(
     polygons: readonly (readonly number[])[],
-    readonly bounds: Bounds,
+    readonly bounds: Bounds & { strips?: Bounds[] },
     private readonly cell = 16,
     /** Of each polygon in turn; without them they are in everyone's way, and reach down for ever. */
     levels: readonly Levels[] = [],
@@ -153,9 +157,30 @@ export class CollisionWorld {
   }
 
   private clampToBounds(p: Point, r: number): void {
-    const b = this.bounds;
-    p.x = Math.min(Math.max(p.x, b.minX + r), b.maxX - r);
-    p.z = Math.min(Math.max(p.z, b.minZ + r), b.maxZ - r);
+    // Adjoining strips run west to east. Only the exposed part of a shared edge is a wall.
+    const { strips } = this.bounds;
+    let best = Infinity;
+    let x = p.x,
+      z = p.z;
+    const fits = (b?: Bounds) => b && p.z >= b.minZ + r && p.z <= b.maxZ - r;
+    for (let i = 0; i < (strips?.length ?? 1); i++) {
+      const b = strips?.[i] ?? this.bounds;
+      const left = strips?.[i - 1],
+        right = strips?.[i + 1];
+      const lo = b.minX + (left?.maxX === b.minX && fits(left) ? 0 : r);
+      const hi = b.maxX - (right?.minX === b.maxX && fits(right) ? 0 : r);
+      const cx = Math.min(Math.max(p.x, lo), hi);
+      const cz = Math.min(Math.max(p.z, b.minZ + r), b.maxZ - r);
+      const d = (cx - p.x) ** 2 + (cz - p.z) ** 2;
+      if (d === 0) return;
+      if (d < best) {
+        best = d;
+        x = cx;
+        z = cz;
+      }
+    }
+    p.x = x;
+    p.z = z;
   }
 
   /** Pushes a circle out of footprints. Returns false if it could not be freed. */

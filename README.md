@@ -1,14 +1,14 @@
 # crater
 
-A walkable Tokyo in the browser, from Shinjuku through Harajuku to Shibuya: real building footprints and heights,
-streets and shop names from open data, turned into a night (or day) city you can stroll through, with the underground
-halls of Shinjuku Station below it and the Yamanote Line to ride from one end to the other. TypeScript, Three.js and
-Vite; the world files are built with Blender's Python module.
+A walkable Tokyo in the browser. Explore the underground halls of Shinjuku Station, ride the Yamanote Line
+through Harajuku to Shibuya, or walk east via Yotsuya to Tokyo Station, Marunouchi and Yaesu.
+The game uses TypeScript, Three.js and Vite.
+Blender's Python module builds the world from open data.
 
 ## Run it
 
-Needs [Bun](https://bun.com) 1.4 or newer, and a browser with WebGL 2. Fetch the world and sound files
-with DVC first (see [Assets](#assets-dvc)).
+Needs [Bun](https://bun.com) 1.4 or newer, and a browser with WebGL 2. Fetch the western city, shared
+models and sound files first via [DVC](#assets-dvc).
 
     bun install
     bun run dev          # http://127.0.0.1:5173
@@ -103,6 +103,37 @@ Without a browser, use a service account that the folder is shared with: `dvc re
 gdrive_use_service_account true`, and its key's JSON in `GDRIVE_CREDENTIALS_DATA`. `.dvc/config.local` holds these
 settings and stays out of git.
 
+## Shinjuku to Tokyo Station
+
+Choose **M → Yotsuya → SJ** to start at Shinjuku Station East Exit facing along the walk. The yellow line runs 6.65 km
+to Tokyo Station's Marunouchi square. Head east along Shinjuku Chuo-dori, turn left on Meiji-dori,
+then right by Isetan onto Shinjuku-dori. Pass Shinjuku Gyoen, Yotsuya Station and Kojimachi. At Hanzomon turn right
+along the Imperial Palace moat. Follow Uchibori-dori past Sakuradamon, then turn right onto Gyoko-dori
+for Tokyo Station. Blue signs point in both directions along the extension. **M → Yotsuya** shows the whole walk.
+Choose **TY** to go straight to Marunouchi, or pick one of the seven numbered stops in between.
+Distances on this tab follow the yellow line from Shinjuku. Other tabs give straight-line distances from the player.
+
+**M → Tokyo Station** still takes you straight to the 1 km² station area. Cross the station
+on foot via the signed passage north of the red brick building. The five stops cover the Marunouchi and Yaesu
+entrances, Gyoko-dori, JP Tower and the Shin-Marunouchi Building. This is a street-level model. The station
+interior and train services are outside the walk.
+
+The two extensions in `data/yotsuya/` and `data/tokyo/` ship in Git alongside the existing DVC snapshot.
+Five sections of the walk and the station stream as you approach. The maps and guides load at startup.
+Rebuild either with Python 3.13, the packages in `tools/requirements.txt` and Bun.
+
+    bun install --cwd tools --frozen-lockfile
+    python tools/yotsuya.py
+    python tools/tokyo.py
+
+The Yotsuya generator caches 18 pinned PLATEAU tiles in `data/work/bldg/`. It projects building outlines
+into game metres and trims them to leave room for the main walk. The road axes and crossings, moat,
+park and gatehouse are stylised approximations. The new route does not simulate vehicle traffic.
+
+The Tokyo Station generator downloads a pinned 2.4 MB extract to `data/work/marunouchi.json`. The generator projects
+the footprints into the same coordinates as the western walk and uses upper roof faces to separate towers
+from podiums. The station facades, GranRoof, rail deck, streets, plaza and walking routes are approximations.
+
 ## Rebuild the world
 
 The files in `public/world/` are generated; their format is the contract in [docs/design.md](docs/design.md).
@@ -153,7 +184,16 @@ stop.
 
 ## Data and credits
 
-- Building footprints and heights: PLATEAU 2023, MLIT Japan (CC BY 4.0), via Pacific Spatial Solutions.
+- Tokyo Station buildings adapted from MLIT's [Project PLATEAU Chiyoda 2025](https://www.geospatial.jp/ckan/dataset/plateau-13101-chiyoda-ku-2025)
+  via [Hikage](https://github.com/tame0522works-art/hikage/tree/a9c1c803fe664d5fd8b48a29d3f58b4b0c14c8a3)
+  (CityGML meshes 53394611 and 53394621, [Public Data License 1.0](https://www.mlit.go.jp/plateau/site-policy/),
+  compatible with [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)).
+- Shinjuku-dori buildings adapted from MLIT [Project PLATEAU](https://www.mlit.go.jp/plateau/) 2020 via
+  [indigo-lab](https://github.com/indigo-lab/plateau-tokyo23ku-building-mvt-2020) and
+  [fukuda-A-HU](https://github.com/fukuda-A-HU/vrc-plateau-tiles-data/tree/5e24f7d1ba0a7aff9a3fbc88ddd0c9719b302108)
+  ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)). The source includes GSI Tiles
+  (Geospatial Information Authority of Japan). The game uses a flat ground plane.
+- Western building footprints and heights: PLATEAU 2023, MLIT Japan (CC BY 4.0), via Pacific Spatial Solutions.
 - Map data: © OpenStreetMap contributors (ODbL), via Overture Maps Foundation.
 - Shop names: Overture Maps Places (CDLA-Permissive 2.0).
 - Underground station: PLATEAU 2025 underground model, MLIT Japan (CC BY 4.0).

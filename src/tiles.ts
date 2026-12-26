@@ -2,6 +2,7 @@
  * Which tiles of the city are there: those around the player are downloaded, handed to the scene a part per frame and
  * dropped again far behind. The skyline stands in for the rest.
  */
+import { distanceToBounds, type Bounds } from './collision';
 import type { WorldData } from './world';
 
 /** The squares the city is cut into: `i` counts east from minX, `j` south from minZ, and a tile is named `i_j`. */
@@ -12,6 +13,7 @@ export interface TileGrid {
   columns: number;
   rows: number;
   names: readonly string[];
+  strips?: WorldData['tiles']['strips'];
 }
 
 /** m from the player: tiles nearer than `near` are loaded, those further than `far` dropped. */
@@ -42,19 +44,25 @@ export const tileGrid = ({ bounds, tiles }: Pick<WorldData, 'bounds' | 'tiles'>)
 const cell = (metres: number, size: number, count: number): number => Math.min(Math.max(Math.floor(metres / size), 0), count - 1);
 
 /** The name of the square (x, z) is in, or of the nearest one for a point on the far edge or outside, as in tools/tiling.py. */
-export const tileAt = (grid: TileGrid, x: number, z: number): string =>
-  `${cell(x - grid.minX, grid.size, grid.columns)}_${cell(z - grid.minZ, grid.size, grid.rows)}`;
-
-/** The corner of a tile's square with the smallest x and z. */
-export function tileCorner(grid: TileGrid, name: string): [x: number, z: number] {
-  const [i, j] = name.split('_').map(Number);
-  return [grid.minX + i * grid.size, grid.minZ + j * grid.size];
+export function tileAt(grid: TileGrid, x: number, z: number): string {
+  for (const name in grid.strips) {
+    const b = grid.strips[name];
+    if (x >= b.minX && x <= b.maxX && z >= b.minZ && z <= b.maxZ) return name;
+  }
+  return `${cell(x - grid.minX, grid.size, grid.columns)}_${cell(z - grid.minZ, grid.size, grid.rows)}`;
 }
 
-/** Metres from (x, z) to the square of a tile, 0 inside it. */
+/** The strips east of Shinjuku have their own extents outside the regular grid. */
+export function tileBounds(grid: TileGrid, name: string): Bounds {
+  if (grid.strips?.[name]) return grid.strips[name];
+  const [i, j] = name.split('_').map(Number);
+  const minX = grid.minX + i * grid.size;
+  const minZ = grid.minZ + j * grid.size;
+  return { minX, minZ, maxX: minX + grid.size, maxZ: minZ + grid.size };
+}
+
 export function tileDistance(grid: TileGrid, name: string, x: number, z: number): number {
-  const [x0, z0] = tileCorner(grid, name);
-  return Math.hypot(Math.max(x0 - x, 0, x - x0 - grid.size), Math.max(z0 - z, 0, z - z0 - grid.size));
+  return distanceToBounds(tileBounds(grid, name), x, z);
 }
 
 /** The tiles whose square is within `radius` metres of (x, z), nearest first. */

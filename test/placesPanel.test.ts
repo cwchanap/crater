@@ -170,6 +170,42 @@ describe('the tabs of the places panel', () => {
 });
 
 describe('the list of places', () => {
+  it('shows both ends of a walk with distances along the route and takes the player to the other district', () => {
+    const guide = structuredClone(data);
+    guide.districts[1].route = {
+      name: 'Gate → Crossing',
+      caption: 'Walking distance from Gate',
+      points: [0, -900, -200, 100, 0, 1500],
+      stops: [
+        { id: 'Gate', label: 'SJ', metres: 0 },
+        { id: 'Shrine', label: '1', metres: 1020 },
+        { id: 'Crossing', label: 'SB', metres: 2434 },
+      ],
+    };
+    const walk = new PlacesPanel(guide, map, travel);
+    walk.show(at(-200, 100));
+    expect(listed()).toEqual([
+      ['SJ', '門', 'Gate', '0 m'],
+      ['1', '社', 'Shrine', '1.02 km'],
+      ['SB', '交差点', 'Crossing', '2.43 km'],
+    ]);
+    expect(canvas().getAttribute('aria-label')).toContain('Walking distance from Gate');
+    rows()[2].click();
+    expect(travel).toHaveBeenCalledExactlyOnceWith(guide.landmarks[2]);
+
+    // Picking the start on the route looks down the street. The ordinary tab still faces the gate.
+    walk.show(at(0, 1500));
+    const view = canvases.of(canvas());
+    view.calls.length = 0;
+    tabs()[1].click();
+    expect(view.of('fill').at(-1)?.fillStyle).toBe('#fff');
+    rows()[0].click();
+    expect(travel.mock.lastCall![0].spawn).toEqual([0, -900, Math.atan2(200, -1000)]);
+    walk.show(at(0, -900));
+    rows()[0].click();
+    expect(travel.mock.lastCall![0].spawn).toEqual([0, -900, 0]);
+  });
+
   it('numbers them and says how far each is, in metres or kilometres', () => {
     panel.show(at(0, -800));
     expect(listed()).toEqual([

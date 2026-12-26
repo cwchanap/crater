@@ -840,6 +840,12 @@ body.touch #plate:has(#ride:not([hidden])) ~ #purse {
   white-space: nowrap;
 }
 
+/* The last stop has less room to its right on a five-stop line. */
+.stop:last-child .here {
+  left: auto;
+  right: calc(50% + 21px);
+}
+
 .stop .here small {
   color: inherit;
   font-size: inherit;
@@ -916,6 +922,18 @@ body.touch #plate:has(#ride:not([hidden])) ~ #purse {
   color: var(--muted);
 }
 
+/* Fit the two terminal stations and all seven numbered stops beside the route. */
+[aria-labelledby='tab-avenue'] #place-list button {
+  min-height: 46px;
+  padding-block: 4px;
+}
+
+[aria-labelledby='tab-avenue'] #place-list :is(li:first-child, li:last-child) .number {
+  background: var(--exit);
+  color: var(--ink);
+  border-radius: 5px;
+}
+
 #attribution {
   border-top: 4px solid var(--line);
   padding: 8px 16px;
@@ -971,13 +989,39 @@ body.touch #plate:has(#ride:not([hidden])) ~ #purse {
     height: auto;
     aspect-ratio: 1.25;
   }
+}
 
-  #districts small {
+/* On narrow screens put the location marker above its own stop. */
+@media (max-width: 640px) {
+  #districts {
+    padding: 22px 4px 0;
+  }
+
+  #districts::before,
+  #districts::after {
+    top: 34px;
+  }
+
+  .route .stop {
+    gap: 3px;
+    text-wrap: balance;
+    font-size: 12px;
+    text-align: center;
+  }
+
+  #districts button {
+    padding-inline: 1px;
+  }
+
+  .route .stop small {
     font-size: 9px;
   }
 
-  .stop .here {
-    left: calc(50% + 21px);
+  #districts .here {
+    top: -20px;
+    right: auto;
+    left: 50%;
+    transform: translateX(-50%);
     padding: 2px 4px;
     font-size: 9px;
   }

@@ -20,9 +20,9 @@ SIGN_COLORS = [(255, 70, 92), (255, 148, 40), (255, 222, 86), (96, 255, 148),
                (70, 214, 255), (96, 130, 255), (255, 72, 170), (255, 244, 232)]
 
 
-def image_size(finer: int = 1) -> tuple[int, int, float]:
+def image_size(finer: int = 1, bounds=BOUNDS) -> tuple[int, int, float]:
     """Width and height (px) of an image of the bounds drawn `finer` times over, and its px a metre."""
-    x0, z0, x1, z1 = BOUNDS
+    x0, z0, x1, z1 = bounds
     px = SCALE * finer
     return round((x1 - x0) * px), round((z1 - z0) * px), px
 
@@ -33,14 +33,14 @@ def _png(image: Image.Image) -> bytes:
     return out.getvalue()
 
 
-def glow(lamps: list, signs: list, screens: list, edges: list, concourse, in_nightlife, stores: list) -> bytes:
+def glow(lamps: list, signs: list, screens: list, edges: list, concourse, in_nightlife, stores: list, bounds=BOUNDS) -> bytes:
     """Additive soft lights from lamps, signs, big screens, shopfronts, convenience stores and the concourse, tone
     mapped to 8 bits."""
-    width, height, px = image_size()
+    width, height, px = image_size(bounds=bounds)
     light = np.zeros((height, width, 3), np.float32)
 
     def splat(x, z, color, strength, radius):
-        cx, cz = (x - BOUNDS[0]) * px, (z - BOUNDS[1]) * px
+        cx, cz = (x - bounds[0]) * px, (z - bounds[1]) * px
         sigma = radius * px
         reach = int(sigma * 2.2) + 1
         i0, i1 = max(int(cx) - reach, 0), min(int(cx) + reach + 1, width)
@@ -86,16 +86,16 @@ def glow(lamps: list, signs: list, screens: list, edges: list, concourse, in_nig
     return _png(Image.fromarray((mapped * 255).astype(np.uint8), "RGB"))
 
 
-def minimap(layers: dict, deck, footprints: list, floors) -> bytes:
+def minimap(layers: dict, deck, footprints: list, floors, bounds=BOUNDS) -> bytes:
     """North-up dark map without text, drawn at double size and scaled down. `footprints`: (polygon, height);
     `floors`: what one can walk indoors, lighter than the walls around it."""
-    width, height, px = image_size(2)
+    width, height, px = image_size(2, bounds)
     image = Image.new("RGB", (width, height), (30, 34, 46))
     draw = ImageDraw.Draw(image)
 
     def fill(geom, color):
         for poly in polygons(geom, 2.0):
-            outline = [(np.asarray(ring.coords) - BOUNDS[:2]) * px for ring in (poly.exterior, *poly.interiors)]
+            outline = [(np.asarray(ring.coords) - bounds[:2]) * px for ring in (poly.exterior, *poly.interiors)]
             if not poly.interiors:
                 draw.polygon(outline[0].ravel().tolist(), fill=color)
                 continue

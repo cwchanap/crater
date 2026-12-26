@@ -2,6 +2,7 @@
 import { element, make } from './dom';
 import type { Pose } from './hud';
 import { buildLine } from './line';
+import { yawFromDirection } from './math';
 import { distanceText, drawArrow, locate, mapView } from './wayfinding';
 import type { Landmark, World, WorldData } from './world';
 
@@ -107,9 +108,28 @@ export class PlacesPanel {
     this.dialog.close();
   }
 
-  private landmarks(): Landmark[] {
-    const { id } = this.data.districts[this.chosen];
-    return this.data.landmarks.filter((landmark) => landmark.district === id);
+  private stops() {
+    const { id, route } = this.data.districts[this.chosen];
+    const { landmarks } = this.data;
+    if (route) {
+      return route.stops.map(({ id, label, metres }) => {
+        let place = landmarks.find((l) => l.id === id)!;
+        // At the start of a walk face along the first leg, leaving the landmark's own view intact.
+        if (metres === 0) {
+          const [x, z, nextX, nextZ] = route.points;
+          place = { ...place, spawn: [x, z, yawFromDirection(nextX - x, nextZ - z)] };
+        }
+        const distance = metres < 1000 ? distanceText(metres) : `${(metres / 1000).toFixed(2)} km`;
+        return { place, label, distance };
+      });
+    }
+    return landmarks
+      .filter((l) => l.district === id)
+      .map((place, i) => ({
+        place,
+        label: String(i + 1),
+        distance: distanceText(Math.hypot(place.x - this.at.x, place.z - this.at.z)),
+      }));
   }
 
   private choose(index: number): void {
@@ -120,23 +140,23 @@ export class PlacesPanel {
       tab.tabIndex = i === index ? 0 : -1;
     });
     element('district-panel').setAttribute('aria-labelledby', this.tabs[index].id);
-    this.list.replaceChildren(...this.landmarks().map((landmark, i) => this.item(landmark, i + 1)));
+    this.list.replaceChildren(...this.stops().map(({ place, label, distance }) => this.item(place, label, distance)));
     // whichever of the two scrolls on this screen
     this.list.scrollTop = 0;
     this.dialog.querySelector('.sheet')?.scrollTo(0, 0);
-    this.canvas.setAttribute('aria-label', `Map of ${this.data.districts[index].name}`);
+    const { name, route } = this.data.districts[index];
+    this.canvas.setAttribute('aria-label', route ? `${route.name}. ${route.caption}` : `Map of ${name}`);
     this.drawMap();
   }
 
-  private item(landmark: Landmark, number: number): HTMLLIElement {
-    const metres = Math.hypot(landmark.x - this.at.x, landmark.z - this.at.z);
+  private item(landmark: Landmark, label: string, distance: string): HTMLLIElement {
     const button = make(
       'button',
       { type: 'button' },
-      make('b', { className: 'number', textContent: String(number) }),
+      make('b', { className: 'number', textContent: label }),
       make('span', { className: 'ja', lang: 'ja', textContent: landmark.nameJa }),
       make('span', { className: 'en', textContent: landmark.name }),
-      make('span', { className: 'distance', textContent: distanceText(metres) }),
+      make('span', { className: 'distance', textContent: distance }),
     );
     button.addEventListener('click', () => {
       this.close();
@@ -155,14 +175,33 @@ export class PlacesPanel {
     this.canvas.height = Math.round(height * ratio);
     ctx.scale(ratio, ratio);
 
-    const landmarks = this.landmarks();
-    const here = this.chosen === this.here;
-    const view = mapView(here ? [...landmarks, this.at] : landmarks, width, height, this.data.bounds);
+    const stops = this.stops();
+    const landmarks = stops.map((s) => s.place);
+    const { route } = this.data.districts[this.chosen];
+    // The route passes through both station districts. Leave room for the player at either end.
+    const here = this.chosen === this.here || (route && landmarks.some((l) => l.district === this.data.districts[this.here].id));
+    const view = mapView(here ? [...landmarks, this.at] : landmarks, route ? width - 24 : width, height, this.data.bounds);
     const px = (x: number): number => width / 2 + (x - view.x) * view.scale;
     const pz = (z: number): number => height / 2 + (z - view.z) * view.scale;
     const { minX, maxX, minZ, maxZ } = this.data.bounds;
     ctx.drawImage(this.map, px(minX), pz(minZ), (maxX - minX) * view.scale, (maxZ - minZ) * view.scale);
 
+    // At the scale of a whole route the line baked into the minimap is less than one pixel wide.
+    if (route) {
+      ctx.strokeStyle = '#ffd400';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      for (let i = 0; i < route.points.length; i += 2) ctx.lineTo(px(route.points[i]), pz(route.points[i + 1]));
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#f6f4ee';
+      if (height > 190) {
+        ctx.font = '700 16px system-ui, sans-serif';
+        ctx.fillText(route.name, width / 2, height - 44);
+      }
+      ctx.font = '12px system-ui, sans-serif';
+      ctx.fillText(route.caption, width / 2, height > 190 ? height - 24 : height - 6);
+      ctx.stroke();
+    }
     const pins = landmarks.map(({ x, z }) => ({ x: px(x), y: pz(z) }));
     const player = here ? { x: px(this.at.x), y: pz(this.at.z) } : null;
     const numbers = badges(pins, player, width, height);
@@ -189,7 +228,7 @@ export class PlacesPanel {
       ctx.fill();
       ctx.stroke();
       ctx.fillStyle = '#16181d';
-      ctx.fillText(String(i + 1), x, y + 0.5);
+      ctx.fillText(stops[i].label, x, y + 0.5);
     });
     // white, to stand out from the pins
     if (player) drawArrow(ctx, player.x, player.y, -this.at.facing, 1.1, '#fff');

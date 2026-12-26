@@ -1,7 +1,7 @@
 # Crater: walkable Tokyo in the browser
 
-A hobby game: walk around a recognisable, atmospheric Tokyo built from open data, from Shinjuku through Yoyogi and
-Harajuku to Shibuya in one continuous city. Priorities, in order: it feels good to walk in, it looks like the place
+A hobby game built from open data. Walk from Shinjuku south through Yoyogi and Harajuku to Shibuya, or east via
+Yotsuya to Tokyo Station. Priorities, in order: it feels good to walk in, it looks like the place
 (dense, neon, towers in Nishi-Shinjuku, forest at Meiji Shrine, the Scramble Crossing), it is easy to extend to other
 districts, it is cheap to run (static files, no server). KISS and YAGNI apply everywhere: no ECS, no physics engine,
 no state library, no plugin system.
@@ -16,11 +16,17 @@ no state library, no plugin system.
 `prepare.py` also plans the station under the streets (`tools/station.py` and the `station_*.py` beside it, to
 `station.json` and `data/work/station_mesh.json`), which `tools/build_station.py` turns into `station.glb`.
 
-`public/world/` holds the generated city. The pipeline and the game also read the small Shibuya guide in
+`public/world/` holds the western city and the shared models. The pipeline and the game also read the small Shibuya guide in
 `tools/districts/shibuya.json`. This lets a label or pin correction ship with the game between city builds.
 On the published city the loader adds Shinsen Station and its sign. After a rebuild it uses the generated pair.
-`tools/build.sh` runs the whole pipeline, with its unit tests (`tools/test_*.py`) before and `tools/check_world.py` at
+`tools/build.sh` runs the western pipeline, with its unit tests (`tools/test_*.py`) before and `tools/check_world.py` at
 the end of it.
+
+`tools/yotsuya.py` and `tools/tokyo.py` build the [eastern walk](../README.md#shinjuku-to-tokyo-station)
+independently of that DVC snapshot. Vite packages their output from `data/yotsuya/` and `data/tokyo/`.
+At startup `src/tokyo.ts` joins their guides, collision shapes and maps to the western city. The five sections of
+Shinjuku-dori and the station have rectangular bounds in west-to-east order. They use the same streaming distances
+as the western squares. Only the shared portion of two adjacent edges is open to walkers.
 
 The city is one map, and it only grows. Everything heavy (meshes, sign lettering, moving cars) is there only around
 the player, so the size of the map costs download space, not frame rate. To add a district:
@@ -40,7 +46,8 @@ the player, so the size of the map costs download space, not frame rate. To add 
   title's line.
 
 Coordinates everywhere after `prepare.py`: metres, +X east, +Y up, -Z north, origin at Shinjuku Station
-(`ORIGIN` in `tools/area.py`). Play bounds x -1130..860, z -1000..4000, about 10 km2.
+(`ORIGIN` in `tools/area.py`). The western grid spans x -1130..860, z -1000..4000. Shinjuku-dori starts at
+x 860 and joins the station square at x 5520. The station covers x 5520..6520, z 470..1470.
 
 Simplifications: the ground is flat (y = 0), so Shibuya's valley and slopes do not show. The west exit's two-level
 streets are out of scope; the station halls under Shinjuku are in, see [station.md](station.md). JR/Odakyu/Keio tracks
@@ -59,6 +66,8 @@ canopy, with single trees along its paths and edges.
 | Source | Used for | Licence |
 |---|---|---|
 | PLATEAU 2023 (MLIT), via Pacific Spatial Solutions' "flateau" GeoPackages | building footprints, measured height, storeys, usage | CC BY 4.0 / PLATEAU site policy |
+| PLATEAU 2020 (MLIT), via indigo-lab and fukuda-A-HU | Shinjuku-dori building footprints and heights | CC BY 4.0 |
+| PLATEAU 2025 (MLIT), via Hikage | Tokyo Station building footprints, heights and roof faces | Public Data License 1.0 / CC BY 4.0 |
 | OpenStreetMap, via Overture Maps 2026-12-16 | roads, rail, landmark building parts, trees, lamps, crossings, vending machines, signals, parks | ODbL |
 | Overture Places | shop names on signs | CDLA-Permissive 2.0 |
 | 2020 Census small-area boundaries (e-Stat Japan), via Geolonia | Shibuya neighborhood label positions and radii | CC BY 4.0 |
@@ -315,8 +324,9 @@ and for the Yamanote Line `railway` and what it uses (see docs/railway.md).
   out of its reach show at its rim up to 1 km away), fast travel from a Places panel with a tab for each district,
   controls hint, attribution. One is in the area one is deepest inside, whichever district lists it, and the code is
   that district's. The circles approximate neighborhoods. A landmark named like an area has its arrival point inside it.
-  The Places map shifts crowded numbers away from the player and connects them to the original pins. Distance and
-  travel still use the landmark coordinates. The title's stops are written out
+  The Places map shifts crowded numbers away from the player and connects them to the original pins. District tabs
+  give straight-line distances to landmarks. The Yotsuya tab shows distance along the yellow route from Shinjuku,
+  and choosing its first stop faces the player down the walk. The title's stops are written out
   in `index.html`, as it shows before `world.json` is there.
 - Works on a laptop at 60 fps and on a phone with touch controls.
 - Served as static files from any relative path (`base: './'`, see [Hosting](#hosting)), and has to run inside a
