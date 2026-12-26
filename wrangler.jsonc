@@ -4,8 +4,10 @@
   "compatibility_date": "2026-12-24",
   // no Worker code: Cloudflare serves the build as it is, and requests for static files are free
   "assets": { "directory": "./dist" },
-  // the only address
+  // the only address of the live game
   "routes": [{ "pattern": "crater.cwchanap.dev", "custom_domain": true }],
   "workers_dev": false,
-  "preview_urls": false,
+  // each branch gets a public address of its own from Cloudflare's build
+  "preview_urls": true,
+  "previews": {},
 }

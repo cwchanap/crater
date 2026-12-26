@@ -6,6 +6,7 @@
   "packageManager": "bun@1.4.5",
   "scripts": {
     "dev": "vite",
+    "prebuild": "bun scripts/fetch-assets.mjs",
     "build": "tsc --noEmit && vite build",
     "build:claude": "tsc --noEmit && vite build --mode claude --outDir dist-claude && bun scripts/pack-claude.mjs",
     "preview": "vite preview",

@@ -41,12 +41,19 @@ run on `public/world` if you have fetched it and on a small generated world othe
 The game is at <https://crater.cwchanap.dev>, served by a Cloudflare Worker named `crater` (`wrangler.jsonc`). It has no
 code of its own: it is the files of `dist/`, world included, as static assets.
 
+Cloudflare builds every push to GitHub (Workers Builds). `main` goes live; any other branch gets a public preview address,
+which Cloudflare writes on its pull request. The build fetches the world and the sounds from Drive
+(`scripts/fetch-assets.mjs`) with the build secret `GDRIVE_CREDENTIALS_DATA`: the JSON key of a Google service account that
+the Drive folder is shared with as a viewer. Without it the build stops, and the live game stays as it is. The deploy command
+there has to be `bun run deploy`, which checks that no file is missing.
+
+To deploy from a computer:
+
     bunx wrangler login  # once per computer
     dvc pull public.dvc src/sfx.dvc
     bun run deploy       # typecheck, build, upload what changed
 
-Deploy from a computer with the world and sound files. CI has no access to them. Why the world is not in R2, and when it would
-have to move there, is in [docs/design.md](docs/design.md#hosting).
+Why the world is not in R2, and when it would have to move there, is in [docs/design.md](docs/design.md#hosting).
 
 ## Controls
 
