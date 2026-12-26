@@ -1084,6 +1084,20 @@ test.describe('on a touch screen', () => {
     expect(sheet && sheet.x + sheet.width).toBe(560);
   });
 
+  test('puts what can be done at an apartment in place of the instructions for whoever has not walked yet', async ({ page }) => {
+    await page.goto('./');
+    await page.locator('#start').tap();
+    await page.evaluate(() => window.__crater.stop());
+    await expect(page.locator('#hint')).toBeVisible();
+    await page.locator('#btn-places').tap();
+    await page.locator('#place-list .home button').first().tap();
+    await settled(page);
+    await step(page, 0.1);
+    await expect(page.locator('#use')).toContainText('See the apartment for rent');
+    await expect(page.locator('#hint')).toBeHidden();
+    await checkApart(page, ['#use', ...TOUCH_HUD], ['#purse', '#hint']);
+  });
+
   test('tells the station and the ride on the line with nothing over anything', async ({ page }) => {
     await page.goto('./');
     await page.locator('#start').tap();
