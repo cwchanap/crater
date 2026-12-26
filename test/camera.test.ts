@@ -296,9 +296,10 @@ describe('the camera on the raised line', () => {
   const middle = (INNER + OUTER) / 2;
   const top = railway.rail + railway.train.floor;
   const [low, high] = [foot({ s: NORTH }), foot({ s: NORTH }) + FLIGHT];
-  // one over the foot of the flight, as at Shinjuku, and one over the platform
+  // over the foot of the flight, at the end of the rail deck where it comes up, and over the platform
   const boards = [
-    [middle - 1.2, low + 1, middle + 1.2, low + 1, 2.8],
+    [middle - 1.2, low, middle + 1.2, low, 2.8],
+    [middle - 1.2, low + 5, middle + 1.2, low + 5, 4.8],
     [middle - 1.2, high + 20, middle + 1.2, high + 20, top + 2.5],
   ];
   const line = new Places(street, { ...station, sheets: railway.sheets, holes: [], areas: [] }, undefined, undefined, boards, raised);
@@ -326,11 +327,42 @@ describe('the camera on the raised line', () => {
     expect(around.raycast(middle, ground + 1.5, z, middle + 5, ground + 1.5, z)).toBeLessThan(0.3);
   });
 
-  it('ducks under the board over the foot of a flight, but not under those of another level', () => {
+  it('never has a board between it and one who climbs a flight, nor its steps on the way down', () => {
+    const rig = new CameraRig();
+    rig.distance = 4;
+    rig.pitch = 0;
+    const player = new Vector3(middle, 0, low - 4);
+    /** One frame on from `z`, with the view that way. */
+    const go = (z: number, yaw: number): void => {
+      const sheet = z > low ? 0 : null;
+      player.set(middle, sheet === null ? 0 : line.floor(0, middle, z), z);
+      rig.yaw = yaw;
+      rig.update(dt, player, 0, line.surroundings(sheet, player, player.y));
+    };
+    // up is south, +z
+    for (let z = low - 4; z < high; z += 0.04) {
+      go(z, Math.PI);
+      const { y, z: from } = rig.camera.position;
+      for (const [, at, , , edge] of boards) {
+        if (from >= at || z <= at) continue;
+        const head = player.y + 1.7;
+        expect(y + ((head - y) * (at - from)) / (z - from), `at ${z.toFixed(1)}`).toBeLessThan(edge);
+      }
+    }
+    rig.snap();
+    let last: number | null = null;
+    for (let z = high - 1; z > low - 2; z -= 0.04) {
+      go(z, 0);
+      const { y, z: from } = rig.camera.position;
+      if (from > low && from < high) expect(y, `down at ${z.toFixed(1)}`).toBeGreaterThan(line.floor(0, middle, from) + 0.3);
+      if (last !== null) expect(Math.abs(y - last)).toBeLessThan(0.2);
+      last = y;
+    }
+  });
+
+  it('does not duck on a platform for what hangs in the hall below', () => {
     const z = low + 2;
-    const ground = line.floor(0, middle, z);
-    const under = (floor: number): number => line.surroundings(0, { x: middle, z }, floor).under!(middle, floor + 1.6, z, middle, low + 1);
-    expect(under(ground)).toBeLessThan(2.8);
-    expect(under(top)).toBeGreaterThan(top);
+    const around = line.surroundings(0, { x: middle, z }, top);
+    expect(around.under!(middle, top + 1.6, z, middle, low + 1)).toBeGreaterThan(top + 1.6);
   });
 });

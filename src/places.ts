@@ -34,6 +34,10 @@ const PILLAR = 4;
 const SLAB = 1;
 /** The camera stays this far under a ceiling: on a stair the drawn one dips a little below the sheet's headroom. */
 const UNDER = 0.4;
+/** m per m: how fast the line's flights climb. */
+const CLIMB = 0.6;
+/** m under the platform: from there down one is on a flight. */
+const LANDING = 0.3;
 /** The drawn steps of a stair stand up to this far over the floor walked on. */
 const TREADS = 0.35;
 /** No ceiling of the station comes nearer the street than this (CEILING_MAX in tools/station_mesh.py). */
@@ -409,7 +413,14 @@ export class Places {
     const open: Surroundings = {
       raycast: (...ray) => street.raycast(...ray),
       wallDistance: (x, z, reach) => street.wallDistance(x, z, reach),
-      floor: () => 0,
+      // someone who has just come down a flight has its steps behind them
+      floor: (x, z) => {
+        for (const s of this.sheets.slice(this.line.from)) {
+          const y = s.floorAt(x, z);
+          if (y !== null && y < s.top - LANDING) return y + TREADS;
+        }
+        return 0;
+      },
       ceiling: low,
       under: (...view) => this.underBoards(this.boards, ...view),
       cap: low(at.x, at.z),
@@ -442,7 +453,7 @@ export class Places {
   }
 
   /** The camera's limits around someone on a platform of the line or on a stair up to one. */
-  private platform(sheet: number, ground: number): Surroundings {
+  private platform(sheet: number, at: Point, ground: number): Surroundings {
     const own = this.sheets[sheet];
     const floorAt = (x: number, z: number): { sheet: Sheet; floor: number } | null => {
       for (const s of [own, ...this.sheets.slice(this.line.from).filter((s) => s !== own)]) {
@@ -452,8 +463,13 @@ export class Places {
       return null;
     };
     // the platform is the highest of the line's floors: below it one is on a stair
-    const onFlight = ground < own.top - 0.3;
-    const boards = this.boards.filter(([, , , , low]) => low > ground + 1.7 && low < ground + 6);
+    const onFlight = ground < own.top - LANDING;
+    // further up a flight, what hangs over its lower steps is behind the player, but still ahead of the camera
+    const boards = this.boards.filter(([x0, z0, x1, z1, low]) => {
+      const down = onFlight ? CLIMB * Math.hypot((x0 + x1) / 2 - at.x, (z0 + z1) / 2 - at.z) : 0;
+      const over = low - Math.max(ground - down, 0);
+      return over > 1.7 && over < 6;
+    });
     return {
       raycast: (...ray) => {
         let free = this.street.raycast(...ray);
@@ -461,9 +477,9 @@ export class Places {
         return free;
       },
       wallDistance: (_x, _z, reach) => reach,
-      // over the tracks the view stays up at the height it is from
+      // behind the foot of a flight is the street, and over the tracks the view stays up at the height it is from
       floor: (x, z) => {
-        const y = floorAt(x, z)?.floor ?? (ground < 1 ? 0 : ground);
+        const y = floorAt(x, z)?.floor ?? (onFlight ? 0 : ground);
         return y > ground + 0.2 ? y + TREADS : y;
       },
       ceiling: (x, z) => {
@@ -479,7 +495,7 @@ export class Places {
   /** What the camera has to deal with around someone at `at` whose floor there is at `ground`. */
   surroundings(sheet: number | null, at: Point, ground: number): Surroundings {
     if (sheet === null) return this.outdoors(at);
-    if (this.sheets[sheet].raised) return this.platform(sheet, ground);
+    if (this.sheets[sheet].raised) return this.platform(sheet, at, ground);
     const { street } = this;
 
     const own = this.sheets[sheet];

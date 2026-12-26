@@ -125,6 +125,12 @@ class Flights(unittest.TestCase):
         self.assertLess(self.flight.headroom_from, self.flight.opens)
         self.assertLess(self.flight.opens, RUN)
 
+    def test_comes_up_under_the_end_of_the_deck_with_room_for_a_head(self):
+        x0, z0, x1, z1, low = self.flight.lip
+        self.assertAlmostEqual(abs(x1 - x0), self.flight.width)
+        self.assertEqual(z0, z1)
+        self.assertGreaterEqual(low - PLATFORM * z0 / RUN, 2.15)
+
     def test_its_stairwell_is_cut_from_the_platform_and_open_at_the_top(self):
         plan = shapely.box(0.0, -20.0, 8.0, 30.0)
         sheet = railway_sheets.sheet("r0", plan, [self.flight], [])

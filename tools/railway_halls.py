@@ -30,7 +30,7 @@ def _flight_monument(flight: Flight, platforms: list, colour: tuple) -> Monument
     x, z = flight.footprint.centroid.coords[0]
     spec = {**flight.record(), "platforms": [[int(p), list(colour)] for p in platforms]}
     board = [*(round(float(v), 2) for t in (-flight.width / 2, flight.width / 2) for v in flight.at(0.0, t)), 2.82]
-    return Monument("rail_flight", float(x), float(z), spec, solids=flight.solids(), boards=[board])
+    return Monument("rail_flight", float(x), float(z), spec, solids=flight.solids(), boards=[board, flight.lip])
 
 
 def _name_board(text: str, at, normal, width: float) -> dict:

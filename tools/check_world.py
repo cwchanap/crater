@@ -35,7 +35,7 @@ from meshes import Mesh
 from places import BLOCKED
 from railway_flights import Flight
 from scatter import lit_crossings, painted_crossings, split_crossings
-from streets import GRID, RAIL_TOP, STREET_NAME, crosswalks, deck_area, park_area, rail_lines, road_area, vehicle_roads
+from streets import DECK_UNDER, GRID, RAIL_TOP, STREET_NAME, crosswalks, deck_area, park_area, rail_lines, road_area, vehicle_roads
 from roadgraph import CARS
 
 GROUND_LAYERS = ["sidewalk", "road", "path", "gravel", "park", "water", "concourse"]
@@ -399,8 +399,8 @@ def check_concourse() -> None:
     check(bare < 30.0, f"{bare:.0f} m2 under the station deck are neither solid nor a passage or street")
     boards = json.loads((OUT / "world.json").read_text())["boards"]
     hung = shapely.union_all([shapely.LineString([b[:2], b[2:4]]).buffer(0.1) for b in boards])
-    # (check_railway looks at what hangs over the platforms, higher up)
-    check(all(2.6 < b[4] < 4.0 for b in boards if b[4] < RAIL_TOP) and all(hung.covers(row) for row in rows),
+    # (check_railway looks at what hangs over the platforms, higher up; the end of the deck over a flight is one as well)
+    check(all(2.6 < b[4] < 4.0 for b in boards if b[4] < RAIL_TOP and b[4] != DECK_UNDER) and all(hung.covers(row) for row in rows),
           f"{len(boards)} boards for the camera to duck under, one over every gate row")
     grid = WalkGrid([*solids, *(row.buffer(0.5) for row in rows)])
     for (_, name, _, _, into), row in zip(JR_GATES, rows):

@@ -99,7 +99,8 @@ with it); `departures`: over the head of a flight, lettered by the game from its
 platform, one for each side of an island, as with `departures`; `gate`: the name on the board over an entrance's gates. A sign read from both sides is listed twice. JR's gates in
 Shinjuku have boards of their own in the city and so no `gate` sign.
 
-Platforms, stairs, gates and roofs are part of the tiles. What hangs over a way is also in the `boards` of `world.json`.
+Platforms, stairs, gates and roofs are part of the tiles. What hangs over a way is also in the `boards` of `world.json`,
+and so is the end of the rail deck over each flight: the camera ducks under them, and `railway.json` does not repeat them.
 
 ## Contract: `public/world/train.glb`
 

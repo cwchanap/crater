@@ -59,6 +59,12 @@ class Flight:
         return RUN * (DECK_UNDER - HEAD) / PLATFORM
 
     @property
+    def lip(self) -> list:
+        """The end of the rail deck, under which one comes up out of the stairwell: a board of world.json."""
+        ends = (self.at(self.opens, t) for t in (-self.width / 2, self.width / 2))
+        return [*(round(float(v), 2) for end in ends for v in end), DECK_UNDER]
+
+    @property
     def footprint(self):
         return self.rect(0.0, RUN)
 

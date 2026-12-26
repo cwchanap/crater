@@ -261,7 +261,9 @@ def _walls(deck, buildings, road, keep_open, stairs: list, flights: list) -> lis
     for (i, j), walls in sorted(cells.items()):
         out.append(Monument("jr_walls", (i + 0.5) * CELL, (j + 0.5) * CELL, {"walls": walls}))
     out[0].signs = signs
-    stops = shapely.union_all(solids).difference(taken.buffer(0.01, join_style="mitre"))
+    # nor may a wall that runs askew to a foot stand before it, where none is drawn
+    ways_in = shapely.union_all([taken, *(f.rect(-0.6, 0.0) for f in flights)])
+    stops = shapely.union_all(solids).difference(ways_in.buffer(0.01, join_style="mitre"))
     out[0].solids = [(part, DECK_UNDER) for part in polygons(stops, 0.5)]
     out[0].clear = shapely.union(hall, wells)
     out[0].floor = hall.intersection(deck)
@@ -319,7 +321,7 @@ def _open_stair(platforms: tuple, flight: Flight) -> Monument:
     x, z = flight.footprint.centroid.coords[0]
     return Monument("rail_flight", float(x), float(z), spec, solids=flight.solids(),
                     signs=_line_boards(np.asarray(flight.foot, float), flight.u, platforms),
-                    boards=[_board(flight.foot, _left(flight.u), -1.75, 1.85, BOARD_LOW)])
+                    boards=[_board(flight.foot, _left(flight.u), -1.75, 1.85, BOARD_LOW), flight.lip])
 
 
 def _stair(flight: dict) -> Monument:
