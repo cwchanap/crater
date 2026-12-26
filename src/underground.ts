@@ -5,7 +5,7 @@
 import { Color, Group, type Object3D, type Scene, type Texture, type Vector3 } from 'three';
 import { Crowd } from './crowd';
 import { clamp, damp } from './math';
-import type { Places } from './places';
+import { sheetObstacles, type Places } from './places';
 import type { SharedUniforms } from './shading';
 import type { Sky } from './sky';
 import { buildStation, LAMPS, zoneOf } from './station';
@@ -41,18 +41,7 @@ export class Underground {
     const model = buildStation(world.stationModel, station, places, uniforms, words);
     const signs = buildStationSigns(station.signs, options.anisotropy);
     const sheetOf = new Map(station.walks.map((walk) => [walk.points, walk.sheet]));
-    // walkers keep to their sheet: inside its walls and on its floor
-    const bounds = places.sheets.map((sheet) => ({
-      // walkers measure heights from their floor
-      raycast: (ax: number, ay: number, az: number, bx: number, by: number, bz: number): number => {
-        const floor = sheet.floorAt(ax, az, 1) ?? 0;
-        return sheet.collision.raycast(ax, floor + ay, az, bx, floor + by, bz);
-      },
-      isInside: (x: number, z: number): boolean => {
-        const floor = sheet.floorAt(x, z);
-        return floor === null || sheet.collision.isInside(x, z, floor);
-      },
-    }));
+    const bounds = places.sheets.map(sheetObstacles);
     this.crowd = new Crowd(
       world.props,
       station.walks.map((walk) => walk.points),
@@ -89,7 +78,9 @@ export class Underground {
    */
   show(scene: Scene, sky: Sky, city: Object3D, sheet: number | null, ground: number, lens: Vector3): boolean {
     const { places } = this;
-    const station = sheet !== null || places.holeNear(lens.x, lens.z, STATION_FROM_STREET);
+    // the line's platforms stand above the street: nothing of the station shows from them
+    const below = sheet !== null && !places.sheets[sheet].raised;
+    const station = below || places.holeNear(lens.x, lens.z, STATION_FROM_STREET);
     const outdoors = sheet === null || ground > -1.5 || places.holeNear(lens.x, lens.z, CITY_FROM_BELOW);
     this.inside.visible = station;
     city.visible = outdoors;

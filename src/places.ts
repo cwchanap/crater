@@ -1,12 +1,14 @@
 /**
- * Where the player can be: the street, or one sheet of the station (docs/station.md). The place gives collision,
- * floor height and what the camera may do there, and walking alone decides which place it is. A store is a room of the
- * street (docs/stores.md): nothing about walking changes there, only what the camera may do.
+ * Where the player can be: the street, or one sheet of the station (docs/station.md) or of the line's platforms and
+ * their stairs, which stand above the street (docs/railway.md). The place gives collision, floor height and what the
+ * camera may do there, and walking alone decides which place it is. A store is a room of the street (docs/stores.md):
+ * nothing about walking changes there, only what the camera may do.
  */
 import type { Surroundings } from './camera';
 import { CollisionWorld, CoverMask, type Bounds, type Levels, type Point } from './collision';
 import { cellKey, clamp } from './math';
 import type { StoreRooms } from './storeRooms';
+import type { Obstacles } from './walkers';
 import type { SheetData, StationArea, StationData } from './world';
 
 /** A position and the sheet it is on; null is the street, whose floor is 0. */
@@ -76,12 +78,14 @@ export function inRing(ring: readonly number[], x: number, z: number): boolean {
 export function wallWorld(
   { walls, wallFloors: floors, headroom }: Pick<SheetData, 'walls' | 'wallFloors' | 'headroom'>,
   bounds: Bounds,
+  /** Above the street, as the line's platforms are: nothing caps how high they stand. */
+  raised = false,
 ): CollisionWorld {
   const polygons: number[][] = [];
   const levels: Levels[] = [];
   const add = (polygon: number[], heights: readonly number[]): void => {
     const [from, to] = [Math.min(...heights), Math.max(...heights)];
-    polygons.push([Math.min(to + headroom + SLAB, 0), ...polygon]);
+    polygons.push([raised ? to + headroom + SLAB : Math.min(to + headroom + SLAB, 0), ...polygon]);
     levels.push([from, to]);
   };
   walls.forEach((wall, n) => {
@@ -111,20 +115,30 @@ export function wallWorld(
 }
 
 export class Sheet {
+  readonly id: string;
   readonly collision: CollisionWorld;
   readonly headroom: number;
+  /** The highest of its floor. */
+  readonly top: number;
   /** Nine numbers, three corners of x, y, z, per triangle. */
   private readonly corners: Float64Array;
   private readonly cells = new Map<number, number[]>();
 
-  constructor(data: SheetData, bounds: Bounds) {
+  constructor(
+    data: SheetData,
+    bounds: Bounds,
+    /** A platform of the line or a stair up to one. */
+    readonly raised = false,
+  ) {
+    this.id = data.id;
     this.headroom = data.headroom;
-    this.collision = wallWorld(data, bounds);
+    this.collision = wallWorld(data, bounds, raised);
     this.corners = Float64Array.from(
       { length: data.triangles.length * 3 },
       (_, i) => data.points[data.triangles[(i / 3) | 0] * 3 + (i % 3)],
     );
     const c = this.corners;
+    this.top = data.points.reduce((top, v, i) => (i % 3 === 1 && v > top ? v : top), -Infinity);
     for (let t = 0; t < c.length; t += 9) {
       const span = (axis: number): [number, number] => [
         Math.floor((Math.min(c[t + axis], c[t + axis + 3], c[t + axis + 6]) - SEAM * 2) / CELL),
@@ -178,10 +192,56 @@ export class Sheet {
   }
 }
 
+/** What the line adds to the station's places. */
+export interface Raised {
+  /** Index of the first of the station data's sheets that is the line's: all from there on are. */
+  from: number;
+  /** Where the foot of a flight takes the street's place. */
+  feet: readonly number[][];
+  /** Of each of the line's sheets, the walls that are there to be seen, which the camera keeps to. */
+  seen: readonly Pick<SheetData, 'walls' | 'wallFloors' | 'headroom'>[];
+  /** What hangs low over a platform, as `boards`. */
+  boards: readonly (readonly number[])[];
+}
+
+interface Ring {
+  ring: number[];
+  minX: number;
+  maxX: number;
+  minZ: number;
+  maxZ: number;
+}
+
+function boxed(ring: number[]): Ring {
+  const xs = ring.filter((_, i) => i % 2 === 0);
+  const zs = ring.filter((_, i) => i % 2 === 1);
+  return { ring, minX: Math.min(...xs), maxX: Math.max(...xs), minZ: Math.min(...zs), maxZ: Math.max(...zs) };
+}
+
+const within = (h: Ring, x: number, z: number): boolean => x >= h.minX && x <= h.maxX && z >= h.minZ && z <= h.maxZ && inRing(h.ring, x, z);
+
+/** A sheet as walkers see it, who keep to theirs: inside its walls and on its floor, which they measure heights from. */
+export function sheetObstacles(sheet: Sheet): Obstacles {
+  return {
+    raycast: (ax, ay, az, bx, by, bz) => {
+      const floor = sheet.floorAt(ax, az, 1) ?? 0;
+      return sheet.collision.raycast(ax, floor + ay, az, bx, floor + by, bz);
+    },
+    isInside: (x, z) => {
+      const floor = sheet.floorAt(x, z);
+      return floor === null || sheet.collision.isInside(x, z, floor);
+    },
+  };
+}
+
 export class Places {
   readonly sheets: Sheet[];
-  private readonly holes: { ring: number[]; minX: number; maxX: number; minZ: number; maxZ: number }[];
+  /** Stairwells down from the street, and where a flight up from it stands. */
+  private readonly holes: Ring[];
+  private readonly feet: Ring[];
   private readonly areas: StationArea[];
+  /** The line's walls that the camera keeps to. */
+  private readonly seen: CollisionWorld[];
 
   constructor(
     readonly street: CollisionWorld,
@@ -191,14 +251,13 @@ export class Places {
     private readonly rooms?: StoreRooms,
     /** What hangs low over a way, as in world.json. */
     private readonly boards: readonly (readonly number[])[] = [],
+    private readonly line: Raised = { from: Infinity, feet: [], seen: [], boards: [] },
   ) {
-    this.sheets = station.sheets.map((sheet) => new Sheet(sheet, street.bounds));
+    this.sheets = station.sheets.map((sheet, i) => new Sheet(sheet, street.bounds, i >= line.from));
     this.areas = station.areas;
-    this.holes = station.holes.map((ring) => {
-      const xs = ring.filter((_, i) => i % 2 === 0);
-      const zs = ring.filter((_, i) => i % 2 === 1);
-      return { ring, minX: Math.min(...xs), maxX: Math.max(...xs), minZ: Math.min(...zs), maxZ: Math.max(...zs) };
-    });
+    this.holes = station.holes.map(boxed);
+    this.feet = line.feet.map(boxed);
+    this.seen = line.seen.map((sheet) => wallWorld(sheet, street.bounds, true));
   }
 
   collisionOf(sheet: number | null): CollisionWorld {
@@ -209,8 +268,9 @@ export class Places {
     return sheet === null ? 0 : (this.sheets[sheet].floorAt(x, z, 1) ?? 0);
   }
 
+  /** Is the street not there at (x, z), for a stairwell or the foot of a flight? */
   inHole(x: number, z: number): boolean {
-    return this.holes.some((h) => x >= h.minX && x <= h.maxX && z >= h.minZ && z <= h.maxZ && inRing(h.ring, x, z));
+    return this.holes.some((h) => within(h, x, z)) || this.feet.some((h) => within(h, x, z));
   }
 
   /** True within `within` metres of the box round an open stairwell. */
@@ -323,10 +383,10 @@ export class Places {
    * is no higher than this. It comes down bit by bit as the player walks away from one or the camera nears one, and is
    * lowest where the camera is right under it.
    */
-  private underBoards(ax: number, ay: number, az: number, bx: number, bz: number): number {
+  private underBoards(boards: readonly (readonly number[])[], ax: number, ay: number, az: number, bx: number, bz: number): number {
     const [dx, dz] = [bx - ax, bz - az];
     let highest = Infinity;
-    for (const [x0, z0, x1, z1, low] of this.boards) {
+    for (const [x0, z0, x1, z1, low] of boards) {
       /** How high something may be that is `away` metres to the side of the board. */
       const height = (away: number): number => low - BOARD_GAP + BOARD_SLOPE * Math.max(0, away - BOARD_GAP);
       const width = Math.hypot(x1 - x0, z1 - z0);
@@ -353,7 +413,7 @@ export class Places {
       wallDistance: (x, z, reach) => street.wallDistance(x, z, reach),
       floor: () => 0,
       ceiling: low,
-      under: (...view) => this.underBoards(...view),
+      under: (...view) => this.underBoards(this.boards, ...view),
       cap: low(at.x, at.z),
       ...OUTDOORS,
     };
@@ -383,9 +443,46 @@ export class Places {
     };
   }
 
+  /** The camera's limits around someone on a platform of the line or on a stair up to one. */
+  private platform(sheet: number, ground: number): Surroundings {
+    const own = this.sheets[sheet];
+    const floorAt = (x: number, z: number): { sheet: Sheet; floor: number } | null => {
+      for (const s of [own, ...this.sheets.slice(this.line.from).filter((s) => s !== own)]) {
+        const floor = s.floorAt(x, z, s === own ? SEAM : HAIR);
+        if (floor !== null && Math.abs(floor - ground) < 2.5) return { sheet: s, floor };
+      }
+      return null;
+    };
+    // the platform is the highest of the line's floors: below it one is on a stair
+    const onFlight = ground < own.top - 0.3;
+    const boards = this.line.boards.filter(([, , , , low]) => low > ground + 1.7 && low < ground + 6);
+    return {
+      raycast: (...ray) => {
+        let free = this.street.raycast(...ray);
+        for (const walls of this.seen) free = Math.min(free, walls.raycast(...ray));
+        return free;
+      },
+      wallDistance: (_x, _z, reach) => reach,
+      // over the tracks the view stays up at the height it is from
+      floor: (x, z) => {
+        const y = floorAt(x, z)?.floor ?? (ground < 1 ? 0 : ground);
+        return y > ground + 0.2 ? y + TREADS : y;
+      },
+      ceiling: (x, z) => {
+        const seen = floorAt(x, z);
+        return seen ? seen.floor + seen.sheet.headroom - UNDER : Infinity;
+      },
+      under: (...view) => this.underBoards(boards, ...view),
+      cap: Infinity,
+      ...(onFlight ? INDOORS : OUTDOORS),
+    };
+  }
+
+  /** The highest floor of a sheet: of a platform's, the platform. */
   /** What the camera has to deal with around someone at `at` whose floor there is at `ground`. */
   surroundings(sheet: number | null, at: Point, ground: number): Surroundings {
     if (sheet === null) return this.outdoors(at);
+    if (this.sheets[sheet].raised) return this.platform(sheet, ground);
     const { street } = this;
 
     const own = this.sheets[sheet];
