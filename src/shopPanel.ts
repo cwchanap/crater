@@ -221,8 +221,13 @@ export class ShopPanel {
       say(pay.querySelector('small')!, items ? `Pay ${yen(cost)}` : 'Pay');
       pay.disabled = !items || cost > this.shop.purse;
       if (!items) this.note.replaceChildren(ja('かごは空です。'), ' Your basket is empty.');
+      else if (cost > this.shop.purse && TRADES[this.kind!].atm)
+        this.note.replaceChildren(ja('お金が足りません。'), ' Not enough money. Your wages are at the cash machine.');
       else if (cost > this.shop.purse)
-        this.note.replaceChildren(ja('お金が足りません。'), ' Not enough money. Your wages are at a cash machine.');
+        this.note.replaceChildren(
+          ja('お金が足りません。当店にATMはありません。'),
+          ' Not enough money, and no cash machine here: put something back.',
+        );
       else this.note.textContent = `${items} ${items === 1 ? 'item' : 'items'}`;
     };
     this.redraw();

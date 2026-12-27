@@ -73,6 +73,8 @@ export interface Trade {
   /** Of its screens, and its mark on the minimap. */
   colour: string;
   shelves: readonly Shelf[];
+  /** Has it a cash machine? */
+  atm: boolean;
 }
 
 const good = (id: string, ja: string, en: string, price: number, pack: PackShape, main: string, second: string): Good => ({
@@ -306,7 +308,7 @@ const YEN100: readonly Shelf[] = [
 
 /** By the ids of the kinds in world.json (tools/store_kinds.py). */
 export const TRADES: Readonly<Record<string, Trade>> = {
-  konbini: { en: 'Convenience store', colour: '#0f8f8c', shelves: KONBINI },
-  donki: { en: 'Discount store', colour: '#c81e25', shelves: DONKI },
-  yen100: { en: '100-yen shop', colour: '#d11f6e', shelves: YEN100 },
+  konbini: { en: 'Convenience store', colour: '#0f8f8c', shelves: KONBINI, atm: true },
+  donki: { en: 'Discount store', colour: '#c81e25', shelves: DONKI, atm: true },
+  yen100: { en: '100-yen shop', colour: '#d11f6e', shelves: YEN100, atm: false },
 };

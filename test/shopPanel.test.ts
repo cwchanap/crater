@@ -259,7 +259,16 @@ describe('the till', () => {
     expect(text('shop-note')).toBe('1 item');
     for (let i = 0; i < 30; i++) takes()[0].click();
     expect(pay().disabled).toBe(true);
-    expect(text('shop-note')).toContain('Your wages are at a cash machine');
+    expect(text('shop-note')).toContain('Your wages are at the cash machine');
+  });
+
+  it('sends nobody to a cash machine that the shop does not have', () => {
+    shop.spend(4900);
+    shop.take('mug');
+    panel.update(0, 'yen100', TILL);
+    panel.use();
+    expect(pay().disabled).toBe(true);
+    expect(text('shop-note')).toContain('no cash machine here: put something back');
   });
 });
 
