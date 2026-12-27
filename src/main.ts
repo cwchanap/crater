@@ -201,7 +201,7 @@ async function boot(): Promise<CraterDebug> {
     places,
     world.station.sheets.length,
     player,
-    { pay: (amount) => shop.spend(amount), tell: (words) => notices.tell(words) },
+    { beep: () => sound.play('gate', 0.15), pay: (amount) => shop.spend(amount), tell: (words) => notices.tell(words) },
     // the line has been running all day: a walk starts at any moment of it
     Math.random() * HEADWAY * 10,
   );
@@ -367,6 +367,8 @@ async function boot(): Promise<CraterDebug> {
   };
   const goUp = (home: Apartment): void =>
     goHome(home, () => {
+      sound.play('lift', 0.2);
+      sound.play('enter', 0.32, 1, 0.44);
       // the bike waits in the street
       rental.leave();
       mountOrNot();
@@ -377,6 +379,10 @@ async function boot(): Promise<CraterDebug> {
   /** To the street before the building: facing its entrance, or with the back to it on the way out. */
   const goDown = (home: Apartment, out: boolean): void =>
     goHome(home, () => {
+      if (out) {
+        sound.play('exit');
+        sound.play('lift', 0.2, 1, 0.32);
+      }
       const { x, z, yaw } = doorstep(home, out ? 1.4 : 1.8);
       if (out) teleport(x, z, yaw + Math.PI);
       else stand(x, z, yaw, 3.5);
@@ -384,6 +390,8 @@ async function boot(): Promise<CraterDebug> {
     });
   const sleep = (): void => {
     const morning = sky.time === 'night';
+    sound.play('bed');
+    sound.play(morning ? 'morning' : 'evening', 0.12, 1, 1.6);
     const from = performance.now();
     input.release();
     trip.start(
@@ -423,7 +431,7 @@ async function boot(): Promise<CraterDebug> {
     },
   };
   const panel = new ShopPanel(shop, notices, { ...takeOver, sound: (cue) => sound.play(cue, cue === 'pay' ? 0.22 : 0.42) });
-  const lease = new LeasePanel(homes, shop, { ...takeOver, paid: () => sound.play('pay', 0.22), enter: goUp });
+  const lease = new LeasePanel(homes, shop, { ...takeOver, paid: () => sound.play('stamp'), enter: goUp });
   const dialogOpen = (): boolean => hud.placesOpen || panel.open || lease.open;
   /** Does what is on offer at an apartment. False if nothing is. */
   const useHome = (): boolean => {
@@ -583,7 +591,13 @@ async function boot(): Promise<CraterDebug> {
     homes.update(room || (outside && !player.ride) ? player.position : null, rental.toBike);
     entrances.update(player.position);
     interior.show(room && homes.at, room?.frame);
-    if (started) sound.update(player, room ? 'apartment' : stores.inside !== null ? 'store' : null, outside && city.inConcourse(x, z));
+    if (started)
+      sound.update(
+        player,
+        room ? 'apartment' : stores.inside !== null ? 'store' : null,
+        outside && city.inConcourse(x, z),
+        sky.time === 'night',
+      );
     // what they have to say would come and go unseen in the dark of a trip
     if (!trip.active) {
       panel.update(stores.inside, stores.spot, rental.offer?.act === 'rent' || homes.offer === 'see');
@@ -600,7 +614,10 @@ async function boot(): Promise<CraterDebug> {
     const wasShown = outdoors.visible;
     /** The floor of the street or of the station, where their crowds draw the player's shadow: not up on the line. */
     const raised = player.carrier !== null || (player.sheet !== null && places.sheets[player.sheet].raised);
-    if (underground.show(scene, sky, outdoors, player.sheet, player.ground, camera.position)) {
+    const visible = underground.show(scene, sky, outdoors, player.sheet, player.ground, camera.position);
+    const running = visible ? railway.trains() : [];
+    if (started) sound.trains(railway, room || stores.inside !== null ? [] : running, player.position, dt);
+    if (visible) {
       // whoever was left standing when the city went out of sight may be far behind by now
       if (!wasShown) {
         crowd.reset();
@@ -608,7 +625,6 @@ async function boot(): Promise<CraterDebug> {
       }
       crowd.update(dt, view, player.position, rig.firstPerson, inStreet() ? player.ground : null);
       vehicles.update(view, camera.position, player.position, rig.firstPerson);
-      const running = railway.trains();
       trains.update(running, view, camera.position);
       railSigns.update(railway.lines, railway.clock);
       const onPlatform = player.carrier === null && raised ? player.ground : null;

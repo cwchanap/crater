@@ -79,7 +79,7 @@ Why the world is not in R2, and when it would have to move there, is in [docs/de
 Sound starts with **Start walking**. Open **Places** (M or the minimap) and toggle **Sound** to mute or
 restore it. The browser remembers the choice and pauses playback in a hidden tab.
 
-Vite bundles the short effects and ambience loops in `src/sfx/`. They were generated with the Sound
+Vite bundles the short effects and ambience loops in `src/sfx/`. See [sound prompts and timing](docs/sound.md). They were generated with the Sound
 plugin in ChatGPT, then trimmed and levelled. The loops use crossfades. To hear them in the fixture world, run
 `dvc pull src/sfx.dvc` before the tests. Without the pack the game runs silently and hides the toggle.
 

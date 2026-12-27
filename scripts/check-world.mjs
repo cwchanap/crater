@@ -24,6 +24,29 @@ function tileNames() {
 }
 
 const sounds = ['street', 'station', 'store', 'bike', 'click', 'lock', 'pay', 'basket', 'land'];
+sounds.push(
+  'lift',
+  'enter',
+  'exit',
+  'stamp',
+  'bed',
+  'morning',
+  'evening',
+  'dayRoom',
+  'nightRoom',
+  'chime',
+  'open',
+  'close',
+  'gate',
+  'car',
+  'pass',
+  'brake',
+  'depart',
+  'Shinjuku',
+  'Yoyogi',
+  'Harajuku',
+  'Shibuya',
+);
 for (let step = 1; step <= 6; step++) sounds.push(`step${step}`);
 need(
   sounds.map((name) => `${name}.mp3`),

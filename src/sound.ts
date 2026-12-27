@@ -2,10 +2,34 @@
 import { element } from './dom';
 import { clamp, smooth } from './math';
 import type { Player } from './player';
+import type { Railway, Train } from './railway';
+import { DWELL, OPENS, SHUT, SWING } from './timetable';
 import { CRUISE } from './ride';
 
 const files = import.meta.glob<string>('./sfx/*.mp3', { eager: true, query: '?url&no-inline', import: 'default' });
-const loops = ['street', 'station', 'store', 'bike'];
+const loops = ['street', 'station', 'store', 'bike', 'dayRoom', 'nightRoom', 'car', 'pass'];
+type Melody = 'Shinjuku' | 'Yoyogi' | 'Harajuku' | 'Shibuya';
+type Cue =
+  | 'click'
+  | 'basket'
+  | 'pay'
+  | 'lock'
+  | 'land'
+  | `step${number}`
+  | 'lift'
+  | 'enter'
+  | 'exit'
+  | 'stamp'
+  | 'bed'
+  | 'morning'
+  | 'evening'
+  | 'gate'
+  | 'open'
+  | 'close'
+  | 'chime'
+  | 'brake'
+  | 'depart';
+const jingles: Record<string, Melody> = { JY17: 'Shinjuku', JY18: 'Yoyogi', JY19: 'Harajuku', JY20: 'Shibuya' };
 const preference = 'crater.sound';
 
 export class Sound {
@@ -107,7 +131,7 @@ export class Sound {
     this.play('click', 0.21);
   }
 
-  play(name: 'click' | 'basket' | 'pay' | 'lock' | 'land' | `step${number}`, level = 0.32, rate = 1): void {
+  play(name: Cue | Melody, level = 0.32, rate = 1, delay = 0): void {
     const buffer = this.clips.get(name);
     const context = this.context;
     if (!context || !buffer || context.state !== 'running' || !this.enabled) return;
@@ -117,7 +141,7 @@ export class Sound {
     const volume = context.createGain();
     volume.gain.value = level;
     source.connect(volume).connect(context.destination);
-    source.start();
+    source.start(context.currentTime + delay);
   }
 
   private mix(name: string, level: number, rate?: number): void {
@@ -134,8 +158,53 @@ export class Sound {
     }
   }
 
+  /** Play only events crossed on this tick. A jump in the timetable mustn't replay missed stops. */
+  trains(rail: Railway, running: Train[], listener: { x: number; z: number }, dt: number): void {
+    if (!this.context || !this.enabled || document.hidden) return;
+    let inside = 0;
+    let passing = 0;
+    for (const { line, run, stop } of running) {
+      const { track, timetable, data } = rail.lines[line];
+      const aboard = rail.aboard?.line === line && rail.aboard.run === run.n;
+      let level = 1;
+      if (!aboard) {
+        // Measure to the nearest car, including the ends of a long train on a bend.
+        let distance = 80;
+        for (let i = 0; i < rail.consist.cars; i++) {
+          const [x, z] = track.at(run.s + rail.consist.middle(i));
+          distance = Math.min(distance, Math.hypot(x - listener.x, z - listener.z));
+        }
+        level = 1 - smooth(10, 80, distance);
+        if (!level) continue;
+        if (rail.aboard) level *= 0.18;
+      }
+      const speed = smooth(0, 14, run.v);
+      if (aboard) inside = speed;
+      else passing = Math.max(passing, level * speed);
+      const since = rail.clock - timetable.when(stop, run.n);
+      const crossed = (time: number) => since >= time && since - dt < time;
+      if (crossed(-3)) this.play('brake', level * 0.2);
+      if (crossed(OPENS)) this.play('open', level * 0.3);
+      const closing = DWELL - SHUT - SWING;
+      if (crossed(closing - 5) && stop < data.stops.length - 1) {
+        const melody = jingles[rail.data.stations[data.stops[stop].station].code];
+        if (melody) this.play(melody, level * 0.18);
+      }
+      if (crossed(closing - 1)) this.play('chime', level * 0.15);
+      if (crossed(closing)) this.play('close', level * 0.3);
+      // At departure the timetable already points to the following stop.
+      const previous = (run.next ?? data.stops.length) - 1;
+      if (previous >= 0) {
+        const away = rail.clock - timetable.when(previous, run.n) - DWELL;
+        if (away >= 0 && away < dt) this.play('depart', level * 0.22);
+      }
+    }
+    this.mix('car', inside * 0.24);
+    this.mix('pass', passing * 0.22);
+  }
+
   /** `room` is the kind of room the player is in, up on or over the street. */
-  update(player: Player, room: 'store' | 'apartment' | null, inConcourse = false): void {
+  update(player: Player, room: 'store' | 'apartment' | null, inConcourse = false, night = false): void {
     const { speed, ride, hop, footfall } = player;
     const wasAirborne = this.airborne;
     const stepped = footfall !== this.foot;
@@ -146,6 +215,8 @@ export class Sound {
     const station = player.sheet === null ? Number(inConcourse) : smooth(0, 3, -player.ground);
     this.mix('street', room ? 0.04 : 0.21 * (1 - station));
     this.mix('station', 0.19 * station);
+    this.mix('dayRoom', room === 'apartment' && !night ? 0.09 : 0);
+    this.mix('nightRoom', room === 'apartment' && night ? 0.06 : 0);
     this.mix('store', room === 'store' ? 0.16 : 0);
     const rolling = ride ? clamp(speed / CRUISE, 0, 1.5) : 0;
     this.mix('bike', 0.16 * Math.min(1, rolling), 0.45 + 0.55 * rolling);
