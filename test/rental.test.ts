@@ -89,7 +89,9 @@ describe('renting', () => {
     expect([at(0, 1.5), rental.use(), rental.riding]).toEqual(['Get off the bike', true, false]);
     expect([rental.bike?.home, shop.purse]).toEqual([0, 5000 - 165]);
     expect([at(0, 1.5), rental.use(), rental.riding]).toEqual(['Ride your bike', true, true]);
+    expect([0, 1, 2].map((id) => rental.takesBack(id))).toEqual([false, false, true]);
     at(0, 6);
+    expect([0, 1, 2].map((id) => rental.takesBack(id))).toEqual([true, false, true]);
     expect(at(0, 1.5)).toBe('Return the bike');
   });
 

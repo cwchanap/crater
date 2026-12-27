@@ -21,6 +21,7 @@ interface Row {
 interface Pin {
   x: number;
   y: number;
+  size: number;
   row: Row;
 }
 
@@ -36,7 +37,7 @@ const CHOSEN_PIN = 16;
 const HEADROOM = 24;
 /** Metres the player is carried before the map is drawn anew. */
 const MOVED = 3;
-/** CSS pixels from the middle of a pin's head within which a press is for it. */
+/** CSS pixels from the middle of a pin's head within which a press beside it is for it. */
 const REACH = 26;
 
 const plural = (n: number, word: string): string => `${n} ${word}${n === 1 ? '' : 's'}`;
@@ -48,7 +49,7 @@ export class BikesApp implements PhoneApp {
 
   /** `goTo` leads to a station, and `goToBike` to the bike the player left in the street. */
   constructor(
-    private readonly rental: Pick<Rental, 'stations' | 'docks' | 'bike'>,
+    private readonly rental: Pick<Rental, 'stations' | 'docks' | 'bike' | 'takesBack'>,
     private readonly map: World['minimap'],
     private readonly bounds: WorldData['bounds'],
     private readonly on: {
@@ -85,8 +86,11 @@ export class BikesApp implements PhoneApp {
     const fill = (): void => list.replaceChildren(...rows.map((row) => this.row(phone, row, row === chosen, () => choose(row))));
     canvas.addEventListener('click', ({ offsetX, offsetY }) => {
       const away = ({ x, y }: Pin): number => Math.hypot(x - offsetX, y - offsetY);
+      // of those on top of each other the one that is seen there, which was drawn last
+      const on = [...pins].reverse().find((pin) => away(pin) < pin.size);
       const [nearest] = [...pins].sort((a, b) => away(a) - away(b));
-      if (nearest && away(nearest) < REACH) choose(nearest.row);
+      if (on) choose(on.row);
+      else if (nearest && away(nearest) < REACH) choose(nearest.row);
     });
     fill();
 
@@ -116,15 +120,17 @@ export class BikesApp implements PhoneApp {
 
   /** The stations of use to the player, the nearest first. */
   private rows(): Row[] {
-    const { stations, docks, bike } = this.rental;
-    const riding = bike?.ridden ?? false;
+    const { rental } = this;
+    const { stations, docks } = rental;
+    const riding = rental.bike?.ridden ?? false;
     return stations
       .map((station, id) => ({
+        id,
         station,
         far: document.createTextNode(this.farOff(station)),
         left: docks[id].filter((has) => has !== riding).length,
       }))
-      .filter(({ station }) => !riding || station.service === bike!.service)
+      .filter(({ id }) => !riding || rental.takesBack(id))
       .sort((a, b) => this.away(a.station) - this.away(b.station));
   }
 
@@ -195,7 +201,7 @@ export class BikesApp implements PhoneApp {
       const size = row === chosen ? CHOSEN_PIN : PIN;
       const [x, tip] = [px(station.x), pz(station.z)];
       const { colour, ink } = SERVICES[station.service];
-      pins.push({ x, y: drawPin(ctx, x, tip, size, colour, ink, String(left)), row });
+      pins.push({ x, y: drawPin(ctx, x, tip, size, colour, ink, String(left)), size, row });
     }
     if (parked) drawRing(ctx, px(parked.x), pz(parked.z), 7, SERVICES[parked.service].colour);
     drawArrow(ctx, px(at.x), pz(at.z), -at.facing, 1.1, '#fff');

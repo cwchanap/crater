@@ -99,6 +99,11 @@ export class Rental {
     return bike && offer?.act === 'ride' ? Math.hypot(bike.x - at.x, bike.z - at.z) : Infinity;
   }
 
+  /** Whether a station takes back the bike the player is on: one of its service, but not the one it is only just from. */
+  takesBack(station: number): boolean {
+    return this.riding && station !== this.leaving && this.stations[station].service === this.bike!.service;
+  }
+
   /** Follows the player about the streets; null while they are anywhere else, where no bike goes. */
   update(rider: Rider | null): void {
     if (!rider) {
@@ -133,8 +138,7 @@ export class Rental {
   private choose({ x, z, speed }: Rider): Offer | null {
     const { bike, station } = this;
     if (bike?.ridden) {
-      if (station !== null && station !== this.leaving && this.stations[station].service === bike.service && speed < ROLLING)
-        return { act: 'return', station };
+      if (station !== null && speed < ROLLING && this.takesBack(station)) return { act: 'return', station };
       return speed < SLOW ? { act: 'leave' } : null;
     }
     if (bike && Math.hypot(bike.x - x, bike.z - z) < AT_HAND) return { act: 'ride' };
