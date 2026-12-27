@@ -278,6 +278,13 @@ class Signs(unittest.TestCase):
                 self.assertEqual(exit_sign["y"], board["y"])
                 self.assertLessEqual(abs(board["x"]) + board["w"] / 2, exit_sign["w"] / 2 + 0.01)
 
+    def test_a_board_wider_than_the_mouth_hangs_before_the_wall_round_it(self):
+        self.assertEqual(self.flight.board_at, 0.0)
+        narrow = Flight("inner", (0.0, 0.0), (0.0, 1.0), 1.4, 1)
+        (sign,) = railway_signs.way_up(3, [self.face("1", ("for Tokyo", "東京方面"))], narrow)
+        self.assertLess(sign["z"], narrow.board_at)
+        self.assertLess(narrow.board_at + 0.04, -railway_halls.WALL)
+
     def test_the_board_over_a_flight_has_a_row_for_each_platform_beside_its_number(self):
         served = [self.face("2", ("for Shibuya", "渋谷方面")), self.face("1", ("for Shinjuku", "新宿方面"))]
         one, two = railway_signs.way_up(3, served, self.flight)

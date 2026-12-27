@@ -10,7 +10,7 @@ from drawing import Frame
 from landmarks import uv1
 from landmarks_shinjuku import BAND, BAY_TOP, FLAT, GREEN, PIER, STEEL, TILE, WHITE, framed, glow, number, panel
 from meshes import Mesh, linear
-from railway_flights import board_rows
+from railway_flights import BALUSTRADE, board_rows
 from streets import DECK_TOP, DECK_UNDER
 
 # the platform, its pale coping and the yellow line, the roof over it and what holds that up
@@ -24,8 +24,8 @@ LAMPLIT = 0.3
 STEPS = 42
 # half the thickness of a wall round an entrance, and of a flight's walls
 WALL, SIDE = 0.12, 0.15
-# an escalator: its grooved steps, the belts of its handrails and the balustrade between two (m wide)
-GROOVED, RUBBER, BETWEEN = (74, 78, 84), (22, 22, 24), 0.3
+# an escalator: its grooved steps and the belts of its handrails
+GROOVED, RUBBER = (74, 78, 84), (22, 22, 24)
 GLASS = (150, 176, 188)
 
 
@@ -92,8 +92,8 @@ def rail_flight(mesh: Mesh, spec: dict) -> None:
     if spec["escalators"]:
         belts = [-half + 0.06, half - 0.06]
         if spec["escalators"] == 2:
-            f.beam([(0.0, 0.0, -0.1), (0.0, rise, -run)], BETWEEN, 0.95, STEEL)
-            belts += [-BETWEEN / 2, BETWEEN / 2]
+            f.beam([(0.0, 0.0, -0.1), (0.0, rise, -run)], BALUSTRADE, 0.95, STEEL)
+            belts += [-BALUSTRADE / 2, BALUSTRADE / 2]
         for s in belts:
             f.beam([(s, 0.95, -0.1), (s, 0.95 + rise, -run)], 0.1, 0.1, RUBBER, matte=True)
 
@@ -135,11 +135,11 @@ def rail_flight(mesh: Mesh, spec: dict) -> None:
     panel(f, -half, half, BAY_TOP + 0.02, BAY_TOP + 0.12, FLAT, GREEN)
     if not spec["platforms"]:
         return
-    wide = spec["board"]
-    f.box(-wide, wide, 2.82, 3.74, -0.04, 0.04, (28, 30, 36))
+    wide, front = spec["board"], 0.04 - spec["board_at"]
+    f.box(-wide, wide, 2.82, 3.74, front - 0.08, front, (28, 30, 36))
     for (platform, colour), y in zip(spec["platforms"], board_rows(len(spec["platforms"]))):
-        glow(f, -wide + 0.09, -wide + 0.67, y - 0.21, y + 0.21, 0.04 + FLAT, tuple(colour), 0.7)
-        number(f, str(platform), -wide + 0.38, y, 0.3, 0.04 + 2 * FLAT, WHITE)
+        glow(f, -wide + 0.09, -wide + 0.67, y - 0.21, y + 0.21, front + FLAT, tuple(colour), 0.7)
+        number(f, str(platform), -wide + 0.38, y, 0.3, front + 2 * FLAT, WHITE)
 
 
 def rail_hall(mesh: Mesh, spec: dict) -> None:

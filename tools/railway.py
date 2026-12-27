@@ -236,8 +236,11 @@ def _signs(platforms: list, stations: list) -> list:
                 out += railway_signs.way_up(platform.station, served, flight)
             for hall in station.get("halls", ()):
                 # one that stands in the hall shows it its side
-                if shapely.Polygon(hall["ring"]).contains(shapely.Point(flight.at(RUN / 2))):
-                    out += railway_signs.way_beside(platform.station, served, flight, railway_halls.gate_rows(hall)[0][2:])
+                halfway = shapely.Point(flight.at(RUN / 2))
+                if shapely.Polygon(hall["ring"]).contains(halfway):
+                    rows = [row[2:] for row in railway_halls.gate_rows(hall)]
+                    nearest = min(rows, key=lambda row: shapely.LineString(row[:2]).distance(halfway))
+                    out += railway_signs.way_beside(platform.station, served, flight, nearest)
     return out
 
 
