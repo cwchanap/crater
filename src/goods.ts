@@ -70,8 +70,10 @@ export interface Shelf {
 export interface Trade {
   /** What it is called where its name is shown. */
   en: string;
-  /** Of its screens, and its mark on the minimap. */
+  /** Of its screens. */
   colour: string;
+  /** Its colour on the minimap, where the kinds are to be told apart at a few pixels. */
+  pin: string;
   shelves: readonly Shelf[];
   /** Has it a cash machine? */
   atm: boolean;
@@ -308,7 +310,7 @@ const YEN100: readonly Shelf[] = [
 
 /** By the ids of the kinds in world.json (tools/store_kinds.py). */
 export const TRADES: Readonly<Record<string, Trade>> = {
-  konbini: { en: 'Convenience store', colour: '#0f8f8c', shelves: KONBINI, atm: true },
-  donki: { en: 'Discount store', colour: '#c81e25', shelves: DONKI, atm: true },
-  yen100: { en: '100-yen shop', colour: '#d11f6e', shelves: YEN100, atm: false },
+  konbini: { en: 'Convenience store', colour: '#0f8f8c', pin: '#0f8f8c', shelves: KONBINI, atm: true },
+  donki: { en: 'Discount store', colour: '#c81e25', pin: '#c81e25', shelves: DONKI, atm: true },
+  yen100: { en: '100-yen shop', colour: '#d11f6e', pin: '#ff86c0', shelves: YEN100, atm: false },
 };

@@ -56,7 +56,8 @@ convenience store, is its shelf `counter`, which has no spot. The game letters t
 footprint as high as the building; the fittings are footprints of their own height (the footprints round a store have
 centimetres, the rest decimetres). Nothing tells the walking code that it is indoors, apart from the room's ceiling, which
 `places.ts` gives to the camera. However high the room, the camera stays below 2.2 m (`SHOP_CAP`), so that looking down never
-puts the rail over the door or a board hung over an aisle in its way: what hangs over a way hangs higher than that.
+puts the rail over the door or a board hung over an aisle in its way: what hangs over a way hangs higher than that. The
+boards with words are thin walls to it, and to nothing else (`boardWalls`), so it never sees the player through one.
 
 The city's tiles: the wall is open over the shopfront (`width` wide, `FRONT_HEIGHT` = 3 m high), with no relief there, and the
 ground layers are cut away under each room (5 cm inside it), so the shop's own floor, 3 cm up, is the only ground there.
@@ -81,8 +82,8 @@ The layout of each kind (room, door, fittings, spots, labels) and the names it g
 
 `stores.ts` draws the shops of the tiles that are loaded, in full near the camera, slides the doors and says which store
 and spot the player is at. `storeLabels.ts` letters the boards. `shop.ts` is the shopping itself: purse, basket and bag,
-as plain data kept in localStorage where that is allowed. `goods.ts` has what each kind is called, its colour and its
-range. `shopPanel.ts` has the screens. E (or the button that shows) uses what is in front of you; B opens the bag, an
+as plain data kept in localStorage where that is allowed. `goods.ts` has what each kind is called, its colours and
+its range. `shopPanel.ts` has the screens. E (or the button that shows) uses what is in front of you; B opens the bag, an
 app of the phone (docs/phone.md).
 
 ## Adding a kind

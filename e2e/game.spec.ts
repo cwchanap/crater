@@ -1211,7 +1211,7 @@ test('boards a train, rides it to the end of the line, and pays on the way out',
 
   // in a window as low as a phone held sideways, too, nothing is over anything
   await page.setViewportSize({ width: 480, height: 320 });
-  await checkApart(page, ['#plate', '#minimap-button', '#tools'], ['#purse', '#use']);
+  await checkApart(page, ['#plate', '#minimap-button', '#tools'], ['#purse', '#use', '#map-key']);
   await page.setViewportSize({ width: 640, height: 360 });
 
   // the phone tells how far the homes are, as the train goes
@@ -1288,7 +1288,7 @@ test.describe('on a touch screen', () => {
     await page.evaluate(() => window.__crater.stop());
     await page.evaluate(() => window.__crater.setPose(-6.4, -15.2, 0));
     await step(page, 0.5);
-    const apart = (): Promise<void> => checkApart(page, ['#use', '#purse', ...TOUCH_HUD]);
+    const apart = (): Promise<void> => checkApart(page, ['#use', '#purse', '#map-key', ...TOUCH_HUD]);
     await apart();
     await page.locator('#use').tap();
     await expect(page.locator('#shop')).toBeVisible();
@@ -1405,7 +1405,7 @@ test.describe('on a touch screen', () => {
     await step(page, 0.1);
     await expect(page.locator('#use')).toContainText('See the apartment for rent');
     await expect(page.locator('#hint')).toBeHidden();
-    await checkApart(page, ['#use', ...TOUCH_HUD], ['#purse', '#hint']);
+    await checkApart(page, ['#use', ...TOUCH_HUD], ['#purse', '#hint', '#map-key']);
   });
 
   test('opens the apps of the phone by their names too, however low the screen is', async ({ page }) => {
@@ -1451,7 +1451,7 @@ test.describe('on a touch screen', () => {
         await page.setViewportSize({ width, height });
         await step(page, 0.1);
         await page.locator('#toast').evaluate((toast) => toast.classList.add('shown'));
-        await checkApart(page, [...TOUCH_HUD, '#toast'], ['#purse', '#use']);
+        await checkApart(page, [...TOUCH_HUD, '#toast'], ['#purse', '#use', '#map-key']);
         const plate = await page.locator('#plate').boundingBox();
         expect(plate && plate.x >= 0 && plate.x + plate.width <= width && plate.y + plate.height <= height).toBe(true);
       }

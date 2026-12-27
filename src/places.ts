@@ -7,7 +7,7 @@
 import type { Surroundings } from './camera';
 import { CollisionWorld, CoverMask, type Bounds, type Levels, type Point } from './collision';
 import { cellKey, clamp } from './math';
-import type { StoreRooms } from './storeRooms';
+import { boardWalls, type StoreRooms } from './storeRooms';
 import type { Obstacles } from './walkers';
 import type { SheetData, StationArea, StationData } from './world';
 
@@ -249,6 +249,8 @@ export class Places implements Ground {
   private readonly areas: StationArea[];
   /** The line's walls that the camera keeps to. */
   private readonly seen: CollisionWorld[];
+  /** The boards in the stores, which the camera keeps to. */
+  private readonly lettered?: CollisionWorld;
 
   constructor(
     readonly street: CollisionWorld,
@@ -265,6 +267,7 @@ export class Places implements Ground {
     this.holes = station.holes.map(boxed);
     this.feet = line.feet.map(boxed);
     this.seen = line.seen.map((sheet) => wallWorld(sheet, street.bounds, true));
+    this.lettered = rooms && boardWalls(rooms.data, street.bounds);
   }
 
   collisionOf(sheet: number | null): CollisionWorld {
@@ -413,7 +416,7 @@ export class Places implements Ground {
 
   /** The camera's limits around someone in the street, which includes the inside of a store. */
   private outdoors(at: Point): Surroundings {
-    const { street, cover, rooms } = this;
+    const { street, cover, rooms, lettered } = this;
     const low = (x: number, z: number): number => (cover.covers(x, z) ? LOW_CEILING : Infinity);
     const open: Surroundings = {
       raycast: (...ray) => street.raycast(...ray),
@@ -431,7 +434,7 @@ export class Places implements Ground {
       cap: low(at.x, at.z),
       ...OUTDOORS,
     };
-    if (!rooms) return open;
+    if (!rooms || !lettered) return open;
 
     // collision.json has no roof over a store's room, so the camera has to be kept under its ceiling
     const highest = (store: number): number => Math.min(rooms.height(store) - UNDER, SHOP_CAP);
@@ -439,17 +442,19 @@ export class Places implements Ground {
       const store = rooms.at(x, z);
       return store === null ? low(x, z) : highest(store);
     };
+    const raycast: Surroundings['raycast'] = (...ray) => Math.min(street.raycast(...ray), lettered.raycast(...ray));
     const room = rooms.at(at.x, at.z);
     if (room === null) {
       const door = rooms.doorstep(at.x, at.z, DOORSTEP);
       if (!door) return { ...open, ceiling };
       const step = door.away / DOORSTEP;
       const top = highest(door.store);
-      return { ...open, ceiling, cap: Math.min(open.cap, top + (OPEN_SKY - top) * step * step), shoulder: open.shoulder * step };
+      return { ...open, raycast, ceiling, cap: Math.min(open.cap, top + (OPEN_SKY - top) * step * step), shoulder: open.shoulder * step };
     }
     return {
       ...open,
       ...INDOORS,
+      raycast,
       // from beside the player, the front would cut off the view of someone coming in close to a side of the door
       shoulder: 0,
       // trailing further than the front of the shop, the view would jump in at the first step to the side of the door
