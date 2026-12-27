@@ -1,10 +1,12 @@
 /** The walking character: movement against collision, hopping, and code-driven animation. */
 import { Color, Group, Mesh, MeshLambertMaterial, Object3D, Vector3, type BufferGeometry } from 'three';
 import type { Point } from './collision';
+import { crate } from './crate';
 import { angleDelta, clamp, damp, forwardFromYaw, rightFromYaw, yawFromDirection } from './math';
 import type { Ground } from './places';
 import type { Ride } from './ride';
 import { patchMaterial, ROOM_GLSL, type SharedUniforms } from './shading';
+import { wardrobe } from './uniform';
 
 export const PLAYER_RADIUS = 0.35;
 const WALK_SPEED = 3.5;
@@ -148,6 +150,10 @@ export class Player {
   private readonly parts: Record<'body' | 'head' | 'arm_l' | 'arm_r' | 'leg_l' | 'leg_r', Object3D>;
   private readonly rig = new Group();
   private readonly folds: Record<'arm_l' | 'arm_r' | 'leg_l' | 'leg_r', (angle: number) => void>;
+  /** Puts the shop's uniform on or off. */
+  readonly dress: (uniform: boolean) => void;
+  /** What they hold before them with both hands: seen while `carrying`. */
+  private readonly load: Mesh;
 
   constructor(model: Object3D, uniforms: SharedUniforms) {
     const material = new MeshLambertMaterial({ vertexColors: true });
@@ -194,10 +200,23 @@ export class Player {
     };
     // the legs swing along the way they are turned, and the body leans along it
     for (const turned of [this.parts.leg_l, this.parts.leg_r, this.rig]) turned.rotation.order = 'YXZ';
-    this.rig.add(model);
+    this.dress = wardrobe(part('body') as Mesh, part('arm_l') as Mesh, part('arm_r') as Mesh);
+    this.load = new Mesh(crate(), material);
+    this.load.position.set(0, 0.98, 0.42);
+    this.load.castShadow = true;
+    this.load.visible = false;
+    this.rig.add(model, this.load);
     this.object.add(this.rig);
     // on a bike they lean over to the side after turning to where it heads
     this.object.rotation.order = 'YXZ';
+  }
+
+  get carrying(): boolean {
+    return this.load.visible;
+  }
+
+  set carrying(on: boolean) {
+    this.load.visible = on;
   }
 
   /** m: how much room the player takes up. */
@@ -497,6 +516,17 @@ export class Player {
     const elbow = (ahead: number): number => -(moving * (0.12 + Math.max(0, ahead) * 0.2) + running * 0.7 + air * 0.4);
     this.folds.arm_l(elbow(Math.sin(this.phase)));
     this.folds.arm_r(elbow(-Math.sin(this.phase)));
+    if (!this.carrying) return;
+    for (const [arm, side] of [
+      [arm_l, 1],
+      [arm_r, -1],
+    ] as const) {
+      arm.rotation.x = -0.42 + breathe;
+      arm.rotation.z = side * 0.1;
+    }
+    body.rotation.y = 0;
+    this.folds.arm_l(-1);
+    this.folds.arm_r(-1);
   }
 
   /** Moves out of the way by (dx, dz), sliding along walls. */

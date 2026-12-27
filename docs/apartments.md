@@ -23,7 +23,7 @@ The buildings are the map's own. Their names, and that anything in them is to le
 - **Pay once.** The rent is a month's, taken from the purse of the stores, and there are no bills after that: a clock
   would punish looking around, as with the bikes. Rent as many as you like. They are kept in localStorage
   (`crater.homes`), as the purse is.
-- **Money never blocks.** The cash machines in the stores hand out ¥50,000 and ¥300,000 too.
+- **It has to be earned.** The cheapest apartment is about eight shifts in a store ([jobs.md](jobs.md)).
 - **The bed changes the time of day**, night to morning and day to night.
 - The [sound pack](sound.md) covers the lease, lift, door, sleep and the room by day and night.
 - Buying furniture and balconies remain outside this release.

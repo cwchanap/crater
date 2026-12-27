@@ -75,8 +75,8 @@ export class LeasePanel {
     if (rented) this.note.replaceChildren(ja('ご契約ありがとうございます。'), ' It is yours. Here are the keys.');
     else if (this.go.disabled) {
       this.note.replaceChildren(
-        ja('お金が足りません。コンビニのATMでおろせます。'),
-        ` You have ${yen(purse)}. Take more out at the cash machine in a store.`,
+        ja('お金が足りません。コンビニで働けます。'),
+        ` You have ${yen(purse)}. Convenience stores are hiring, and their cash machines pay out your wages.`,
       );
     } else this.note.replaceChildren(ja('お財布'), ' Purse', make('strong', {}, yen(purse)));
   }

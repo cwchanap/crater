@@ -8,11 +8,14 @@ import { SHELVES } from './goods';
 import { picture, rows } from './goodsList';
 import { onPress } from './input';
 import { say, yen, type Notices, type Words } from './notices';
-import { count, WITHDRAWALS, type Shop } from './shop';
+import { count, type Shop } from './shop';
 import type { StoreSpot } from './world';
 
 const ja = (text: string, tag: 'span' | 'b' | 'p' = 'span') => make(tag, { lang: 'ja' }, text);
 const shelfOf = (id: string) => SHELVES.find((shelf) => shelf.id === id)!;
+
+/** What the cash machine pays out at a press, apart from all there is; the last is the one at the foot. */
+const AMOUNTS = [5000, 10_000] as const;
 
 /** What the prompt says at a spot. */
 function promptAt({ id, kind }: StoreSpot): Words {
@@ -209,7 +212,7 @@ export class ShopPanel {
       pay.disabled = !items || cost > this.shop.purse;
       if (!items) this.note.replaceChildren(ja('かごは空です。'), ' Your basket is empty.');
       else if (cost > this.shop.purse)
-        this.note.replaceChildren(ja('お金が足りません。ATMでおろせます。'), ' Not enough money: take more out at the cash machine.');
+        this.note.replaceChildren(ja('お金が足りません。'), ' Not enough money. Your wages are at the cash machine.');
       else this.note.textContent = `${items} ${items === 1 ? 'item' : 'items'}`;
     };
     this.redraw();
@@ -227,24 +230,44 @@ export class ShopPanel {
 
   private atm(): HTMLElement {
     this.title('ATM', 'Cash machine');
-    const [usual, ...larger] = WITHDRAWALS;
-    const about = make('p', {}, 'Take out what you need, as often as you like. The larger amounts are for rent.');
-    this.scroll.append(make('div', { className: 'note' }, ja('お引き出しができます。', 'p'), about));
+    const balance = make('strong');
+    const about = make('p', {});
+    this.scroll.append(
+      make('div', { className: 'note' }, make('p', { className: 'balance' }, ja('口座残高'), ' In your bank account', balance), about),
+    );
     const money = make('strong');
     this.note.replaceChildren(ja('お財布'), ' Purse', money);
-    this.redraw = () => say(money, yen(this.shop.purse));
-    this.redraw();
     const take = (amount: number): void => {
-      this.shop.withdraw(amount);
+      if (!this.shop.withdraw(amount)) return;
       this.on.sound('pay');
       this.redraw();
+      // whatever was pressed may have gone out of use with that
+      if ((document.activeElement as HTMLButtonElement).disabled) first().focus();
     };
-    const buttons = larger.map((amount) => {
-      const button = make('button', { type: 'button' }, yen(amount));
-      button.addEventListener('click', () => take(amount));
-      return button;
-    });
-    this.scroll.append(make('div', { className: 'amounts' }, ...buttons));
-    return this.button('引き出す', `Withdraw ${yen(usual)}`, () => take(usual));
+    const [small, usual] = AMOUNTS;
+    const less = make('button', { type: 'button' }, yen(small));
+    const all = make('button', { type: 'button' });
+    less.addEventListener('click', () => take(small));
+    all.addEventListener('click', () => take(this.shop.bank));
+    this.scroll.append(make('div', { className: 'amounts' }, less, all));
+    const go = this.button('引き出す', `Withdraw ${yen(usual)}`, () => take(usual));
+    this.redraw = () => {
+      const { bank, purse } = this.shop;
+      say(balance, yen(bank));
+      say(money, yen(purse));
+      say(all, bank ? `All of it, ${yen(bank)}` : 'All of it');
+      say(
+        about,
+        bank
+          ? 'Your wages are here. The machine pays out what you have earned.'
+          : 'Wages are paid in here. Every convenience store is hiring: ask at the staff door, beside the drinks.',
+      );
+      less.disabled = bank < small;
+      all.disabled = !bank;
+      go.disabled = bank < usual;
+    };
+    const first = (): HTMLElement => [go, less, all].find((button) => !button.disabled) ?? element('shop-close');
+    this.redraw();
+    return first();
   }
 }

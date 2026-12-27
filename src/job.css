@@ -1,0 +1,611 @@
+/* A part-time job: the shift at the top of the view, the marks over what needs doing, and the sheets of the till (over shop.css). */
+
+/* the shift's clock, how far it is and what it has brought in */
+#shift {
+  position: absolute;
+  top: max(12px, env(safe-area-inset-top));
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 7px 14px 8px;
+  background: rgb(11 14 26 / 0.86);
+  color: var(--paper);
+  border-bottom: 3px solid var(--shop);
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.15;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+#shift #shift-clock {
+  min-width: 52px;
+  font-size: 20px;
+}
+
+#shift small {
+  display: block;
+  font-size: 10px;
+  font-weight: 400;
+  opacity: 0.85;
+}
+
+#shift .track {
+  display: block;
+  width: 130px;
+  height: 6px;
+  margin-bottom: 3px;
+  background: rgb(246 244 238 / 0.25);
+}
+
+#shift .track i {
+  display: block;
+  height: 100%;
+  background: var(--exit);
+}
+
+/* the wages count now, not the purse */
+#shift:not([hidden]) ~ #purse {
+  display: none;
+}
+
+#marks p {
+  position: absolute;
+  left: clamp(100px, var(--x), 100% - var(--right, 100px));
+  top: max(126px, var(--y));
+  padding: 6px 11px;
+  transform: translate(-50%, calc(-100% - 9px));
+  background: var(--exit);
+  color: var(--ink);
+  box-shadow: 0 3px 12px rgb(0 0 0 / 0.35);
+  text-align: center;
+  white-space: nowrap;
+}
+
+#marks span {
+  display: block;
+  font: 700 14px/1.15 var(--ja);
+}
+
+#marks small {
+  display: block;
+  font-size: 10px;
+  font-weight: 700;
+}
+
+#marks p::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 100%;
+  margin-left: -9px;
+  border: 9px solid transparent;
+  border-bottom: 0;
+  border-top-color: inherit;
+}
+
+#marks p {
+  border-color: var(--exit);
+}
+
+#marks .urgent {
+  background: #c2442b;
+  border-color: #c2442b;
+  color: #fff;
+}
+
+/* out of view: it points to that side */
+#marks p:is([data-way='left'], [data-way='right'])::after {
+  top: 50%;
+  margin: -9px 0 0;
+  border: 9px solid transparent;
+}
+
+#marks p[data-way='left']::after {
+  left: auto;
+  right: 100%;
+  border-left: 0;
+  border-right-color: inherit;
+}
+
+#marks p[data-way='right']::after {
+  left: 100%;
+  border-right: 0;
+  border-left-color: inherit;
+}
+
+/* the sheets */
+#job h3 {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+  padding: 12px 16px 8px;
+  font-size: 12px;
+}
+
+#job h3 span {
+  font: 700 15px var(--ja);
+}
+
+#job h3 em {
+  margin-left: auto;
+  font-style: normal;
+  font-weight: 400;
+  color: var(--muted);
+}
+
+#job .say {
+  position: relative;
+  margin: 12px 16px 4px;
+  padding: 9px 14px 10px;
+  border-radius: 12px;
+  background: #fff;
+  font-size: 12px;
+}
+
+#job .say b {
+  display: block;
+  font: 700 17px/1.3 var(--ja);
+}
+
+#job .say::before {
+  content: '';
+  position: absolute;
+  left: -9px;
+  top: 14px;
+  border: 8px solid transparent;
+  border-left: 0;
+  border-right: 10px solid #fff;
+}
+
+#job li.done .take {
+  opacity: 0.45;
+}
+
+#job li:not(.done) .tick {
+  display: none;
+}
+
+#job .tick {
+  position: absolute;
+  top: 0;
+  right: 8px;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 30px;
+  background: var(--exit);
+  font-weight: 700;
+  font-size: 14px;
+  pointer-events: none;
+}
+
+#job .sums {
+  padding-top: 8px;
+}
+
+#job .sums [lang] {
+  font-family: var(--ja);
+  font-weight: 700;
+}
+
+#job footer .over {
+  color: #b3301a;
+}
+
+#job .tray {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  width: calc(100% - 28px);
+  min-height: 74px;
+  margin: 0 14px;
+  padding: 10px 12px;
+  background: #2d4f8f;
+  color: #fff;
+  font-size: 12px;
+  text-align: left;
+}
+
+#job .drawer {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 1px;
+  margin-top: 12px;
+  padding: 8px 14px 14px;
+  background: #2b2e36;
+}
+
+#job .drawer button {
+  display: grid;
+  place-items: center;
+  height: 78px;
+  background: #3a3e48;
+  border-radius: 4px;
+}
+
+#job .drawer button:hover {
+  background: #4a4f5b;
+}
+
+#job .drawer .wide {
+  grid-column: span 2;
+}
+
+#job .coin,
+#job .bill {
+  display: grid;
+  place-items: center;
+  color: #2a2620;
+  font: 700 14px var(--latin);
+  box-shadow:
+    inset 0 0 0 3px rgb(0 0 0 / 0.13),
+    0 1px 3px rgb(0 0 0 / 0.4);
+}
+
+#job .coin {
+  --size: 41px;
+  width: var(--size);
+  height: var(--size);
+  border-radius: 50%;
+  background: #c9ced4;
+}
+
+#job .bill {
+  width: 104px;
+  height: 48px;
+  font-size: 15px;
+  background: #a9c4b4;
+}
+
+#job .b5000 {
+  background: #c3b0cf;
+}
+
+#job .c1 {
+  --size: 36px;
+  background: #e2e4e8;
+}
+
+#job .c5 {
+  background: #d8b04a;
+}
+
+#job .c10 {
+  --size: 43px;
+  background: #b9733f;
+}
+
+#job .c50 {
+  --size: 38px;
+}
+
+#job .c500 {
+  --size: 48px;
+  background: #dcc071;
+}
+
+/* holes in the five and the fifty, over which the number moves up */
+#job :is(.c5, .c50) {
+  padding-bottom: 20px;
+  font-size: 11px;
+}
+
+#job .c5 {
+  background: radial-gradient(circle at 50% 58%, #3a3e48 0 4px, #d8b04a 4.5px);
+}
+
+#job .c50 {
+  background: radial-gradient(circle at 50% 60%, #3a3e48 0 4px, #c9ced4 4.5px);
+}
+
+#job .tray :is(.coin, .bill) {
+  zoom: 0.8;
+}
+
+#job .hours {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  padding: 14px 16px 4px;
+}
+
+#job .hours button {
+  padding: 10px 12px;
+  background: #e9e6db;
+  font-size: 12px;
+  text-align: left;
+}
+
+#job .hours b {
+  display: block;
+  font: 700 17px/1.3 var(--ja);
+}
+
+#job .hours button[aria-pressed='true'] {
+  background: var(--exit);
+}
+
+#job .terms {
+  padding: 6px 16px 14px;
+}
+
+#job .terms div {
+  display: grid;
+  grid-template-columns: 112px 1fr;
+  gap: 10px;
+  padding: 10px 0;
+  border-bottom: 1px dashed #bdb9ad;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.35;
+  font-variant-numeric: tabular-nums;
+}
+
+#job .terms div:last-child {
+  border: 0;
+}
+
+#job .terms :is(span, small) {
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--muted);
+}
+
+#job .terms small {
+  display: block;
+}
+
+#job .terms b {
+  display: block;
+  font: 700 14px/1.35 var(--ja);
+  color: var(--ink);
+}
+
+#job .terms.slip div {
+  grid-template-columns: 1fr auto;
+}
+
+#job .big,
+#shop .balance strong {
+  font-size: 34px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+#shop .balance strong {
+  display: block;
+  line-height: 1.2;
+}
+
+#job .big {
+  padding: 14px 16px 2px;
+}
+
+#job .big small {
+  display: block;
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--muted);
+}
+
+/* narrow screens: under the plate, where the purse is otherwise */
+@media (max-width: 860px) {
+  #shift {
+    top: calc(max(12px, env(safe-area-inset-top)) + 108px);
+    left: var(--edge);
+    transform: none;
+    gap: 10px;
+    padding: 6px 10px 7px;
+  }
+
+  #shift .track {
+    width: 60px;
+  }
+
+  /* clear of the map, or of the tools under it */
+  #marks {
+    --right: 200px;
+  }
+}
+
+@media (max-width: 640px) {
+  #marks {
+    --right: 160px;
+  }
+
+  #job .say::before {
+    display: none;
+  }
+
+  #job .goods svg {
+    width: 58px;
+    height: 58px;
+  }
+
+  #job .goods .tag {
+    min-height: 66px;
+    margin-bottom: 6px;
+  }
+
+  #job h3 {
+    padding: 8px 14px 6px;
+  }
+
+  #job .drawer button {
+    height: 60px;
+  }
+
+  #job .tray {
+    min-height: 56px;
+  }
+}
+
+/* on a phone the map is right beside it, or under it */
+@media (max-width: 560px), (max-height: 520px) {
+  #shift {
+    zoom: 0.85;
+    top: calc((max(12px, env(safe-area-inset-top)) + 108px) / 0.85);
+  }
+
+  #shift .track {
+    width: 44px;
+  }
+}
+
+/* upright, the customer has what the till leaves of the screen */
+@media (max-width: 640px) and (min-height: 521px) {
+  body:has(#job .say) :is(#plate, #corner, #tools) {
+    visibility: hidden;
+  }
+
+  body:has(#job .say) #shift {
+    top: max(12px, env(safe-area-inset-top));
+  }
+}
+
+/* a phone held sideways: all of the till has to fit without scrolling */
+@media (max-height: 520px) {
+  #job {
+    width: min(400px, calc(100vw - 16px));
+  }
+
+  #job header h2 {
+    flex-direction: row;
+    gap: 8px;
+    align-items: baseline;
+  }
+
+  #job header {
+    padding-block: 2px;
+  }
+
+  #job header h2 span {
+    font-size: 16px;
+  }
+
+  #job .close {
+    height: 34px;
+  }
+
+  #job .say {
+    margin: 6px 12px 0;
+    padding: 4px 10px;
+  }
+
+  #job .say b {
+    display: inline;
+    margin-right: 6px;
+    font-size: 13px;
+  }
+
+  #job h3 {
+    padding: 5px 12px 3px;
+  }
+
+  #job h3 span {
+    font-size: 13px;
+  }
+
+  /* what is on the counter speaks for itself */
+  #job .say + h3 {
+    display: none;
+  }
+
+  #job .goods {
+    padding-top: 2px;
+  }
+
+  #job .goods.scan {
+    grid-template-columns: repeat(4, 1fr);
+    margin-top: 6px;
+  }
+
+  #job .goods svg {
+    width: 30px;
+    height: 30px;
+  }
+
+  #job .goods .tag {
+    margin: 0;
+    min-height: 0;
+    padding: 3px 6px;
+  }
+
+  #job .goods .tag small {
+    display: none;
+  }
+
+  #job .goods .tag b {
+    padding-top: 4px;
+    font-size: 11px;
+    white-space: nowrap;
+    overflow: hidden;
+  }
+
+  #job .goods .tag i {
+    margin: 0;
+    font-size: 13px;
+  }
+
+  #job .tick {
+    right: 2px;
+    width: 28px;
+    height: 22px;
+  }
+
+  #job .sums {
+    padding: 4px 12px;
+    font-size: 12px;
+  }
+
+  #job .sums div {
+    padding: 0;
+  }
+
+  #job .sums .total {
+    font-size: 16px;
+  }
+
+  #job .tray {
+    min-height: 42px;
+    padding: 4px 8px;
+  }
+
+  #job .drawer {
+    margin-top: 5px;
+    padding: 4px 14px 6px;
+  }
+
+  #job .drawer {
+    grid-template-columns: 1.4fr 1.4fr repeat(6, 1fr);
+  }
+
+  #job .drawer .wide {
+    grid-column: auto;
+  }
+
+  #job .drawer button {
+    height: 48px;
+  }
+
+  #job .drawer .coin {
+    zoom: 0.74;
+  }
+
+  #job .drawer .bill {
+    zoom: 0.55;
+    font-size: 21px;
+  }
+
+  #job footer {
+    padding: 5px 12px;
+  }
+
+  #job .go {
+    min-height: 44px;
+  }
+}

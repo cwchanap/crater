@@ -36,16 +36,17 @@ describe('the sheet', () => {
     expect(element('lease-body').querySelector('.plan svg')).not.toBeNull();
   });
 
-  it('sends whoever is short of money to a cash machine', () => {
+  it('sends whoever is short of money to work', () => {
     panel.show(cheap);
     expect(go().disabled).toBe(true);
-    expect(text('lease-note')).toContain('You have ¥5,000. Take more out at the cash machine in a store.');
+    expect(text('lease-note')).toContain('You have ¥5,000. Convenience stores are hiring, and their cash machines pay out your wages.');
     expect(document.activeElement).toBe(element('lease-close'));
     element('lease-close').click();
     expect([panel.open, on.closed.mock.calls.length]).toEqual([false, 1]);
   });
 
   it('takes the rent, and then leads up to the apartment', () => {
+    shop.earn(300_000);
     shop.withdraw(300_000);
     panel.show(cheap);
     expect([text('lease-note'), text('lease-go')]).toEqual(['お財布 Purse¥305,000', '契約するRent for ¥98,000']);

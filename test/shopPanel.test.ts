@@ -242,29 +242,37 @@ describe('the till', () => {
     expect(text('shop-note')).toBe('1 item');
     for (let i = 0; i < 30; i++) takes()[0].click();
     expect(pay().disabled).toBe(true);
-    expect(text('shop-note')).toContain('take more out at the cash machine');
+    expect(text('shop-note')).toContain('Your wages are at the cash machine');
   });
 });
 
 describe('the cash machine', () => {
-  it('hands out money and stays open', () => {
+  const amounts = (): HTMLButtonElement[] => [...dialog().querySelectorAll<HTMLButtonElement>('.amounts button')];
+  const go = (): HTMLButtonElement => element<HTMLButtonElement>('shop-go');
+
+  it('has nothing for someone who has not worked, and says where to', () => {
     panel.update(0, ATM);
     panel.use();
-    element('shop-go').click();
-    element('shop-go').click();
-    expect(on.sound.mock.calls.flat()).toEqual(['pay', 'pay']);
-    expect(shop.purse).toBe(15000);
-    expect(text('shop-note')).toBe('お財布 Purse¥15,000');
-    expect(panel.open).toBe(true);
+    expect([...amounts(), go()].map((button) => button.disabled)).toEqual([true, true, true]);
+    expect(text('shop-body')).toContain('Every convenience store is hiring');
+    expect(document.activeElement).toBe(element('shop-close'));
   });
 
-  it('has larger amounts too, for rent', () => {
+  it('pays out wages, as far as they go, and stays open', () => {
+    shop.earn(27_300);
     panel.update(0, ATM);
     panel.use();
-    const larger = [...dialog().querySelectorAll<HTMLButtonElement>('.amounts button')];
-    expect(larger.map((button) => button.textContent)).toEqual(['¥50,000', '¥300,000']);
-    for (const button of larger) button.click();
-    expect(shop.purse).toBe(355_000);
-    expect(text('shop-note')).toBe('お財布 Purse¥355,000');
+    expect(document.activeElement).toBe(go());
+    go().click();
+    go().click();
+    expect(on.sound.mock.calls.flat()).toEqual(['pay', 'pay']);
+    expect([shop.purse, shop.bank]).toEqual([25_000, 7300]);
+    // ten thousand is more than is left now
+    expect([go().disabled, document.activeElement === amounts()[0]]).toEqual([true, true]);
+    amounts()[0].click();
+    expect(text('shop-note')).toBe('お財布 Purse¥30,000');
+    expect(amounts().map((button) => button.textContent)).toEqual(['¥5,000', 'All of it, ¥2,300']);
+    amounts()[1].click();
+    expect([shop.purse, shop.bank, panel.open]).toEqual([32_300, 0, true]);
   });
 });

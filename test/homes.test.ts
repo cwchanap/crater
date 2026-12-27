@@ -59,6 +59,7 @@ describe('renting', () => {
   it('takes the rent from the purse, once, and is remembered', () => {
     expect(homes.rent(cheap)).toBe(false);
     expect([homes.isRented(cheap), shop.purse]).toEqual([false, 5000]);
+    shop.earn(300_000);
     shop.withdraw(300_000);
     expect([homes.rent(cheap), homes.rent(cheap)]).toEqual([true, true]);
     expect(shop.purse).toBe(305_000 - cheap.rent);
@@ -71,6 +72,7 @@ describe('renting', () => {
   });
 
   it('ends with moving out, which pays nothing back and is remembered too', () => {
+    shop.earn(300_000);
     shop.withdraw(300_000);
     homes.rent(cheap);
     const { purse } = shop;
