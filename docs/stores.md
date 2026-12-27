@@ -88,7 +88,8 @@ app of the phone (docs/phone.md).
 ## Adding a kind
 
 1. `tools/store_kinds.py`: a `Kind`, with its layout and the names on the map. `prepare.py` finds the sites, those of the
-   kinds listed first in `KINDS` first, and `check_world.py` walks into every one of them.
+   kinds listed first in `KINDS` first, and `check_world.py` walks into every one of them; it wants the kind's line in
+   `STORES_AT_LEAST` and `MAX_STORE_TRIANGLES`.
 2. `tools/store_<kind>.py`: its model, from the shelves, counters, packs and front of `tools/store_kit.py`, and its line in
    `tools/build_stores.py`. `build_world.py models` builds the models alone.
 3. `src/goods.ts`: a `Trade` with a shelf for every shelf spot, and `src/packs.ts` for any new shape of pack.

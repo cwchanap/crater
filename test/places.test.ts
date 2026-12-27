@@ -283,7 +283,6 @@ describe('in and before a store', () => {
   const at = (x: number, z: number) => shopping.surroundings(null, { x, z }, 0);
   /** Under the rail over the door, and what hangs from the ceiling. */
   const CAP = 2.2;
-  const TOP = 2.9 - 0.4;
 
   it('gives the camera what it has indoors, under the ceiling wherever it stands', () => {
     const inside = at(0, -6);
@@ -294,7 +293,7 @@ describe('in and before a store', () => {
     expect(inside.pivot).toBe(1.45);
     expect(inside.shoulder).toBe(0);
     expect(inside.cap).toBe(CAP);
-    expect(inside.ceiling(0, -2)).toBeCloseTo(TOP);
+    expect(inside.ceiling(0, -2)).toBe(CAP);
   });
 
   it('keeps the camera under what hangs in a higher room too', () => {
@@ -305,13 +304,15 @@ describe('in and before a store', () => {
     const places = new Places(new CollisionWorld(walls, bounds), around, new CoverMask(), high);
     expect(places.surroundings(null, { x: 0, z: -6 }, 0).cap).toBe(CAP);
     expect(places.surroundings(null, { x: 1.8, z: 0.001 }, 0).cap).toBeCloseTo(CAP, 2);
+    // and a camera still in the room behind someone who has just walked out
+    expect(places.surroundings(null, { x: 1.8, z: 1.5 }, 0).ceiling(1.8, -4)).toBe(CAP);
   });
 
   it('leaves the street as it is, but for a camera over a room and on the doorstep', () => {
     const far = at(20, 20);
     expect([far.reach, far.pivot, far.shoulder, far.cap]).toEqual([18, 1.6, 0.55, Infinity]);
     expect(far.ceiling(20, 20)).toBe(Infinity);
-    expect(far.ceiling(0, -2)).toBeCloseTo(TOP);
+    expect(far.ceiling(0, -2)).toBe(CAP);
     // the view comes down as the door gets near, without a jump
     let last = at(1.8, 2.59).cap;
     expect(last).toBeGreaterThan(20);
@@ -361,7 +362,7 @@ describe('in and before a store', () => {
         step();
         const camera = rig.camera.position;
         expect(camera.distanceTo(last)).toBeLessThan(0.35);
-        if (rooms.at(camera.x, camera.z) !== null) expect(camera.y).toBeLessThanOrEqual(TOP + 1e-6);
+        if (rooms.at(camera.x, camera.z) !== null) expect(camera.y).toBeLessThanOrEqual(CAP + 1e-6);
         last = camera.clone();
       }
     }
