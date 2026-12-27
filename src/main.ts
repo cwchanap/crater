@@ -406,7 +406,11 @@ async function boot(): Promise<CraterDebug> {
   /** To the front of a bike station, facing the bikes, where E rents one. */
   const cycle = (station: BikeStation): void => {
     const [x, z] = toWorld(station, 0, 1.2);
-    goTo(station, station.name, `Rental bikes · ${SERVICES[station.service].en}`, () => stand(x, z, station.yaw, 3.5));
+    goTo(station, station.name, `Rental bikes · ${SERVICES[station.service].en}`, () => {
+      stand(x, z, station.yaw, 3.5);
+      // down at the bikes, wherever the player looked before
+      rig.pitch = -0.25;
+    });
   };
   const hud = new Hud({ ...data, bounds }, world.minimap, travel, world.station, places, world.railway, homes, visit, cycle);
 
