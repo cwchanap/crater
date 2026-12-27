@@ -1503,12 +1503,16 @@ test('finds bikes, a place to return one and the one left behind on the phone', 
   expect(there).toMatchObject({ offer: 'return', bike: { ridden: true } });
   expect(there.station).not.toBe(first);
 
-  // handed in, and another taken and left there, which is found again
-  for (const offer of ['rent', 'leave', 'ride']) {
+  // handed in, and another taken and left with its back to a wall, where the camera has no room. It is found again
+  for (const offer of ['rent', 'leave']) {
     await page.keyboard.press('KeyE');
     await step(page, 0.1);
     expect((await stats(page)).offer).toBe(offer);
   }
+  await page.evaluate(() => window.__crater.setPose(-29.3, 8, -Math.PI / 2));
+  await page.keyboard.press('KeyE');
+  await step(page, 0.1);
+  expect(await stats(page)).toMatchObject({ offer: 'ride', bike: { ridden: false } });
   await openApp();
   await docomo.nth(1).click();
   await go('Go there');

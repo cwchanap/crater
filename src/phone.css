@@ -600,6 +600,8 @@
   min-height: 44px;
   padding: 0 14px;
   font-size: 14px;
+  /* the card may be as yellow as the other pills */
+  background: var(--paper);
   color: var(--ink);
 }
 #phone .do {
@@ -706,5 +708,19 @@
 @media (max-height: 360px) {
   #phone .clock {
     display: none;
+  }
+  /* so that the chosen station is seen whole */
+  #phone .map {
+    height: 80px;
+  }
+  #phone .stations .row {
+    min-height: 50px;
+    padding: 4px 10px;
+  }
+  #phone .do {
+    padding-bottom: 4px;
+  }
+  #phone .do .pill {
+    min-height: 44px;
   }
 }
