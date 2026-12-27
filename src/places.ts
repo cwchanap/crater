@@ -253,6 +253,8 @@ export class Places implements Ground {
   private readonly roofs: (Ring & { y: number })[];
   /** The line's walls that the camera keeps to. */
   private readonly seen: CollisionWorld[];
+  /** The same of every sheet: the station's own walls are all there to be seen. */
+  private readonly shown: CollisionWorld[];
   /** The boards in the stores, which the camera keeps to. */
   private readonly lettered?: CollisionWorld;
 
@@ -273,7 +275,8 @@ export class Places implements Ground {
     this.areas = station.areas;
     this.holes = station.holes.map(boxed);
     this.feet = line.feet.map(boxed);
-    this.seen = line.seen.map((sheet) => wallWorld(sheet, street.bounds, true));
+    this.seen = line.seen.map((sheet, i) => wallWorld(sheet, street.bounds, this.sheets[line.from + i].raised));
+    this.shown = [...this.sheets.slice(0, line.from).map((sheet) => sheet.collision), ...this.seen];
     this.lettered = rooms && boardWalls(rooms.data, street.bounds);
   }
 
@@ -563,7 +566,7 @@ export class Places implements Ground {
           const hit = ay > 0 ? street.raycast(ax, ay, az, x, 0, z) : street.raycast(x, 0, z, bx, by, bz);
           if (hit < 1) free = ay > 0 ? t * hit : t + (1 - t) * hit;
         }
-        for (const { collision } of this.sheets) free = Math.min(free, collision.raycast(ax, ay, az, bx, by, bz));
+        for (const walls of this.shown) free = Math.min(free, walls.raycast(ax, ay, az, bx, by, bz));
         return free;
       },
       wallDistance: (_x, _z, reach) => reach,
