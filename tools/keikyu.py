@@ -502,11 +502,14 @@ def passage():
 
 
 def place(index: int, district: str) -> dict:
-    """The landmark of a station, before its gates."""
-    station, gate = plan().data["stations"][index], plan().data["gates"][index]
+    """The landmark of a station, before its gates: at the lane in front of the stairs to the train that goes on."""
+    data = plan().data
+    station, gate = data["stations"][index], data["gates"][index]
     a, b = np.reshape(gate["line"], (2, 2))
-    lane = min(lanes(a, b)[1], key=lambda t: abs(t - np.linalg.norm(b - a) / 2))
-    at, out = a + (b - a) / np.linalg.norm(b - a) * lane, np.asarray(gate["out"])
+    along, out = (b - a) / np.linalg.norm(b - a), np.asarray(gate["out"])
+    foot = _stations()[index]["hall"]["flights"][-1 if station is data["stations"][-1] else 0][1]
+    lane = min(lanes(a, b)[1], key=lambda t: abs(t - (foot - a) @ along))
+    at = a + along * lane
     return {"id": "kk" + station["code"][2:], "district": district, "name": station["name"], "nameJa": station["nameJa"],
             "x": round(float(at[0]), 2), "z": round(float(at[1]), 2), "height": 5,
             "spawn": [*(round(float(v), 2) for v in at + out * 9), round(float(np.arctan2(*out)), 4)]}
