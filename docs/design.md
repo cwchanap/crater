@@ -1,7 +1,7 @@
 # Crater: walkable Tokyo in the browser
 
 A hobby game built from open data. Walk from Shinjuku south through Yoyogi and Harajuku to Shibuya, or east via
-Yotsuya to Tokyo Station. Priorities, in order: it feels good to walk in, it looks like the place
+Yotsuya to Tokyo Station, and from there to Shinagawa and Ueno. Priorities, in order: it feels good to walk in, it looks like the place
 (dense, neon, towers in Nishi-Shinjuku, forest at Meiji Shrine, the Scramble Crossing), it is easy to extend to other
 districts, it is cheap to run (static files, no server). KISS and YAGNI apply everywhere: no ECS, no physics engine,
 no state library, no plugin system.
@@ -27,6 +27,15 @@ independently of that DVC snapshot. Vite packages their output from `data/yotsuy
 At startup `src/tokyo.ts` joins their guides, collision shapes and maps to the western city. The five sections of
 Shinjuku-dori and the station have rectangular bounds in west-to-east order. They use the same streaming distances
 as the western squares. Only the shared portion of two adjacent edges is open to walkers.
+
+`tools/ueno.py` builds the streets from Kanda to Ueno with the western city's own modules, run on another area:
+`CRATER_AREA` picks it from `AREAS` in `tools/area.py`, and with it the districts (`tools/districts/ueno.py`) and the
+models made by hand (`monuments_ueno.py`, `landmarks_ueno.py`). It has no signals, traffic, shops to walk into or underground,
+so it writes a guide like the other eastern sections (`data/ueno/ueno.json`) and 14 tiles of 500 m. This is the way to add
+the next mapped part of Tokyo.
+
+Phones get the joined minimap at 2.5 m per pixel instead of 2: older iPhones cannot paint a canvas of more than 16.8
+megapixels, and the city is now 8 by 10 km. The next extension needs it cut into pieces.
 
 The city is one map, and it only grows. Everything heavy (meshes, sign lettering, moving cars) is there only around
 the player, so the size of the map costs download space, not frame rate. To add a district:
@@ -329,7 +338,7 @@ the layouts), `homes`, `apartmentRoom`, `interior` (with `furniture`), `entrance
   controls hint, attribution. One is in the area one is deepest inside, whichever district lists it, and the code is
   that district's. The circles approximate neighborhoods. A landmark named like an area has its arrival point inside it.
   The Places map shifts crowded numbers away from the player and connects them to the original pins. District tabs
-  give straight-line distances to landmarks. The Yotsuya tab shows distance along the yellow route from Shinjuku,
+  give straight-line distances to landmarks. The Yotsuya, Shinagawa and Ueno tabs show distance along their yellow routes,
   and choosing its first stop faces the player down the walk. The title's stops are written out
   in `index.html`, as it shows before `world.json` is there.
 - Works on a laptop at 60 fps and on a phone with touch controls.

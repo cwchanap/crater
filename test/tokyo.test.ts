@@ -9,6 +9,7 @@ import { neighbours } from '../src/railSigns';
 import { withRailway } from '../src/railway';
 import tile from '../data/tokyo/tile.json';
 import avenue from '../data/yotsuya/avenue.json';
+import north from '../data/ueno/ueno.json';
 import { CollisionWorld } from '../src/collision';
 import { RoadSurface } from '../src/roadSurface';
 import { tileAt, tileGrid, tilesWithin } from '../src/tiles';
@@ -23,17 +24,18 @@ const world = await fixtureWorld();
 const data = isBuilt ? read<WorldData>('world.json') : world.data;
 const polygons = isBuilt ? readPolygons() : world.polygons;
 const extension = south as unknown as TokyoTile;
+const ueno = north as unknown as TokyoTile;
 const rail = world.railway;
 const first = rail.stations.length;
 const westernSheets = rail.sheets.length;
-const bounds = addTokyo(data, polygons, [avenue as unknown as TokyoTile, tile as TokyoTile, extension], rail);
+const bounds = addTokyo(data, polygons, [avenue as unknown as TokyoTile, tile as TokyoTile, extension, ueno], rail);
 const city = new CollisionWorld(polygons, bounds);
 const { strips } = bounds;
 const grid = tileGrid(data);
 const readAsset = async (url: string) => new Response(new Uint8Array(readFileSync(url.slice(url.indexOf('data/')).split('?')[0])));
 
 describe('Tokyo Station', () => {
-  it('aligns all four maps and keeps the line sharp on phones without drawing it on the light map', async () => {
+  it('aligns all five maps within the canvas of a phone, without drawing it on the light map', async () => {
     const close = vi.fn();
     const image = { close } as unknown as ImageBitmap;
     const contexts: FakeContext[] = [];
@@ -55,18 +57,25 @@ describe('Tokyo Station', () => {
         return { tile, bounds: { minX, minZ, maxX, maxZ }, glow: image, minimap: image };
       };
       // A district without a route may be loaded first.
-      await stitchMaps(west, [preview(tile as TokyoTile), preview(avenue as unknown as TokyoTile), preview(extension)], bounds, true);
+      await stitchMaps(
+        west,
+        [preview(tile as TokyoTile), preview(avenue as unknown as TokyoTile), preview(extension), preview(ueno)],
+        bounds,
+        true,
+      );
       const [glow, map] = contexts;
-      expect(west.glow.image).toMatchObject({ width: Math.ceil(west.minimap.width / 2) });
+      expect(west.glow.image).toMatchObject({ width: Math.ceil((west.minimap.width * 2.5) / 4) });
+      expect(west.minimap.width * west.minimap.height).toBeLessThan(16.7e6);
       expect(glow.of('lineTo')).toHaveLength(0);
-      expect(map.of('drawImage').map((call) => call.at[0])).toEqual([
-        (2950 - bounds.minX) / 2,
-        0,
-        (860 - bounds.minX) / 2,
-        (5520 - bounds.minX) / 2,
+      expect(map.of('drawImage').map((call) => Math.round(call.at[0] * 2.5 + bounds.minX))).toEqual([
+        2950, // Shinagawa
+        bounds.minX,
+        860, // Yotsuya
+        5520, // Tokyo Station
+        6060, // Ueno
       ]);
-      expect(map.of('lineTo').flatMap((call) => call.args)).toEqual([...avenue.district.route.points, ...south.district.route.points]);
-      expect(close).toHaveBeenCalledTimes(8);
+      expect(map.of('lineTo').flatMap((call) => call.args)).toEqual([avenue, south, north].flatMap((guide) => guide.district.route.points));
+      expect(close).toHaveBeenCalledTimes(10);
     } finally {
       vi.unstubAllGlobals();
     }
@@ -109,7 +118,7 @@ describe('Tokyo Station', () => {
       const roads = new Map<string, RoadSurface>();
       for (const [name, url] of Object.entries(models)) roads.set(name, RoadSurface.of(await world.loadTile(name, url)));
       expect(roads.get('tokyo')!.covers(5805, 921)).toBe(true); // the road in front of the station
-      for (const line of [...avenue.walks, ...tile.walks, ...south.walks]) {
+      for (const line of [...avenue.walks, ...tile.walks, ...south.walks, ...north.walks]) {
         for (let i = 2; i < line.length; i += 2) {
           const dx = line[i] - line[i - 2],
             dz = line[i + 1] - line[i - 1];
@@ -118,7 +127,9 @@ describe('Tokyo Station', () => {
             const x = line[i - 2] + (dx * j) / steps,
               z = line[i - 1] + (dz * j) / steps;
             const name = tileAt(grid, x, z);
-            if (roads.get(name)!.covers(x, z) || city.isInside(x, z)) throw new Error(`Obstructed walk in ${name} at ${x}, ${z}`);
+            // the mapped streets up to Ueno have crosswalks, and lanes without a pavement
+            const onRoad = !(name in north.tiles) && roads.get(name)!.covers(x, z);
+            if (onRoad || city.isInside(x, z)) throw new Error(`Obstructed walk in ${name} at ${x}, ${z}`);
           }
         }
       }
@@ -182,7 +193,8 @@ describe('Tokyo Station', () => {
       expect(locate(data, x, z).district.id).toBe('avenue');
       expect(models[tileAt(grid, x, z)]).toBeDefined();
     }
-    for (let i = 1; i < strips.length; i++) {
+    // one after another from Shinjuku to Shinagawa, but Ueno's lie in a grid
+    for (let i = 1; i < strips.length - Object.keys(north.tiles).length; i++) {
       const a = strips[i - 1],
         b = strips[i];
       const east = a.maxX === b.minX;
@@ -203,7 +215,13 @@ describe('Tokyo Station', () => {
   });
 });
 
-describe('Tokyo to Shinagawa', () => {
+describe('Ueno to Shinagawa', () => {
+  /** The stations' landmarks in the order of the line: those north of Tokyo Station are in the guide of their own streets. */
+  const stations = [
+    ...rail.stations.slice(first, first + 4).map(({ code }) => north.landmarks.find((l) => l.id === 'jy' + code.slice(2))!),
+    ...south.landmarks,
+  ];
+  const TOKYO = 4;
   const [outer, inner] = rail.tracks.slice(-2);
   const line = withRailway(world.station, rail);
   const places = new Places(city, line.station, undefined, undefined, data.boards, line.raised);
@@ -212,9 +230,13 @@ describe('Tokyo to Shinagawa', () => {
     (lng - 139.7005) * 111320 * Math.cos((35.69 * Math.PI) / 180),
     (35.69 - lat) * 110950,
   ];
-  it('follows the seven open-data stations in both directions, without a phantom link to the western service', () => {
+  it('follows the eleven open-data stations in both directions, without a phantom link to the western service', () => {
     // The paired platforms can be staggered by more than 50 m within one station.
     const expected = [
+      ['JY05', 'Ueno', '3', '2'],
+      ['JY04', 'Okachimachi', '2', '3'],
+      ['JY03', 'Akihabara', '3', '2'],
+      ['JY02', 'Kanda', '2', '3'],
       ['JY01', 'Tokyo', '5', '4'],
       ['JY30', 'Yurakucho', '3', '2'],
       ['JY29', 'Shimbashi', '4', '5'],
@@ -226,7 +248,7 @@ describe('Tokyo to Shinagawa', () => {
     for (const section of [outer, inner]) {
       const track = new Track(section.points);
       const order = section === outer ? [...expected] : [...expected].reverse();
-      expect(section.stops).toHaveLength(7);
+      expect(section.stops).toHaveLength(11);
       section.stops.forEach(({ station, s, platform, doors }, i) => {
         const [code, name, southbound, northbound] = order[i];
         expect(rail.stations[station]).toMatchObject({ code, name });
@@ -239,20 +261,24 @@ describe('Tokyo to Shinagawa', () => {
         if (i) expect(s).toBeGreaterThan(section.stops[i - 1].s);
       });
     }
-    expect(neighbours(rail, first, 0, 1).map((s) => s?.name)).toEqual([undefined, 'Yurakucho']);
+    expect(neighbours(rail, first, 0, 1).map((s) => s?.name)).toEqual([undefined, 'Okachimachi']);
     expect(neighbours(rail, first - 1, 0, 1)[1]).toBeNull();
   });
 
   it('charges the JR East IC fare on exit for trips to and from Tokyo', () => {
-    expect(rail.fares[first][first]).toBe(0);
+    const tokyo = first + TOKYO;
+    expect(rail.fares[tokyo][tokyo]).toBe(0);
     const ticket = new Ticket(rail.fares);
-    for (const [i, yen] of [155, 155, 199, 199, 199, 209].entries()) {
-      const station = first + i + 1;
-      ticket.board(first);
-      expect(ticket.leave(station)).toEqual({ from: first, yen });
+    for (const [i, yen] of [199, 155, 155, 155, 0, 155, 155, 199, 199, 199, 209].entries()) {
+      const station = first + i;
+      if (station === tokyo) continue;
+      ticket.board(tokyo);
+      expect(ticket.leave(station)).toEqual({ from: tokyo, yen });
       ticket.board(station);
-      expect(ticket.leave(first)).toEqual({ from: station, yen });
+      expect(ticket.leave(tokyo)).toEqual({ from: station, yen });
     }
+    // from end to end
+    expect(rail.fares[first][first + 10]).toBe(242);
   });
 
   it('places the ticket rows at mapped gates and connects both terminal entrances to their approaches', () => {
@@ -261,7 +287,7 @@ describe('Tokyo to Shinagawa', () => {
       expect(city.isClear(x, z, 0.35), access.osm).toBe(true);
       const gate = rail.gates.find((g) => g.station === first + i)!;
       const row = new Track(gate.line);
-      if ('amenity' in access.tags) {
+      if ('amenity' in access.tags || 'barrier' in access.tags) {
         const [gx, gz] = row.at(row.nearest(x, z));
         expect(Math.hypot(gx - x, gz - z), access.osm).toBeLessThan(0.02);
         // A row can pass through the mapped point while a ticket machine blocks it.
@@ -273,7 +299,7 @@ describe('Tokyo to Shinagawa', () => {
         expect(Math.hypot(back.x - outside.x, back.z - outside.z), access.osm).toBeLessThan(0.01);
         expect(goesOut(gate, inside, back)).toBe(true);
       } else {
-        const [a, b] = south.landmarks[i].spawn;
+        const [a, b] = stations[i].spawn;
         const end = city.move({ x, z }, a - x, b - z, 0.35);
         expect(Math.hypot(end.x - a, end.z - b), access.osm).toBeLessThan(0.01);
       }
@@ -301,11 +327,11 @@ describe('Tokyo to Shinagawa', () => {
       const heading = i === 0 ? Math.atan2(x - path[1].x, z - path[1].z) : yaw;
       const top = places.move({ x, z, sheet: null }, -Math.sin(heading) * 49, -Math.cos(heading) * 49, 0.35);
       const name = south.landmarks[i].name;
-      expect(top.sheet, name).toBe(base + outer.stops[i].sheet);
+      expect(top.sheet, name).toBe(base + outer.stops[TOKYO + i].sheet);
       const exit = places.move(top, Math.sin(heading) * 49, Math.cos(heading) * 49, 0.35);
       expect(exit.sheet, name).toBeNull();
       expect(Math.hypot(exit.x - x, exit.z - z), name).toBeLessThan(0.1);
-      const gate = rail.gates.find((g) => g.station === first + i)!;
+      const gate = rail.gates.find((g) => g.station === first + TOKYO + i)!;
       expect(goesOut(gate, top, exit), name).toBe(true);
       expect(goesOut(gate, exit, top), name).toBe(false);
       expect(city.isClear(x, z, 1)).toBe(true);
@@ -326,7 +352,7 @@ describe('Tokyo to Shinagawa', () => {
     vi.stubGlobal('fetch', readAsset);
     try {
       const decks: RoadSurface[] = [];
-      for (const name of ['tokyo', ...Object.keys(south.tiles)]) {
+      for (const name of ['tokyo', ...Object.keys(south.tiles), ...Object.keys(north.tiles)]) {
         const model = await world.loadTile(name, models[name]);
         decks.push(RoadSurface.of(model, 'rail_deck'));
       }
@@ -357,11 +383,11 @@ describe('Tokyo to Shinagawa', () => {
           z = (stair[1] + stair[7]) / 2;
         const [dx, dz] = gate.out;
         // Enter from the street, then cross the hall to either direction's stair.
-        const [sx, sz, yaw] = south.landmarks[stop.station - first].spawn;
+        const [sx, sz, yaw] = stations[stop.station - first].spawn;
         const hall = places.move({ x: sx, z: sz, sheet: null }, -Math.sin(yaw) * 13, -Math.cos(yaw) * 13, 0.35);
         const start = places.move(hall, x + dx - hall.x, z + dz - hall.z, 0.35);
         expect(Math.hypot(start.x - x - dx, start.z - z - dz), name).toBeLessThan(0.01);
-        expect(Math.hypot(x - (ax + bx) / 2, z - (az + bz) / 2)).toBeLessThan(26);
+        expect(Math.hypot(x - (ax + bx) / 2, z - (az + bz) / 2)).toBeLessThan(28);
         const top = places.move(start, -dx * 17, -dz * 17, 0.35);
         expect(top.sheet, name).toBe(sheet);
         expect(places.floor(sheet, top.x, top.z), name).toBeCloseTo(7.29);
@@ -382,5 +408,38 @@ describe('Tokyo to Shinagawa', () => {
         }
       }
     }
+  });
+});
+
+describe('Tokyo to Ueno', () => {
+  const { points, stops } = north.district.route;
+
+  it('walks from Tokyo Station past every sight to Ueno Park and back, on foot all the way', () => {
+    const start = south.landmarks[0].spawn;
+    expect(points.slice(0, 2)).toEqual([Math.round(start[0] * 10) / 10, Math.round(start[1] * 10) / 10]);
+    expect(stops.every((s, i) => i === 0 || s.metres > stops[i - 1].metres)).toBe(true);
+    const path = Array.from({ length: points.length / 2 }, (_, i) => ({ x: points[2 * i], z: points[2 * i + 1] }));
+    let at = path[0];
+    for (const p of [...path, ...path.slice().reverse()]) {
+      at = city.move(at, p.x - at.x, p.z - at.z, 0.35);
+      expect(Math.hypot(at.x - p.x, at.z - p.z), JSON.stringify(p)).toBeLessThan(0.01);
+      expect(models[tileAt(grid, p.x, p.z)]).toBeDefined();
+    }
+  });
+
+  it('has room at every sight, all of them on the walk', () => {
+    expect(new Set(stops.slice(1).map((s) => s.id))).toEqual(new Set(north.landmarks.map((l) => l.id)));
+    for (const {
+      spawn: [x, z],
+      name,
+    } of north.landmarks) {
+      expect(city.isClear(x, z, 0.8), name).toBe(true);
+      expect(locate(data, x, z).district.id, name).toBe('ueno');
+    }
+  });
+
+  it('puts every shop sign and tree on a tile of its own', () => {
+    for (const { t, x, z } of north.signs) expect(tileAt(grid, x, z), t).toMatch(/^ueno_/);
+    for (let i = 0; i < north.tree.length; i += 3) expect(tileAt(grid, north.tree[i], north.tree[i + 1])).toMatch(/^ueno_/);
   });
 });

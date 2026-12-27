@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { district as south } from '../data/shinagawa/south.json';
 import { district as tokyo } from '../data/tokyo/tile.json';
+import { district as ueno } from '../data/ueno/ueno.json';
 import { district as avenue } from '../data/yotsuya/avenue.json';
 import { element } from '../src/dom';
 import { fillLine } from '../src/line';
@@ -14,7 +15,7 @@ const match = (text: string, pattern: RegExp): string[] => pattern.exec(text)?.s
 
 describe('the line on the title sign', () => {
   it('has a stop for each western district followed by the eastern districts', () => {
-    const [order] = match(read('tools/districts/__init__.py'), /^DISTRICTS = \[(.*)\]$/m);
+    const [order] = match(read('tools/districts/__init__.py'), /^DISTRICTS = \{"west": \[(.*?)\]/m);
     const districts = order.split(', ').map((file) => {
       const [code, name, nameJa] = match(read(`tools/districts/${file}.py`), /^ID, CODE, NAME, NAME_JA = ".*", "(.*)", "(.*)", "(.*)"$/m);
       return [code, nameJa, name];
@@ -23,6 +24,7 @@ describe('the line on the title sign', () => {
       [avenue.code, avenue.nameJa, avenue.name],
       [tokyo.code, tokyo.nameJa, tokyo.name],
       [south.code, south.nameJa, south.name],
+      [ueno.code, ueno.nameJa, ueno.name],
     );
     const stops = read('index.html')
       .replaceAll('&amp;', '&')
@@ -34,8 +36,8 @@ describe('the line on the title sign', () => {
     document.body.innerHTML = pageBody();
     const line = element('progress');
     const lit = (): boolean[] => [...line.querySelectorAll('.stop')].map((stop) => stop.classList.contains('on'));
-    expect(lit()).toEqual([true, false, false, false, false, false]);
+    expect(lit()).toEqual([true, false, false, false, false, false, false]);
     fillLine(line, 1);
-    expect(lit()).toEqual([true, true, true, true, true, true]);
+    expect(lit()).toEqual([true, true, true, true, true, true, true]);
   });
 });

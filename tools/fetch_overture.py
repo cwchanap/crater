@@ -1,6 +1,6 @@
-"""Download the OpenStreetMap-derived Overture layers for the play area into data/raw/*.parquet.
+"""Download the OpenStreetMap-derived Overture layers for the play area into its folder for them (area.py).
 
-Overture deletes a release after 60 days, so these files are kept with DVC: clipped to the area and cut down to
+Overture deletes a release after 60 days, so these files are kept, with DVC or in Git: clipped to the area and cut down to
 the columns the pipeline reads. A layer that is already there is skipped; delete its file to fetch it again.
 """
 import os
@@ -13,7 +13,7 @@ import pyarrow.fs as fs
 import pyarrow.parquet as pq
 import shapely
 
-from area import BBOX, OVERTURE_RELEASE, RAW
+from area import BBOX, OVERTURE, OVERTURE_RELEASE
 
 BUCKET = "overturemaps-us-west-2/release"
 # degrees (about 200 m) kept around BBOX when clipping
@@ -95,9 +95,9 @@ def clip(table):
 
 def main():
     store = s3()
-    RAW.mkdir(parents=True, exist_ok=True)
+    OVERTURE.mkdir(parents=True, exist_ok=True)
     for (theme, kind), columns in LAYERS.items():
-        target = RAW / f"{kind}.parquet"
+        target = OVERTURE / f"{kind}.parquet"
         if target.exists():
             continue
         base = f"{BUCKET}/{OVERTURE_RELEASE}/theme={theme}/type={kind}"

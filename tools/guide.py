@@ -83,7 +83,7 @@ def station_landmarks(sheets: list) -> list[dict]:
     return out
 
 
-def view_clearance(marks: list[dict], gate: dict | None, width: float = 4.5):
+def view_clearance(marks: list[dict], gate: dict | None = None, width: float = 4.5):
     """Ground that street furniture leaves empty: behind and ahead of each spawn, and before the gate."""
     keep = [shapely.Point(gate["x"], gate["z"]).buffer(13.0)] if gate else []
     for mark in marks:

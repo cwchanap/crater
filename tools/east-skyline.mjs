@@ -13,8 +13,9 @@ const scene = output.createScene();
 const { tiles } = JSON.parse(await readFile('data/yotsuya/avenue.json', 'utf8'));
 
 const south = JSON.parse(await readFile('data/shinagawa/south.json', 'utf8'));
-for (const name of [...Object.keys(tiles), 'tokyo', ...Object.keys(south.tiles)]) {
-  const folder = name === 'tokyo' ? 'tokyo' : name in south.tiles ? 'shinagawa' : 'yotsuya';
+const ueno = JSON.parse(await readFile('data/ueno/ueno.json', 'utf8'));
+const sections = { yotsuya: Object.keys(tiles), tokyo: ['tokyo'], shinagawa: Object.keys(south.tiles), ueno: Object.keys(ueno.tiles) };
+for (const [folder, name] of Object.entries(sections).flatMap(([folder, names]) => names.map((name) => [folder, name]))) {
   const source = await io.read(`data/${folder}/${name}.glb`);
   await source.transform(dequantize());
   const parts = [];
@@ -37,6 +38,7 @@ for (const name of [...Object.keys(tiles), 'tokyo', ...Object.keys(south.tiles)]
       }
     }
   }
+  if (!parts.length) continue;
   const mesh = source.createMesh().addPrimitive(joinPrimitives(parts));
   scene.addChild(output.createNode('skyline_' + name).setMesh(copyToDocument(output, source, [mesh]).get(mesh)));
 }

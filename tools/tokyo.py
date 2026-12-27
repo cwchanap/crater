@@ -31,9 +31,10 @@ C, S = math.cos(ANGLE), math.sin(ANGLE)
 AXES = np.array([[C, S], [-S, C]])
 BOUNDS = (5520, 470, 6520, 1470)
 WINDOW = sh.box(*BOUNDS)
-# In station axes, along the gap between the Yaesu rail buildings and the blocks east of them.
+# In station axes, along the gap between the Yaesu rail buildings and the blocks east of them. Its north end meets the
+# street as it is mapped beyond this tile (tools/ueno.py).
 SOTOBORI = [
-    (217, -620), (222, -559), (241, -517), (250, -460), (257, -385),
+    (172, -610), (193, -583), (225, -546), (243, -520), (250, -460), (257, -385),
     (240, -208), (225, -140), (187, 45), (157, 225), (91, 600),
 ]
 NAKA = [(-338, -600), (-338, -398), (-346, -300), (-334, 20), (-319, 600)]

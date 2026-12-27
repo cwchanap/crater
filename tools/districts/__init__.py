@@ -1,4 +1,5 @@
-"""The districts of the city, north to south, and what the pipeline reads of all of them: their lists joined.
+"""The districts of the area being built (area.py), north to south, and what the pipeline reads of all of them: their
+lists joined.
 
 What only one place has (Shinjuku's gate, shrine and station) is imported from its own file.
 
@@ -9,9 +10,10 @@ AT_LEAST of check_world.py; and its stop in index.html.
 import importlib
 import importlib.util
 
-from districts import harajuku, shibuya, shinjuku
+from area import NAME
+from districts import harajuku, shibuya, shinjuku, ueno
 
-DISTRICTS = [shinjuku, harajuku, shibuya]
+DISTRICTS = {"west": [shinjuku, harajuku, shibuya], "ueno": [ueno]}[NAME]
 
 
 def _list(name: str) -> list:
