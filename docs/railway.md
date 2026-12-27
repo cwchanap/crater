@@ -165,6 +165,7 @@ Fares are Keikyu's for an IC card: ¥228 to Kamata, ¥327 to the airport, ¥230 
       "train": { "cars": 11, "length": 20, "width": 2.95, "height": 3.62,      // one car, m
                  "floor": 1.13,                                                // over the rails
                  "doors": [z, ...], "doorWidth": 1.3,                          // the same on both sides
+                 "bogie"?: 6,                                                  // m from a car's middle to each bogie, 7 if not given
                  "top"?: 33,                                                   // m/s it runs at, 25 if not given
                  "cab": 8.15,                                                  // a leading car's partition, ahead of its middle
                  "walls": [[x, z, x, z, ...], ...],                            // solid inside; the doorways are left open

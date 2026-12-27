@@ -2,10 +2,12 @@
 Needs no downloads."""
 import json
 import unittest
+from unittest import mock
 
 import numpy as np
 import shapely
 
+import tiling
 from area import AREAS, ROOT
 
 PARTS = ("tokaido", "kamata", "haneda")
@@ -35,6 +37,27 @@ class Seams(unittest.TestCase):
             wanted = shapely.union_all([shapely.box(x0, z, x1, z + area.tile) for z, (x0, x1) in area.rows.items()])
             got = shapely.union_all([shapely.box(*box) for box in record["tiles"].values()])
             self.assertLess(wanted.symmetric_difference(got).area, 1, name)
+
+
+class Strip(unittest.TestCase):
+    """An area that has only some of the tiles of its bounds."""
+
+    def setUp(self):
+        x, z = tiling.BOUNDS[:2]
+        self.rows = {int(z + k * tiling.TILE): (x + (2 - k) * tiling.TILE, x + (3 - k) * tiling.TILE) for k in range(3)}
+        self.built = mock.patch.object(tiling, "BUILT", self.rows)
+        self.built.start()
+        tiling.tiles.cache_clear()
+
+    def tearDown(self):
+        self.built.stop()
+        tiling.tiles.cache_clear()
+
+    def test_cuts_what_reaches_past_its_tiles_without_losing_any_of_it(self):
+        x, z = tiling.BOUNDS[:2]
+        side = 3 * tiling.TILE
+        got = sum(piece.area for _, piece in tiling.cut(shapely.box(x, z, x + side, z + side)))
+        self.assertAlmostEqual(got, 3 * tiling.TILE ** 2, delta=1)
 
 
 class Way(unittest.TestCase):

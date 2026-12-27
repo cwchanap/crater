@@ -27,6 +27,11 @@ LANDMARKS = [
     ("kojiya", "Kojiya Shopping Street", "糀谷商店街", (2690, 15150), (2662, 15060), 9),
 ]
 
+# ---- ground
+
+# What the map calls these is empty lots, which grass has grown over.
+WASTE_GROUND = ("construction", "brownfield")
+
 # ---- shop signs
 
 PLACE_WORDS = "蒲田|京急蒲田|京浜蒲田|大森|大森町|大森東|大森西|平和島|梅屋敷|糀谷|西糀谷|南蒲田|東蒲田|大鳥居|大田区"

@@ -32,7 +32,7 @@ as the western squares. Only the shared portion of two adjacent edges is open to
 parts, with the western city's own modules, run on another area (`tools/mapped.py`):
 `CRATER_AREA` picks it from `AREAS` in `tools/area.py`, and with it the districts (`tools/districts/ueno.py`) and the
 models made by hand (`monuments_ueno.py`, `landmarks_ueno.py`). An area can be a strip: `rows` says which tiles it has.
-None has no signals, traffic, shops to walk into or underground,
+None has signals, traffic, shops to walk into or underground,
 so each is a guide like the other eastern sections (`data/ueno/ueno.json`) and its tiles, of 500 m or 250 m. This is the
 way to add the next mapped part of Tokyo: an area, a district, and what its railway needs of `mapped.Line`.
 
