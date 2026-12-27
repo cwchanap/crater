@@ -90,12 +90,22 @@ export class Homes {
     if (this.isRented(home)) return true;
     if (!this.shop.spend(home.rent)) return false;
     this.rented.add(home.id);
+    this.save();
+    return true;
+  }
+
+  /** Gives an apartment up: it is for rent again, and what it cost is not paid back. */
+  moveOut({ id }: Apartment): void {
+    this.rented.delete(id);
+    this.save();
+  }
+
+  private save(): void {
     try {
       this.storage().setItem(KEY, JSON.stringify([...this.rented]));
     } catch {
-      /* private window or sandbox: it is theirs for as long as the page lasts */
+      /* private window or sandbox: it lasts as long as the page */
     }
-    return true;
   }
 
   enter(home: Apartment): ApartmentRoom {

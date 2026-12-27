@@ -74,7 +74,9 @@ export class Hud {
     const next = time === 'night' ? ['昼', 'Day'] : ['夜', 'Night'];
     element('time-ja').textContent = next[0];
     element('time-en').textContent = next[1];
-    element('btn-time').setAttribute('aria-label', `Switch to ${next[1].toLowerCase()}`);
+    const button = element('btn-time');
+    button.setAttribute('aria-label', `Switch to ${next[1].toLowerCase()}`);
+    button.querySelector('use')!.setAttribute('href', time === 'night' ? '#i-sun' : '#i-moon');
   }
 
   dismissHint(): void {

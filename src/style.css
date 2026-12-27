@@ -75,7 +75,7 @@ button {
 /* station name board */
 #plate {
   /* the widest it may be, and what the badge and the paddings take of that */
-  --width: min(330px, 100vw - 280px);
+  --width: min(330px, 100vw - 330px);
   --beside: 80px;
   position: absolute;
   top: max(12px, env(safe-area-inset-top));
@@ -239,6 +239,15 @@ button {
   gap: 6px;
 }
 
+/* a picture for what a button does, in the colour of its text */
+.pictogram {
+  display: block;
+  flex: none;
+  width: 28px;
+  height: 28px;
+  fill: currentcolor;
+}
+
 #tools button,
 #pad button,
 #start {
@@ -258,9 +267,53 @@ button {
   line-height: 1.15;
 }
 
-#tools button:first-child,
+#tools button {
+  position: relative;
+  min-width: 0;
+  width: 52px;
+  height: 52px;
+  padding: 0;
+}
+
 #tools button[aria-pressed='true']:enabled {
   background: var(--exit);
+}
+
+/* the key for it, on a tab at the corner */
+#tools kbd {
+  position: absolute;
+  z-index: 1;
+  right: -4px;
+  bottom: -10px;
+  margin: 0;
+  min-width: 19px;
+  padding: 0 3px;
+  border: 2px solid var(--paper);
+  background: var(--ink);
+  color: var(--paper);
+}
+
+/* its name, for a mouse or the keyboard's focus on it */
+#tools .tip {
+  position: absolute;
+  z-index: 2;
+  top: calc(100% + 14px);
+  right: 0;
+  padding: 6px 10px;
+  background: var(--ink);
+  color: var(--paper);
+  font-size: 13px;
+  white-space: nowrap;
+  opacity: 0;
+  pointer-events: none;
+}
+
+#tools button:is(:hover, :focus-visible) .tip {
+  opacity: 1;
+}
+
+body.touch :is(#tools kbd, #tools .tip) {
+  display: none;
 }
 
 #tools button:disabled {
@@ -285,7 +338,6 @@ small {
   background: rgb(11 14 26 / 0.82);
   border-top: 3px solid var(--exit);
   padding: 8px 14px;
-  font-size: 13px;
   transition: opacity 1.2s ease;
 }
 
@@ -298,11 +350,45 @@ small {
   visibility: hidden;
 }
 
-#hint .keys {
+#hint .keys,
+body.touch #hint .fingers {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   justify-content: center;
-  gap: 6px 14px;
+  gap: 6px 22px;
+}
+
+#hint p > span {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+#hint kbd {
+  min-width: 24px;
+  margin: 0;
+  padding: 4px 7px;
+  font-size: 12px;
+}
+
+/* W over A, S and D, as on the keyboard */
+#hint .cross {
+  display: grid;
+  grid-template-columns: repeat(3, 24px);
+  gap: 2px;
+}
+
+#hint .cross kbd {
+  padding: 2px 0;
+}
+
+#hint .cross kbd:first-child {
+  grid-column: 2;
+}
+
+#hint .cross kbd:nth-child(2) {
+  grid-column: 1;
 }
 
 #hint .fingers {
@@ -345,6 +431,11 @@ kbd {
   border-radius: 50%;
   border-bottom: 0;
   opacity: 0.88;
+}
+
+#pad .pictogram {
+  width: 40px;
+  height: 40px;
 }
 
 #pad button[aria-pressed='true'] {
@@ -405,15 +496,10 @@ body.touch #hint {
   bottom: 120px;
   max-width: calc(100vw - 32px);
   width: max-content;
-  text-align: center;
 }
 
 body.touch #hint .keys {
   display: none;
-}
-
-body.touch #hint .fingers {
-  display: block;
 }
 
 /* narrow screens: the tools drop to a column under the minimap */
@@ -455,11 +541,17 @@ body.touch #hint .fingers {
   }
 }
 
-/* short upright phones: two by two, clear of the hint and the buttons at the bottom */
-@media (max-width: 560px) and (max-height: 620px) {
+/* short upright phones: three by two, clear of the hint, the notices and the buttons at the bottom */
+@media (max-width: 560px) and (max-height: 720px) {
   body.touch #tools {
     display: grid;
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: repeat(3, 1fr);
+  }
+
+  body.touch #tools button {
+    width: 44px;
+    height: 44px;
+    min-height: 0;
   }
 }
 
@@ -500,8 +592,8 @@ body.touch #plate:has(#ride:not([hidden])) ~ #purse {
   }
 }
 
-/* short upright phones have their tools two by two, which reach further out */
-@media (max-width: 560px) and (max-height: 620px) and (orientation: portrait) {
+/* short upright phones have their tools three by two, which reach further out */
+@media (max-width: 560px) and (max-height: 720px) and (orientation: portrait) {
   body.touch #plate:has(#ride:not([hidden])) {
     --width: calc(100vw - 172px);
   }
@@ -538,6 +630,14 @@ body.touch #plate:has(#ride:not([hidden])) ~ #purse {
 
   #next small {
     font-size: 9px;
+  }
+}
+
+/* those wide enough for the tools in full */
+@media (max-height: 520px) and (min-width: 561px) and (orientation: landscape) {
+  body.touch #plate,
+  body.touch #plate:has(#ride:not([hidden])) {
+    --width: min(330px, 100vw - 320px);
   }
 }
 

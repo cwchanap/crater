@@ -109,9 +109,12 @@ afterEach(() => {
 
 describe('the display', () => {
   it('offers the other time of day', () => {
+    const picture = () => element('btn-time').querySelector('use')!.getAttribute('href');
     hud.setTime('night');
+    expect(picture()).toBe('#i-sun');
     expect([text('time-ja'), text('time-en'), element('btn-time').getAttribute('aria-label')]).toEqual(['昼', 'Day', 'Switch to day']);
     hud.setTime('day');
+    expect(picture()).toBe('#i-moon');
     expect([text('time-ja'), text('time-en'), element('btn-time').getAttribute('aria-label')]).toEqual(['夜', 'Night', 'Switch to night']);
   });
 

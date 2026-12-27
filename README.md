@@ -71,7 +71,8 @@ Why the world is not in R2, and when it would have to move there, is in [docs/de
 | Day / night         | N                                    | Day / Night                    |
 | Places (fast travel)| M, Esc to close                      | Places, or tap the minimap     |
 | Shop (in a store)   | E at a shelf, till or ATM            | Tap the prompt                 |
-| Bag                 | B, or click the purse                | Tap the purse (in a store)     |
+| Phone               | P, Esc to put it away                | Phone                          |
+| Bag                 | B, or click the purse                | Phone, or tap the purse        |
 | Apartment           | E at its street door, front door or bed | Tap the prompt              |
 | Rental bike         | E at a station; W, Shift, S; A D steer | Tap the prompt; the left stick |
 | Yamanote Line       | Walk in and out by the doors; E at a seat | Tap the prompt at a seat    |
@@ -178,8 +179,8 @@ stop.
 
 - `src/` the game, one module per concern. `main.ts` wires them together.
 - `docs/` how the parts fit: `design.md`, the station (`station.md`), the walk-in convenience stores
-  (`stores.md`), the rental bikes (`bikes.md`), the Yamanote Line (`railway.md`) and the apartments to rent
-  (`apartments.md`).
+  (`stores.md`), the rental bikes (`bikes.md`), the Yamanote Line (`railway.md`), the apartments to rent
+  (`apartments.md`) and the player's phone (`phone.md`).
 - `tools/` the data and Blender pipeline.
 - `test/` unit tests.
 - `e2e/` end-to-end tests and the generated world they fall back on.

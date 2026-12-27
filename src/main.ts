@@ -1,21 +1,24 @@
 import { ACESFilmicToneMapping, Color, Group, PCFShadowMap, Scene, Vector3, WebGLRenderer } from 'three';
 import type { Apartment } from './apartments';
+import { BagApp } from './bagApp';
 import { Bikes } from './bikes';
 import { createWordAtlas } from './boards';
 import { CameraRig, type Surroundings } from './camera';
 import { CarCamera } from './carCamera';
-import { CollisionWorld } from './collision';
+import { CollisionWorld, type Point } from './collision';
 import { Crowd } from './crowd';
 import { element } from './dom';
 import { Entrances } from './entrances';
 import { doorstep, Homes } from './homes';
+import { HomesApp } from './homesApp';
 import { Hud, type Pose } from './hud';
 import { Input, onPress, type Action } from './input';
 import { DAYLIT, Interior, LAMPLIT } from './interior';
 import { LeasePanel } from './leasePanel';
 import { fillLine } from './line';
 import { angleDelta, forwardFromYaw } from './math';
-import { Notices } from './notices';
+import { Notices, type Words } from './notices';
+import { Phone, type PhoneApp } from './phone';
 import { Places, type Ground } from './places';
 import { Player, PLAYER_RADIUS, SHOP_LIGHT } from './player';
 import { Post } from './post';
@@ -44,7 +47,7 @@ import { HEADWAY } from './timetable';
 import { arrivalPitch, FastTravel, travelBoard, type Trip } from './travel';
 import { Underground } from './underground';
 import { Vehicles } from './vehicles';
-import { districtAt } from './wayfinding';
+import { districtAt, locate } from './wayfinding';
 import { loadWorld, type BikeStation, type Landmark, type Sign, type WorldData } from './world';
 
 declare global {
@@ -438,9 +441,44 @@ async function boot(): Promise<CraterDebug> {
       canvas.focus({ preventScroll: true });
     },
   };
-  const panel = new ShopPanel(shop, notices, { ...takeOver, sound: (cue) => sound.play(cue, cue === 'pay' ? 0.22 : 0.42) });
+  const whereabouts = ({ x, z }: Point): Words => {
+    const { area, district } = locate(data, x, z);
+    const { nameJa, name } = area ?? district;
+    return [nameJa, name];
+  };
+  const homesApp = new HomesApp(homes, shop, {
+    player: () => player.position,
+    whereabouts: (home) => whereabouts(home)[1],
+    visit,
+    movedOut: (home) => {
+      // nobody stays in a room that is not theirs any more
+      if (!homes.room || homes.at !== home) return;
+      handset.close();
+      goDown(home, true);
+    },
+  });
+  const bagApp = new BagApp(shop);
+  const mapApp: PhoneApp = {
+    names: ['地図', 'Map'],
+    icon: 'pin',
+    colour: '#c2442b',
+    open: () => {
+      handset.close();
+      hud.togglePlaces(pose());
+    },
+  };
+  const handset = new Phone([homesApp, bagApp, mapApp], bagApp, shop, {
+    ...takeOver,
+    time: () => sky.time,
+    place: () => whereabouts(player.position),
+  });
+  const panel = new ShopPanel(shop, notices, {
+    ...takeOver,
+    bag: () => onAction('bag'),
+    sound: (cue) => sound.play(cue, cue === 'pay' ? 0.22 : 0.42),
+  });
   const lease = new LeasePanel(homes, shop, { ...takeOver, paid: () => sound.play('stamp'), enter: goUp });
-  const dialogOpen = (): boolean => hud.placesOpen || panel.open || lease.open;
+  const dialogOpen = (): boolean => hud.placesOpen || panel.open || lease.open || handset.isOpen;
   /** Does what is on offer at an apartment. False if nothing is. */
   const useHome = (): boolean => {
     const { at, offer } = homes;
@@ -489,7 +527,8 @@ async function boot(): Promise<CraterDebug> {
       else if (!useHome()) useBike();
       return;
     }
-    if (action === 'bag') return panel.bag();
+    if (action === 'bag') return handset.takeOut('bag');
+    if (action === 'phone') return handset.takeOut();
     if (action === 'lock' && rig.firstPerson) return;
     sound.click();
     if (action === 'view') {
@@ -523,6 +562,7 @@ async function boot(): Promise<CraterDebug> {
   });
   element('btn-places').addEventListener('click', () => onAction('map'));
   element('minimap-button').addEventListener('click', () => onAction('map'));
+  element('btn-phone').addEventListener('click', () => onAction('phone'));
   element('btn-time').addEventListener('click', () => onAction('time'));
   element('btn-view').addEventListener('click', () => onAction('view'));
   // the dialog hands focus back to the button that opened it, where Space would open it again
@@ -530,6 +570,10 @@ async function boot(): Promise<CraterDebug> {
   // Includes the district tabs and the landmark buttons rebuilt on each tab change.
   element('places').addEventListener('click', (e) => {
     if (e.target instanceof Element && e.target.closest('button:enabled:not(#sound)')) sound.click();
+  });
+  // a button that puts the phone away has been heard as it did
+  element('phone').addEventListener('click', (e) => {
+    if (handset.isOpen && e.target instanceof Element && e.target.closest('button:enabled')) sound.click();
   });
   onPress(element('btn-jump'), () => {
     sound.click();
@@ -611,7 +655,7 @@ async function boot(): Promise<CraterDebug> {
     if (!trip.active) {
       panel.update(stores.inside, stores.spot, rental.offer?.act === 'rent' || homes.offer === 'see');
       const elsewhere = railway.prompt ?? homes.prompt(sky.time === 'night') ?? rental.prompt;
-      notices.offer(panel.open || lease.open ? null : (panel.prompt ?? elsewhere));
+      notices.offer(panel.open || lease.open || handset.isOpen ? null : (panel.prompt ?? elsewhere));
     }
     sky.update(dt, player.position.x, player.position.z);
     props.update(player.position.x, player.position.z);

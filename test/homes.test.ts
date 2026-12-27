@@ -70,6 +70,15 @@ describe('renting', () => {
     expect(APARTMENTS.filter((home) => later.isRented(home))).toEqual([cheap]);
   });
 
+  it('ends with moving out, which pays nothing back and is remembered too', () => {
+    shop.withdraw(300_000);
+    homes.rent(cheap);
+    const { purse } = shop;
+    homes.moveOut(cheap);
+    expect([homes.isRented(cheap), shop.purse]).toEqual([false, purse]);
+    expect(new Homes(APARTMENTS, shop, storage).isRented(cheap)).toBe(false);
+  });
+
   it('starts afresh from what is not a list of apartments, and does without storage', () => {
     for (const junk of ['{', '{"a":1}', 'null', '["nowhere"]']) {
       kept.set('crater.homes', junk);

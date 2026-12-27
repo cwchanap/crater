@@ -16,3 +16,7 @@ export function make<K extends keyof HTMLElementTagNameMap>(
   node.append(...children);
   return node;
 }
+
+/** One of the page's pictograms (the symbols at the top of index.html), in the colour of the text round it. */
+export const pictogram = (name: string): string =>
+  `<svg class="pictogram" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-${name}"></use></svg>`;

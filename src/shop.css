@@ -61,24 +61,16 @@
   font-variant-numeric: tabular-nums;
 }
 
-#purse span {
-  font-family: var(--ja);
-  font-size: 13px;
-  line-height: 1.15;
-  text-align: left;
-}
-
 #purse #purse-basket:not([hidden]) {
   display: flex;
   align-items: center;
   gap: 8px;
-  font: inherit;
   color: var(--exit);
 }
 
-#purse small {
-  display: block;
-  opacity: 0.75;
+#purse .pictogram {
+  width: 26px;
+  height: 26px;
 }
 
 #purse b {
