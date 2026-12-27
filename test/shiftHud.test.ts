@@ -70,4 +70,19 @@ describe('the marks', () => {
     expect(high).toBeGreaterThanOrEqual(20);
     expect(low).toBeLessThan(75);
   });
+
+  it('make way for the bar of the shift, and for one another', () => {
+    const at = (node: Element, x: number, y: number, width: number, height: number) => {
+      node.getBoundingClientRect = () => new DOMRect(x, y, width, height);
+    };
+    show(mark(-1, 0, 5), mark(-2, 0, 5), mark(1, 0, 5));
+    at(element('shift'), 10, 120, 200, 40);
+    const [first, second, third] = marks();
+    at(first, 20, 110, 150, 40);
+    at(second, 40, 110, 110, 40);
+    at(third, 300, 110, 110, 40);
+    show(mark(-1, 0, 5), mark(-2, 0, 5), mark(1, 0, 5));
+    // under the bar, which ends at 160, then under the first, and the last where it was
+    expect(marks().map(({ style }) => style.getPropertyValue('--down'))).toEqual(['60.0px', '110.0px', '0.0px']);
+  });
 });

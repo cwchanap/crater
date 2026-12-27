@@ -55,17 +55,18 @@
   position: absolute;
   left: clamp(100px, var(--x), 100% - var(--right, 100px));
   top: max(126px, var(--y));
+  max-width: 154px;
   padding: 6px 11px;
-  transform: translate(-50%, calc(-100% - 9px));
+  transform: translate(-50%, calc(-100% - 9px + var(--down)));
   background: var(--exit);
   color: var(--ink);
   box-shadow: 0 3px 12px rgb(0 0 0 / 0.35);
   text-align: center;
-  white-space: nowrap;
 }
 
 #marks span {
   display: block;
+  white-space: nowrap;
   font: 700 14px/1.15 var(--ja);
 }
 
@@ -73,6 +74,8 @@
   display: block;
   font-size: 10px;
   font-weight: 700;
+  line-height: 1.2;
+  text-wrap: balance;
 }
 
 #marks p::after {
@@ -195,13 +198,13 @@
   color: #b3301a;
 }
 
+/* of one height and in one row, whatever is on it: the drawer under it is not to move while someone counts */
 #job .tray {
   display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
+  gap: 5px;
   align-items: center;
   width: calc(100% - 28px);
-  min-height: 74px;
+  height: 74px;
   margin: 0 14px;
   padding: 10px 12px;
   background: #2d4f8f;
@@ -302,8 +305,29 @@
   background: radial-gradient(circle at 50% 60%, #3a3e48 0 4px, #c9ced4 4.5px);
 }
 
-#job .tray :is(.coin, .bill) {
-  zoom: 0.8;
+#job .tray .coin {
+  zoom: 0.74;
+}
+
+#job .tray .bill {
+  zoom: 0.55;
+  font-size: 21px;
+}
+
+#job .pile {
+  position: relative;
+}
+
+/* how many there are */
+#job .pile b {
+  position: absolute;
+  right: -4px;
+  bottom: -5px;
+  padding: 1px 3px;
+  border-radius: 7px;
+  background: #11162a;
+  font-size: 10px;
+  line-height: 1.1;
 }
 
 #job .hours {
@@ -406,17 +430,13 @@
     width: 60px;
   }
 
-  /* clear of the map, or of the tools under it */
+  /* clear of the map */
   #marks {
-    --right: 200px;
+    --right: 214px;
   }
 }
 
 @media (max-width: 640px) {
-  #marks {
-    --right: 160px;
-  }
-
   #job .say::before {
     display: none;
   }
@@ -440,7 +460,9 @@
   }
 
   #job .tray {
-    min-height: 56px;
+    height: 56px;
+    gap: 3px;
+    padding-inline: 8px;
   }
 }
 
@@ -467,12 +489,14 @@
   }
 }
 
-/* a phone held sideways: all of the till has to fit without scrolling */
 @media (max-height: 520px) {
   #job {
     width: min(400px, calc(100vw - 16px));
   }
+}
 
+/* a phone held sideways, or a small one: all of the till has to fit without scrolling */
+@media (max-height: 520px), (max-width: 640px) and (max-height: 700px) {
   #job header h2 {
     flex-direction: row;
     gap: 8px;
@@ -571,7 +595,7 @@
   }
 
   #job .tray {
-    min-height: 42px;
+    height: 46px;
     padding: 4px 8px;
   }
 
