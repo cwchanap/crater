@@ -46,8 +46,9 @@
   background: var(--exit);
 }
 
-/* the wages count now, not the purse */
-#shift:not([hidden]) ~ #purse {
+/* the wages count now, not the purse, and which shops are near can wait */
+#shift:not([hidden]) ~ #purse,
+body:has(#shift:not([hidden])) #map-key {
   display: none;
 }
 
