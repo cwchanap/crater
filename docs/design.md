@@ -307,7 +307,8 @@ between two places), `notices` (the prompt and what has just happened), `dom`, `
 (with `storeRooms`), `shop` (with `goods`) and `shopPanel` (with `packs`), for the bikes `bikes`, `rental` and `ride`,
 for the Yamanote Line `railway` and what it uses (see docs/railway.md), and for the apartments `apartments` (the list and
 the layouts), `homes`, `apartmentRoom`, `interior` (with `furniture`), `entrances` and `leasePanel` (with `floorPlan`).
-`dialog` is what the dialogs of stores and apartments share.
+`dialog` is what the dialogs of stores, apartments and the phone share. The phone is `phone`, with an app in each of
+`homesApp` and `bagApp` (see docs/phone.md).
 
 - Third-person by default, first-person toggle. The camera starts locked behind the player: looking around turns them,
   and the keys to the sides and back make them sidestep and walk backwards, as in first person. Unlocked (L), it circles

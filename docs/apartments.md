@@ -26,7 +26,7 @@ The buildings are the map's own. Their names, and that anything in them is to le
 - **Money never blocks.** The cash machines in the stores hand out ¥50,000 and ¥300,000 too.
 - **The bed changes the time of day**, night to morning and day to night.
 - The [sound pack](sound.md) covers the lease, lift, door, sleep and the room by day and night.
-- Moving out, buying furniture and balconies remain outside this release.
+- Buying furniture and balconies remain outside this release.
 
 ## Contract
 
@@ -52,6 +52,8 @@ ceiling, open ground before it and 60 m of view. `test/apartments.world.test.ts`
   does not know them, so below 2.6 m nothing stands out more than 0.12 m.
 - `homes.ts` which are rented, which one the player is at or in, and what E does there. No drawing.
 - `leasePanel.ts` the agent's sheet, with a plan that `floorPlan.ts` draws from the same layout as the room.
+- `homesApp.ts` the phone's list of them (docs/phone.md), from where one goes in, goes to the door, or moves out. Each has
+  its photo in `src/photos/<id>.jpg`: a new apartment needs one, which `test/phone.test.ts` checks.
 - `hud.ts` and `placesPanel.ts` have a house for each: red for rent, green for the player's own.
 
 A bike waits in the street when its rider goes home by Places. Parked before the door, it comes first for E while it is the

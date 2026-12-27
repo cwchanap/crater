@@ -37,12 +37,13 @@ let on: {
   sound: ReturnType<typeof vi.fn<(cue: 'basket' | 'pay') => void>>;
   opening: ReturnType<typeof vi.fn<() => void>>;
   closed: ReturnType<typeof vi.fn<() => void>>;
+  bag: ReturnType<typeof vi.fn<() => void>>;
 };
 
 beforeEach(() => {
   document.body.innerHTML = BODY;
   shop = new Shop(() => ({ getItem: () => null, setItem: () => {} }));
-  on = { sound: vi.fn(), opening: vi.fn<() => void>(), closed: vi.fn<() => void>() };
+  on = { sound: vi.fn(), opening: vi.fn<() => void>(), closed: vi.fn<() => void>(), bag: vi.fn<() => void>() };
   tell = vi.fn<Notices['tell']>();
   panel = new ShopPanel(shop, { tell }, on);
 });
@@ -97,7 +98,7 @@ describe('the prompt and the purse', () => {
     expect(text('shop-title')).toContain('Drinks');
     dialog().close();
     element('purse').dispatchEvent(new PointerEvent('pointerdown', { button: 0 }));
-    expect(text('shop-title')).toContain('Your bag');
+    expect([on.bag.mock.calls.length, panel.open]).toEqual([1, false]);
   });
 });
 
@@ -110,16 +111,12 @@ describe('leaving a store', () => {
     expect(tell.mock.lastCall?.[0][1]).toBe('Your basket went back on the shelves.');
   });
 
-  it('closes the shelf or the till that is still open, but not the bag', () => {
+  it('closes the shelf or the till that is still open', () => {
     panel.update(0, DRINKS);
     panel.use();
     tap(takes()[0]!);
     panel.update(null, null);
     expect([panel.open, shop.basket.size, shown('purse'), panel.prompt]).toEqual([false, 0, false, null]);
-    panel.update(0, null);
-    panel.bag();
-    panel.update(null, null);
-    expect(panel.open).toBe(true);
   });
 
   it('says nothing about an empty basket', () => {
@@ -160,13 +157,11 @@ describe('the dialog', () => {
     expect(panel.open).toBe(false);
   });
 
-  it('turns to the bag on B, and closes on the next', () => {
+  it('gives way to the bag on B', () => {
     panel.update(0, DRINKS);
     panel.use();
     press('KeyB');
-    expect([panel.open, text('shop-title')]).toEqual([true, 'レジ袋Your bag']);
-    press('KeyB');
-    expect(panel.open).toBe(false);
+    expect([panel.open, on.bag.mock.calls.length]).toEqual([false, 1]);
   });
 
   it('is not chosen from by the tap that opened it', () => {
@@ -271,24 +266,5 @@ describe('the cash machine', () => {
     for (const button of larger) button.click();
     expect(shop.purse).toBe(355_000);
     expect(text('shop-note')).toBe('お財布 Purse¥355,000');
-  });
-});
-
-describe('the bag', () => {
-  it('opens from anywhere, and says when it is empty', () => {
-    panel.update(null, null);
-    panel.bag();
-    expect(text('shop-body')).toContain('Nothing in it yet.');
-    element('shop-go').click();
-    expect(panel.open).toBe(false);
-  });
-
-  it('shows what was bought, without prices', () => {
-    shop.take('cola');
-    shop.pay();
-    panel.bag();
-    expect(text('shop-body')).toContain('Cola');
-    expect(text('shop-body')).not.toContain('¥');
-    expect(text('shop-note')).toContain('¥4,816');
   });
 });

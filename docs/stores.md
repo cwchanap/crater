@@ -62,4 +62,4 @@ The layout (room, door, fittings, spots) is in `tools/stores.py`, read by the pi
 `stores.ts` draws the shops of the tiles that are loaded, in full near the camera, slides the doors and says which spot
 the player is at. `shop.ts` is the shopping itself: purse, basket and bag, as plain data kept in localStorage where that
 is allowed. `goods.ts` is the range. `shopPanel.ts` has the screens. E (or the button that shows) uses what is in front
-of you; B opens the bag.
+of you; B opens the bag, an app of the phone (docs/phone.md).

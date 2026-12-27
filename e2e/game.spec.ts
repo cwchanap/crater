@@ -597,7 +597,7 @@ test('walks into a store from the street, shops at a shelf, pays at the till and
   };
   await page.keyboard.press('KeyE');
   await back();
-  await expect(page.locator('#purse-basket')).toHaveText('かごBasket2');
+  await expect(page.locator('#purse-basket')).toHaveText('2');
 
   await walk('KeyD', (at) => at.x > -6.4);
   expect(await walk('KeyS', (at) => at.z > -15.4)).toMatchObject({ spot: 'till' });
@@ -614,10 +614,12 @@ test('walks into a store from the street, shops at a shelf, pays at the till and
   await page.keyboard.press('Escape');
   await back();
   await expect(page.locator('#purse-basket')).toBeHidden();
+  const phone = page.locator('#phone');
   await page.keyboard.press('KeyB');
-  await expect(dialog).toContainText('Green tea');
-  await expect(dialog).toContainText('Cola');
+  await expect(phone).toContainText('Green tea');
+  await expect(phone).toContainText('Cola');
   await page.keyboard.press('KeyB');
+  await expect(phone).toBeHidden();
   await back();
 
   // something taken and not paid for stays behind
@@ -801,6 +803,30 @@ test('rents an apartment at its door, sleeps up there, comes down again, and fin
   const down = await stats(page);
   expect(down).toMatchObject({ apartment: null, entrance: home.id, homeOffer: 'enter', player: { y: 0 } });
   await expect(use).toContainText('Go up to your apartment');
+
+  // the phone leads in from the street too, and out for good
+  const phone = page.locator('#phone');
+  await page.locator('#btn-phone').click();
+  await phone.getByRole('button', { name: 'Homes' }).click();
+  await phone.locator('.mine button').click();
+  await phone.getByRole('button', { name: 'Go in' }).click();
+  await expect(phone).toBeHidden();
+  await settled(page);
+  expect(await stats(page)).toMatchObject({ apartment: home.id });
+  await page.keyboard.press('KeyP');
+  await phone.getByRole('button', { name: 'Homes' }).click();
+  await expect(phone.locator('.mine')).toContainText('You are here');
+  await phone.locator('.mine button').click();
+  await phone.getByRole('button', { name: 'Move out' }).click();
+  await phone.getByRole('alertdialog').getByRole('button', { name: 'Move out' }).click();
+  await expect(phone).toBeHidden();
+  await settled(page);
+  await step(page, 0.1);
+  expect(await stats(page)).toMatchObject({ apartment: null, entrance: home.id, homeOffer: 'see', purse: 700_000 - home.rent });
+  await page.keyboard.press('KeyP');
+  await phone.getByRole('button', { name: 'Map' }).click();
+  await expect(phone).toBeHidden();
+  await expect(page.locator('#places')).toBeVisible();
 });
 
 test('draws the scene and its traffic', async ({ page }) => {
