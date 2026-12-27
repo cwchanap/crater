@@ -12,6 +12,7 @@ import railway_sheets
 import railway_signs
 import railway_track as rt
 import train_spec as train
+from districts.shinjuku import JR_BOARDS
 from railway_flights import PLATFORM, RUN, Flight
 
 # going south (z grows), so its left is east; and a curve of the sharpness of the line's sharpest
@@ -179,10 +180,19 @@ class Signs(unittest.TestCase):
     def test_a_name_board_has_the_next_stations_on_the_side_they_are(self):
         board = {"code": "JC05", "color": "#f15a22", "north": "Nakano", "south": "Yotsuya"}
         entry = {"nameJa": "新宿", "name": "Shinjuku"}
-        east, west = railway_signs.names(0, entry, (0.0, 0.0), (1.0, 0.0), board)
+        east, west = railway_signs.names(0, entry, (0.0, 0.0), (1.0, 0.0), (board, board))
         self.assertEqual((east["nx"], east["left"], east["right"]), (1.0, "Yotsuya", "Nakano"))
         self.assertEqual((west["nx"], west["left"], west["right"]), (-1.0, "Nakano", "Yotsuya"))
-        self.assertNotIn("code", railway_signs.names(0, entry, (0.0, 0.0), (1.0, 0.0), {})[0])
+
+    def test_a_name_board_on_a_shared_island_is_of_the_line_it_faces(self):
+        entry = {"nameJa": "新宿", "name": "Shinjuku"}
+        saikyo, shonan = JR_BOARDS[1], JR_BOARDS[2]
+        east, west = railway_signs.names(0, entry, (0.0, 0.0), (1.0, 0.0), (saikyo, shonan))
+        self.assertEqual((east["nx"], east["code"], east["color"]), (1.0, "JA11", saikyo["color"]))
+        self.assertEqual((west["nx"], west["code"], west["color"]), (-1.0, "JS20", shonan["color"]))
+        ours, sobu = railway_signs.names(0, entry, (0.0, 0.0), (1.0, 0.0), (None, JR_BOARDS[13]))
+        self.assertNotIn("code", ours)
+        self.assertEqual((sobu["code"], sobu["left"]), ("JB10", "大久保 Ōkubo"))
 
     def test_an_island_shows_both_its_sides_beside_each_other(self):
         served = [self.face("2", ("for Shibuya", "渋谷方面")), self.face("1", ("for Shinjuku", "新宿方面"))]
@@ -197,7 +207,7 @@ class Signs(unittest.TestCase):
 
     def test_exit_faces_away_from_the_departures_without_blocking_them(self):
         for count in (1, 2):
-            boards = railway_signs.departures(3, [("1", ("for Tokyo", "東京方面"))] * count, self.flight)
+            boards = railway_signs.departures(3, [self.face("1", ("for Tokyo", "東京方面"))] * count, self.flight)
             exit_sign = railway_signs.way_out(3, self.flight, count)
             for board in boards:
                 self.assertGreater(exit_sign["z"], board["z"])

@@ -29,11 +29,12 @@ def gate(station: int, ja: str, en: str, row: tuple) -> list[dict]:
                   ja=ja, en=en) for k in (1, -1)]
 
 
-def names(station: int, entry: dict, at, across, board: dict) -> list[dict]:
-    """A name board standing along the platform, readable from both sides; `across` it, towards a track. `board`: what it
-    says on another line's platform, "code", "color" and the next stations to the "north" and "south"."""
+def names(station: int, entry: dict, at, across, boards: tuple) -> list[dict]:
+    """A name board standing along the platform, readable from both sides; `across` it, towards a track. `boards`: what
+    it says towards that track and towards the one behind, None of ours, of another line its "code", "color" and next
+    stations to the "north" and "south"."""
     out = []
-    for k in (1, -1):
+    for k, board in zip((1, -1), boards):
         normal = np.asarray(across) * k
         said = {}
         if board:

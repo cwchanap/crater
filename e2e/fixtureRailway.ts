@@ -246,7 +246,16 @@ export const railway: RailwayData = {
     },
   ],
   others: [
-    { station: 1, platform: '5', sheet: 1, name: 'for the Sea', nameJa: '別線 海方面', points: track(OTHER, SOUTH - HALF, SOUTH + HALF) },
+    {
+      station: 1,
+      platform: '5',
+      sheet: 1,
+      name: 'for the Sea',
+      nameJa: '別線 海方面',
+      code: 'JC05',
+      color: '#a82030',
+      points: track(OTHER, SOUTH - HALF, SOUTH + HALF),
+    },
   ],
   sheets: PLATFORMS.map(sheet),
   walks: PLATFORMS.map((p, i) => ({

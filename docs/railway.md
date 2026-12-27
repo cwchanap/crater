@@ -128,7 +128,9 @@ The timetable, route display and neighbouring station signs follow each track's 
                                "s": m,                                         // along the track, where the train's middle stops
                                "doors": -1|1 }] }],                            // the side that opens: -1 left, 1 right
       "others": [{ "station": index, "platform": "7", "sheet": index,           // a side of a platform without trains
-                   "name": "for Tokyo", "nameJa", "points": [x, z, ...] }],    // its track, as far as the platform reaches
+                   "name": "for Tokyo", "nameJa",
+                   "code": "JC05", "color": "#rrggbb",                         // the station's number on its line
+                   "points": [x, z, ...] }],                                   // its track, as far as the platform reaches
       "sheets": [ ... ], "walks": [ ... ],                                      // as in station.json; "sheet" counts within this file
       "feet": [[x, z, ...], ...],                                              // where a flight takes the street's place
       "gates": [{ "station": index, "ja", "en", "line": [x, z, x, z], "out": [nx, nz],
@@ -146,12 +148,12 @@ above the street: the game may not take these sheets for underground ones.
 
 The signs are lettered by the game. `name`: the station, along a platform; `platform`: its number (`ja` and `en` begin
 with it); `departures`: over the head of a flight, lettered by the game from its timetable; `way`: out (`出口`) or up to a
-platform, one for each side of an island, as with `departures`; `gate`: the name on the board over an entrance's gates. A
-sign read from both sides is listed twice; a `way` is read only from the side it faces. At the platform where a track ends
-the game letters `降車専用`, arrivals only, in place of where its trains go. JR's gates in Shinjuku have boards of their own
-in the city and so no `gate` sign. On another line's platform a sign has that line's `color`, a `name` also the station's
-`code` there and the next stations to the `left` and `right`, and over the head of a flight a `platform` sign hangs where ours
-has `departures`.
+platform, one for each side of an island, as with `departures`; `gate`: the name on the board over an entrance's gates.
+A sign read from both sides is listed twice; a `way` is read only from the side it faces. At the platform where a track
+ends the game letters `降車専用`, arrivals only, in place of where its trains go. JR's gates in Shinjuku have boards of
+their own in the city and so no `gate` sign. A sign of another line has that line's `color`, a `name` also the station's
+`code` there and the next stations to the `left` and `right`: on an island that two lines share, each side is of the
+line it faces. And over the head of a flight a `platform` sign hangs where ours has `departures`.
 
 Platforms, stairs, gates and roofs are part of the tiles. What hangs over a way is also in the `boards` of `world.json`,
 and so is the end of the rail deck over each flight: the camera ducks under them, and `railway.json` does not repeat them.
