@@ -1,6 +1,6 @@
 # The Yamanote Line
 
-A train one can really ride, between Shinjuku, Yoyogi, Harajuku and Shibuya, both ways. The player walks up the stairs of
+A train one can really ride, on two sections, Shinjuku–Shibuya and Tokyo–Shinagawa, both ways. The player walks up the stairs of
 a station, waits, walks into the car, stands, walks about or sits while the live city goes by, and pays the real fare at
 the gate on the way out. The railway is a module of its own in the pipeline (`tools/railway.py` and the
 `railway_*.py` beside it) and in the game (`src/railway.ts` and what it uses): another line later is more data.
@@ -38,7 +38,9 @@ the gate on the way out. The railway is a module of its own in the pipeline (`to
 
 ## Data
 
-Both tracks and all platforms are OpenStreetMap's (`segment` and `infrastructure` of `data/raw`).
+### Shinjuku to Shibuya
+
+Both western tracks and all western platforms are OpenStreetMap's (`segment` and `infrastructure` of `data/raw`).
 
 | Station | Inner loop, south | Outer loop, north | To the next stop |
 |---|---|---|---|
@@ -63,6 +65,44 @@ Yoyogi, Harajuku and Shibuya have one entrance with gates each, under the deck; 
 Scramble Crossing. Where the trains stop, the platforms and their entrances are in the `RAIL_STATIONS` tables of
 `tools/districts/`. The rail deck is open over each flight, and has no parapet at the edges of the map, where the trains
 go on.
+
+### Tokyo to Shinagawa
+
+The eastern outer loop runs south, the inner loop north. Arrivals only on platform 2 at Shinagawa
+and platform 4 at Tokyo. There is no train between the eastern and western sections.
+
+| Station | South | North | Doors | Modelled access | OSM feature |
+|---|---|---|---|---|---|
+| JY01 Tokyo | 5 | 4 | left | Marunouchi North | [Entrance](https://www.openstreetmap.org/node/7087262566) |
+| JY30 Yurakucho | 3 | 2 | left | Kyobashi Exit | [Gate](https://www.openstreetmap.org/node/6284573851) |
+| JY29 Shimbashi | 4 | 5 | left | North Gate | [Gate](https://www.openstreetmap.org/node/13186540327) |
+| JY28 Hamamatsucho | 3 | 2 | left | North Gate | [Gate](https://www.openstreetmap.org/node/9085594660) |
+| JY27 Tamachi | 3 | 2 | left | South Gate | [Gate](https://www.openstreetmap.org/node/11204808024) |
+| JY26 Takanawa Gateway | 2 | 1 | right | North Gate | [Gate](https://www.openstreetmap.org/node/11185797078) |
+| JY25 Shinagawa | 2 | 1 | right | Central Gate (estimated) | [Unnamed entrance](https://www.openstreetmap.org/node/9954223256) |
+
+`tools/shinagawa_rail.py` uses Mini Tokyo 3D for station names, order and area centres. It joins the
+two Yamanote tracks from [the OSM extract](../data/shinagawa/osm.json), filling two gaps around
+Hamamatsucho with the Mini Tokyo 3D alignment and a parallel curve. It smooths the tracks for 20 m cars
+and adjusts spacing through tight sections.
+
+The extract preserves the source IDs and coordinates of 12 platform outlines, including both islands.
+The train stops halfway along its own platform, accounting for staggered platforms at Yurakucho and
+Shimbashi. The model trims the edges for passing cars and extends short outlines to fit all 44 doors
+and the stair landing. The platform numbers are configured here and checked against OSM references.
+The facing side of each platform determines which doors open.
+
+Each intermediate station centres an open lane on a mapped ticket validator. The build keeps the
+pavement in front of the whole row clear of buildings. At Tokyo and
+Shinagawa the walk passes through the mapped entrance to a nearby modelled row. The stairs, concourses,
+gate widths, stopping marks and common deck height are approximations. The sources do not establish
+survey accuracy or a complete JR East entrance inventory. Other rail lines are scenery.
+
+Game fares use ¥155 through 3 km, ¥199 through 6 km and ¥242 beyond, using operating distances.
+
+The section in `data/shinagawa/south.json` shares the western train and rail height. At startup
+`src/tokyo.ts` appends its stations, platforms, signs, fares and both tracks, adjusting indices.
+The timetable, route display and neighbouring station signs follow each track's own stops.
 
 ## Contract: `public/world/railway.json`
 

@@ -156,6 +156,7 @@ async function boot(): Promise<CraterDebug> {
         world.data,
         world.polygons,
         east.map((e) => e.tile),
+        world.railway,
       );
       const [distant] = await Promise.all([world.loadTile('east-skyline', skyline), stitchMaps(world, east, bounds, phone)]);
       world.skyline.add(distant);

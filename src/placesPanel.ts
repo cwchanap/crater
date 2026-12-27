@@ -257,9 +257,11 @@ export class PlacesPanel {
     const listed = this.station();
     const stations = [...new Set([...this.stations(), ...(listed ? [listed] : [])])];
     const shown = [...landmarks, ...apartments, ...stations];
-    const view = mapView(here ? [...shown, this.at] : shown, route ? width - 24 : width, height, this.data.bounds);
+    // Keep the ends of north–south walks and their badges clear of the caption.
+    const mapHeight = route ? height - (height > 190 ? 62 : 24) : height;
+    const view = mapView(here ? [...shown, this.at] : shown, route ? width - 24 : width, mapHeight, this.data.bounds);
     const px = (x: number): number => width / 2 + (x - view.x) * view.scale;
-    const pz = (z: number): number => height / 2 + (z - view.z) * view.scale;
+    const pz = (z: number): number => mapHeight / 2 + (z - view.z) * view.scale;
     const { minX, maxX, minZ, maxZ } = this.data.bounds;
     ctx.drawImage(this.map, px(minX), pz(minZ), (maxX - minX) * view.scale, (maxZ - minZ) * view.scale);
 
@@ -270,11 +272,13 @@ export class PlacesPanel {
       ctx.beginPath();
       for (let i = 0; i < route.points.length; i += 2) ctx.lineTo(px(route.points[i]), pz(route.points[i + 1]));
       ctx.stroke();
+      ctx.fillStyle = '#10141dd9';
+      ctx.fillRect(0, mapHeight, width, height - mapHeight);
       ctx.textAlign = 'center';
       ctx.fillStyle = '#f6f4ee';
       if (height > 190) {
         ctx.font = '700 16px system-ui, sans-serif';
-        ctx.fillText(route.name, width / 2, height - 44);
+        ctx.fillText(route.name, width / 2, height - 44, width - 20);
       }
       ctx.font = '12px system-ui, sans-serif';
       ctx.fillText(route.caption, width / 2, height > 190 ? height - 24 : height - 6);
@@ -283,7 +287,7 @@ export class PlacesPanel {
     const player = here ? { x: px(this.at.x), y: pz(this.at.z) } : null;
     const taken = apartments.map(({ x, z }) => ({ x: px(x), y: pz(z), room: OFF_HOUSE }));
     if (player) taken.push({ ...player, room: OFF_PLAYER });
-    const numbers = badges(pins, taken, width, height);
+    const numbers = badges(pins, taken, width, mapHeight);
     // Draw the links first so they never cross a number or a house.
     ctx.strokeStyle = '#ffd400';
     ctx.lineWidth = 1.5;

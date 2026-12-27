@@ -5,3 +5,4 @@ pyarrow==27.0.0
 numpy==2.5.5
 pillow==13.0.0
 mapbox_earcut==2.1.0
+mapbox-vector-tile==2.3.0

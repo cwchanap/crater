@@ -364,7 +364,11 @@ def build_rail(parts: Parts, city: dict) -> None:
         deck = parts.at(x, z, "rail_deck")
         deck.box((x, 0.0, z), (0.8, DECK_UNDER - 0.35, 0.8))
         deck.box((x, DECK_UNDER - 0.35, z), (1.3, 0.35, 1.3), bottom=True)
-    for line in city["tracks"]:
+    build_tracks(city["tracks"], lambda x, z: parts.at(x, z, "rail_track"))
+
+
+def build_tracks(tracks, mesh_at):
+    for line in tracks:
         pts = np.asarray(line)
         for a, b in zip(pts[:-1], pts[1:]):
             d = b - a
@@ -372,7 +376,7 @@ def build_rail(parts: Parts, city: dict) -> None:
             if length < 0.05:
                 continue
             side = np.array((-d[1], d[0])) / length
-            track = parts.at(*middle(a, b), "rail_track")
+            track = mesh_at(*middle(a, b))
             for offset in (-0.6, 0.6):
                 lo, hi = side * (offset - 0.07), side * (offset + 0.07)
                 y = RAIL_TOP

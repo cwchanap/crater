@@ -48,6 +48,7 @@ class Platform:
 
 @dataclass
 class Rail:
+    tracks: dict
     platforms: list
     monuments: list  # of the entrances
     data: dict  # railway.json, without the heights of what is planned later
@@ -85,7 +86,8 @@ def flights_of(station: dict) -> list[Flight]:
 
 
 def _columns(plan, line, stop: float, side: int, flights: list) -> list:
-    taken = shapely.union_all([f.footprint.buffer(1.4) for f in flights])
+    # Leave a clear landing past the departure boards 1.6 m beyond the last tread.
+    taken = shapely.union_all([f.footprint.buffer(4.0) for f in flights])
     out = []
     for s in np.arange(stop - ROOFED, stop + ROOFED + 1, COLUMN_GAP):
         found = middle(plan, line, s, side)
@@ -94,19 +96,24 @@ def _columns(plan, line, stop: float, side: int, flights: list) -> list:
     return out
 
 
-def _platforms(tracks: dict, others: list) -> list[Platform]:
+def _platforms(tracks: dict, others: list, stations: list) -> list[Platform]:
     out = []
-    for index, station in enumerate(RAIL_STATIONS):
+    for index, station in enumerate(stations):
         flights = flights_of(station)
         refs: dict = {}
         for track, (number, ref) in station["platforms"].items():
             refs.setdefault(ref, []).append((track, number))
         for ref, faces in refs.items():
-            base = railway_platforms.outline(ref, station["z"])
+            base = station["outlines"][ref] if "outlines" in station else railway_platforms.outline(ref, station["z"])
             served = []
             for track, number in faces:
                 line = tracks[track]
-                stop = at_z(line, station["z"])
+                if "outlines" in station:
+                    # Platforms can be staggered. Centre the train on its own boarding face.
+                    along = [rt.along(line, p) for p in base.exterior.coords]
+                    stop = (min(along) + max(along)) / 2
+                else:
+                    stop = at_z(line, station["z"])
                 served.append((track, number, stop, railway_platforms.side_of(line, stop, base)))
             own = [f for f in flights if f.track in {track for track, _ in faces}]
             plan = railway_platforms.platform(base, [(tracks[t], s, side) for t, _, s, side in served],
@@ -142,13 +149,13 @@ def _walk(platform: Platform, tracks: dict) -> list:
     return [[round(float(v), 2) for p in r for v in p] for r in runs if len(r) > 3]
 
 
-def _signs(platforms: list, tracks: dict) -> list:
+def _signs(platforms: list, tracks: dict, stations: list, bound: dict) -> list:
     out = []
-    for index, station in enumerate(RAIL_STATIONS):
+    for index, station in enumerate(stations):
         if "hall" in station:
             out += railway_signs.gate(index, *station["hall"]["gate"], railway_halls.gate_row(station["hall"]))
     for platform in platforms:
-        station = RAIL_STATIONS[platform.station]
+        station = stations[platform.station]
         track, _, stop, side = platform.served[0]
         clear = shapely.union_all([f.footprint.buffer(2.0) for f in platform.flights])
         for s in (stop - 66.0, stop - 6.0, stop + 54.0):
@@ -162,25 +169,28 @@ def _signs(platforms: list, tracks: dict) -> list:
                 way /= np.linalg.norm(way)
                 at = rt.at(line, s) + rt.left(way) * side * (railway_platforms.EDGE + 1.3)
                 if platform.plan.contains(shapely.Point(at)) and not clear.intersects(shapely.Point(at)):
-                    out += railway_signs.number(platform.station, number, LINE["nameJa"], BOUND[track], at, way)
+                    out += railway_signs.number(platform.station, number, LINE["nameJa"], bound[track], at, way)
         for flight in platform.flights:
             # both sides of an island, though its flight is listed under one of them
             across = flight.at(0, 1) - flight.at(0, 0)
             faces = sorted(platform.served, key=lambda face: rt.at(tracks[face[0]], face[2]) @ across)
-            served = [(number, BOUND[track]) for track, number, _, _ in faces]
-            if platform.plan.contains(shapely.Point(flight.at(RUN + 1.6))):
-                out += railway_signs.departures(platform.station, served, flight)
-            out.append(railway_signs.way_out(platform.station, flight))
+            served = [(number, bound[track]) for track, number, _, _ in faces]
+            boards = railway_signs.departures(platform.station, served, flight)
+            if platform.plan.contains(shapely.Point(flight.at(RUN + railway_signs.BOARD_OFFSET))):
+                out.extend(boards)
+                out.append(railway_signs.way_out(platform.station, flight, len(boards)))
+            else:
+                out.append(railway_signs.way_out(platform.station, flight))
             if "hall" in station:
                 out += railway_signs.way_up(platform.station, served, flight)
                 out += railway_signs.way_beside(platform.station, served, flight, railway_halls.gate_row(station["hall"]))
     return out
 
 
-def _gates() -> list:
+def _gates(stations: list) -> list:
     """The rows of gates one pays at, and the way out through each."""
     out = []
-    for index, station in enumerate(RAIL_STATIONS):
+    for index, station in enumerate(stations):
         if "hall" in station:
             a, b, way = railway_halls.gate_row(station["hall"])
             rows = [(*station["hall"]["gate"], a, b, way)]
@@ -205,8 +215,14 @@ def plan() -> Rail:
     tracks = rt.tracks()
     others = [line for row, line in segments("rail", ("standard_gauge", "narrow_gauge", "light_rail"))
               if not rt.is_ours(row)]
-    platforms = _platforms(tracks, others)
-    halls = [(i, s) for i, s in enumerate(RAIL_STATIONS) if "hall" in s]
+    fares = [[0 if i == j else LONG_FARE if {i, j} == {0, len(RAIL_STATIONS) - 1} else FARE
+              for j in range(len(RAIL_STATIONS))] for i in range(len(RAIL_STATIONS))]
+    return section(RAIL_STATIONS, tracks, others, BOUND, fares)
+
+
+def section(stations, tracks, others, bound, fares) -> Rail:
+    platforms = _platforms(tracks, others, stations)
+    halls = [(i, s) for i, s in enumerate(stations) if "hall" in s]
     made = []
     for _, station in halls:
         faces = station["platforms"].values()
@@ -225,22 +241,20 @@ def plan() -> Rail:
             stops[track].append({"station": platform.station, "platform": number, "sheet": k, "s": round(s, 2),
                                  "doors": -side})
     flights = [f for p in platforms for f in p.flights]
-    fares = [[0 if i == j else LONG_FARE if {i, j} == {0, len(RAIL_STATIONS) - 1} else FARE
-              for j in range(len(RAIL_STATIONS))] for i in range(len(RAIL_STATIONS))]
     data = {
         "line": LINE,
-        "stations": [{key: s[key] for key in ("id", "code", "name", "nameJa")} for s in RAIL_STATIONS],
+        "stations": [{key: s[key] for key in ("id", "code", "name", "nameJa")} for s in stations],
         "fares": fares,
         "rail": round(RAIL_TOP, 2),
         "train": _train(),
-        "tracks": [{"id": track, "name": BOUND[track][0], "nameJa": BOUND[track][1],
+        "tracks": [{"id": track, "name": bound[track][0], "nameJa": bound[track][1],
                     "points": points[track].ravel().tolist(),
                     "stops": sorted(stops[track], key=lambda s: s["s"])} for track in tracks],
         "sheets": [],  # once it is known what stands on the platforms
         "walks": walks,
         "feet": [[round(float(v), 2) for p in f.feet.exterior.coords[:-1] for v in p] for f in flights],
-        "gates": _gates(),
-        "signs": _signs(platforms, tracks),
+        "gates": _gates(stations),
+        "signs": _signs(platforms, tracks, stations, bound),
     }
 
     plans = [p.plan for p in platforms]
@@ -250,13 +264,13 @@ def plan() -> Rail:
     rooms = shapely.union_all([shapely.Polygon(s["hall"]["ring"]) for _, s in halls])
     deck = shapely.union_all([rooms.buffer(0.3, join_style="mitre"),
                               *(p.buffer(0.3, join_style="mitre") for p in plans)])
-    return Rail(platforms, made, data, deck, envelope, [f.well for f in flights], rooms)
+    return Rail(tracks, platforms, made, data, deck, envelope, [f.well for f in flights], rooms)
 
 
 def structures(rail: Rail, lifted: list, deck) -> list[Monument]:
     """The platforms with their roofs, and the columns under what was lifted over them: planned once the buildings are."""
     over = shapely.union_all([part for part, _ in lifted])
-    tracks = rt.tracks()
+    tracks = rail.tracks
     out = []
     for platform in rail.platforms:
         track, _, stop, side = platform.served[0]

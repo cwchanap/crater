@@ -1,4 +1,4 @@
-// Keep the tall facades of the six eastern models as one distant mesh per tile.
+// Keep the tall facades of the eastern models as one distant mesh per tile.
 import { execFileSync } from 'node:child_process';
 import { mkdir, readFile } from 'node:fs/promises';
 import { Document, NodeIO } from '@gltf-transform/core';
@@ -12,8 +12,10 @@ const output = new Document();
 const scene = output.createScene();
 const { tiles } = JSON.parse(await readFile('data/yotsuya/avenue.json', 'utf8'));
 
-for (const name of [...Object.keys(tiles), 'tokyo']) {
-  const source = await io.read(`data/${name === 'tokyo' ? 'tokyo' : 'yotsuya'}/${name}.glb`);
+const south = JSON.parse(await readFile('data/shinagawa/south.json', 'utf8'));
+for (const name of [...Object.keys(tiles), 'tokyo', ...Object.keys(south.tiles)]) {
+  const folder = name === 'tokyo' ? 'tokyo' : name in south.tiles ? 'shinagawa' : 'yotsuya';
+  const source = await io.read(`data/${folder}/${name}.glb`);
   await source.transform(dequantize());
   const parts = [];
   for (const node of source.getRoot().listNodes()) {

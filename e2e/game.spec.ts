@@ -390,7 +390,7 @@ test('opens Places on the district the player is in, and travels from another ta
   };
 
   await page.keyboard.press('KeyM');
-  await expect(tabs).toHaveCount(districts.length + 2);
+  await expect(tabs).toHaveCount(districts.length + 3);
   await expectTab(start);
   await expect(tabs.nth(start)).toContainText('現在地');
   await page.keyboard.press('ArrowRight');
@@ -1332,4 +1332,50 @@ test('shows the nearest bike station on the minimap when it is due north, clear 
   expect(aside).toBeGreaterThan(30);
   // the edges of a diamond fall differently between pixels
   expect(await red(4)).toBeGreaterThan(aside * 0.7);
+});
+
+test('visits all seven Yamanote gates and rides between Tokyo and Shinagawa in both directions', async ({ page }) => {
+  test.slow(); // Simulate the full timetable in both directions at 60 Hz.
+  await enter(page);
+  const names = ['Tokyo', 'Yurakucho', 'Shimbashi', 'Hamamatsucho', 'Tamachi', 'Takanawa Gateway', 'Shinagawa'];
+  for (const [i, name] of names.entries()) {
+    await page.keyboard.press('KeyM');
+    await page.getByRole('tab', { name: /Shinagawa/ }).click();
+    await expect(page.locator(PLACES)).toHaveCount(7);
+    await expect(page.locator(PLACES).nth(i).locator('.en')).toHaveText(name);
+    await pick(page, i);
+    await expect(page.locator('#plate')).toContainText(name);
+    expect((await stats(page)).place).toBe('street');
+    // Each destination faces an open ticket lane and the stair beyond it.
+    await page.keyboard.down('ShiftLeft');
+    await page.keyboard.down('KeyW');
+    await step(page, 6.5);
+    await page.keyboard.up('KeyW');
+    await page.keyboard.up('ShiftLeft');
+    const landing = await stats(page);
+    expect(landing.place, name).toMatch(/^east_r/);
+    expect(landing.player.y, name).toBeCloseTo(7.29, 1);
+    await expect(page.locator('#plate')).toContainText(name);
+  }
+
+  for (const line of [2, 3]) {
+    const order = line === 2 ? names : [...names].reverse();
+    await page.evaluate((line) => window.__crater.ride(line, 0, 4), line);
+    await settled(page);
+    await page.keyboard.down('KeyW');
+    await step(page, 1.25);
+    await page.keyboard.up('KeyW');
+    expect((await stats(page)).place).toBe('train');
+    await expect(page.locator('#ride-line small')).toHaveText(order);
+    for (const name of order.slice(1)) {
+      await step(page, 60);
+      for (let i = 0; i < 12 && (await page.locator('#next-en').textContent()) !== 'Now at ' + name; i++) await step(page, 5);
+      await expect(page.locator('#next-en')).toHaveText('Now at ' + name);
+      await settled(page);
+    }
+    await step(page, 19);
+    expect((await stats(page)).place).toMatch(/^east_r/);
+    await expect(page.locator('#plate')).toContainText(order[6]);
+    await expect(page.locator('#plate')).toContainText('arrivals only');
+  }
 });

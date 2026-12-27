@@ -1,7 +1,7 @@
 # crater
 
 A walkable Tokyo in the browser. Explore the underground halls of Shinjuku Station, ride the Yamanote Line
-through Harajuku to Shibuya, or walk east via Yotsuya to Tokyo Station, Marunouchi and Yaesu.
+through Harajuku to Shibuya, or walk east via Yotsuya to Tokyo Station, Marunouchi and Yaesu. From Tokyo Station, walk or ride south to Shinagawa.
 The game uses TypeScript, Three.js and Vite.
 Blender's Python module builds the world from open data.
 
@@ -112,29 +112,44 @@ then right by Isetan onto Shinjuku-dori. Pass Shinjuku Gyoen, Yotsuya Station an
 along the Imperial Palace moat. Follow Uchibori-dori past Sakuradamon, then turn right onto Gyoko-dori
 for Tokyo Station. Blue signs point in both directions along the extension. **M → Yotsuya** shows the whole walk.
 Choose **TY** to go straight to Marunouchi, or pick one of the seven numbered stops in between.
-Distances on this tab follow the yellow line from Shinjuku. Other tabs give straight-line distances from the player.
+Distances on this tab follow the yellow line from Shinjuku. Tabs without a walking route give straight-line distances from the player.
 
 **M → Tokyo Station** still takes you straight to the 1 km² station area. Cross the station
-on foot via the signed passage north of the red brick building. The five stops cover the Marunouchi and Yaesu
-entrances, Gyoko-dori, JP Tower and the Shin-Marunouchi Building. This is a street-level model. The station
-interior and train services are outside the walk.
+on foot via the signed passage north of the red brick building. The stops cover the Marunouchi and Yaesu
+entrances, Gyoko-dori, JP Tower, the Shin-Marunouchi Building and the Yamanote gates inside Marunouchi North.
 
-The two extensions in `data/yotsuya/` and `data/tokyo/` ship in Git alongside the existing DVC snapshot.
-Five sections of the walk and the station stream as you approach. The maps, guides and distant skyline load at startup.
-Rebuild either with Python 3.13, the packages in `tools/requirements.txt` and Bun.
+## Tokyo Station to Shinagawa
+
+Choose **M → Shinagawa → 01 Tokyo** for the Yamanote Line gates, or pick any of the other six stops.
+Walk through a gate and up to platform 5 for Shinagawa. Ride via Yurakucho, Shimbashi, Hamamatsucho,
+Tamachi and Takanawa Gateway. Return from platform 1 at Shinagawa. The Shibuya section is a separate service.
+
+On foot, the yellow route runs beside the tracks and turns in to each entrance. Map numbers are JY codes
+and distances follow the walk from Tokyo. You can also walk from the plaza through the centre door of
+the north dome. Buildings use PLATEAU footprints and heights. Tracks, platforms and one approach per station
+use OpenStreetMap data. The road, crossings, viaduct and station interiors are simplified. See [the railway notes](docs/railway.md) for data and assumptions.
+
+## Rebuild the eastern districts
+
+The extensions in `data/yotsuya/`, `data/tokyo/` and `data/shinagawa/` ship in Git alongside the existing DVC snapshot.
+The street models stream as you approach. The maps, guides and distant skyline load at startup.
+Rebuild them with Python 3.13, the packages in `tools/requirements.txt` and Bun.
 
     bun install --cwd tools --frozen-lockfile
     python tools/yotsuya.py
-    python tools/tokyo.py
+    python tools/shinagawa.py   # also builds Tokyo Station
     bun tools/east-skyline.mjs
 
-Rebuild the shared skyline after changing either set of models. It keeps the tall facades of each section in one mesh.
+Rebuild the shared skyline after changing any set of models. It keeps the tall facades of each section in one mesh.
 
 The Yotsuya generator caches 18 pinned PLATEAU tiles in `data/work/bldg/`. It projects building outlines
 into game metres and trims them to leave room for the main walk. The road axes and crossings, moat,
 park and gatehouse are stylised approximations. The new route does not simulate vehicle traffic.
 
-The Tokyo Station generator downloads a pinned 2.4 MB extract to `data/work/marunouchi.json`. The generator projects
+The Shinagawa generator caches railway data and PLATEAU building tiles under `data/work/`.
+It reads the checked-in `data/shinagawa/osm.json`. To recreate that extract from pinned snapshots,
+run `python tools/shinagawa_osm.py` before building the line.
+For Tokyo Station it downloads a pinned 2.4 MB extract to `data/work/marunouchi.json`. The generator projects
 the footprints into the same coordinates as the western walk and uses upper roof faces to separate towers
 from podiums. The station facades, GranRoof, rail deck, streets, plaza and walking routes are approximations.
 
@@ -189,6 +204,15 @@ stop.
 
 ## Data and credits
 
+- Tokyo–Shinagawa station names, order, locations and line geometry adapted from
+  [Mini Tokyo 3D](https://github.com/nagix/mini-tokyo-3d/tree/51eb1f61f54046dd63eb25ab6903079ef09c7a7e/data),
+  © 2019–2026 Akihiko Kusanagi ([MIT](data/shinagawa/LICENSE.txt)), using Public Transportation Open Data Center data.
+  Tracks, platforms and selected gates and entrances © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright)
+  ([ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/)), extracted from the
+  [archived OSM snapshots](https://github.com/ryuki-lab/tokyo-station-map/tree/a8341e124ee8768824ee1f7e3c89b8dd744e6609/stations).
+  Buildings adapted from MLIT [Project PLATEAU 2020](https://www.geospatial.jp/ckan/dataset/plateau-tokyo23ku-citygml-2020)
+  via [indigo-lab](https://github.com/indigo-lab/plateau-tokyo23ku-building-mvt-2020/tree/977530a04d3c0b0d8c8acc92928bc58c037da976)
+  ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)).
 - Tokyo Station buildings adapted from MLIT's [Project PLATEAU Chiyoda 2025](https://www.geospatial.jp/ckan/dataset/plateau-13101-chiyoda-ku-2025)
   via [Hikage](https://github.com/tame0522works-art/hikage/tree/a9c1c803fe664d5fd8b48a29d3f58b4b0c14c8a3)
   (CityGML meshes 53394611 and 53394621, [Public Data License 1.0](https://www.mlit.go.jp/plateau/site-policy/),
