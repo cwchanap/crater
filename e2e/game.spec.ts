@@ -293,7 +293,8 @@ test('walks forward in the live loop when W is held', async ({ page }) => {
   await expect(page.locator('#start')).toBeVisible();
   // the line on the title sign is full once the city is in
   await expect(page.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '100');
-  await expect(page.locator('#progress .stop.on')).toHaveCount(5);
+  await expect(page.locator('#progress .stop.on').filter({ hasText: 'Shinagawa' })).toHaveCount(1);
+  await expect(page.locator('#progress .stop:not(.on)')).toHaveCount(0);
   await page.locator('#start').click();
   const before = (await stats(page)).player;
   await page.keyboard.down('KeyW');
