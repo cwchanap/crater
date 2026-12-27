@@ -10,7 +10,7 @@ export const START_FILES = {
   'station.glb': 3,
   'collision.json': 7,
   'props.glb': 4,
-  'store.glb': 2,
+  'stores.glb': 2,
   'character.glb': 1,
   'railway.json': 1,
   'train.glb': 2,

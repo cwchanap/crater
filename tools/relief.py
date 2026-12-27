@@ -13,7 +13,6 @@ from common import APARTMENT, GLASS, HOUSE, LIT, OFFICE, PLAIN, ROOF, SHOP, rng
 from landmarks import snap, uv1
 from meshes import Mesh, linear
 from districts import BAR_ALLEYS, HOT, NIGHTLIFE
-from stores import SIGN_HEIGHT, SIGN_Y
 from streets import DECK_TOP, DECK_UNDER
 
 THIN = 0.12
@@ -113,7 +112,7 @@ def _sign_plan(sign: dict):
 
 
 def _shopfront(ends: list):
-    """The ground before an opening of a convenience store, `ends` from left to right seen from outside."""
+    """The ground before an opening of a store, `ends` from left to right seen from outside."""
     p, q = np.asarray(ends)
     u = (q - p) / np.linalg.norm(q - p)
     n = np.array((-u[1], u[0]))
@@ -133,9 +132,9 @@ class Town:
         poles = [(shapely.Point(x, z).buffer(0.15), 0.0, 6.5) for x, z, _ in props["lamp"]]
         poles += [(shapely.Point(x, z).buffer(0.2 * scale), 0.0, 4.0 * scale) for x, z, scale in props["tree"]]
         self.poles = _Layer(poles)
-        # a convenience store's front and name stay bare, canopies included
-        self.shops = _Layer([(_shopfront(ends), 0.0, SIGN_Y + SIGN_HEIGHT / 2 + 0.6)
-                             for r in city["buildings"] for ends in r["open"]])
+        # a store's front and name stay bare, canopies included
+        self.shops = _Layer([(_shopfront(ends), 0.0, clear)
+                             for r in city["buildings"] for *ends, clear in r["open"]])
         lines = world["walks"] + [s["points"] for s in world["streets"]]
         self.walks = shapely.STRtree([shapely.LineString(np.reshape(w, (-1, 2))) for w in lines])
         self.alleys = shapely.union_all(BAR_ALLEYS)

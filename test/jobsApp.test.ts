@@ -10,7 +10,7 @@ import { Shop } from '../src/shop';
 import type { StoreSite } from '../src/world';
 import { pageBody } from './canvas.fixture';
 
-const sites: StoreSite[] = Array.from({ length: 9 }, (_, i) => ({ name: `店${i}`, x: 100 * (9 - i), z: 0, yaw: 0 }));
+const sites: StoreSite[] = Array.from({ length: 9 }, (_, i) => ({ kind: 'konbini', name: `店${i}`, x: 100 * (9 - i), z: 0, yaw: 0 }));
 const text = (): string => (element('phone-screen').textContent ?? '').replace(/\s+/g, ' ').trim();
 const buttons = (): HTMLButtonElement[] => [...element('phone-screen').querySelectorAll('button')];
 const rows = (): HTMLButtonElement[] => buttons().filter((b) => b.textContent!.includes('an hour'));

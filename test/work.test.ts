@@ -1,23 +1,25 @@
 import { PerspectiveCamera, Vector3 } from 'three';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { STORE_JOB, withStaffDoor, type Hours, type Job } from '../src/jobs';
+import { STORE_JOB, withStaffDoor, WORKPLACE, type Hours, type Job } from '../src/jobs';
 import { mulberry32 } from '../src/math';
 import type { Sale } from '../src/sale';
 import { HOUR, type Shift } from '../src/shift';
 import { Work } from '../src/work';
-import type { StoresData } from '../src/world';
+import type { StoreKind, StoreSite } from '../src/world';
 
 const shelf = (id: string, x: number, z: number) => ({ id, kind: 'shelf' as const, x, z, w: 0, d: 0 });
-const stores: StoresData = withStaffDoor({
+const sites: StoreSite[] = [
+  { kind: WORKPLACE, name: 'a', x: 100, z: 50, yaw: 0 },
+  { kind: WORKPLACE, name: 'b', x: 0, z: 0, yaw: Math.PI },
+];
+const konbini: StoreKind = {
   size: [9, 7.5, 2.9],
   door: [0.3, 2.1],
   spots: [{ id: 'till', kind: 'till', x: 2.45, z: -3, w: 0, d: 1.6 }, shelf('drinks', -0.8, -6.2), shelf('snacks', -1.15, -3.6)],
-  sites: [
-    { name: 'a', x: 100, z: 50, yaw: 0 },
-    { name: 'b', x: 0, z: 0, yaw: Math.PI },
-  ],
-});
-const spot = (id: string) => stores.spots.find((s) => s.id === id)!;
+  labels: [],
+};
+const room = withStaffDoor({ kinds: { [WORKPLACE]: konbini }, sites }).kinds[WORKPLACE];
+const spot = (id: string) => room.spots.find((s) => s.id === id)!;
 const DT = 0.05;
 
 /** A panel that does as it is told by the test. */
@@ -79,7 +81,7 @@ beforeEach(() => {
   shop = { bank: 0, earn: (yen) => void (shop.bank += yen), putAllBack: vi.fn() };
   record = { add: vi.fn() };
   on = { started: vi.fn(), ended: vi.fn(), tell: vi.fn(), sound: vi.fn() };
-  work = new Work(stores, { x: 3.88, z: -3 }, shop, record, sheet, on, mulberry32(3));
+  work = new Work(room, sites, { x: 3.88, z: -3 }, shop, record, sheet, on, mulberry32(3));
 });
 
 describe('off work', () => {
@@ -109,7 +111,7 @@ describe('at work', () => {
     begin(STORE_JOB.hours[1]);
     expect(on.started).toHaveBeenCalledExactlyOnceWith(STORE_JOB.hours[1]);
     expect(shop.putAllBack).toHaveBeenCalledOnce();
-    expect(work.site).toBe(stores.sites[0]);
+    expect(work.site).toBe(sites[0]);
     expect(work.prompt).toBeNull();
   });
 

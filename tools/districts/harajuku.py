@@ -126,7 +126,7 @@ BUSY = [
     ((700, 2500, 790, 2580), 0.55),
 ]
 
-# ---- convenience stores (stores.py)
+# ---- stores one can walk into (stores.py)
 
 # A second entry for the shop north of Yoyogi-Hachiman Station, some way from the first.
 NOT_STORES = ("M5-16",)

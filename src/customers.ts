@@ -14,7 +14,7 @@ import { flattenModel } from './props';
 import { GOODS } from './shop';
 import type { Customer, StoreDuty } from './storeDuty';
 import { toWorld } from './storeRooms';
-import type { StoreSite, StoresData } from './world';
+import type { StoreKind, StoreSite } from './world';
 
 /** Where the light comes from, as in the shop's own model. */
 const LIGHT = new Vector3(0.25, 0.66, 0.7).normalize();
@@ -28,8 +28,8 @@ const STRIDE = 1.35;
 /** From the middle of the floor before the till to where the goods lie on the counter, and how high that is. */
 const COUNTER = { x: 0.62, y: 1.035, z: 0.62 };
 
-/** The size of each kind of pack, m. */
-const SIZE: Record<PackShape, [number, number, number]> = {
+/** The size of each kind of pack a convenience store has, m. */
+export const SIZE: Partial<Record<PackShape, [number, number, number]>> = {
   onigiri: [0.05, 0.09, 0.1],
   tray: [0.18, 0.05, 0.24],
   bread: [0.06, 0.1, 0.14],
@@ -126,7 +126,7 @@ export class Customers {
   /** `models` is props.glb. */
   constructor(
     models: Object3D,
-    private readonly stores: StoresData,
+    private readonly room: Pick<StoreKind, 'spots'>,
   ) {
     this.people = VARIANTS.flatMap((name) => {
       const lit = models.getObjectByName(name) && flattenModel(models.getObjectByName(name)!).lit;
@@ -184,10 +184,10 @@ export class Customers {
     this.counter.visible = goods.length > 0;
     if (key === this.laidOut || !goods.length) return;
     this.laidOut = key;
-    const { x, z } = this.stores.spots.find((spot) => spot.kind === 'till')!;
+    const { x, z } = this.room.spots.find((spot) => spot.kind === 'till')!;
     const parts = goods.flatMap((id, i) => {
       const { pack, colors } = GOODS.get(id)!;
-      const [w, h, d] = SIZE[pack];
+      const [w, h, d] = SIZE[pack]!;
       const [px, pz] = [x + COUNTER.x + (i % 2) * 0.06, z + COUNTER.z + (i - (goods.length - 1) / 2) * 0.24];
       const band = [w + 0.004, h * 0.4, d + 0.004] as const;
       return [

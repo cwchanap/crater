@@ -165,7 +165,7 @@ BUSY = [
     ((-45, 3345, 60, 3440), 1.0),  # the Scramble and Hachiko Square
 ]
 
-# ---- convenience stores (stores.py)
+# ---- stores one can walk into (stores.py)
 
 # A shop for the staff inside an office tower.
 NOT_STORES = ("Abema",)

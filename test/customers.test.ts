@@ -1,21 +1,22 @@
 import { BoxGeometry, Color, Group, Mesh, MeshStandardMaterial, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
-import { Customers } from '../src/customers';
-import { withStaffDoor } from '../src/jobs';
+import { Customers, SIZE } from '../src/customers';
+import { TRADES } from '../src/goods';
+import { WORKPLACE } from '../src/jobs';
 import { mulberry32 } from '../src/math';
 import { StoreDuty } from '../src/storeDuty';
-import type { StoresData } from '../src/world';
+import type { StoreKind, StoreSite } from '../src/world';
 
-const stores: StoresData = withStaffDoor({
+const room: StoreKind = {
   size: [9, 7.5, 2.9],
   door: [0.3, 2.1],
   spots: [
     { id: 'till', kind: 'till', x: 2.45, z: -3, w: 0, d: 1.6 },
     { id: 'drinks', kind: 'shelf', x: -0.8, z: -6.2, w: 0, d: 0 },
   ],
-  sites: [{ name: 'a', x: 100, z: 50, yaw: Math.PI / 2 }],
-});
-const [site] = stores.sites;
+  labels: [],
+};
+const site: StoreSite = { kind: WORKPLACE, name: 'a', x: 100, z: 50, yaw: Math.PI / 2 };
 
 /** props.glb with one kind of person, as tall as people are. */
 function models(): Group {
@@ -28,8 +29,8 @@ function models(): Group {
 }
 
 function shop(props = models()) {
-  const customers = new Customers(props, stores);
-  const duty = new StoreDuty(stores, () => {}, mulberry32(1));
+  const customers = new Customers(props, room);
+  const duty = new StoreDuty(room, () => {}, mulberry32(1));
   const [counter] = customers.group.children;
   const people = () => customers.group.children.filter((child) => child !== counter);
   const until = (there: () => unknown): void => {
@@ -96,6 +97,11 @@ describe('the customers of a shift', () => {
     };
     expect(seen({ x: x + 0.5, z })).toBe(false);
     expect(seen({ x: x + 12, z: z + 12 })).toBe(true);
+  });
+
+  it('can buy anything there is: every kind of pack in the shop has a size for the counter', () => {
+    const packs = TRADES[WORKPLACE].shelves.flatMap((shelf) => shelf.goods.map((good) => good.pack));
+    expect(packs.filter((pack) => !SIZE[pack])).toEqual([]);
   });
 
   it('go with the shift, and do without models', () => {

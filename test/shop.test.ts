@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { SHELVES } from '../src/goods';
+import { TRADES } from '../src/goods';
 import { count, GOODS, Shop, START_MONEY, type Kept } from '../src/shop';
 
 const TEA = 173;
@@ -20,8 +20,9 @@ function memory(stored?: string): Kept & { value: string | null } {
 const shop = (storage = memory()): Shop => new Shop(() => storage);
 
 describe('the range', () => {
-  it('has every product under its own id', () => {
-    expect(GOODS.size).toBe(SHELVES.reduce((n, shelf) => n + shelf.goods.length, 0));
+  it('has every product under its own id, in whichever shop it is', () => {
+    const shelves = Object.values(TRADES).flatMap((trade) => trade.shelves);
+    expect(GOODS.size).toBe(shelves.reduce((n, shelf) => n + shelf.goods.length, 0));
   });
 });
 

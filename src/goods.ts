@@ -1,7 +1,52 @@
-/** What the convenience stores sell: everyday things, no brands. Prices are yen with tax. */
+/** What each kind of store sells: everyday things, no brands. Prices are yen with tax. */
 
 /** Shapes the shop screens draw a product as, see packs.ts. */
-export type PackShape = 'onigiri' | 'tray' | 'bread' | 'bun' | 'bottle' | 'can' | 'carton' | 'bag' | 'bar' | 'cup' | 'book' | 'skewer';
+export type PackShape =
+  // food
+  | 'onigiri'
+  | 'tray'
+  | 'bread'
+  | 'bun'
+  | 'bottle'
+  | 'can'
+  | 'carton'
+  | 'bag'
+  | 'bar'
+  | 'cup'
+  | 'skewer'
+  | 'popcorn'
+  // things to wear and take along
+  | 'pyjamas'
+  | 'glasses'
+  | 'popper'
+  | 'slippers'
+  | 'socks'
+  | 'suitcase'
+  | 'pillow'
+  | 'tote'
+  | 'umbrella'
+  | 'mask'
+  | 'stick'
+  | 'polish'
+  | 'tube'
+  | 'battery'
+  | 'earphones'
+  | 'cable'
+  // for the home and the desk
+  | 'box'
+  | 'basket'
+  | 'hanger'
+  | 'bowl'
+  | 'mug'
+  | 'plate'
+  | 'chopsticks'
+  | 'book'
+  | 'pens'
+  | 'tape'
+  | 'origami'
+  | 'sponge'
+  | 'peg'
+  | 'cloth';
 
 export interface Good {
   id: string;
@@ -21,6 +66,15 @@ export interface Shelf {
   goods: Good[];
 }
 
+/** What the game shows of a kind of store. */
+export interface Trade {
+  /** What it is called where its name is shown. */
+  en: string;
+  /** Of its screens, and its mark on the minimap. */
+  colour: string;
+  shelves: readonly Shelf[];
+}
+
 const good = (id: string, ja: string, en: string, price: number, pack: PackShape, main: string, second: string): Good => ({
   id,
   ja,
@@ -30,7 +84,7 @@ const good = (id: string, ja: string, en: string, price: number, pack: PackShape
   colors: [main, second],
 });
 
-export const SHELVES: readonly Shelf[] = [
+const KONBINI: readonly Shelf[] = [
   {
     id: 'rice',
     ja: 'おにぎり・お弁当',
@@ -114,3 +168,145 @@ export const SHELVES: readonly Shelf[] = [
     ],
   },
 ];
+
+const DONKI: readonly Shelf[] = [
+  {
+    id: 'party',
+    ja: 'パーティー・仮装',
+    en: 'Party things and costumes',
+    goods: [
+      good('animal-pyjamas', '着ぐるみパジャマ', 'Animal pyjamas', 2490, 'pyjamas', '#f4c430', '#fff4d0'),
+      good('party-glasses', 'パーティーめがね', 'Party glasses', 298, 'glasses', '#e8407c', '#ffd400'),
+      good('party-crackers', 'クラッカー', 'Party crackers', 198, 'popper', '#d8101a', '#ffd400'),
+    ],
+  },
+  {
+    id: 'cosmetics',
+    ja: 'コスメ',
+    en: 'Cosmetics',
+    goods: [
+      good('face-masks', 'フェイスマスク 30枚', 'Face masks, 30', 698, 'mask', '#f29abb', '#ffffff'),
+      good('sunscreen', '日焼け止め', 'Sunscreen', 598, 'tube', '#f7f4ea', '#f08a24'),
+      good('lip-balm', 'リップクリーム', 'Lip balm', 248, 'stick', '#f6c6d2', '#d13b62'),
+      good('nail-polish', 'ネイルカラー', 'Nail polish', 330, 'polish', '#c2185b', '#22252b'),
+    ],
+  },
+  {
+    id: 'sweets',
+    ja: 'お菓子・お土産',
+    en: 'Sweets and souvenirs',
+    goods: [
+      good('matcha-wafers', '抹茶ウエハース', 'Matcha wafers', 398, 'bag', '#4f8a3a', '#f3efda'),
+      good('cracker-assortment', 'おかき詰め合わせ', 'Rice cracker assortment', 498, 'box', '#8c4a26', '#f0dcb0'),
+      good('popcorn', 'ポップコーン', 'Popcorn', 178, 'popcorn', '#e23b3b', '#fbe9a6'),
+    ],
+  },
+  {
+    id: 'bargains',
+    ja: '驚きの安さ',
+    en: 'Bargain table',
+    goods: [
+      good('slippers', 'もこもこスリッパ', 'Fluffy slippers', 298, 'slippers', '#e58fa8', '#fbe3ea'),
+      good('socks', 'くつ下 3足組', 'Socks, 3 pairs', 298, 'socks', '#2f6fd0', '#ffd400'),
+      good('snack-bundle', 'お菓子まとめ買い', 'Bundle of snacks', 198, 'bag', '#f0762e', '#fff1c9'),
+    ],
+  },
+  {
+    id: 'drinks',
+    ja: 'お飲みもの',
+    en: 'Drinks',
+    goods: [
+      good('bargain-tea', 'お茶', 'Green tea', 88, 'bottle', '#7fae3d', '#f4f1e8'),
+      good('bargain-cola', 'コーラ', 'Cola', 98, 'bottle', '#38190f', '#d43a34'),
+      good('energy-drink', 'エナジードリンク', 'Energy drink', 158, 'can', '#1b1d22', '#7bd13a'),
+    ],
+  },
+  {
+    id: 'gadgets',
+    ja: 'スマホ用品',
+    en: 'Phone accessories',
+    goods: [
+      good('power-bank', 'モバイルバッテリー', 'Power bank', 1980, 'battery', '#23272e', '#4ee07a'),
+      good('earphones', 'ワイヤレスイヤホン', 'Wireless earphones', 1490, 'earphones', '#f4f5f7', '#2f6fd0'),
+      good('charging-cable', '充電ケーブル', 'Charging cable', 550, 'cable', '#e4e7ec', '#5d6068'),
+    ],
+  },
+  {
+    id: 'travel',
+    ja: '旅行用品',
+    en: 'Things for travelling',
+    goods: [
+      good('suitcase', 'スーツケース', 'Suitcase', 4980, 'suitcase', '#2f86c9', '#1f5f93'),
+      good('neck-pillow', 'ネックピロー', 'Neck pillow', 980, 'pillow', '#8a6fc0', '#c9b8ea'),
+      good('folding-bag', '折りたたみバッグ', 'Folding bag', 598, 'tote', '#1f8a78', '#f0dcb0'),
+      good('umbrella', '折りたたみ傘', 'Umbrella', 798, 'umbrella', '#d8101a', '#22252b'),
+    ],
+  },
+];
+
+const cheap = (id: string, ja: string, en: string, pack: PackShape, main: string, second: string): Good =>
+  good(id, ja, en, 110, pack, main, second);
+
+const YEN100: readonly Shelf[] = [
+  {
+    id: 'storage',
+    ja: '収納',
+    en: 'Storage',
+    goods: [
+      cheap('basket', '収納バスケット', 'Storage basket', 'basket', '#f4f1e8', '#b9b5a8'),
+      cheap('file-box', 'ファイルボックス', 'File box', 'box', '#9cc3dc', '#ffffff'),
+      cheap('zip-bags', 'チャック袋', 'Zip bags', 'box', '#3f7fc4', '#fbe36a'),
+      cheap('hangers', 'ハンガー 3本', 'Hangers, 3', 'hanger', '#5fb3a1', '#8d9299'),
+    ],
+  },
+  {
+    id: 'tableware',
+    ja: '食器',
+    en: 'Tableware',
+    goods: [
+      cheap('rice-bowl', 'お茶わん', 'Rice bowl', 'bowl', '#2f4f82', '#f6f4ee'),
+      cheap('mug', 'マグカップ', 'Mug', 'mug', '#f0a63a', '#fff3dc'),
+      cheap('plate', '小皿', 'Small plate', 'plate', '#ffffff', '#3a5f8a'),
+      cheap('chopsticks', 'おはし', 'Chopsticks', 'chopsticks', '#7a2b22', '#d9b25a'),
+    ],
+  },
+  {
+    id: 'stationery',
+    ja: '文具',
+    en: 'Stationery',
+    goods: [
+      cheap('notebook', 'ノート', 'Notebook', 'book', '#4a9fcf', '#ffffff'),
+      cheap('pens', 'カラーペン 3色', 'Coloured pens, 3', 'pens', '#d8344e', '#2f7fc0'),
+      cheap('masking-tape', 'マスキングテープ', 'Masking tape', 'tape', '#f29abb', '#f7f4ea'),
+      cheap('origami', '折り紙', 'Origami paper', 'origami', '#d8344e', '#f2c641'),
+    ],
+  },
+  {
+    id: 'household',
+    ja: '掃除・キッチン',
+    en: 'Cleaning and kitchen',
+    goods: [
+      cheap('sponges', 'スポンジ 5個', 'Sponges, 5', 'sponge', '#f6d13a', '#3f9a56'),
+      cheap('pegs', '洗濯ばさみ', 'Clothes pegs', 'peg', '#58b6d8', '#e87a9c'),
+      cheap('bin-bags', 'ゴミ袋', 'Bin bags', 'box', '#2f9a78', '#f4f1e8'),
+      cheap('cloths', 'ふきん 3枚', 'Cloths, 3', 'cloth', '#bfe0ee', '#3f7fc4'),
+    ],
+  },
+  {
+    id: 'sweets',
+    ja: 'お菓子',
+    en: 'Sweets',
+    goods: [
+      cheap('soda-sweets', 'ラムネ', 'Soda sweets', 'bottle', '#a9dcec', '#2f7fc0'),
+      cheap('biscuits', 'ビスケット', 'Biscuits', 'box', '#e0a24a', '#7a3d14'),
+      cheap('caramels', 'キャラメル', 'Caramels', 'bar', '#f0c23a', '#8c4a26'),
+    ],
+  },
+];
+
+/** By the ids of the kinds in world.json (tools/store_kinds.py). */
+export const TRADES: Readonly<Record<string, Trade>> = {
+  konbini: { en: 'Convenience store', colour: '#0f8f8c', shelves: KONBINI },
+  donki: { en: 'Discount store', colour: '#c81e25', shelves: DONKI },
+  yen100: { en: '100-yen shop', colour: '#d11f6e', shelves: YEN100 },
+};

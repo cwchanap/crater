@@ -110,6 +110,8 @@ export interface StoreSpot {
 }
 
 export interface StoreSite {
+  /** Its kind, by the id in `kinds`. */
+  kind: string;
   name: string;
   /** The middle of the front, on the wall line. */
   x: number;
@@ -132,13 +134,35 @@ export interface BikeStation {
   bikes: number;
 }
 
-/** The convenience stores, see docs/stores.md. */
-export interface StoresData {
+/** A board with words inside a store, in the store's own frame. */
+export interface StoreLabel {
+  /** Its lines. */
+  t: string;
+  /** The middle of it, and which way it faces: degrees about Y, 0 out to the street. */
+  x: number;
+  y: number;
+  z: number;
+  yaw: number;
+  w: number;
+  h: number;
+  /** Ground and ink. */
+  bg: string;
+  fg: string;
+}
+
+/** What all stores of a kind share, see docs/stores.md. */
+export interface StoreKind {
   /** Width, depth and height of the room inside, m. */
   size: [number, number, number];
   /** The way in, x0 to x1 on z = 0. */
   door: [number, number];
   spots: StoreSpot[];
+  labels: StoreLabel[];
+}
+
+/** The stores one can walk into, see docs/stores.md. */
+export interface StoresData {
+  kinds: Record<string, StoreKind>;
   sites: StoreSite[];
 }
 
@@ -331,7 +355,7 @@ export interface World {
   /** Downloads and reads the model of one tile. */
   loadTile(name: string, url?: string): Promise<Group>;
   props: Object3D;
-  store: Object3D;
+  stores: Object3D;
   character: Object3D;
   railway: RailwayData;
   train: Object3D;
@@ -445,21 +469,23 @@ export async function loadWorld(
     await Promise.allSettled(first.values());
   });
 
-  const [data, skyline, station, stationModel, collision, props, store, character, railway, train, glowImage, minimap] = await Promise.all([
-    dataLoaded,
-    get('skyline.glb', model),
-    get('station.json', json<StationData>),
-    get('station.glb', model),
-    get('collision.json', json<{ polygons: number[][] }>),
-    get('props.glb', model),
-    get('store.glb', model),
-    get('character.glb', model),
-    get('railway.json', json<RailwayData>),
-    get('train.glb', model),
-    get('glow.png', image),
-    get('minimap.png', image),
-    firstLoaded,
-  ]);
+  const [data, skyline, station, stationModel, collision, props, stores, character, railway, train, glowImage, minimap] = await Promise.all(
+    [
+      dataLoaded,
+      get('skyline.glb', model),
+      get('station.json', json<StationData>),
+      get('station.glb', model),
+      get('collision.json', json<{ polygons: number[][] }>),
+      get('props.glb', model),
+      get('stores.glb', model),
+      get('character.glb', model),
+      get('railway.json', json<RailwayData>),
+      get('train.glb', model),
+      get('glow.png', image),
+      get('minimap.png', image),
+      firstLoaded,
+    ],
+  );
   loading = false;
 
   const glow = new Texture(glowImage);
@@ -482,7 +508,7 @@ export async function loadWorld(
       return early ?? loadTile(name);
     },
     props,
-    store,
+    stores,
     character,
     railway,
     train,

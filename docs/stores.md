@@ -1,22 +1,35 @@
-# Convenience stores you can walk into
+# Stores you can walk into
 
-The city has 186 convenience stores where the map has one. Each is a real room in its real building: the doors
-slide open, you walk in without a cut or a loading screen, pick things off the shelves into a basket, and pay at the
-till. The street stays in view through the window, and the shop is lit up seen from outside.
+Where the map has a shop of one of these kinds and its building has the room, it can be entered:
+
+| Kind       | What it is                              | Sites | Room (m)        |
+| ---------- | --------------------------------------- | ----- | --------------- |
+| `konbini`  | convenience stores                      | 186   | 9 x 7.5 x 2.9   |
+| `donki`    | Don Quijote, its ground floor           | 4     | 12 x 11 x 3.4   |
+| `yen100`   | 100-yen shops: Daiso, Can Do and Seria  | 9     | 9 x 9 x 2.9     |
+
+Each is a real room in its real building: the doors slide open, you walk in without a cut or a loading screen, pick
+things off the shelves into a basket, and pay at the till. The street stays in view through the window, and the shop is
+lit up seen from outside.
 
 ## Approaches weighed
 
 1. **A room cut into the building (chosen).** The pipeline leaves the shopfront out of the building's wall and a notch
    out of its footprint in `collision.json`, so the player simply walks in and none of the walking code changes. One
-   shop model is drawn at every site. It costs a rebuild of the city, and only buildings with room for the shop get one.
+   shop model of each kind is drawn at all of its sites. It costs a rebuild of the city, and only buildings with room for the shop get one.
 2. A fade to a shared interior elsewhere, as a separate place. Every site works, but it is a cut in a city that has none,
    and map, traffic and loading by distance would all need telling where the player "really" is.
 3. A shopping menu at the shopfront. Cheapest, but nobody enters anything.
 
-Simplifications: one interior for every store, one member of staff, and no other customers unless the player works there
-([jobs.md](jobs.md)). Real names are on the sign
-outside, as on the other signs; inside, products carry everyday words, no brands. Prices include tax. Buying fills a bag;
-nothing is eaten or used yet. The player sets out with ¥5,000; the store's cash machine pays out their wages, and nothing else. Inside, the street quiets under the fridge hum. Basket changes rustle and successful payments and withdrawals beep.
+The kinds were weighed the same way: one module for each kind in the pipeline and one table in the game, over a second
+system beside the convenience stores (twice the code for the same basket and till) and over one shop with other colours
+(a Don Quijote without its narrow, piled-up aisles is none).
+
+Simplifications: one interior for every store of a kind, one member of staff, and no other customers unless the player works
+there ([jobs.md](jobs.md)). Real names are on the sign outside, as on the other signs; inside, products carry everyday words,
+no brands. Prices include tax. Buying fills a bag; nothing is eaten or used yet. The player sets out with ¥5,000; the cash
+machine in a convenience store or a Don Quijote pays out their wages, and nothing else. Inside, the street quiets under the
+fridge hum. Basket changes rustle and successful payments and withdrawals beep.
 
 ## Contract
 
@@ -26,14 +39,18 @@ the right of someone looking in from outside, so the room is z -DEPTH..0. World 
 
 `world.json` has
 
-    "stores": { "size": [width, depth, height],          // of the room inside, m
-                "door": [x0, x1],                        // the way in, on z = 0
-                "spots": [{ "id", "kind": "shelf"|"till"|"atm", "x", "z", "w", "d" }],   // the strip of floor to use it from:
-                                                         // its middle, and its size along x and z
-                "sites": [{ "name", "x", "z", "yaw" }] }
+    "stores": { "kinds": { "<kind>": {
+                  "size": [width, depth, height],        // of the room inside, m
+                  "door": [x0, x1],                      // the way in, on z = 0
+                  "spots": [{ "id", "kind": "shelf"|"till"|"atm", "x", "z", "w", "d" }],   // the strip of floor to use it
+                                                         // from: its middle, and its size along x and z
+                  "labels": [{ "t", "x", "y", "z", "yaw", "w", "h", "bg", "fg" }] } },     // boards with words: the lines of
+                                                         // text, the middle, degrees it is turned by (0 faces the street),
+                                                         // its size, ground and ink
+                "sites": [{ "kind", "name", "x", "z", "yaw" }] }
 
-Shelf ids are the shelves of `src/goods.ts`: `rice`, `bakery`, `drinks`, `snacks`, `noodles`, `magazines`. The hot
-snacks and coffee (`counter`) are sold at the till.
+Shelf ids are those of the kind in `src/goods.ts`. What a kind sells at the till itself, the hot snacks and coffee of a
+convenience store, is its shelf `counter`, which has no spot. The game letters the labels, so the model needs no textures.
 
 `collision.json`: the building's footprint has the room cut out of it; what is left of the front beside the door is a thin
 footprint as high as the building; the fittings are footprints of their own height (the footprints round a store have
@@ -46,21 +63,31 @@ The skyline has no shopfronts.
 
 The name over the door is one of `world.json`'s `signs`: as wide as the shop, from the top of the shopfront up.
 
-The layout (room, door, fittings, spots) is in `tools/stores.py`, read by the pipeline and by the model.
+The layout of each kind (room, door, fittings, spots, labels) and the names it goes by on the map are in
+`tools/store_kinds.py`, read by the pipeline and by the models.
 
-`store.glb`: one shop in the local frame, vertex-coloured with its light painted in (the game draws it unlit):
+`stores.glb`: one shop of each kind in the local frame, vertex-coloured with its light painted in (the game draws it unlit):
 
-- `store` room and fittings, material `paint`, and `glow_*` for what shines (lamp panels, fridges, the light boxes):
+- `<kind>` room and fittings, material `paint`, and `glow_*` for what shines (lamp panels, fridges, the light boxes):
   there the colour is the material's emission, and the vertex colours carry only how strongly it shines;
   `glass` is the material of the window and of the doors' panes;
-- `store_glass` the window, `store_door_l` and `store_door_r` the sliding leaves, at their closed place, which open by
+- `<kind>_glass` the window, `<kind>_door_l` and `<kind>_door_r` the sliding leaves, at their closed place, which open by
   moving apart by half the door's width;
-- `store_clerk` the member of staff, origin at their feet;
-- `store_far` a light stand-in for all of it (at most 400 triangles), drawn from 45 m.
+- `<kind>_clerk` the member of staff, origin at their feet;
+- `<kind>_far` a light stand-in for all of it (at most 400 triangles), drawn from 45 m.
 
 ## In the game
 
-`stores.ts` draws the shops of the tiles that are loaded, in full near the camera, slides the doors and says which spot
-the player is at. `shop.ts` is the shopping itself: purse, basket and bag, as plain data kept in localStorage where that
-is allowed. `goods.ts` is the range. `shopPanel.ts` has the screens. E (or the button that shows) uses what is in front
-of you; B opens the bag, an app of the phone (docs/phone.md).
+`stores.ts` draws the shops of the tiles that are loaded, in full near the camera, slides the doors and says which store
+and spot the player is at. `storeLabels.ts` letters the boards. `shop.ts` is the shopping itself: purse, basket and bag,
+as plain data kept in localStorage where that is allowed. `goods.ts` has what each kind is called, its colour and its
+range. `shopPanel.ts` has the screens. E (or the button that shows) uses what is in front of you; B opens the bag, an
+app of the phone (docs/phone.md).
+
+## Adding a kind
+
+1. `tools/store_kinds.py`: a `Kind`, with its layout and the names on the map. `prepare.py` finds the sites, those of the
+   kinds listed first in `KINDS` first, and `check_world.py` walks into every one of them.
+2. `tools/store_<kind>.py`: its model, from the shelves, counters, packs and front of `tools/store_kit.py`, and its line in
+   `tools/build_stores.py`. `build_world.py models` builds the models alone.
+3. `src/goods.ts`: a `Trade` with a shelf for every shelf spot, and `src/packs.ts` for any new shape of pack.

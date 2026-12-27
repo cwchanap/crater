@@ -217,8 +217,8 @@ def main() -> None:
     grid = WalkGrid(obstacles)
     towers_and_halls = [g for g, _ in standing]
     sites = stores.pick(edges, solids, towers_and_halls, obstacles + [aprons], grid)
-    log(f"{len(sites)} convenience stores")
-    ground = streets.partition(layers, CHUNK, shapely.union_all([holes, *(stores.floor(s["frame"]) for s in sites)]))
+    log("stores: " + ", ".join(f"{sum(s['kind'] is kind for s in sites)} {kind.id}" for kind in stores.KINDS.values()))
+    ground = streets.partition(layers, CHUNK, shapely.union_all([holes, *(stores.floor(s) for s in sites)]))
     log("ground layers")
     # everything a sign could stick into: courtyards count as filled, as in collision.json; roofs may carry a parapet
     in_the_way = [(shapely.Polygon(s["geom"].exterior), s["y0"], s["y1"] + 0.9) for s in solids]
@@ -230,7 +230,7 @@ def main() -> None:
     # the gate's sign panel spans from post to post
     in_the_way.append((shapely.LineString([post.centroid for post in gate_blocks]).buffer(0.6), 5.5, 11.5))
     forecourts = [stores.forecourt(site) for site in sites]
-    in_the_way += [(g, 0.0, stores.SIGN_Y + 1.0) for g in forecourts]
+    in_the_way += [(g, 0.0, site["kind"].clear) for g, site in zip(forecourts, sites)]
     fixed = gate_signs + [sign for m in made for sign in m.signs] + places.station_boards(edges)
     fixed += [stores.sign(site) for site in sites]
     signs, stacked, facing = places.build_signs(edges, in_the_way, fixed, stores.place_ids(sites))

@@ -480,7 +480,7 @@ BUSY = [
     ((-10, 121, 84, 215), 0.75),
 ]
 
-# ---- convenience stores (stores.py)
+# ---- stores one can walk into (stores.py)
 
 # Shops under a chain's name that are none to walk into from the street: Metro's station kiosks, and a pub filed as one.
 NOT_STORES = ("メトロス", "塚田農場")

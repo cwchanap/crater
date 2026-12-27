@@ -117,8 +117,8 @@ Rules:
 
 ## Contract: `public/world/`
 
-`station.glb` and `station.json` are described in [station.md](station.md), `store.glb` and the `stores` of `world.json`
-(convenience stores one can walk into) in [stores.md](stores.md), the `bikes` in [bikes.md](bikes.md), `railway.json` and
+`station.glb` and `station.json` are described in [station.md](station.md), `stores.glb` and the `stores` of `world.json`
+(the shops one can walk into) in [stores.md](stores.md), the `bikes` in [bikes.md](bikes.md), `railway.json` and
 `train.glb` in [railway.md](railway.md). The apartments to rent are not in it but in the game, see
 [apartments.md](apartments.md). The ground has a hole over each open
 stairwell (its parapets are in `collision.json`), and a landmark below ground carries `"sheet"`.
@@ -143,7 +143,7 @@ stairwell (its parapets are in `collision.json`), and a landmark below ground ca
   road at y = 0, paint 15 mm above it, everything beside the road 20 mm up behind its kerb; the rails stand 16 cm above
   the deck. The depth buffer cannot tell such layers apart far away, so the game also gives them fixed polygon offsets.
   The layers are cut from one drawing on a 1/16 m grid, so neighbours share their edges, across tiles too, and every
-  point inside the bounds has ground under it, but for the stairwells and the stores, whose floor is in `store.glb`.
+  point inside the bounds has ground under it, but for the stairwells and the stores, whose floor is in `stores.glb`.
   Budget for a tile: 1.4 MB and 220,000 triangles.
 - `skyline.glb` — what stands in for the tiles that are not loaded, always there: one node `skyline_<i>_<j>` per tile
   with material `building` and the same attributes. Every building from about 18 m up as a plain prism with the walls,
@@ -313,7 +313,7 @@ the `network`), `lights`, `sky` (day/night), `post` (bloom), `quality`, `input` 
 `plan`, the minimap below ground, and `placesPanel`), `wayfinding` (which area, street and district one is in), `line`
 (the line with a stop for each district, on the title, the Places panel and the travel board), `travel` (the dark
 between two places), `notices` (the prompt and what has just happened), `dom`, `task` and `math`, for the stores `stores`
-(with `storeRooms`), `shop` (with `goods`) and `shopPanel` (with `packs`), for the bikes `bikes`, `rental` and `ride`,
+(with `storeRooms` and `storeLabels`), `shop` (with `goods`) and `shopPanel` (with `packs`), for the bikes `bikes`, `rental` and `ride`,
 for the Yamanote Line `railway` and what it uses (see docs/railway.md), and for the apartments `apartments` (the list and
 the layouts), `homes`, `apartmentRoom`, `interior` (with `furniture`), `entrances` and `leasePanel` (with `floorPlan`).
 `dialog` is what the dialogs of stores, apartments and the phone share. The phone is `phone`, with an app in each of

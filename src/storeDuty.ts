@@ -3,10 +3,11 @@
  * customers who walk in, pick things off the shelves and queue at the till, and the shelf that has run out.
  */
 import type { Point } from './collision';
-import { SHELVES, type Shelf } from './goods';
+import { TRADES, type Shelf } from './goods';
+import { WORKPLACE } from './jobs';
 import { angleDelta } from './math';
 import { Sale } from './sale';
-import type { StoresData } from './world';
+import type { StoreKind } from './world';
 
 /** m/s: everyone is in a bit of a hurry. */
 const PACE = 1.7;
@@ -78,13 +79,13 @@ export class StoreDuty {
 
   /** `lost` is called with the shelf a customer found empty and left over. */
   constructor(
-    private readonly stores: Pick<StoresData, 'spots' | 'door' | 'size'>,
+    private readonly room: Pick<StoreKind, 'spots' | 'door' | 'size'>,
     private readonly lost: (shelf: Shelf) => void,
     private readonly random: () => number = Math.random,
   ) {
-    this.till = stores.spots.find((spot) => spot.kind === 'till')!;
-    this.door = (stores.door[0] + stores.door[1]) / 2;
-    this.shelves = SHELVES.filter((shelf) => stores.spots.some((spot) => spot.id === shelf.id));
+    this.till = room.spots.find((spot) => spot.kind === 'till')!;
+    this.door = (room.door[0] + room.door[1]) / 2;
+    this.shelves = TRADES[WORKPLACE].shelves.filter((shelf) => room.spots.some((spot) => spot.id === shelf.id));
   }
 
   /** Whoever stands at the counter, ready to be served. */
@@ -177,7 +178,7 @@ export class StoreDuty {
   /** Past the shopfront to one side, where the wall hides who has just come or is about to go. */
   private get street(): Point {
     const side = this.random() < 0.5 ? -1 : 1;
-    return { x: side * (this.stores.size[0] / 2 + ASIDE), z: STREET };
+    return { x: side * (this.room.size[0] / 2 + ASIDE), z: STREET };
   }
 
   private arrive(): void {
@@ -189,7 +190,7 @@ export class StoreDuty {
     const first = this.pick(this.shelves);
     const second = this.pick(this.shelves);
     for (const shelf of new Set([first, second])) {
-      const spot = this.stores.spots.find(({ id }) => id === shelf.id)!;
+      const spot = this.room.spots.find(({ id }) => id === shelf.id)!;
       const lane = { x: spot.x, z: LANE };
       steps.push(lane, { x: spot.x, z: spot.z }, { shelf, left: 1.5 + this.random() }, lane);
     }
@@ -255,4 +256,4 @@ export class StoreDuty {
   }
 }
 
-const HOT_FOOD = SHELVES.find((shelf) => shelf.id === 'counter')!.goods;
+const HOT_FOOD = TRADES[WORKPLACE].shelves.find((shelf) => shelf.id === 'counter')!.goods;

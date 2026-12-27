@@ -1,6 +1,7 @@
 /** DOM heads-up display, styled after Tokyo station signage: place plate, minimap, places panel. */
 import type { Apartment } from './apartments';
 import { element, make } from './dom';
+import { TRADES } from './goods';
 import { ordinal, type Homes } from './homes';
 import { segmentDistance } from './math';
 import type { Places } from './places';
@@ -31,7 +32,7 @@ export interface Pose {
   facing: number;
   /** The sheet of the station the player is down on, or null when up in the city. */
   below: number | null;
-  /** The convenience store the player is in. */
+  /** The store the player is in. */
   store: number | null;
   /** The apartment they are in, or at the street door of. */
   home: Apartment | null;
@@ -118,15 +119,15 @@ export class Hud {
 
     const cos = Math.cos(pose.heading);
     const sin = Math.sin(pose.heading);
-    // convenience stores, those on the map only
+    // the stores one can walk into, those on the map only
     if (pose.below === null) {
-      ctx.fillStyle = '#19b8b3';
       ctx.strokeStyle = '#f6f4ee';
       ctx.lineWidth = 1;
       for (const site of this.data.stores.sites) {
         const dx = (site.x - pose.x) * perMetre;
         const dz = (site.z - pose.z) * perMetre;
         if (Math.hypot(dx, dz) > radius - 6) continue;
+        ctx.fillStyle = TRADES[site.kind].colour;
         ctx.beginPath();
         ctx.rect(radius + dx * cos - dz * sin - 3, radius + dx * sin + dz * cos - 3, 6, 6);
         ctx.fill();
@@ -236,7 +237,10 @@ export class Hud {
 
   /** What stands where the street's name would: the store, the bike station or the apartment building one is at. */
   private site({ store, station, home, indoors }: Pose): [name: string, kind: string] | null {
-    if (store !== null) return [this.data.stores.sites[store].name, 'Convenience store'];
+    if (store !== null) {
+      const { name, kind } = this.data.stores.sites[store];
+      return [name, TRADES[kind].en];
+    }
     if (home && indoors) return [`${home.nameJa} ${home.number}`, `Your home, ${ordinal(home.storey)} floor`];
     if (home) return [home.nameJa, this.homes.isRented(home) ? 'Your home' : 'Apartment for rent'];
     if (station === null) return null;

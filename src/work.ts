@@ -13,7 +13,7 @@ import type { Mark } from './shiftHud';
 import type { Shop } from './shop';
 import { StoreDuty } from './storeDuty';
 import { toWorld } from './storeRooms';
-import type { StoresData, StoreSite, StoreSpot } from './world';
+import type { StoreKind, StoreSite, StoreSpot } from './world';
 
 /** Behind the counter: where the eyes are from where the clerk stands, and what they look at from the floor before the till. */
 const EYES = { x: 0.07, y: 1.62, z: 0.58 };
@@ -33,9 +33,10 @@ export class Work {
   private store: number | null = null;
   private spot: StoreSpot | null = null;
 
-  /** `clerk` is where a clerk stands, in the store's frame. `started` comes at the start of a shift, and `ended` after it, with whether it was worked to its end. */
+  /** `room` is what the stores one can work in share, and `clerk` where a clerk stands, in the store's frame. `started` comes at the start of a shift, and `ended` after it, with whether it was worked to its end. */
   constructor(
-    private readonly stores: StoresData,
+    private readonly room: StoreKind,
+    private readonly sites: readonly StoreSite[],
     private readonly clerk: { readonly x: number; readonly z: number },
     private readonly shop: Pick<Shop, 'earn' | 'bank' | 'putAllBack'>,
     private readonly record: Pick<WorkRecord, 'add'>,
@@ -51,7 +52,7 @@ export class Work {
 
   /** The store the player works in. */
   get site(): StoreSite | null {
-    return this.shift && this.store !== null ? this.stores.sites[this.store] : null;
+    return this.shift && this.store !== null ? this.sites[this.store] : null;
   }
 
   /** Whether what E does in a store is for work to say, and not for the shopping. */
@@ -115,7 +116,7 @@ export class Work {
       const [wx, wz] = toWorld(site, x, z);
       return { words, urgent, x: wx, y, z: wz };
     };
-    const spot = (id: string): StoreSpot => this.stores.spots.find((s) => s.id === id)!;
+    const spot = (id: string): StoreSpot => this.room.spots.find((s) => s.id === id)!;
     const marks: Mark[] = [];
     if (duty.short) {
       if (duty.crate) marks.push(over(['品切れ', `Fill the ${lower(duty.short)}`], spot(duty.short.id), OVER_SHELF));
@@ -127,7 +128,7 @@ export class Work {
 
   /** Puts the camera where the player's eyes are behind the counter. */
   view(camera: PerspectiveCamera): void {
-    const till = this.stores.spots.find((s) => s.kind === 'till')!;
+    const till = this.room.spots.find((s) => s.kind === 'till')!;
     const site = this.site!;
     const [x, z] = toWorld(site, this.clerk.x + EYES.x, till.z + EYES.z);
     // the sheet is beside the customer, or upright under them
@@ -142,7 +143,7 @@ export class Work {
     this.shop.putAllBack();
     this.shift = new Shift(STORE_JOB, hours);
     this.duty = new StoreDuty(
-      this.stores,
+      this.room,
       (shelf) => this.on.tell(['お客様が帰りました', `A customer left: nothing on the shelf for ${lower(shelf)}.`]),
       this.random,
     );
