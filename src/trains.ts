@@ -369,9 +369,8 @@ export class Trains {
     const atlas = panelAtlas(data, this.tracks, anisotropy);
     this.destCell = atlas.dest;
     const picture = new MeshBasicMaterial({ map: atlas.map });
-    patchMaterial(picture, uniforms, { key: 'train-panel', after: {} });
-    // how many rows there are is written into the shader, so each line's has its own
-    picture.customProgramCacheKey = () => `train-panel-${atlas.rows}`;
+    // how many rows there are is written into the shader below, so each line's has its own
+    patchMaterial(picture, uniforms, { key: `train-panel-${atlas.rows}`, after: {} });
     const compile = picture.onBeforeCompile.bind(picture);
     // every instance shows its own cell of the canvas
     picture.onBeforeCompile = (shader, renderer) => {

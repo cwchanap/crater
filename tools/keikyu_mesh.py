@@ -83,7 +83,7 @@ def keikyu_way(mesh: Mesh, spec: dict) -> None:
             way.strip(i, a, b, COPING)
         if kind == "bridge":
             way.level(i, -outer, outer, -GIRDER, CONCRETE, down=True)
-    for i, ahead in spec["mouths"]:
+    for i in spec["mouths"]:
         # the wall over the mouth of the tunnel, seen from the cutting, and the parapet's back
         half, y = walls[min(i, len(walls) - 1)] + SIDE, way.rails[i] + roof
         for k in (1, -1):
