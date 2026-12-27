@@ -1,11 +1,11 @@
-"""The ways out to the street: the made-up west stair, stairwell openings, parapets and entrance frames."""
+"""The ways out to the street: the made-up stairs, stairwell openings, parapets and entrance frames."""
 from dataclasses import dataclass, field
 
 import numpy as np
 import shapely
 
 from common import polygons
-from station_floor import Floor, Sheet
+from station_floor import Floor, Sheet, plane_of
 from station_survey import normal
 from streets import GRID
 
@@ -13,6 +13,8 @@ from streets import GRID
 OPEN_ABOVE = -2.4
 PARAPET_WIDTH = 0.2
 STAIR_SLOPE = np.radians(29)
+# m within which floor that is laid borders on a surveyed one
+BESIDE = 0.3
 
 
 @dataclass
@@ -24,28 +26,54 @@ class Exit:
     hole: shapely.Polygon = None
     mouth: tuple = None  # (end, end, outward normal) of the way out
     parapets: list = field(default_factory=list)
+    sign: tuple = ("出口", "Exit", "exit")  # over the foot of the stair, with the board's style
+    # of a made-up stair, the ends of its lowest step, the y it starts from and its length in plan
+    step: tuple | None = None
+    low: float = 0.0
+    run: float = 0.0
+
+    @property
+    def plan(self) -> shapely.Polygon:
+        """The ground a made-up stair takes."""
+        a, b = self.step
+        return shapely.Polygon([a, b, b + self.uphill * self.run, a + self.uphill * self.run])
 
 
-def west_stair(spec: dict, floors: list[Floor]) -> tuple[list[Floor], Exit]:
-    """Adds a straight stair from the floor at `foot` up to the street. Returns the floors and the exit at its top."""
+def laid_floor(ring: list, floors: list[Floor]) -> list[Floor]:
+    """Floor over the plan `ring` where there is none yet, level with the floors it borders on."""
+    shape = shapely.Polygon(ring)
+    beside = [f for f in floors if f.shape.dwithin(shape, BESIDE)]
+    if not beside:
+        raise ValueError(f"no floor beside the one laid at {ring[0]}")
+    edge = [(x, float(f.y((x, z))[0]), z) for f in beside
+            for x, z in shapely.get_coordinates(f.shape.intersection(shape.buffer(BESIDE)))]
+    points = np.array(edge)
+    # it tilts along the edge as they do, but not away from it
+    plane = plane_of(points, least=0.2)
+    top = max(f.top for f in beside)
+    elevation = float(np.mean([f.elevation for f in beside]))
+    taken = shapely.union_all([f.shape for f in beside])
+    return [Floor(part, plane, elevation, top) for part in polygons(shape.difference(taken), 0.05)]
+
+
+def made_up(spec: dict, floors: list[Floor]) -> tuple[list[Floor], Exit]:
+    """Adds a straight stair up to the street, and the floor before its foot where that is laid too. Returns the floors and the exit at its
+    top."""
     foot = np.asarray(spec["foot"], float)
     u = np.asarray(spec["heading"], float) / np.linalg.norm(spec["heading"])
     across = np.array((-u[1], u[0])) * spec["width"] / 2
+    laid = laid_floor(spec["floor"], floors) if "floor" in spec else []
     here = shapely.Point(foot)
-    under = min(floors, key=lambda f: f.shape.distance(here))
+    under = min(laid or floors, key=lambda f: f.shape.distance(here))
     low = float(under.y(foot)[0])
     run = -low / np.tan(STAIR_SLOPE)
-
-    def strip(start: float, end: float, plane) -> Floor:
-        a, b = foot + u * start, foot + u * end
-        return Floor(shapely.Polygon([a - across, a + across, b + across, b - across]), np.asarray(plane),
-                     under.elevation, under.top)
-
+    exit_ = Exit(foot + u * (run - 0.1), spec["name"], u, step=(foot - across, foot + across), low=low, run=run)
+    exit_.sign = spec.get("sign", exit_.sign)
     slope = u * -low / run
-    stair = strip(0.0, run, (low - slope @ foot, *slope))
+    stair = Floor(exit_.plan, np.array((low - slope @ foot, *slope)), under.elevation, under.top)
     kept = [Floor(part, f.plane, f.elevation, f.top)
-            for f in floors for part in polygons(f.shape.difference(stair.shape), 0.05)]
-    return [*kept, strip(-1.5, 0.0, (low, 0.0, 0.0)), stair], Exit(foot + u * (run - 0.1), spec["name"], u)
+            for f in [*floors, *laid] for part in polygons(f.shape.difference(stair.shape), 0.05)]
+    return [*kept, stair], exit_
 
 
 def top_elevation(rings: list[np.ndarray], at: tuple) -> float:

@@ -12,19 +12,25 @@ from streets import DECK_TOP, DECK_UNDER, RAIL_TOP
 CLEAR = round(PLATFORM + 3.61, 2)
 # a building is lifted if it keeps this much of its height, and cut away otherwise
 KEPT = 1.5
+# a low one that is this much over the tracks and platforms is a platform's roof in the data: nothing of it stays, or the
+# rest would stand beside the platform as a wall
+ROOF_SHARE = 0.8
 # m from one column to the next under what is lifted, and from a wall that holds it, further than which it needs one
 GRID, REACH = 9.0, 5.0
 
 
 def clear(solids: list[dict], envelope) -> tuple[list[dict], list]:
     """(the buildings with room under them over `envelope`, the parts that were lifted). The parts of one building have
-    keys of their own, and its `look`: the key by which it is painted."""
+    keys of their own, and its `look`: the key by which it is painted. The roofs of the platforms in the data go."""
     shapely.prepare(envelope)
     out, lifted = [], []
     for solid in solids:
         geom = solid["geom"]
         if solid["y1"] <= RAIL_TOP or solid["y0"] >= CLEAR or not envelope.intersects(geom):
             out.append(solid)
+            continue
+        low = solid["y0"] > 0 and solid["y1"] < CLEAR + KEPT
+        if low and geom.intersection(envelope).area >= ROOF_SHARE * geom.area:
             continue
         inside, outside = polygons(geom.intersection(envelope), 1.0), polygons(geom.difference(envelope), 6.0)
         whole = {**solid, "look": solid.get("look", solid["key"])}

@@ -13,12 +13,16 @@ HALF, EDGE = CARS * CAR_LENGTH / 2, WIDTH / 2 + GAP
 BAND, ENDS, ROUND = 2.8, 3.0, 1.2
 # m kept clear on either side of the other lines' tracks
 OTHERS = 1.75
+# m between the points at which the track beside a platform is looked for, how far off its edge that may be, and how
+# much the map may leave between them that is built out to the train
+FOLLOW, FAR, LEFT = 2.0, 4.6, 1.2
 # m the written outline may stray
 TOLERANCE = 0.02
 
 
-def outline(ref: str, z: float):
-    """The map's platform of that ref that passes nearest to `z`: there is one at street level or above per station."""
+def outline(ref: str, z: float, at: tuple | None = None):
+    """The map's platform of that ref that passes nearest to `z`: there is one at street level or above per station. A
+    platform of another line is told by the point `at`, which is on it."""
     found = [row["geom"] for row in overture("infrastructure")
              if row.get("class") == "platform" and row["geom"].geom_type == "Polygon"
              and dict(row.get("source_tags") or []).get("ref") == ref
@@ -26,8 +30,26 @@ def outline(ref: str, z: float):
     if not found:
         raise ValueError(f"the map has no platform {ref} at z {z}")
     # other lines under or over the same station have platforms of the same number: ours is by the rails
-    lines = [shapely.LineString(line) for line in rt.tracks().values()]
+    lines = [shapely.LineString(line) for line in rt.tracks().values()] if at is None else [shapely.Point(at)]
     return min(found, key=lambda g: min(g.distance(line) for line in lines))
+
+
+def beside(base, east: bool, rails: list) -> np.ndarray:
+    """The track along the east or west side of a platform that runs north and south, going south, as far as the platform
+    reaches: of all `rails` there, what is nearest past its edge."""
+    _, z0, _, z1 = base.bounds
+    points = []
+    for z in np.linspace(z0 + 0.5, z1 - 0.5, int((z1 - z0) / FOLLOW)):
+        level = shapely.LineString([(base.bounds[0] - 9.0, z), (base.bounds[2] + 9.0, z)])
+        edges = shapely.get_coordinates(level.intersection(base))[:, 0]
+        middle, edge = edges.mean(), edges.max() if east else edges.min()
+        across = [x for rail in rails for x in shapely.get_coordinates(level.intersection(rail))[:, 0]
+                  if (x > middle) == east and abs(x - edge) < FAR]
+        if across:
+            points.append((min(across) if east else max(across), z))
+    if len(points) < 2 or points[-1][1] - points[0][1] < 0.8 * (z1 - z0):
+        raise ValueError(f"no track along the {'east' if east else 'west'} side of the platform at {base.centroid}")
+    return rt.smooth(np.asarray(points))
 
 
 def side_of(line: np.ndarray, s: float, ground) -> int:
@@ -47,14 +69,22 @@ def envelope(lines: list, window, margin: float = GAP):
     return shapely.union_all(parts)
 
 
-def platform(base, served: list, lines: list, others: list, flights: list):
-    """The platform over `base`. `served`: (line, s where a train stops, the side of it the platform is on) of each
-    track beside it; `lines`: our tracks, all cut round; `others`: the other lines', as LineStrings; `flights`: the
-    Flights that come up in it."""
+def along_train(line: np.ndarray, stop: float, side: int):
+    """The ground a platform has at least where a whole train stops at `stop`."""
+    return rt.band(line, stop - HALF - ENDS, stop + HALF + ENDS, side * GAP, side * (EDGE + BAND))
+
+
+def up_to(base, line: np.ndarray, side: int):
+    """What the map leaves between a platform and the track beside it, where that is little."""
+    s = [rt.along(line, p) for p in shapely.get_coordinates(base)]
+    return rt.band(line, min(s), max(s), side * GAP, side * (EDGE + BAND)).intersection(base.buffer(LEFT, join_style="mitre"))
+
+
+def platform(base, added: list, lines: list, others: list, flights: list):
+    """The platform over `base`. `added`: what is built on to it; `lines`: the tracks a train's room is cut out for;
+    `others`: those kept clear of more roughly, as LineStrings; `flights`: the Flights that come up in it."""
     # the map's holes are its own stairwells, which are not ours
-    parts = [shapely.Polygon(base.exterior)]
-    for line, stop, side in served:
-        parts.append(rt.band(line, stop - HALF - ENDS, stop + HALF + ENDS, side * GAP, side * (EDGE + BAND)))
+    parts = [shapely.Polygon(base.exterior), *added]
     parts += [f.footprint.buffer(ROUND, join_style="mitre") for f in flights]
     whole = shapely.union_all(parts, grid_size=0.001)
     cut = envelope(lines, whole)

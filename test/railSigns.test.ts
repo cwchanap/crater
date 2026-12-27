@@ -3,7 +3,7 @@ import { MeshBasicMaterial, Vector3, type Mesh } from 'three';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { railway } from '../e2e/fixtureRailway';
 import { Track } from '../src/consist';
-import { neighbours, RailSigns, until } from '../src/railSigns';
+import { inkOn, neighbours, RailSigns, until } from '../src/railSigns';
 import { ARRIVING, type Line } from '../src/railway';
 import { Timetable } from '../src/timetable';
 import { fakeCanvas } from './canvas.fixture';
@@ -61,6 +61,16 @@ describe('the signs of the line', () => {
     expect(standing.filter((words) => words === '試験線 降車専用')).toHaveLength(2);
     expect(standing.filter((words) => words === '降車専用')).toHaveLength(2);
     expect(standing.filter((words) => words === 'Arrivals only')).toHaveLength(4);
+  });
+
+  it('of another line have its colour, number and next stations', () => {
+    new RailSigns(railway, 1);
+    for (const words of ['5', '別線 海方面', 'for the Sea', 'JC', '05', '◀ 山 Hills', '海 Sea ▶']) expect(written()).toContain(words);
+  });
+
+  it('are written in what can be read on their colour', () => {
+    expect(inkOn('#ffd400')).toBe(inkOn('#9acd32'));
+    expect(inkOn('#a82030')).not.toBe(inkOn('#ffd400'));
   });
 
   it('show a way only to whoever it faces, and plain black behind', () => {

@@ -95,11 +95,17 @@ function write(
   ctx.fillText(words, x, y, width);
 }
 
-/** The square of a station's number, "JY" over "18", in the colour of the line. */
-function badge(ctx: CanvasRenderingContext2D, data: RailwayData, code: string, x: number, y: number, size: number): void {
+/** What is written in on a ground of `colour`, "#rrggbb": dark, or light where that would not be read. */
+export function inkOn(colour: string): string {
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(colour.slice(i, i + 2), 16));
+  return 0.299 * r + 0.587 * g + 0.114 * b < 110 ? WHITE : INK;
+}
+
+/** The square of a station's number, "JY" over "18", in the colour of its line. */
+function badge(ctx: CanvasRenderingContext2D, colour: string, code: string, x: number, y: number, size: number): void {
   ctx.fillStyle = '#ffffff';
   ctx.fillRect(x, y, size, size);
-  ctx.strokeStyle = data.line.color;
+  ctx.strokeStyle = colour;
   ctx.lineWidth = size * 0.1;
   ctx.strokeRect(x + size * 0.05, y + size * 0.05, size * 0.9, size * 0.9);
   const [, letters, number] = /^([A-Z]*)(.*)$/.exec(code)!;
@@ -128,27 +134,30 @@ function arrow(ctx: CanvasRenderingContext2D, way: 'up' | 'left' | 'right', x: n
 
 /** The face of a standing sign, drawn over (0, 0) .. (w, h). */
 function face(ctx: CanvasRenderingContext2D, data: RailwayData, sign: RailSign, w: number, h: number): void {
-  const { code, name, nameJa } = data.stations[sign.station];
+  const { name, nameJa, ...station } = data.stations[sign.station];
+  const { code = station.code, color = data.line.color } = sign;
   const fill = (colour: string, x = 0, y = 0, width = w, height = h): void => {
     ctx.fillStyle = colour;
     ctx.fillRect(x, y, width, height);
   };
   if (sign.kind === 'name') {
     fill(WHITE);
-    badge(ctx, data, code, h * 0.1, h * 0.1, h * 0.46);
+    badge(ctx, color, code, h * 0.1, h * 0.1, h * 0.46);
     write(ctx, nameJa, w / 2, h * 0.25, h * 0.32, INK, w - h * 1.4);
     write(ctx, name, w / 2, h * 0.51, h * 0.16, INK, w - h * 1.4);
-    fill(data.line.color, 0, h * 0.64, w, h * 0.09);
-    const [left, right] = neighbours(data, sign.station, ...rightOf(sign));
-    if (left) write(ctx, `◀ ${left.nameJa} ${left.name}`, h * 0.1, h * 0.86, h * 0.14, INK, w * 0.47, 'left');
-    if (right) write(ctx, `${right.name} ${right.nameJa} ▶`, w - h * 0.1, h * 0.86, h * 0.14, INK, w * 0.47, 'right');
+    fill(color, 0, h * 0.64, w, h * 0.09);
+    const [before, after] = neighbours(data, sign.station, ...rightOf(sign));
+    const left = sign.left ?? (before && `${before.nameJa} ${before.name}`);
+    const right = sign.right ?? (after && `${after.name} ${after.nameJa}`);
+    if (left) write(ctx, `◀ ${left}`, h * 0.1, h * 0.86, h * 0.14, INK, w * 0.47, 'left');
+    if (right) write(ctx, `${right} ▶`, w - h * 0.1, h * 0.86, h * 0.14, INK, w * 0.47, 'right');
   } else if (sign.kind === 'platform') {
     // the number in the line's colour, then where its trains go
     const platform = sign.platform ?? '';
     const said = (words: string | undefined): string => words?.replace(new RegExp(`^${platform}(番線)?\\s*`), '') ?? '';
     fill(DARK);
-    fill(data.line.color, 0, 0, h * 1.2, h);
-    write(ctx, platform, h * 0.6, h * 0.53, h * 0.72, INK, h);
+    fill(color, 0, 0, h * 1.2, h);
+    write(ctx, platform, h * 0.6, h * 0.53, h * 0.72, inkOn(color), h);
     write(ctx, said(sign.ja) || '番線', h * 1.4, h * 0.36, h * 0.4, '#ffffff', w - h * 1.6, 'left');
     write(ctx, said(sign.en) || `Platform ${platform}`, h * 1.4, h * 0.76, h * 0.25, GREY, w - h * 1.6, 'left');
   } else {
@@ -156,7 +165,7 @@ function face(ctx: CanvasRenderingContext2D, data: RailwayData, sign: RailSign, 
     const en = sign.en ?? name;
     const out = sign.kind === 'way' && ja.includes('出口');
     fill(out ? YELLOW : DARK);
-    if (!out) fill(data.line.color, 0, h * 0.89, w, h * 0.11);
+    if (!out) fill(color, 0, h * 0.89, w, h * 0.11);
     let [from, to] = [h * 0.18, w - h * 0.18];
     const way = sign.arrow;
     if (way) {

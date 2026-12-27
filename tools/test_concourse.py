@@ -6,7 +6,7 @@ import shapely
 
 import monuments_shinjuku as jr
 from common import rings
-from districts.shinjuku import CONCOURSE, JR_GATES, JR_OPEN_STAIRS, JR_STAIRS
+from districts.shinjuku import CONCOURSE, JR_GATES, JR_PLATFORMS, JR_STAIRS
 from railway_flights import Flight
 
 X, Z = CONCOURSE[0] + 100.0, CONCOURSE[1] + 100.0
@@ -99,32 +99,31 @@ class SolidGround(unittest.TestCase):
 
 class Stairs(unittest.TestCase):
     def test_no_wall_stands_across_a_stair_that_is_askew_to_it(self):
-        flight = jr.stair((1, 2), (X + 10.0, Z + 20.2), (0.1, 1.0), 3.2)
-        ground = shapely.union(box(0, 20, 30, 40), flight["well"])
-        pieces = jr.wall_pieces([ground], box(0, 10, 30, 20), flight["mouth"], shapely.Polygon())
+        flight = Flight("", (X + 10.0, Z + 20.2), (0.1, 1.0), 3.2)
+        ground = shapely.union(box(0, 20, 30, 40), flight.footprint)
+        pieces = jr.wall_pieces([ground], box(0, 10, 30, 20), jr.mouth(flight), shapely.Polygon())
         walls = shapely.union_all([shapely.LineString([p["a"], p["b"]]) for p in pieces if p["hall"]])
-        opening = jr._rect(flight["foot"], flight["u"], -1.0, 1.0, 1.5)
+        opening = flight.rect(-1.0, 1.0, -1.5, 1.5)
         self.assertLess(walls.intersection(opening).length, 0.01)
         self.assertGreater(walls.intersection(box(0, 19, 30, 21)).length, 30 - 3.2 - 0.3)  # nor a gap beside it
 
     def test_no_two_flights_share_ground(self):
-        wells = [jr.stair(*row)["well"] for row in JR_STAIRS]
+        wells = [Flight("", foot, way, width).footprint for _, foot, way, width in JR_STAIRS]
         for i, well in enumerate(wells):
             for other in wells[i + 1:]:
                 self.assertLess(well.intersection(other).area, 0.5, rings(well)[0])
 
 
-class OpenStairs(unittest.TestCase):
+    def test_every_platform_has_one(self):
+        self.assertEqual({p for pair, *_ in JR_STAIRS for p in pair}, set(JR_PLATFORMS))
+
+
+class StairBoards(unittest.TestCase):
     def test_the_boards_say_where_the_yamanote_line_takes_passengers_and_where_it_ends(self):
-        seen = set()
-        for platforms, foot, way, width in JR_OPEN_STAIRS:
-            said = [sign["t"] for sign in jr._open_stair(platforms, Flight("", foot, way, width)).signs]
-            self.assertEqual(said, {
-                (13, 14): ["総武線 代々木・千葉", "for Chiba", "山手線 渋谷・品川", "for Shibuya"],
-                (15, 16): ["山手線 降車専用", "Arrivals only", "総武線 中野・三鷹", "for Mitaka"],
-            }[platforms])
-            seen.add(platforms)
-        self.assertEqual(seen, {(13, 14), (15, 16)})
+        said = {platforms: [sign["t"] for sign in jr._stair(platforms, Flight("", foot, way, width)).signs]
+                for platforms, foot, way, width in JR_STAIRS}
+        self.assertEqual(said[13, 14], ["総武線 代々木・千葉", "for Chiba", "山手線 渋谷・品川", "for Shibuya"])
+        self.assertEqual(said[15, 16], ["山手線 降車専用", "Arrivals only", "総武線 中野・三鷹", "for Mitaka"])
 
 
 if __name__ == "__main__":

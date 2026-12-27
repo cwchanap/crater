@@ -16,7 +16,7 @@ from scatter import BRUSH, CROWN
 from sheetgrid import SheetGrid
 from train_spec import BOGIE, CARS, CAR_LENGTH, DOOR_WIDTH, DOORS, WIDTH
 
-KEYS = {"line", "stations", "fares", "rail", "train", "tracks", "sheets", "walks", "feet", "gates", "signs"}
+KEYS = {"line", "stations", "fares", "rail", "train", "tracks", "others", "sheets", "walks", "feet", "gates", "signs"}
 KINDS = {"name", "departures", "platform", "gate", "way"}
 TRAIN_NODES = ["cab", "cab_far", "car", "car_far", "dest", "dest_front", "door", "screen"]
 MAX_TRAIN_BYTES = 700_000
@@ -26,6 +26,8 @@ MAX_GAP = 0.3
 STEP_OFF = 0.8
 # m over the rails that nothing comes under along the tracks
 CLEARANCE = 4.5
+# m from the middle of another line's track to its platform: no nearer than its trains need, no farther than one steps
+BESIDE = (1.4, 2.6)
 # the lowest a sign hangs over a platform (m)
 UNDER_SIGN = 2.1
 
@@ -106,6 +108,19 @@ def check_doors(check, data: dict) -> None:
                   f"{CARS * len(DOORS)} doors, {under} under it, {missing} with no floor beyond")
 
 
+def check_others(check, data: dict) -> None:
+    """The platforms of the other lines have an edge along their own track."""
+    grounds = floors(data)
+    for other in data["others"]:
+        ground = grounds[other["sheet"]]
+        line = shapely.LineString(np.reshape(other["points"], (-1, 2)))
+        gaps = shapely.distance(ground, shapely.line_interpolate_point(line, np.arange(8.0, line.length - 8.0, 4.0)))
+        beside = float(np.mean(gaps < BESIDE[1]))
+        check(gaps.min() > BESIDE[0] and beside > 0.8,
+              f"platform {other['platform']} runs {line.length:.0f} m along its track, {gaps.min():.2f} m off at least and "
+              f"{BESIDE[1]} m at most on {beside:.0%} of it")
+
+
 def check_clear(check, data: dict) -> None:
     """Nothing of the city reaches into what the trains sweep, from just over the rails to CLEARANCE over them."""
     lines = [np.reshape(t["points"], (-1, 2)) for t in data["tracks"]]
@@ -150,12 +165,14 @@ def _reaches(triangle: np.ndarray, low: float, high: float, ground) -> bool:
 
 def check_reach(check, data: dict, solids) -> None:
     """From the street through a row of gates to the foot of every flight, and up it to every door of its trains."""
-    rows = [shapely.LineString(np.reshape(g["line"], (2, 2))) for g in data["gates"]]
+    # those of the underground station are checked with it, by walk.test.ts
+    gates = [g for g in data["gates"] if not g.get("below")]
+    rows = [shapely.LineString(np.reshape(g["line"], (2, 2))) for g in gates]
     street = WalkGrid(list(solids))
     shut = WalkGrid([*solids, *(row.buffer(0.5) for row in rows)])
     behind: dict = {}
     closed = []
-    for gate, row in zip(data["gates"], rows):
+    for gate, row in zip(gates, rows):
         middle, out = np.array(row.centroid.coords[0]), np.array(gate["out"])
         front, back = middle + out * 2.5, middle - out * 2.5
         inside = shut.component(*back)
@@ -169,6 +186,7 @@ def check_reach(check, data: dict, solids) -> None:
     grid = SheetGrid(data["sheets"])
     served = [[(np.reshape(t["points"], (-1, 2)), stop) for t in data["tracks"] for stop in t["stops"]
                if stop["sheet"] == k] for k in range(len(data["sheets"]))]
+    stations = {face["sheet"]: face["station"] for face in [*data["others"], *(s for t in data["tracks"] for s in t["stops"])]}
     reached = np.zeros(len(grid.y), dtype=bool)
     astray, shut_off = [], []
     solids = list(solids)
@@ -185,7 +203,7 @@ def check_reach(check, data: dict, solids) -> None:
         if start < 0:
             astray.append(where)
             continue
-        station = served[grid.sheet[start]][0][1]["station"]
+        station = stations[int(grid.sheet[start])]
         if shut.component(*(foot - up * 0.7)) not in behind.get(station, ()):
             astray.append(where)
         reached |= np.isfinite(grid.search([start])[0])
@@ -198,7 +216,10 @@ def check_reach(check, data: dict, solids) -> None:
                 node = grid.nearest(*at_door(line, stop, car, DOORS[1], 0.9), y=PLATFORM)
                 if node < 0 or not reached[node]:
                     lost.append((stop["station"], stop["platform"], car))
-    check(all(served) and not lost, f"one can walk from the flights to every car of every stop; not {lost[:6]}")
+    check(not lost, f"one can walk from the flights to every car of every stop; not {lost[:6]}")
+    parts = [float(np.mean(reached[(grid.sheet == k) & (np.abs(grid.y - PLATFORM) < 0.01)])) for k in range(len(data["sheets"]))]
+    check(set(stations) == set(range(len(parts))) and min(parts) > 0.98,
+          f"one can walk all over the {len(parts)} platforms, {min(parts):.1%} of each at least")
 
 
 def check_signs(check, data: dict, world: dict) -> None:
@@ -222,6 +243,9 @@ def check_signs(check, data: dict, world: dict) -> None:
                 for kind in ("departures", "way")}
         check(told["departures"] == served and told["way"] in (served, set()),
               f"{entry['name']}'s platforms {sorted(served)} all have departures and the way up to them")
+        every = served | {other["platform"] for other in data["others"] if other["station"] == station}
+        numbered = {s["platform"] for s in signs if s["station"] == station and s["kind"] == "platform"}
+        check(numbered == every, f"{entry['name']}'s platforms {sorted(every, key=int)} all have their number hung over them")
 
 
 def check_trees(check, data: dict, world: dict) -> None:
@@ -239,6 +263,7 @@ def check_railway(check, info: dict, solids) -> None:
     check_data(check, data)
     check_model(check, info)
     check_doors(check, data)
+    check_others(check, data)
     check_clear(check, data)
     check_reach(check, data, solids)
     check_signs(check, data, world)

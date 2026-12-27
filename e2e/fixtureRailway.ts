@@ -1,7 +1,8 @@
 /**
  * The fixture world's line (docs/railway.md): two straight tracks down the east edge and two stations, the northern one
  * with a platform between the tracks (doors left both ways), the southern one with a platform either side of them (doors
- * right), each with a flight down to the street at its north end; and a boxy train.
+ * right), each with a flight down to the street at its north end; and a boxy train. Another line, without trains, passes
+ * the far side of the southern one's first platform.
  */
 import type { Gate, RailSign, RailwayData, SheetData, TrainSpec } from '../src/world';
 import { box, glb, part, quad, type Part, type Shape, type Vec } from './glb';
@@ -201,6 +202,15 @@ const track = (x: number, from: number, to: number): number[] => [x, from, x, to
 /** Metres along a track to a z: the inner starts in the north, the outer in the south. */
 const [FROM, TO] = [-600, 2600];
 
+/** The other line's track, and what hangs over its side of the platform. */
+export const OTHER = PLATFORMS[1].x0 - EDGE;
+const other = { station: 1, platform: '5', color: '#a82030' };
+const at = { x: PLATFORMS[1].x0 + 1.3, z: SOUTH + 40, nx: 0, nz: -1 };
+signs.push(
+  { ...other, ...at, kind: 'platform', ja: '5番線 別線 海方面', en: '5  for the Sea', y: TOP + 2.8, w: 1.8, h: 0.45 },
+  { ...other, ...at, kind: 'name', y: TOP + 2.2, w: 2.4, h: 0.7, code: 'JC05', left: '山 Hills', right: '海 Sea' },
+);
+
 export const railway: RailwayData = {
   line: { code: 'JY', name: 'Test Line', nameJa: '試験線', color: '#80c241' },
   stations: [
@@ -234,6 +244,9 @@ export const railway: RailwayData = {
         { station: 0, platform: '2', sheet: 0, s: TO - NORTH, doors: -1 },
       ],
     },
+  ],
+  others: [
+    { station: 1, platform: '5', sheet: 1, name: 'for the Sea', nameJa: '別線 海方面', points: track(OTHER, SOUTH - HALF, SOUTH + HALF) },
   ],
   sheets: PLATFORMS.map(sheet),
   walks: PLATFORMS.map((p, i) => ({

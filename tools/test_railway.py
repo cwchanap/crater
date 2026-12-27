@@ -73,7 +73,7 @@ class Platforms(unittest.TestCase):
         # one to the east of the track, so on the left of a train going south
         self.base = shapely.box(1.0, -130.0, 7.0, 130.0)
         self.stop = 200.0
-        self.plan = railway_platforms.platform(self.base, [(SOUTH, self.stop, 1)], [SOUTH], [], [])
+        self.plan = railway_platforms.platform(self.base, [railway_platforms.along_train(SOUTH, self.stop, 1)], [SOUTH], [], [])
 
     def test_the_side_it_is_on(self):
         self.assertEqual(railway_platforms.side_of(SOUTH, self.stop, self.base), 1)
@@ -86,7 +86,7 @@ class Platforms(unittest.TestCase):
 
     def test_follows_a_curve(self):
         beside = rt.band(CURVE, 100.0, 260.0, 0.5, 6.0)
-        plan = railway_platforms.platform(beside, [(CURVE, 180.0, 1)], [CURVE], [], [])
+        plan = railway_platforms.platform(beside, [railway_platforms.along_train(CURVE, 180.0, 1)], [CURVE], [], [])
         for s in np.arange(110.0, 250.0, 7.0):
             middle, way = rt.pose(CURVE, s)
             for z in train.DOORS:
@@ -96,13 +96,27 @@ class Platforms(unittest.TestCase):
 
     def test_keeps_clear_of_another_line(self):
         other = shapely.LineString([(5.0, -200.0), (5.0, 200.0)])
-        plan = railway_platforms.platform(self.base, [(SOUTH, self.stop, 1)], [SOUTH], [other], [])
+        plan = railway_platforms.platform(self.base, [railway_platforms.along_train(SOUTH, self.stop, 1)], [SOUTH], [other], [])
         self.assertLessEqual(plan.bounds[2], 5.0 - railway_platforms.OTHERS + 0.01)
 
     def test_has_a_way_round_each_flight(self):
         flight = Flight("inner", (6.5, -10.0), (0.0, 1.0), 2.4)
-        plan = railway_platforms.platform(self.base, [(SOUTH, self.stop, 1)], [SOUTH], [], [flight])
+        plan = railway_platforms.platform(self.base, [railway_platforms.along_train(SOUTH, self.stop, 1)], [SOUTH], [], [flight])
         self.assertTrue(plan.covers(flight.footprint.buffer(1.0, join_style="mitre")))
+
+    def test_the_track_beside_each_side_is_the_nearest_one(self):
+        rails = [shapely.LineString([(x, -150.0), (x, 150.0)]) for x in (-3.5, -0.7, 8.8, 12.0)]
+        for east, x in ((True, 8.8), (False, -0.7)):
+            line = railway_platforms.beside(self.base, east, rails)
+            np.testing.assert_allclose(line[:, 0], x, atol=1e-6)
+            self.assertGreater(line[-1, 1], line[0, 1] + 250.0)
+        with self.assertRaisesRegex(ValueError, "no track along the east side"):
+            railway_platforms.beside(self.base, True, rails[:2])
+
+    def test_is_built_out_to_a_track_that_the_map_leaves_a_little_off(self):
+        added = railway_platforms.up_to(self.base, SOUTH, 1)
+        self.assertEqual(added.bounds[0], 0.0 + train.GAP)
+        self.assertAlmostEqual(added.bounds[1], self.base.bounds[1], delta=0.01)
 
     def test_is_found_in_the_middle_on_a_line_across_it(self):
         point, towards, width = railway.middle(self.plan, SOUTH, self.stop, 1)
@@ -152,8 +166,26 @@ class Flights(unittest.TestCase):
 class Signs(unittest.TestCase):
     flight = Flight("inner", (0.0, 0.0), (0.0, 1.0), 4.0)
 
+    @staticmethod
+    def face(number: str, bound: tuple, color: str | None = None) -> railway.Face:
+        return railway.Face(number, SOUTH, 1, (0.0, 100.0), bound, color=color)
+
+    def test_another_line_has_its_colour_and_no_departures(self):
+        served = [self.face("13", ("for Chiba", "総武線 千葉"), "#ffd400"), self.face("14", ("for Shibuya", "渋谷方面"))]
+        other, ours = railway_signs.departures(0, served, self.flight)
+        self.assertEqual((other["kind"], other["platform"], other["color"]), ("platform", "13", "#ffd400"))
+        self.assertEqual((ours["kind"], ours["platform"], "color" in ours), ("departures", "14", False))
+
+    def test_a_name_board_has_the_next_stations_on_the_side_they_are(self):
+        board = {"code": "JC05", "color": "#f15a22", "north": "Nakano", "south": "Yotsuya"}
+        entry = {"nameJa": "新宿", "name": "Shinjuku"}
+        east, west = railway_signs.names(0, entry, (0.0, 0.0), (1.0, 0.0), board)
+        self.assertEqual((east["nx"], east["left"], east["right"]), (1.0, "Yotsuya", "Nakano"))
+        self.assertEqual((west["nx"], west["left"], west["right"]), (-1.0, "Nakano", "Yotsuya"))
+        self.assertNotIn("code", railway_signs.names(0, entry, (0.0, 0.0), (1.0, 0.0), {})[0])
+
     def test_an_island_shows_both_its_sides_beside_each_other(self):
-        served = [("2", ("for Shibuya", "渋谷方面")), ("1", ("for Shinjuku", "新宿方面"))]
+        served = [self.face("2", ("for Shibuya", "渋谷方面")), self.face("1", ("for Shinjuku", "新宿方面"))]
         gate = (np.array((-9.0, 2.0)), np.array((-9.0, 9.0)), np.array((-1.0, 0.0)))
         for signs in (railway_signs.departures(3, served, self.flight), railway_signs.way_beside(3, served, self.flight, gate)):
             self.assertEqual({s["platform"] for s in signs}, {"1", "2"})
@@ -174,7 +206,7 @@ class Signs(unittest.TestCase):
                 self.assertLessEqual(abs(board["x"]) + board["w"] / 2, exit_sign["w"] / 2 + 0.01)
 
     def test_the_board_over_a_flight_has_a_row_for_each_platform_beside_its_number(self):
-        served = [("2", ("for Shibuya", "渋谷方面")), ("1", ("for Shinjuku", "新宿方面"))]
+        served = [self.face("2", ("for Shibuya", "渋谷方面")), self.face("1", ("for Shinjuku", "新宿方面"))]
         one, two = railway_signs.way_up(3, served, self.flight)
         self.assertEqual((one["platform"], two["platform"], one["x"]), ("1", "2", two["x"]))
         self.assertGreater(one["y"] - one["h"] / 2, two["y"] + two["h"] / 2)
@@ -201,6 +233,10 @@ class Room(unittest.TestCase):
         out, lifted = railway_clear.clear([self.solid(6.0, 9.0)], self.envelope)
         self.assertFalse(any(s["geom"].intersects(self.envelope.buffer(-0.1)) for s in out))
         self.assertEqual(lifted, [])
+
+    def test_a_platform_roof_leaves_nothing_beside_the_platform(self):
+        out, _ = railway_clear.clear([self.solid(6.0, 9.0, (-1.9, 0.0, 2.3, 30.0))], self.envelope)
+        self.assertEqual(out, [])
 
     def test_a_building_in_the_street_ends_under_the_deck(self):
         out, _ = railway_clear.clear([self.solid(0.0, 30.0)], self.envelope)

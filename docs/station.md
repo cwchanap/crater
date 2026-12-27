@@ -5,18 +5,21 @@ passage, the east exit concourse, the Metro Promenade, the west-side subway pass
 Subnade mall and its arm to Seibu-Shinjuku. About 25,000 m2 on several levels, joined to the street by its real stairs.
 
 Not in the survey, so not here: JR's ticketed concourses, the Odakyu and Keio stations, the west exit plaza and
-everything south of about z = -78. Where the survey stops, the opening is closed with a shutter or a row of ticket gates;
-nothing is invented behind it. One exception: `WEST_STAIR`, a made-up stair at the west end of the free passage, stands in
-for the west exit plaza so that the passage can be walked from side to side.
+everything south of about z = -78. Where the survey stops, the opening is closed with a shutter and nothing is invented
+behind it, but for four stairs (`STATION_STAIRS`): one at the west end of the free passage stands in for the west exit
+plaza, so that the passage can be walked from side to side, and one behind each of JR's gates below ground.
+
+Those are the West, East and Central East Gates (`STATION_GATES`), where the survey has the openings and the game puts open
+rows of machines. In the real station JR's concourse goes on from them at the same level. The game has it at street level,
+so a small hall behind each gate, level with the floor in front of it, has a stair up to that concourse.
 
 ## JR's concourses, under the tracks
 
 These are part of the city, not of `station.glb`: at street level, under the rail deck. `tools/monuments_shinjuku.py`
 plans them from the `JR_` tables of `tools/districts/shinjuku.py`, which were read off the footways, gates and stairs that
 OpenStreetMap has for the real ones (B1 in the north, 2F in the south), and `tools/landmarks_shinjuku.py` builds them.
-Whatever is no passage there is solid. The gates are open. The stairs to platforms 13 to 16, where the Yamanote Line
-stops, are open and climb to the platforms ([railway.md](railway.md)); those to platforms 1 to 12 are shut at the foot, as
-there are no platforms to walk on. Shops, posters and lockers along the walls are made up. The boards over the gates and
+Whatever is no passage there is solid. The gates are open, and so are the stairs (`JR_STAIRS`) up to all of platforms 1 to 16
+([railway.md](railway.md)). Shops, posters and lockers along the walls are made up. The boards over the gates and
 passages are listed as `boards` in `world.json`, so that the camera passes under them.
 
 Which gate, stair and platform is where was checked against JR East's list of platforms and the places of the stairs along
@@ -26,7 +29,8 @@ them. What differs, because everything lies on one level under one deck:
   north of Koshu-kaido can be walked without going over a platform.
 - Central West Gate leads out to the lane beside the Odakyu building, and the gate to the Odakyu Line in the south to the
   open ground before it. The gates to the Odakyu and Keio lines beside Central West Gate are only named on the boards.
-- Some stairs of the south side stand up to 10 m beside the real ones, where the deck ends or a wall is.
+- Some stairs stand a few metres beside the real ones, so that they come up in the middle of their platform.
+- The three gates below ground have namesakes in the street above them, where the real station has only the ones below.
 - An island has at most one flight for each passage it can be reached from, where the real one may have a stair, an
   escalator and a lift.
 

@@ -12,7 +12,7 @@ import { yen, type Words } from './notices';
 import type { Places, Raised } from './places';
 import type { MoveIntent, Player } from './player';
 import { Timetable, type Run } from './timetable';
-import type { RailStop, RailTrack, RailwayData, StationData } from './world';
+import type { Gate, RailStop, RailTrack, RailwayData, StationData } from './world';
 
 /** m past the side of the car within which a doorway can be stepped into. */
 const STEP_IN = 0.65;
@@ -55,6 +55,8 @@ export interface Train {
 export type RailPlace =
   | { at: 'gate'; station: number; ja: string; en: string }
   | { at: 'platform'; line: number; station: number; platform: string }
+  /** Beside another line, by where its trains would go. */
+  | { at: 'other'; station: number; platform: string; name: string; nameJa: string }
   | {
       at: 'aboard';
       line: number;
@@ -72,7 +74,7 @@ export type RailPlace =
  */
 function seenWalls(railway: RailwayData): Raised['seen'] {
   const near = railway.train.width / 2 + 0.6;
-  const tracks = railway.tracks.map((line) => new Track(line.points));
+  const tracks = [...railway.tracks, ...railway.others].map((line) => new Track(line.points));
   const clear = (x: number, z: number): boolean =>
     tracks.every((track) => {
       const [tx, tz] = track.at(track.nearest(x, z));
@@ -115,6 +117,8 @@ export class Railway {
   private refused = '';
   /** Where the player was at the last look, for the gates. */
   private last: Point | null = null;
+  /** The platforms of the other lines. */
+  private readonly others: (RailwayData['others'][number] & { track: Track })[];
 
   constructor(
     readonly data: RailwayData,
@@ -132,6 +136,7 @@ export class Railway {
       const stops = line.stops.map((stop) => stop.s);
       return { data: line, track, timetable: new Timetable(track.length, stops, i * APART) };
     });
+    this.others = data.others.map((other) => ({ ...other, track: new Track(other.points) }));
     this.ticket = new Ticket(data.fares);
   }
 
@@ -140,9 +145,10 @@ export class Railway {
     return this.data.rail + this.data.train.floor;
   }
 
-  /** Whether the player is down where the gates are, and not on a platform over them. */
-  private get atStreet(): boolean {
-    return this.player.ground < this.data.rail / 2;
+  /** Whether the player is on the level a gate is on: in the underground station, or by the street and no higher. */
+  private level({ below = false }: Gate): boolean {
+    const { ground, sheet } = this.player;
+    return below === (sheet !== null && sheet < this.base) && ground < this.data.rail / 2;
   }
 
   /** The stop a run stands at, is coming to, or else its last. */
@@ -246,8 +252,9 @@ export class Railway {
     if (player.sheet !== null && player.sheet >= this.base && !player.ride) this.board(intent, heading);
     if (this.aboard) return;
     const from = this.last;
-    if (!from || !this.atStreet) return;
+    if (!from) return;
     for (const gate of this.data.gates) {
+      if (!this.level(gate)) continue;
       if (!goesOut(gate, from, { x, z })) {
         if (goesOut(gate, { x, z }, from)) this.says.beep?.();
         continue;
@@ -371,22 +378,29 @@ export class Railway {
       };
     }
     const { x, z } = player.position;
-    const gate = this.data.gates.find(({ line }) => segmentDistance(x, z, ...line) < NEAR_GATE);
-    if (gate && this.atStreet && (player.sheet === null || player.sheet >= this.base)) {
-      return { at: 'gate', station: gate.station, ja: gate.ja, en: gate.en };
-    }
+    const gate = this.data.gates.find((gate) => this.level(gate) && segmentDistance(x, z, ...gate.line) < NEAR_GATE);
+    if (gate) return { at: 'gate', station: gate.station, ja: gate.ja, en: gate.en };
     if (player.sheet === null || player.sheet < this.base) return null;
-    let best: RailPlace | null = null;
-    let nearest = Infinity;
-    for (const [line, { data, track }] of this.lines.entries()) {
-      for (const stop of data.stops) {
-        if (stop.sheet !== player.sheet - this.base) continue;
-        const [tx, tz] = track.at(track.nearest(x, z));
-        const far = Math.hypot(tx - x, tz - z);
-        if (far < nearest) [best, nearest] = [{ at: 'platform', line, station: stop.station, platform: stop.platform }, far];
-      }
-    }
-    return best;
+    // the side of the platform whose track is the nearer
+    const sheet = player.sheet - this.base;
+    const far = (track: Track): number => {
+      const [tx, tz] = track.at(track.nearest(x, z));
+      return Math.hypot(tx - x, tz - z);
+    };
+    const sides = [
+      ...this.lines.flatMap(({ data, track }, line) =>
+        data.stops
+          .filter((stop) => stop.sheet === sheet)
+          .map(({ station, platform }) => ({ place: { at: 'platform' as const, line, station, platform }, far: far(track) })),
+      ),
+      ...this.others
+        .filter((other) => other.sheet === sheet)
+        .map(({ station, platform, name, nameJa, track }) => ({
+          place: { at: 'other' as const, station, platform, name, nameJa },
+          far: far(track),
+        })),
+    ];
+    return sides.length ? sides.reduce((a, b) => (b.far < a.far ? b : a)).place : null;
   }
 
   /**

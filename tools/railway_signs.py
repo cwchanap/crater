@@ -29,17 +29,32 @@ def gate(station: int, ja: str, en: str, row: tuple) -> list[dict]:
                   ja=ja, en=en) for k in (1, -1)]
 
 
-def names(station: int, entry: dict, at, across) -> list[dict]:
-    """A name board standing along the platform, readable from both sides; `across` it, towards a track."""
-    return [_sign("name", station, np.asarray(at) + np.asarray(across) * k * 0.04, PLATFORM + 2.5,
-                  np.asarray(across) * k, 1.8, 0.62, ja=entry["nameJa"], en=entry["name"]) for k in (1, -1)]
+def names(station: int, entry: dict, at, across, board: dict) -> list[dict]:
+    """A name board standing along the platform, readable from both sides; `across` it, towards a track. `board`: what it
+    says on another line's platform, "code", "color" and the next stations to the "north" and "south"."""
+    out = []
+    for k in (1, -1):
+        normal = np.asarray(across) * k
+        said = {}
+        if board:
+            # whoever reads a board that faces east has the south to the left
+            left, right = ("south", "north") if normal[0] > 0 else ("north", "south")
+            said = {"code": board["code"], "color": board["color"], "left": board[left], "right": board[right]}
+        out.append(_sign("name", station, np.asarray(at) + normal * 0.04, PLATFORM + 2.5, normal, 1.8, 0.62,
+                         ja=entry["nameJa"], en=entry["name"], **said))
+    return out
 
 
-def number(station: int, platform: str, line: str, bound: tuple, at, along) -> list[dict]:
-    """The platform's number near its edge, facing either way along it. `bound`: (English, Japanese) direction."""
+def _numbered(face, line: str = "") -> dict:
+    """The fields of a sign with the number of a `face` of a platform (railway.py) and where its trains go."""
+    said = {"platform": face.number, "ja": f"{face.number}番線 {line}{face.bound[1]}", "en": f"{face.number}  {face.bound[0]}"}
+    return {**said, "color": face.color} if face.color else said
+
+
+def number(station: int, face, line: str, at, along) -> list[dict]:
+    """The platform's number near its edge, facing either way along it. `line`: the name of ours."""
     return [_sign("platform", station, np.asarray(at) + np.asarray(along) * k * 0.04, PLATFORM + HUNG,
-                  np.asarray(along) * k, 2.3, 0.42, platform=platform, ja=f"{platform}番線 {line} {bound[1]}",
-                  en=f"{platform}  {bound[0]}") for k in (1, -1)]
+                  np.asarray(along) * k, 2.3, 0.42, **_numbered(face, "" if face.color else f"{line} ")) for k in (1, -1)]
 
 
 def _spread(i: int, count: int, width: float) -> float:
@@ -48,10 +63,15 @@ def _spread(i: int, count: int, width: float) -> float:
 
 
 def departures(station: int, served: list, flight: Flight) -> list[dict]:
-    """What is coming, over the head of a flight, for whoever has just come up. `served`: (number, bound) of each side of
-    the platform, from the left to the right of whoever climbs the flight."""
-    return [_sign("departures", station, flight.at(RUN + BOARD_OFFSET, _spread(i, len(served), BOARD_WIDTH)), PLATFORM + HUNG, -flight.u,
-                  BOARD_WIDTH, BOARD_HEIGHT, platform=platform, ja=bound[1], en=bound[0]) for i, (platform, bound) in enumerate(served)]
+    """What is coming, over the head of a flight, for whoever has just come up; of another line, only which it is.
+    `served`: the faces of the platform, from the left to the right of whoever climbs the flight."""
+    out = []
+    for i, face in enumerate(served):
+        said = _numbered(face) if face.color else {"platform": face.number, "ja": face.bound[1], "en": face.bound[0]}
+        out.append(_sign("platform" if face.color else "departures", station,
+                         flight.at(RUN + BOARD_OFFSET, _spread(i, len(served), BOARD_WIDTH)), PLATFORM + HUNG, -flight.u,
+                         BOARD_WIDTH, BOARD_HEIGHT, **said))
+    return out
 
 
 def way_out(station: int, flight: Flight, boards: int = 0) -> dict:
@@ -70,8 +90,8 @@ def way_up(station: int, served: list, flight: Flight) -> list[dict]:
     # the number is a square at the board's left end (railway_mesh.py)
     left, right = -flight.board + 0.75, flight.board - 0.08
     return [_sign("way", station, flight.at(-0.07, (left + right) / 2), y, -flight.u, round(right - left, 2), 0.42,
-                  platform=platform, ja=bound[1], en=bound[0], arrow="up")
-            for (platform, bound), y in zip(sorted(served), board_rows(len(served)))]
+                  platform=face.number, ja=face.bound[1], en=face.bound[0], arrow="up")
+            for face, y in zip(sorted(served, key=lambda f: f.number), board_rows(len(served)))]
 
 
 def way_beside(station: int, served: list, flight: Flight, gate: tuple) -> list[dict]:
@@ -86,6 +106,6 @@ def way_beside(station: int, served: list, flight: Flight, gate: tuple) -> list[
     at = flight.at(RUN * 0.45) + across * (flight.width / 2 + THICK + 0.03)
     right = np.array((across[1], -across[0]))
     arrow = "right" if -u @ right > 0 else "left"
-    return [_sign("way", station, at + right * _spread(i, len(served), 2.6), 2.3, across, 2.6, 0.5, platform=platform,
-                  ja=f"{platform}番線 {bound[1]}", en=bound[0], arrow=arrow)
-            for i, (platform, bound) in enumerate(sorted(served))]
+    return [_sign("way", station, at + right * _spread(i, len(served), 2.6), 2.3, across, 2.6, 0.5,
+                  platform=face.number, ja=f"{face.number}番線 {face.bound[1]}", en=face.bound[0], arrow=arrow)
+            for i, face in enumerate(sorted(served, key=lambda f: f.number))]
