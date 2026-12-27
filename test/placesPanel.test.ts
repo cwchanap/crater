@@ -362,6 +362,15 @@ describe('the bike stations', () => {
     panel.show(at(0, -490));
     expect(selected()[0]).toBe('true');
     expect(listed()[0].slice(1)).toEqual(['境', 'Rental bikes · Docomo Bike Share', '10 m']);
+    // and on the map as well, with the larger diamond: its top is 7 px over the station
+    const images = canvases.of(canvas()).of('drawImage');
+    const [, left, top, width, height] = images[images.length - 1].args as number[];
+    const { minX, maxX, minZ, maxZ } = data.bounds;
+    const x = left + ((south.x - minX) / (maxX - minX)) * width;
+    const y = top + ((south.z - minZ) / (maxZ - minZ)) * height;
+    const tops = canvases.of(canvas()).of('moveTo');
+    expect(tops.map((c) => c.args)).toContainEqual([expect.closeTo(x), expect.closeTo(y - 7)]);
+    expect(y).toBeLessThan(size.height);
   });
 
   it('are led by the nearest that takes the bike back for whoever rides', () => {

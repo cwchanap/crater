@@ -1291,6 +1291,8 @@ test('walks across the Shinjuku and Gyoko-dori joins without opening Places', as
 test('leads to the nearest bike station from Places', async ({ page }) => {
   const { bikes, landmarks } = readWorld<WorldData>('world.json');
   await enter(page);
+  // looking up at the sky
+  await page.evaluate(([x, z, yaw]) => window.__crater.setPose(x, z, yaw, 0.6), landmarks[0].spawn);
   await page.keyboard.press('KeyM');
   await expect(page.locator('#place-list .bikes')).toHaveCount(1);
   // the first thing the keyboard comes to in the list
@@ -1299,10 +1301,12 @@ test('leads to the nearest bike station from Places', async ({ page }) => {
   await page.keyboard.press('Enter');
   await settled(page);
   await step(page, 0.1);
-  const { player, station, offer } = await stats(page);
+  const { player, camera, station, offer } = await stats(page);
   const [x, z] = landmarks[0].spawn;
   const away = (at: { x: number; z: number }): number => Math.hypot(at.x - x, at.z - z);
   const nearest = bikes.reduce((a, b) => (away(b) < away(a) ? b : a));
   expect(Math.hypot(player.x - nearest.x, player.z - nearest.z)).toBeLessThan(3);
   expect([station, offer]).toEqual([bikes.indexOf(nearest), 'rent']);
+  // the view is down at the bikes, from over the player's head
+  expect(camera[1] - player.y).toBeGreaterThan(2.2);
 });
