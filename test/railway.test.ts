@@ -83,7 +83,8 @@ describe('the place', () => {
       return railway.place();
     };
     expect(stand(INNER - 2.4)).toEqual({ at: 'platform', line: 0, station: 1, platform: '3' });
-    expect(stand(OTHER + 2.4)).toEqual({ at: 'other', station: 1, platform: '5', name: 'for the Sea', nameJa: '別線 海方面' });
+    const sea = { platform: '5', name: 'for the Sea', nameJa: '別線 海方面', code: 'JC05', color: '#a82030' };
+    expect(stand(OTHER + 2.4)).toEqual({ at: 'other', station: 1, ...sea });
   });
 
   it('is a gate only on the level it is on', () => {

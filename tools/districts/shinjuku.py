@@ -253,9 +253,14 @@ JR_WALKS = [
 
 # ---- the Yamanote Line (railway.py)
 
-# On the name boards of Shinjuku's other platforms: the next stations of their lines to the north and to the south.
-SAIKYO_WAY = {"north": "池袋 Ikebukuro", "south": "渋谷 Shibuya"}
+# What stands on the name boards towards the tracks of JR's other lines in Shinjuku: the station's number on the line,
+# the line's colour, and its next stations to the north and to the south. By the number of the platform.
+SAIKYO_BOARD = {"code": "JA11", "color": "#00ac9a", "north": "池袋 Ikebukuro", "south": "渋谷 Shibuya"}
+SHONAN_BOARD = {**SAIKYO_BOARD, "code": "JS20", "color": "#e21f26"}
 CHUO_BOARD = {"code": "JC05", "color": "#f15a22", "north": "中野 Nakano", "south": "四ツ谷 Yotsuya"}
+SOBU_BOARD = {"code": "JB10", "color": "#ffd400", "north": "大久保 Ōkubo", "south": "代々木 Yoyogi"}
+JR_BOARDS = {1: SAIKYO_BOARD, 2: SHONAN_BOARD, 3: SAIKYO_BOARD, 4: SHONAN_BOARD, 5: SHONAN_BOARD, 6: SHONAN_BOARD,
+             **dict.fromkeys(range(7, 13), CHUO_BOARD), 13: SOBU_BOARD, 16: SOBU_BOARD}
 
 # The stations its trains stop at, north to south. A train's middle stops where its track passes "z". "platforms": for
 # each track, the number of the platform it stops at and the ref of that outline in the map. Where the station has no
@@ -264,11 +269,9 @@ CHUO_BOARD = {"code": "JC05", "color": "#f15a22", "north": "中野 Nakano", "sou
 RAIL_STATIONS = [
     {"id": "shinjuku", "code": "JY17", "name": "Shinjuku", "nameJa": "新宿", "z": -15.0,
      "platforms": {"inner": ("14", "13;14"), "outer": ("15", "15;16")},
-     # the platforms of JR's other lines: the ref, a point on it, and what its name boards say
-     "others": [("1;2", (80.0, 110.0), {"code": "JS20", "color": "#e21f26", **SAIKYO_WAY}),
-                ("3;4", (60.0, 110.0), {"code": "JA11", "color": "#00ac9a", **SAIKYO_WAY}),
-                ("5;6", (80.0, 260.0), {"code": "JS20", "color": "#e21f26", **SAIKYO_WAY}),
-                ("7;8", (22.0, 0.0), CHUO_BOARD), ("9;10", (5.0, 0.0), CHUO_BOARD), ("11;12", (-10.0, 0.0), CHUO_BOARD)]},
+     # the platforms where only JR's other lines stop: the ref, and a point on it
+     "others": [("1;2", (80.0, 110.0)), ("3;4", (60.0, 110.0)), ("5;6", (80.0, 260.0)), ("7;8", (22.0, 0.0)),
+                ("9;10", (5.0, 0.0)), ("11;12", (-10.0, 0.0))]},
     {"id": "yoyogi", "code": "JY18", "name": "Yoyogi", "nameJa": "代々木", "z": 670.0,
      "platforms": {"inner": ("2", "2;3"), "outer": ("1", "1")},
      "hall": {
@@ -383,6 +386,8 @@ STATION_SIGNS = [
     # behind JR's gates
     ((-35.0, -130.5), (1.0, 0.0), ["platforms", "passage"]),
     ((30.0, -133.0), (0.0, 1.0), ["platforms", "passage", "east"]),
+    ((43.6, -87.3), (-0.99, 0.11), ["platforms", "passage"]),
+    ((43.8, -82.0), (-0.99, 0.11), ["platforms"]),
     # the east concourse
     ((49.0, -169.0), (0.1, 1.0), ["east", "central_east", "marunouchi", "west"]),
     ((50.0, -141.0), (0.1, 1.0), ["central_east", "west", "jr", "marunouchi"]),

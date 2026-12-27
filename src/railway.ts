@@ -12,7 +12,7 @@ import { yen, type Words } from './notices';
 import type { Places, Raised } from './places';
 import type { MoveIntent, Player } from './player';
 import { Timetable, type Run } from './timetable';
-import type { Gate, RailStop, RailTrack, RailwayData, StationData } from './world';
+import type { Gate, OtherPlatform, RailStop, RailTrack, RailwayData, StationData } from './world';
 
 /** m past the side of the car within which a doorway can be stepped into. */
 const STEP_IN = 0.65;
@@ -56,7 +56,7 @@ export type RailPlace =
   | { at: 'gate'; station: number; ja: string; en: string }
   | { at: 'platform'; line: number; station: number; platform: string }
   /** Beside another line, by where its trains would go. */
-  | { at: 'other'; station: number; platform: string; name: string; nameJa: string }
+  | ({ at: 'other' } & Pick<OtherPlatform, 'station' | 'platform' | 'name' | 'nameJa' | 'code' | 'color'>)
   | {
       at: 'aboard';
       line: number;
@@ -395,8 +395,8 @@ export class Railway {
       ),
       ...this.others
         .filter((other) => other.sheet === sheet)
-        .map(({ station, platform, name, nameJa, track }) => ({
-          place: { at: 'other' as const, station, platform, name, nameJa },
+        .map(({ station, platform, name, nameJa, code, color, track }) => ({
+          place: { at: 'other' as const, station, platform, name, nameJa, code, color },
           far: far(track),
         })),
     ];

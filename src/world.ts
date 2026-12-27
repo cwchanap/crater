@@ -262,6 +262,9 @@ export interface OtherPlatform {
   /** Where its trains go: "for Tokyo". */
   name: string;
   nameJa: string;
+  /** The station's number on its line, "JC05", and the line's colour. */
+  code: string;
+  color: string;
   /** x, z, ... of its track, as far as the platform reaches. */
   points: number[];
 }

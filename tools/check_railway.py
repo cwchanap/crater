@@ -245,6 +245,17 @@ def check_signs(check, data: dict, world: dict) -> None:
               f"{entry['name']}'s platforms {sorted(served)} all have departures and the way up to them")
         every = served | {other["platform"] for other in data["others"] if other["station"] == station}
         numbered = {s["platform"] for s in signs if s["station"] == station and s["kind"] == "platform"}
+        # one side of an island may be another line's: the board one reads with its track behind one is that line's
+        wrong = []
+        for sign in (s for s in signs if s["station"] == station and s["kind"] == "name"):
+            faced = shapely.LineString([(sign["x"], sign["z"]), (sign["x"] + 16 * sign["nx"], sign["z"] + 16 * sign["nz"])])
+            tracks = [(other.get("code"), shapely.LineString(np.reshape(other["points"], (-1, 2))))
+                      for other in [*data["others"], *data["tracks"]]]
+            met = [(line.intersection(faced).distance(shapely.Point(faced.coords[0])), code or "")
+                   for code, line in tracks if line.intersects(faced)]
+            if met and min(met)[1] != sign.get("code", ""):
+                wrong.append((sign["x"], sign["z"], sign.get("code")))
+        check(not wrong, f"{entry['name']}'s name boards are of the line they face; not {wrong[:4]}")
         check(numbered == every, f"{entry['name']}'s platforms {sorted(every, key=int)} all have their number hung over them")
 
 

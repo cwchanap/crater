@@ -19,6 +19,7 @@ const CALL = {
 const badge = (code: string): [letters: string, number: string] => [code.replace(/\d+$/, ''), code.slice(code.search(/\d+$/))];
 
 export class RidePlate {
+  private readonly plate = element('plate');
   private readonly ride = element('ride');
   private readonly next = element('next');
   private readonly line = element('ride-line');
@@ -36,6 +37,9 @@ export class RidePlate {
   show(place: RailPlace | null): { nameJa: string; name: string; code: string; number: string; lead?: string } | null {
     const aboard = place?.at === 'aboard';
     this.ride.hidden = this.next.hidden = !aboard;
+    // in the colour of the line whose platform it is, as the name boards there; else in that of the walk
+    if (place?.at === 'other') this.plate.style.setProperty('--line', place.color);
+    else this.plate.style.removeProperty('--line');
     if (!place) return null;
     const station = this.data.stations[place.station];
     const [code, number] = badge(station.code);
@@ -45,7 +49,8 @@ export class RidePlate {
     }
     if (place.at === 'other') {
       this.street(`${place.platform}番線 ${place.nameJa}`, `Platform ${place.platform} · ${place.name}`);
-      return { nameJa: station.nameJa, name: station.name, code, number };
+      const [line, stop] = badge(place.code);
+      return { nameJa: station.nameJa, name: station.name, code: line, number: stop };
     }
     const track = this.data.tracks[place.line];
     // the far end of the way is left out on a narrow screen

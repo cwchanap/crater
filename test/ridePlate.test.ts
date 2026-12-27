@@ -35,11 +35,20 @@ describe('the plate on the line', () => {
     expect(street()).toEqual(['3番線 降車専用', 'Platform 3 · arrivals only']);
   });
 
-  it('names the platform of another line, with where its trains go', () => {
+  it('names the platform of another line, with where its trains go, in the badge and colour of that line', () => {
     const plate = new RidePlate(railway);
-    const head = plate.show({ at: 'other', station: 1, platform: '5', name: 'for the Sea', nameJa: '別線 海方面' });
-    expect(head).toEqual({ nameJa: '試験下', name: 'Test Lower', code: 'JY', number: '18' });
+    const accent = (): string => element('plate').style.getPropertyValue('--line');
+    const sea = { platform: '5', name: 'for the Sea', nameJa: '別線 海方面', code: 'JC05', color: '#a82030' };
+    const head = plate.show({ at: 'other', station: 1, ...sea });
+    expect(head).toEqual({ nameJa: '試験下', name: 'Test Lower', code: 'JC', number: '05' });
     expect(street()).toEqual(['5番線 別線 海方面', 'Platform 5 · for the Sea']);
+    expect(accent()).toBe('#a82030');
+    // on the island's other side, and off the line
+    for (const next of [{ at: 'platform', line: 0, station: 1, platform: '3' } as const, null]) {
+      plate.show({ at: 'other', station: 1, ...sea });
+      plate.show(next);
+      expect(accent()).toBe('');
+    }
   });
 
   it('names a gate', () => {

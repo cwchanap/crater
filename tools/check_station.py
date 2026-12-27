@@ -8,7 +8,7 @@ import shapely
 
 from area import BOUNDS, OUT
 from common import polygons
-from districts.shinjuku import STATION_LANDMARKS
+from districts.shinjuku import STATION_GATES, STATION_LANDMARKS
 from sheetgrid import SheetGrid
 from station_exits import OPEN_ABOVE
 from station_floor import Sheet
@@ -256,6 +256,14 @@ def check_signs(check, station: dict, sheets: list[Sheet], ceiling: Ceiling) -> 
             bad.append((s["ja"], x, z, "in the ceiling"))
         if walls[k].distance(shapely.LineString([ends[0], ends[2]])) < 0.03:
             bad.append((s["ja"], x, z, "in a wall"))
+    ways = [s for s in signs if "のりば" in s["ja"] and s.get("arrow")]
+    lost = []
+    for _, name, into, openings in STATION_GATES:
+        gate = shapely.LineString([p for opening in openings for p in opening])
+        behind = [s for s in ways if np.dot(into, np.subtract((s["x"], s["z"]), gate.coords[0])) > 0]
+        if not any(gate.distance(shapely.Point(s["x"], s["z"])) < 8 for s in behind):
+            lost.append(name)
+    check(not lost, f"behind every row of gates a sign shows whoever comes in the way to the platforms; not {lost}")
     check(not bad, f"signs hang clear of floor, ceiling and walls: {len(bad)} do not {bad[:5]}")
 
 
