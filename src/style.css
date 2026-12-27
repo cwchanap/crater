@@ -633,8 +633,8 @@ body.touch #plate:has(#ride:not([hidden])) ~ #purse {
   }
 }
 
-/* those wide enough for the tools in full */
-@media (max-height: 520px) and (min-width: 561px) and (orientation: landscape) {
+/* wider than a phone upright: the tools stand beside the plate, all in a row */
+@media (min-width: 561px) {
   body.touch #plate,
   body.touch #plate:has(#ride:not([hidden])) {
     --width: min(330px, 100vw - 320px);

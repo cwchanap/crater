@@ -1118,6 +1118,9 @@ test.describe('on a touch screen', () => {
     await page.locator('#start').tap();
     await page.evaluate(() => window.__crater.stop());
     await expect(page.locator('#hint')).toBeVisible();
+    // pictures, but not to a screen reader
+    for (const name of ['Places', 'Phone', 'Switch to day', 'View', 'Lock', 'Run', 'Jump'])
+      await expect(page.getByRole('button', { name, exact: true })).toBeVisible();
     await page.locator('#btn-places').tap();
     await page.locator('#place-list .home button').first().tap();
     await settled(page);
@@ -1137,6 +1140,7 @@ test.describe('on a touch screen', () => {
       [360, 560],
       [480, 320],
       [568, 320],
+      [600, 960],
     ];
     // the longest of the line's notices, which may be up at any of this
     await page.locator('#toast').evaluate((toast) => {
