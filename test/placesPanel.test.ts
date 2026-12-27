@@ -354,6 +354,16 @@ describe('the bike stations', () => {
     expect(listed()[0].slice(1)).toEqual(['駅前', 'Rental bikes · Docomo Bike Share', '2.5 km']);
   });
 
+  it('are led by the nearest over a border too', () => {
+    // in the area of the north, a little south of its border
+    const south: BikeStation = { service: 'docomo', name: '境', x: 0, z: -480, yaw: 0, docks: 4, bikes: 2 };
+    element('districts').replaceChildren();
+    panel = new PlacesPanel({ ...data, bikes: [...bikes, south] }, map, { isRented: () => false }, { travel, visit, cycle });
+    panel.show(at(0, -490));
+    expect(selected()[0]).toBe('true');
+    expect(listed()[0].slice(1)).toEqual(['境', 'Rental bikes · Docomo Bike Share', '10 m']);
+  });
+
   it('are not in the list of a district without any', () => {
     tabs()[1].click();
     expect(names()).toEqual(['Shrine']);

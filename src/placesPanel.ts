@@ -159,11 +159,15 @@ export class PlacesPanel {
     return bikes.filter(({ x, z }) => districtAt(districts, x, z) === districts[this.chosen]);
   }
 
-  /** The bike station nearest to the player, or in another district to its first landmark. */
+  /** The bike station nearest to the player, or in another district to its first landmark; null in one without any. */
   private station(): BikeStation | null {
-    const from = this.chosen === this.here ? this.at : this.stops()[0].place;
+    const here = this.chosen === this.here;
+    const from = here ? this.at : this.stops()[0].place;
+    const stations = this.stations();
+    // near a border the nearest may be over it
+    const among = here && stations.length ? this.data.bikes : stations;
     const away = ({ x, z }: BikeStation): number => Math.hypot(x - from.x, z - from.z);
-    return this.stations().reduce<BikeStation | null>((a, b) => (a && away(a) <= away(b) ? a : b), null);
+    return among.reduce<BikeStation | null>((a, b) => (a && away(a) <= away(b) ? a : b), null);
   }
 
   private choose(index: number): void {
