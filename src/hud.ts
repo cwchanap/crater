@@ -130,7 +130,6 @@ export class Hud {
     }
 
     if (pose.below === null) {
-      this.drawBikes(ctx, pose, radius, perMetre);
       for (const home of this.data.apartments) {
         const dx = (home.x - pose.x) * perMetre;
         const dz = (home.z - pose.z) * perMetre;
@@ -157,6 +156,8 @@ export class Hud {
       ctx.arc(radius + x, radius + y, 3.5, 0, Math.PI * 2);
       ctx.fill();
     });
+    // over the landmarks, which crowd the rim
+    if (pose.below === null) this.drawBikes(ctx, pose, radius, perMetre);
     ctx.font = '700 11px system-ui, sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';

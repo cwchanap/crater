@@ -56,7 +56,7 @@ const data: WorldData = {
 };
 const map = { width: 1000, height: 2500 } as ImageBitmap;
 
-const at = (x: number, z: number, facing = 0): { x: number; z: number; facing: number } => ({ x, z, facing });
+const at = (x: number, z: number, facing = 0): Parameters<PlacesPanel['show']>[0] => ({ x, z, facing, bike: null });
 const dialog = (): HTMLDialogElement => element<HTMLDialogElement>('places');
 const canvas = (): HTMLCanvasElement => element<HTMLCanvasElement>('overview');
 const tabs = (): HTMLButtonElement[] => [...element('districts').querySelectorAll('button')];
@@ -362,6 +362,16 @@ describe('the bike stations', () => {
     panel.show(at(0, -490));
     expect(selected()[0]).toBe('true');
     expect(listed()[0].slice(1)).toEqual(['境', 'Rental bikes · Docomo Bike Share', '10 m']);
+  });
+
+  it('are led by the nearest that takes the bike back for whoever rides', () => {
+    const bike = { service: 'docomo', x: 200, z: -900, ridden: true } as const;
+    panel.close();
+    panel.show({ ...at(200, -900), bike });
+    expect(listed()[0][1]).toBe('役所');
+    panel.close();
+    panel.show({ ...at(200, -900), bike: { ...bike, ridden: false } });
+    expect(listed()[0][1]).toBe('公園');
   });
 
   it('are not in the list of a district without any', () => {
