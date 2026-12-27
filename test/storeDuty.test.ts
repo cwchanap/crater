@@ -1,13 +1,13 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { Shelf } from '../src/goods';
-import { withStaffDoor } from '../src/jobs';
+import { withStaffDoor, WORKPLACE } from '../src/jobs';
 import { mulberry32 } from '../src/math';
 import { StoreDuty, PATIENCE } from '../src/storeDuty';
-import type { StoresData } from '../src/world';
+import type { StoreKind } from '../src/world';
 
 const shelf = (id: string, x: number, z: number) => ({ id, kind: 'shelf' as const, x, z, w: 0, d: 0 });
 /** The shop as it is in the city. */
-const stores: StoresData = withStaffDoor({
+const konbini: StoreKind = {
   size: [9, 7.5, 2.9],
   door: [0.3, 2.1],
   spots: [
@@ -17,13 +17,14 @@ const stores: StoresData = withStaffDoor({
     shelf('snacks', -1.15, -3.6),
     shelf('magazines', -2.2, -1),
   ],
-  sites: [],
-});
+  labels: [],
+};
+const room = withStaffDoor({ kinds: { [WORKPLACE]: konbini }, sites: [] }).kinds[WORKPLACE];
 const DT = 0.05;
 
 function shop(seed = 1) {
   const lost = vi.fn<(shelf: Shelf) => void>();
-  const duty = new StoreDuty(stores, lost, mulberry32(seed));
+  const duty = new StoreDuty(room, lost, mulberry32(seed));
   const run = (seconds: number, progress = 0): void => {
     for (let t = 0; t < seconds; t += DT) duty.update(DT, progress);
   };
@@ -42,7 +43,7 @@ describe('the customers', () => {
     until(() => duty.customers.length);
     const [first] = duty.customers;
     // from behind the wall beside the shopfront
-    expect(Math.abs(first.x)).toBeGreaterThan(stores.size[0] / 2);
+    expect(Math.abs(first.x)).toBeGreaterThan(room.size[0] / 2);
     expect(first.z).toBeGreaterThan(0);
     until(() => duty.atDoor);
     until(() => duty.atTill);
@@ -63,10 +64,10 @@ describe('the customers', () => {
       for (const { x, z } of duty.customers) {
         seen++;
         if (z > 0) continue;
-        expect(x).toBeGreaterThan(-stores.size[0] / 2);
+        expect(x).toBeGreaterThan(-room.size[0] / 2);
         expect(x).toBeLessThan(2.45 + 0.1);
         // through the front only by the door
-        if (z > -0.3) expect(x > stores.door[0] && x < stores.door[1]).toBe(true);
+        if (z > -0.3) expect(x > room.door[0] && x < room.door[1]).toBe(true);
       }
       return seen > 2000;
     });
@@ -126,7 +127,7 @@ describe('the customers', () => {
 
 describe('the shelves', () => {
   it('are walked round, by those who leave with nothing too', () => {
-    // the two that stand in the middle of the floor, from tools/stores.py
+    // the two that stand in the middle of the floor, from tools/room.py
     const aisles = [
       [-2.525, -1.675],
       [-0.325, 0.525],
@@ -149,7 +150,7 @@ describe('the shelves', () => {
     expect(duty.short).toBeNull();
     run(2);
     const { short } = duty;
-    expect(stores.spots.map(({ id }) => id)).toContain(short!.id);
+    expect(room.spots.map(({ id }) => id)).toContain(short!.id);
     run(60);
     expect(duty.short).toBe(short);
     duty.crate = true;

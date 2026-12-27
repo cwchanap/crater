@@ -3,7 +3,7 @@
  * where its doorway is.
  */
 import { clamp } from './math';
-import type { StoreSite, StoresData, StoreSpot } from './world';
+import type { StoreKind, StoreSite, StoresData, StoreSpot } from './world';
 
 /** m: a spot can be used from this near. */
 export const REACH = 1.1;
@@ -29,13 +29,18 @@ export function toWorld({ x, z, yaw }: Frame, lx: number, lz: number): [x: numbe
 export class StoreRooms {
   constructor(readonly data: StoresData) {}
 
-  /** Room height. */
-  get height(): number {
-    return this.data.size[2];
+  /** What `store` shares with the others of its kind. */
+  kind(store: number): StoreKind {
+    return this.data.kinds[this.data.sites[store].kind];
+  }
+
+  /** Height of the room. */
+  height(store: number): number {
+    return this.kind(store).size[2];
   }
 
   private holds(site: StoreSite, x: number, z: number, margin: number): boolean {
-    const [width, depth] = this.data.size;
+    const [width, depth] = this.data.kinds[site.kind].size;
     // most of the city's stores are nowhere near, and this says so without any trigonometry
     const far = width / 2 + depth + margin;
     if (Math.abs(x - site.x) > far || Math.abs(z - site.z) > far) return false;
@@ -60,7 +65,7 @@ export class StoreRooms {
     const away = ({ x, z, w, d }: StoreSpot): number =>
       Math.hypot(Math.max(Math.abs(x - lx) - w / 2, 0), Math.max(Math.abs(z - lz) - d / 2, 0));
     let best: StoreSpot | null = null;
-    for (const spot of this.data.spots) if (away(spot) <= (best ? away(best) : REACH)) best = spot;
+    for (const spot of this.kind(store).spots) if (away(spot) <= (best ? away(best) : REACH)) best = spot;
     if (before && away(before) <= REACH + HOLD && (!best || away(before) - away(best) < HOLD)) return before;
     return best;
   }
@@ -73,19 +78,21 @@ export class StoreRooms {
   /** m from (x, z) to the middle of the doorway of `store`. */
   doorDistance(store: number, x: number, z: number): number {
     const [lx, lz] = toLocal(this.data.sites[store], x, z);
-    return Math.hypot(lx - (this.data.door[0] + this.data.door[1]) / 2, lz);
+    const [x0, x1] = this.kind(store).door;
+    return Math.hypot(lx - (x0 + x1) / 2, lz);
   }
 
-  /** m from (x, z) to the nearest way into any store, at most `reach`. */
-  doorstep(x: number, z: number, reach: number): number {
-    const [x0, x1] = this.data.door;
-    const far = reach + this.data.size[0];
-    let best = reach;
-    for (const site of this.data.sites) {
-      if (Math.abs(x - site.x) > far || Math.abs(z - site.z) > far) continue;
+  /** The store whose way in is nearest to (x, z), and how far that is, if it is less than `reach` m. */
+  doorstep(x: number, z: number, reach: number): { store: number; away: number } | null {
+    let best: { store: number; away: number } | null = null;
+    this.data.sites.forEach((site, store) => {
+      const { size, door } = this.data.kinds[site.kind];
+      const far = reach + size[0];
+      if (Math.abs(x - site.x) > far || Math.abs(z - site.z) > far) return;
       const [lx, lz] = toLocal(site, x, z);
-      best = Math.min(best, Math.hypot(lx - clamp(lx, x0, x1), lz));
-    }
+      const away = Math.hypot(lx - clamp(lx, door[0], door[1]), lz);
+      if (away < (best?.away ?? reach)) best = { store, away };
+    });
     return best;
   }
 }

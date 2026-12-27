@@ -50,7 +50,7 @@ const data: WorldData = {
   walks: [],
   busy: [],
   traffic: { lanes: [], groups: [], signals: [], crossings: [], pedSignals: [] },
-  stores: { size: [8, 8, 2.9], door: [1, 2.6], spots: [], sites: [] },
+  stores: { kinds: {}, sites: [] },
   bikes: [],
   apartments: [],
 };

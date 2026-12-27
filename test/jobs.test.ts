@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { oclock, STORE_JOB, withStaffDoor, WorkRecord } from '../src/jobs';
+import { oclock, STORE_JOB, withStaffDoor, WORKPLACE, WorkRecord } from '../src/jobs';
 import { Sale, tender } from '../src/sale';
 import { HOUR, Shift } from '../src/shift';
 import type { Kept } from '../src/shop';
-import type { StoresData } from '../src/world';
+import type { StoreKind, StoresData } from '../src/world';
 
 const [day, night] = STORE_JOB.hours;
 
@@ -35,23 +35,28 @@ describe('a shift', () => {
 });
 
 describe('the staff door', () => {
-  const stores: StoresData = {
+  const room: StoreKind = {
     size: [9, 7.5, 2.9],
     door: [0.3, 2.1],
     spots: [{ id: 'till', kind: 'till', x: 2.45, z: -3, w: 0, d: 1.6 }],
-    sites: [],
+    labels: [],
   };
+  const stores: StoresData = { kinds: { [WORKPLACE]: room, donki: room }, sites: [] };
 
-  it('is one more spot of every store, in the back corner in line with the till', () => {
-    const { spots } = withStaffDoor(stores);
+  it('is one more spot of the stores that take on staff, in the back corner in line with the till', () => {
+    const { kinds } = withStaffDoor(stores);
+    const { spots } = kinds[WORKPLACE];
     expect(spots).toHaveLength(2);
     expect(spots[1]).toMatchObject({ id: 'staff', kind: 'staff', x: expect.closeTo(2.15) as number, z: -6.6 });
-    expect(stores.spots).toHaveLength(1);
+    expect(room.spots).toHaveLength(1);
+    expect(kinds.donki).toBe(room);
   });
 
   it('is only there where there is a till to work at', () => {
-    const bare = { ...stores, spots: [] };
+    const bare = { ...stores, kinds: { [WORKPLACE]: { ...room, spots: [] }, donki: room } };
     expect(withStaffDoor(bare)).toBe(bare);
+    const without = { ...stores, kinds: { donki: room } };
+    expect(withStaffDoor(without)).toBe(without);
   });
 });
 

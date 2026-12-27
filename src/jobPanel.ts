@@ -1,9 +1,9 @@
 /** The sheets of a part-time job: what it offers, the till and the change for the customer there, and the pay slip. */
 import { sheetDialog } from './dialog';
 import { element, make } from './dom';
-import { SHELVES } from './goods';
+import { TRADES } from './goods';
 import { picture } from './goodsList';
-import { oclock, type Hours, type Job } from './jobs';
+import { oclock, WORKPLACE, type Hours, type Job } from './jobs';
 import { say, yen, type Words } from './notices';
 import { CASH, type Sale } from './sale';
 import type { Shift } from './shift';
@@ -135,7 +135,7 @@ export class JobPanel {
     };
     const status = make('span');
     const total = make('strong');
-    const hot = SHELVES.find((shelf) => shelf.id === 'counter')!;
+    const hot = TRADES[WORKPLACE].shelves.find((shelf) => shelf.id === 'counter')!;
     const asked = sale.hot && GOODS.get(sale.hot)!;
     const title = ([japanese, english]: Words, hint: string) => make('h3', {}, ja(japanese), english, make('em', {}, hint));
     this.present(

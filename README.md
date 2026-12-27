@@ -179,7 +179,7 @@ from podiums. The station facades, GranRoof, rail deck, streets, plaza and walki
 The files in `public/world/` are generated; their format is the contract in [docs/design.md](docs/design.md).
 
     PYTHON=/path/to/python tools/build.sh
-    python tools/build_world.py models   # only the street props, the people and the store, in seconds
+    python tools/build_world.py models   # only the street props, the people and the stores, in seconds
     python -m unittest discover -s tools # the pipeline's own tests, in a second
 
 This needs Python 3.13 with `tools/requirements.txt` (which includes Blender as the `bpy` module) and Bun.
@@ -193,7 +193,7 @@ without a GPU, downloads aside:
 | `fetch_overture.py`, `fetch_plateau.py`, `fetch_station.py` | what is missing in `data/raw/` | download |
 | `prepare.py`, the station | `station.json`, `data/work/station_mesh.json` | 2.3 min |
 | `prepare.py`, the city | `data/work/city.json`, `world.json`, `collision.json`, `glow.png`, `minimap.png` | 2.5 min |
-| `build_world.py` | the tiles and the skyline (in `data/work/`), `props.glb`, `character.glb`, `store.glb` | 1.3 min |
+| `build_world.py` | the tiles and the skyline (in `data/work/`), `props.glb`, `character.glb`, `stores.glb` | 1.3 min |
 | `compress.mjs`, `build_station.py` | `tiles/`, `skyline.glb`, `station.glb` | 10 s |
 | `check_world.py` | nothing: it holds the result against the contract | 1.5 min |
 
@@ -213,7 +213,7 @@ stop.
 ## Layout
 
 - `src/` the game, one module per concern. `main.ts` wires them together.
-- `docs/` how the parts fit: `design.md`, the station (`station.md`), the walk-in convenience stores
+- `docs/` how the parts fit: `design.md`, the station (`station.md`), the walk-in stores
   (`stores.md`), the rental bikes (`bikes.md`), the Yamanote Line (`railway.md`), the apartments to rent
   (`apartments.md`) and the player's phone (`phone.md`).
 - `tools/` the data and Blender pipeline.

@@ -1,5 +1,5 @@
 """Blender (bpy) step: data/work/city.json -> data/work/tiles/*.glb and skyline.glb (uncompressed), props.glb,
-character.glb and store.glb."""
+character.glb and stores.glb."""
 import json
 import math
 import os
@@ -28,8 +28,8 @@ from people import build_character, build_pedestrians
 from districts import district_modules
 from districts.shinjuku import CROWNED, MASTED
 from shrine import shrine
-from store import build_store
-from stores import FRONT_HEIGHT
+from build_stores import build_stores
+from store_kinds import FRONT_HEIGHT
 from streets import DECK_TOP, DECK_UNDER, RAIL_TOP
 from train import build_train
 from vehicles import build_vehicles
@@ -97,7 +97,7 @@ def openings_on(a, b, openings: list) -> list[tuple[float, float]]:
     length = np.linalg.norm(edge)
     u = edge / max(length, 1e-6)
     out = []
-    for ends in openings:
+    for *ends, _ in openings:
         s0, s1 = (float((np.subtract(p, a)) @ u) for p in ends)
         off = max(abs(float(u[0] * (p[1] - a[1]) - u[1] * (p[0] - a[0]))) for p in ends)
         if off < 0.03 and 0 < s0 < s1 < length:
@@ -431,12 +431,12 @@ def build_props(path) -> None:
 
 
 def build_models() -> None:
-    """props.glb, character.glb, store.glb and train.glb: quick to rebuild on their own with `build_world.py models`."""
+    """props.glb, character.glb, stores.glb and train.glb: quick to rebuild on their own with `build_world.py models`."""
     OUT.mkdir(parents=True, exist_ok=True)
     for name, build in (("props", build_props), ("character", build_character)):
         build(WORK / f"{name}.glb")
         os.replace(WORK / f"{name}.glb", OUT / f"{name}.glb")
-    for name, build in (("store", build_store), ("train", build_train)):
+    for name, build in (("stores", build_stores), ("train", build_train)):
         build(WORK / f"{name}.glb")
         subprocess.run(["bun", str(ROOT / "tools" / "compress.mjs"), str(WORK / f"{name}.glb"), str(OUT / f"{name}.glb")],
                        check=True)
@@ -460,7 +460,7 @@ def main() -> None:
     build_skyline(city)
     log("skyline")
     build_models()
-    log("props, character and store")
+    log("props, character and stores")
 
 
 if __name__ == "__main__":

@@ -15,7 +15,7 @@ export class BagApp implements PhoneApp {
     const { bag } = this.shop;
     const list = bag.size
       ? make('ul', { className: 'bag' }, ...rows(bag, false))
-      : make('p', { className: 'none' }, ja('まだ何も入っていません。'), 'Nothing in it yet. The convenience stores have plenty.');
+      : make('p', { className: 'none' }, ja('まだ何も入っていません。'), 'Nothing in it yet. The shops have plenty.');
     phone.show('Bag', appPage(this, heading(['レジ袋', 'Bought in the stores'], count(bag)), list));
   }
 }

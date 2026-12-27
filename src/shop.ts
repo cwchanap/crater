@@ -3,12 +3,14 @@
  * (docs/jobs.md), and the cash machine pays them out. All but the basket is kept in localStorage where that is allowed; the
  * basket goes back on the shelves when the player leaves.
  */
-import { SHELVES, type Good } from './goods';
+import { TRADES, type Good } from './goods';
 
 export const START_MONEY = 5000;
 const KEY = 'crater.shop';
 
-export const GOODS: ReadonlyMap<string, Good> = new Map(SHELVES.flatMap((shelf) => shelf.goods).map((good) => [good.id, good]));
+export const GOODS: ReadonlyMap<string, Good> = new Map(
+  Object.values(TRADES).flatMap(({ shelves }) => shelves.flatMap((shelf) => shelf.goods.map((good) => [good.id, good] as const))),
+);
 
 /** How many of each good there are, by its id. */
 export type Items = Map<string, number>;

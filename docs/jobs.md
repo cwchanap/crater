@@ -38,8 +38,9 @@ those of the shop and the trains until there are some of its own.
 | `jobPanel.ts`, `shiftHud.ts`, `jobsApp.ts` | the sheets, the bar and marks (put where the screen is free by `freeSpot.ts`), and the phone's app |
 | `customers.ts`, `uniform.ts`, `crate.ts` | what is drawn |
 
-The staff door is a spot of every store like the shelves and the till (`docs/stores.md`), but not in `world.json`:
-`withStaffDoor` derives it from the till and the depth of the room.
+The staff door is a spot like the shelves and the till (`docs/stores.md`), but not in `world.json`: `withStaffDoor` derives it
+from the till and the depth of the room. Only convenience stores have it (`WORKPLACE`): Don Quijote and the 100-yen shops take
+on nobody yet.
 
 The balance is `bank` in `shop.ts`, beside the purse: `earn()` pays in and `withdraw()` moves money to the purse. Everything
 in the city is still paid for from the purse with `spend()`.

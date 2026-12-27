@@ -1,9 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { REACH, StoreRooms, toLocal, toWorld } from '../src/storeRooms';
-import type { StoresData } from '../src/world';
+import type { StoreKind, StoresData } from '../src/world';
 
-/** Two shops: one facing +z at the origin, one turned a quarter turn, so that its front faces +x. */
-const data: StoresData = {
+const konbini: StoreKind = {
   size: [8, 6, 2.9],
   door: [1, 2.6],
   spots: [
@@ -11,9 +10,15 @@ const data: StoresData = {
     { id: 'snacks', kind: 'shelf', x: 0.4, z: -5, w: 0, d: 0 },
     { id: 'till', kind: 'till', x: 3, z: -2, w: 0, d: 0 },
   ],
+  labels: [],
+};
+/** A shop facing +z at the origin, one turned a quarter turn, so that its front faces +x, and a bigger one of another kind. */
+const data: StoresData = {
+  kinds: { konbini, donki: { ...konbini, size: [12, 11, 3.4], door: [-1, 1] } },
   sites: [
-    { name: 'facing south', x: 0, z: 0, yaw: 0 },
-    { name: 'facing east', x: 40, z: 10, yaw: Math.PI / 2 },
+    { kind: 'konbini', name: 'facing south', x: 0, z: 0, yaw: 0 },
+    { kind: 'konbini', name: 'facing east', x: 40, z: 10, yaw: Math.PI / 2 },
+    { kind: 'donki', name: 'big', x: -40, z: 0, yaw: 0 },
   ],
 };
 const rooms = new StoreRooms(data);
@@ -39,6 +44,9 @@ describe("a store's own frame", () => {
     expect(rooms.at(0, -6.2)).toBeNull();
     expect(rooms.at(37, 8)).toBe(1);
     expect(rooms.at(43, 10)).toBeNull();
+    // as big as its kind is
+    expect(rooms.at(-45, -10)).toBe(2);
+    expect([0, 2].map((store) => rooms.height(store))).toEqual([2.9, 3.4]);
   });
 
   it('keeps someone on the threshold in until they are clearly out', () => {
@@ -51,15 +59,16 @@ describe("a store's own frame", () => {
   it('measures the way to the door', () => {
     expect(rooms.doorDistance(0, 1.8, 2)).toBeCloseTo(2);
     expect(rooms.doorDistance(0, 4.8, -4)).toBeCloseTo(5);
-    expect(rooms.doorstep(1.2, 0.5, 2)).toBeCloseTo(0.5);
-    expect(rooms.doorstep(3.6, 0, 2)).toBeCloseTo(1);
-    expect(rooms.doorstep(20, 20, 2)).toBe(2);
+    expect(rooms.doorstep(1.2, 0.5, 2)).toEqual({ store: 0, away: 0.5 });
+    expect(rooms.doorstep(3.6, 0, 2)?.away).toBeCloseTo(1);
+    expect(rooms.doorstep(-40, 1, 2)).toEqual({ store: 2, away: 1 });
+    expect(rooms.doorstep(20, 20, 2)).toBeNull();
   });
 });
 
 describe('what is within reach', () => {
   const spot = (x: number, z: number, before: string | null = null): string | null =>
-    rooms.spot(0, x, z, data.spots.find((s) => s.id === before) ?? null)?.id ?? null;
+    rooms.spot(0, x, z, konbini.spots.find((s) => s.id === before) ?? null)?.id ?? null;
 
   it('is the nearest spot, if that is near enough', () => {
     expect(spot(-1, -4.2)).toBe('drinks');
@@ -70,7 +79,8 @@ describe('what is within reach', () => {
   });
 
   it('is measured from the whole length of a shelf', () => {
-    const long = new StoreRooms({ ...data, spots: [{ id: 'drinks', kind: 'shelf', x: -1, z: -5, w: 4, d: 0 }] });
+    const spots: StoreKind['spots'] = [{ id: 'drinks', kind: 'shelf', x: -1, z: -5, w: 4, d: 0 }];
+    const long = new StoreRooms({ ...data, kinds: { ...data.kinds, konbini: { ...konbini, spots } } });
     const at = (x: number, z: number): string | null => long.spot(0, x, z, null)?.id ?? null;
     expect(at(-3, -5 + REACH - 0.01)).toBe('drinks');
     expect(at(1, -5 + REACH - 0.01)).toBe('drinks');

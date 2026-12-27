@@ -683,8 +683,9 @@ test('works a shift in a store: fills a shelf, serves a customer, and is paid', 
     await page.evaluate(([px, pz]) => window.__crater.setPose(px, pz, 0), [site.x + x, site.z + z]);
     await step(page, 0.1);
   };
-  const till = stores.spots.find(({ kind }) => kind === 'till')!;
-  const staffDoor = (): Promise<void> => stand(till.x, 0.9 - stores.size[1]);
+  const room = stores.kinds[site.kind];
+  const till = room.spots.find(({ kind }) => kind === 'till')!;
+  const staffDoor = (): Promise<void> => stand(till.x, 0.9 - room.size[1]);
   const until = async (there: (now: Stats) => boolean): Promise<void> => {
     for (let i = 0; i < 80 && !there(await stats(page)); i++) await step(page, 0.5);
     expect(there(await stats(page))).toBe(true);
@@ -733,7 +734,7 @@ test('works a shift in a store: fills a shelf, serves a customer, and is paid', 
   await step(page, 0.1);
   const { short, crate } = await stats(page);
   expect(crate).toBe(true);
-  const shelf = stores.spots.find(({ id }) => id === short)!;
+  const shelf = room.spots.find(({ id }) => id === short)!;
   await stand(shelf.x, shelf.z);
   await expect(use).toContainText('Fill the shelf');
   await page.keyboard.press('KeyE');
@@ -779,7 +780,7 @@ test('works a shift in a store: fills a shelf, serves a customer, and is paid', 
   await expect(page.locator('#shift')).toBeHidden();
 
   // the cash machine has it, and the phone knows
-  const atm = stores.spots.find(({ kind }) => kind === 'atm')!;
+  const atm = room.spots.find(({ kind }) => kind === 'atm')!;
   await stand(atm.x, atm.z);
   await page.keyboard.press('KeyE');
   await page.locator('#shop').getByRole('button', { name: 'All of it' }).click();
@@ -875,8 +876,9 @@ test('rents a bike at a station, rides it, leaves it, and returns it at another 
   expect((await stats(page)).bike).toMatchObject({ ridden: true });
 
   // backed through the door of a store, it stays outside
-  const { sites, door } = readWorld<WorldData>('world.json').stores;
-  const [site, middle] = [sites[0], (door[0] + door[1]) / 2];
+  const { sites, kinds } = readWorld<WorldData>('world.json').stores;
+  const [site] = sites;
+  const middle = (kinds[site.kind].door[0] + kinds[site.kind].door[1]) / 2;
   const [sin, cos] = [Math.sin(site.yaw), Math.cos(site.yaw)];
   await page.evaluate(
     ([x, z, yaw]) => window.__crater.setPose(x, z, yaw),

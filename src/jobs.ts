@@ -22,6 +22,9 @@ export interface Job {
   work: readonly (readonly [what: string, how: string])[];
 }
 
+/** The kind of store that takes on staff. */
+export const WORKPLACE = 'konbini';
+
 /** Tokyo's minimum wage is ¥1,280 since October 2026, and a quarter more is due after ten in the evening. */
 export const STORE_JOB: Job = {
   hours: [
@@ -39,14 +42,15 @@ export const STORE_JOB: Job = {
 export const oclock = (hour: number): string => `${hour % 24}:00`;
 
 /**
- * The stores with one more spot: before the staff door, which every shop has in the corner behind the counter, in line with
- * the till. It takes up all of that corner, or the fridges beside it would nearly always be nearer.
+ * The stores with one more spot where one can work: before the staff door, which a convenience store has in the corner behind
+ * the counter, in line with the till. It takes up all of that corner, or the fridges beside it would nearly always be nearer.
  */
 export function withStaffDoor(stores: StoresData): StoresData {
-  const till = stores.spots.find((spot) => spot.kind === 'till');
+  const room = stores.kinds[WORKPLACE];
+  const till = room?.spots.find((spot) => spot.kind === 'till');
   if (!till) return stores;
-  const door: StoreSpot = { id: 'staff', kind: 'staff', x: till.x - 0.3, z: 0.9 - stores.size[1], w: 0.6, d: 1 };
-  return { ...stores, spots: [...stores.spots, door] };
+  const door: StoreSpot = { id: 'staff', kind: 'staff', x: till.x - 0.3, z: 0.9 - room.size[1], w: 0.6, d: 1 };
+  return { ...stores, kinds: { ...stores.kinds, [WORKPLACE]: { ...room, spots: [...room.spots, door] } } };
 }
 
 const KEY = 'crater.work';

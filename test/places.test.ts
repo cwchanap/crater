@@ -274,7 +274,10 @@ describe('in and before a store', () => {
   const box = (x0: number, x1: number, z0: number, z1: number): number[] => [8, x0, z0, x1, z0, x1, z1, x0, z1];
   /** A store facing +z, cut out of its building: side and back walls, and the front beside the door. */
   const walls = [box(-4.2, -4, -8, 0), box(4, 4.2, -8, 0), box(-4.2, 4.2, -8.2, -8), box(-4, 1, -0.14, 0), box(2.6, 4, -0.14, 0)];
-  const rooms = new StoreRooms({ size: [8, 8, 2.9], door: [1, 2.6], spots: [], sites: [{ name: 'shop', x: 0, z: 0, yaw: 0 }] });
+  const rooms = new StoreRooms({
+    kinds: { konbini: { size: [8, 8, 2.9], door: [1, 2.6], spots: [], labels: [] } },
+    sites: [{ kind: 'konbini', name: 'shop', x: 0, z: 0, yaw: 0 }],
+  });
   const around = { sheets: [], holes: [], walks: [], signs: [], areas: [] };
   const shopping = new Places(new CollisionWorld(walls, bounds), around, new CoverMask(), rooms);
   const at = (x: number, z: number) => shopping.surroundings(null, { x, z }, 0);

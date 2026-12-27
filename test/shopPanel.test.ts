@@ -2,6 +2,7 @@
 import { readFileSync } from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { element } from '../src/dom';
+import { TRADES } from '../src/goods';
 import type { Notices } from '../src/notices';
 import { Shop } from '../src/shop';
 import { ShopPanel } from '../src/shopPanel';
@@ -54,36 +55,52 @@ afterEach(() => {
 
 describe('the prompt and the purse', () => {
   it('show what is in front of the player, and only in a store', () => {
-    panel.update(null, null);
+    panel.update(null, null, null);
     expect([panel.prompt, shown('purse')]).toEqual([null, false]);
-    panel.update(0, null);
+    panel.update(0, 'konbini', null);
     expect([panel.prompt, shown('purse')]).toEqual([null, true]);
     expect(text('purse-yen')).toBe('¥5,000');
     const said = [DRINKS, TILL, ATM].map((spot) => {
-      panel.update(0, spot);
+      panel.update(0, 'konbini', spot);
       return panel.prompt?.[1];
     });
     expect(said).toEqual(['Look at the drinks', 'Go to the till', 'Use the cash machine']);
   });
 
+  it('speak of the shelves and in the colour of the kind of store it is', () => {
+    const colour = (): string => document.documentElement.style.getPropertyValue('--shop');
+    const said = (['donki', 'yen100', 'konbini'] as const).map((kind) => {
+      panel.update(1, kind, at('sweets'));
+      return [panel.prompt?.[1], colour()];
+    });
+    expect(said).toEqual([
+      ['Look at the sweets and souvenirs', TRADES.donki.colour],
+      ['Look at the sweets', TRADES.yen100.colour],
+      // no such shelf there
+      ['Use the cash machine', TRADES.konbini.colour],
+    ]);
+    panel.update(null, null, null);
+    expect(colour()).toBe('');
+  });
+
   it('show the purse outside too, where something costs money', () => {
-    panel.update(null, null, true);
+    panel.update(null, null, null, true);
     expect([panel.prompt, shown('purse')]).toEqual([null, true]);
-    panel.update(null, null);
+    panel.update(null, null, null);
     expect(shown('purse')).toBe(false);
   });
 
   it('count the basket while there is something in it', () => {
-    panel.update(0, null);
+    panel.update(0, 'konbini', null);
     expect(shown('purse-basket')).toBe(false);
     shop.take('cola');
     shop.take('green-tea');
-    panel.update(0, null);
+    panel.update(0, 'konbini', null);
     expect([shown('purse-basket'), text('basket-count'), text('purse-bag')]).toEqual([true, '2', '0']);
   });
 
   it('give way to the dialog', () => {
-    panel.update(0, DRINKS);
+    panel.update(0, 'konbini', DRINKS);
     panel.use();
     expect([panel.prompt, shown('purse')]).toEqual([null, false]);
     dialog().close();
@@ -91,9 +108,9 @@ describe('the prompt and the purse', () => {
   });
 
   it('open their screens', () => {
-    panel.update(0, null);
+    panel.update(0, 'konbini', null);
     expect(panel.use()).toBe(false);
-    panel.update(0, DRINKS);
+    panel.update(0, 'konbini', DRINKS);
     expect(panel.use()).toBe(true);
     expect(text('shop-title')).toContain('Drinks');
     dialog().close();
@@ -104,38 +121,38 @@ describe('the prompt and the purse', () => {
 
 describe('leaving a store', () => {
   it('puts the basket back and says so', () => {
-    panel.update(0, null);
+    panel.update(0, 'konbini', null);
     shop.take('cola');
-    panel.update(null, null);
+    panel.update(null, null, null);
     expect(shop.basket.size).toBe(0);
     expect(tell.mock.lastCall?.[0][1]).toBe('Your basket went back on the shelves.');
   });
 
   it('closes the shelf or the till that is still open', () => {
-    panel.update(0, DRINKS);
+    panel.update(0, 'konbini', DRINKS);
     panel.use();
     tap(takes()[0]!);
-    panel.update(null, null);
+    panel.update(null, null, null);
     expect([panel.open, shop.basket.size, shown('purse'), panel.prompt]).toEqual([false, 0, false, null]);
   });
 
   it('says nothing about an empty basket', () => {
-    panel.update(0, null);
-    panel.update(null, null);
+    panel.update(0, 'konbini', null);
+    panel.update(null, null, null);
     expect(tell).not.toHaveBeenCalled();
   });
 });
 
 describe('the dialog', () => {
   it('needs something in front of the player', () => {
-    panel.update(0, null);
+    panel.update(0, 'konbini', null);
     panel.use();
     expect(panel.open).toBe(false);
     expect(on.opening).not.toHaveBeenCalled();
   });
 
   it('takes the keyboard while it is open and gives it back', () => {
-    panel.update(0, DRINKS);
+    panel.update(0, 'konbini', DRINKS);
     panel.use();
     expect(panel.open).toBe(true);
     expect(on.opening).toHaveBeenCalledTimes(1);
@@ -147,7 +164,7 @@ describe('the dialog', () => {
   });
 
   it('closes on E, but not on a held one or with a modifier', () => {
-    panel.update(0, DRINKS);
+    panel.update(0, 'konbini', DRINKS);
     panel.use();
     press('KeyE', { repeat: true });
     press('KeyE', { ctrlKey: true });
@@ -158,14 +175,14 @@ describe('the dialog', () => {
   });
 
   it('gives way to the bag on B', () => {
-    panel.update(0, DRINKS);
+    panel.update(0, 'konbini', DRINKS);
     panel.use();
     press('KeyB');
     expect([panel.open, on.bag.mock.calls.length]).toEqual([false, 1]);
   });
 
   it('is not chosen from by the tap that opened it', () => {
-    panel.update(0, DRINKS);
+    panel.update(0, 'konbini', DRINKS);
     panel.use();
     takes()[0].dispatchEvent(new MouseEvent('click', { detail: 1, bubbles: true }));
     expect(shop.basket.size).toBe(0);
@@ -174,7 +191,7 @@ describe('the dialog', () => {
   });
 
   it('closes on a tap beside it', () => {
-    panel.update(0, DRINKS);
+    panel.update(0, 'konbini', DRINKS);
     panel.use();
     tap(dialog());
     expect(panel.open).toBe(false);
@@ -183,7 +200,7 @@ describe('the dialog', () => {
 
 describe('a shelf', () => {
   it('fills the basket and takes things back out of it', () => {
-    panel.update(0, DRINKS);
+    panel.update(0, 'konbini', DRINKS);
     panel.use();
     expect(backs().every((b) => b.hidden)).toBe(true);
     takes()[0].click();
@@ -208,7 +225,7 @@ describe('the till', () => {
   const pay = (): HTMLButtonElement => element<HTMLButtonElement>('shop-go');
 
   it('has nothing to charge for an empty basket', () => {
-    panel.update(0, TILL);
+    panel.update(0, 'konbini', TILL);
     panel.use();
     expect([pay().disabled, text('shop-note')]).toEqual([true, 'かごは空です。 Your basket is empty.']);
   });
@@ -216,7 +233,7 @@ describe('the till', () => {
   it('lists the basket, sells what is on the counter, and bags it all', () => {
     shop.take('green-tea');
     shop.take('green-tea');
-    panel.update(0, TILL);
+    panel.update(0, 'konbini', TILL);
     panel.use();
     expect(text('shop-note')).toBe('2 items');
     takes()[0].click();
@@ -237,12 +254,12 @@ describe('the till', () => {
 
   it('speaks of one item, and sends the player to the cash machine when the purse is short', () => {
     shop.take('cola');
-    panel.update(0, TILL);
+    panel.update(0, 'konbini', TILL);
     panel.use();
     expect(text('shop-note')).toBe('1 item');
     for (let i = 0; i < 30; i++) takes()[0].click();
     expect(pay().disabled).toBe(true);
-    expect(text('shop-note')).toContain('Your wages are at the cash machine');
+    expect(text('shop-note')).toContain('Your wages are at a cash machine');
   });
 });
 
@@ -251,7 +268,7 @@ describe('the cash machine', () => {
   const go = (): HTMLButtonElement => element<HTMLButtonElement>('shop-go');
 
   it('has nothing for someone who has not worked, and says where to', () => {
-    panel.update(0, ATM);
+    panel.update(0, 'konbini', ATM);
     panel.use();
     expect([...amounts(), go()].map((button) => button.disabled)).toEqual([true, true, true]);
     expect(text('shop-body')).toContain('Every convenience store is hiring');
@@ -260,7 +277,7 @@ describe('the cash machine', () => {
 
   it('pays out wages, as far as they go, and stays open', () => {
     shop.earn(27_300);
-    panel.update(0, ATM);
+    panel.update(0, 'konbini', ATM);
     panel.use();
     expect(document.activeElement).toBe(go());
     go().click();

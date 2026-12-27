@@ -52,7 +52,10 @@ const data: WorldData = {
   walks: [],
   busy: [],
   traffic: { lanes: [], groups: [], signals: [], crossings: [], pedSignals: [] },
-  stores: { size: [8, 8, 2.9], door: [1, 2.6], spots: [], sites: [{ name: 'Corner Mart', x: 24, z: 12, yaw: 0 }] },
+  stores: {
+    kinds: { konbini: { size: [8, 8, 2.9], door: [1, 2.6], spots: [], labels: [] } },
+    sites: [{ kind: 'konbini', name: 'Corner Mart', x: 24, z: 12, yaw: 0 }],
+  },
   bikes: [
     { service: 'docomo', name: '区役所', x: 0, z: 60, yaw: 0, docks: 4, bikes: 2 },
     { service: 'hello', name: 'Park', x: 60, z: 0, yaw: 0, docks: 4, bikes: 2 },

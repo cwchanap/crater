@@ -432,12 +432,16 @@ export class Places implements Ground {
     if (!rooms) return open;
 
     // collision.json has no roof over a store's room, so the camera has to be kept under its ceiling
-    const top = rooms.height - UNDER;
-    const ceiling = (x: number, z: number): number => (rooms.at(x, z) === null ? low(x, z) : top);
+    const ceiling = (x: number, z: number): number => {
+      const store = rooms.at(x, z);
+      return store === null ? low(x, z) : rooms.height(store) - UNDER;
+    };
     const room = rooms.at(at.x, at.z);
     if (room === null) {
-      const step = rooms.doorstep(at.x, at.z, DOORSTEP) / DOORSTEP;
-      if (step >= 1) return { ...open, ceiling };
+      const door = rooms.doorstep(at.x, at.z, DOORSTEP);
+      if (!door) return { ...open, ceiling };
+      const step = door.away / DOORSTEP;
+      const top = rooms.height(door.store) - UNDER;
       return { ...open, ceiling, cap: Math.min(open.cap, top + (OPEN_SKY - top) * step * step), shoulder: open.shoulder * step };
     }
     return {
@@ -449,7 +453,7 @@ export class Places implements Ground {
       reach: clamp(rooms.depth(room, at.x, at.z) - FRONT_GAP, SHOP_REACH, INDOORS.reach),
       ceiling,
       // wherever it stands, also out in the street looking in: from any higher it would see over the shopfront
-      cap: top,
+      cap: rooms.height(room) - UNDER,
       // no eaves in here
       wallDistance: (_x, _z, reach) => reach,
     };

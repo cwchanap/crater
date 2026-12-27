@@ -18,7 +18,7 @@ import { Input, onPress, type Action } from './input';
 import { DAYLIT, Interior, LAMPLIT } from './interior';
 import { LeasePanel } from './leasePanel';
 import { JobPanel } from './jobPanel';
-import { withStaffDoor, WorkRecord } from './jobs';
+import { withStaffDoor, WORKPLACE, WorkRecord } from './jobs';
 import { JobsApp } from './jobsApp';
 import { fillLine } from './line';
 import { angleDelta, forwardFromYaw, rightFromYaw } from './math';
@@ -188,8 +188,9 @@ async function boot(): Promise<CraterDebug> {
   const rooms = new StoreRooms(withStaffDoor(data.stores));
   const line = withRailway(world.station, world.railway);
   const places = new Places(collision, line.station, city.ceiling, rooms, data.boards, line.raised);
-  const stores = new Stores(world.store, rooms, grid);
-  const customers = new Customers(world.props, rooms.data);
+  const stores = new Stores(world.stores, rooms, grid, anisotropy);
+  const workplace = rooms.data.kinds[WORKPLACE];
+  const customers = new Customers(world.props, workplace);
   const underground = new Underground(world, places, uniforms, words, { people: phone ? 70 : 170, anisotropy });
   const sky = new Sky(scene, uniforms, phone ? 1024 : 2048);
   const player = new Player(world.character, uniforms);
@@ -427,7 +428,7 @@ async function boot(): Promise<CraterDebug> {
   };
   /** To the pavement before a store, facing its door. */
   const goToStore = (site: StoreSite): void => {
-    const [x0, x1] = data.stores.door;
+    const [x0, x1] = data.stores.kinds[site.kind].door;
     const [x, z] = toWorld(site, (x0 + x1) / 2, 1.6);
     goTo(site, site.name, 'Convenience store', () => {
       stand(x, z, site.yaw, 3.5);
@@ -500,7 +501,7 @@ async function boot(): Promise<CraterDebug> {
     ...takeOver,
     sound: (cue) => (cue === 'scan' ? sound.play('gate', 0.12) : sound.play(cue === 'pay' ? 'pay' : 'click', 0.22)),
   });
-  const work = new Work(rooms.data, stores.feet, shop, record, jobPanel, {
+  const work = new Work(workplace, data.stores.sites, stores.clerk(WORKPLACE), shop, record, jobPanel, {
     started: ({ time }) => {
       setTime(time);
       player.dress(true);
@@ -516,7 +517,8 @@ async function boot(): Promise<CraterDebug> {
     sound: (cue) => sound.play('basket', cue === 'fill' ? 0.5 : 0.35, cue === 'fill' ? 1 : 0.8),
   });
   const shiftHud = new ShiftHud();
-  const jobsApp = new JobsApp(rooms.data.sites, shop, record, {
+  const hiring = data.stores.sites.filter(({ kind }) => kind === WORKPLACE);
+  const jobsApp = new JobsApp(hiring, shop, record, {
     player: () => player.position,
     whereabouts: (site) => whereabouts(site)[1],
     shift: () => work.shift,
@@ -723,7 +725,8 @@ async function boot(): Promise<CraterDebug> {
     if (!trip.active) {
       work.update(dt, stores.inside, stores.spot, dialogOpen());
       player.carrying = work.duty?.crate ?? false;
-      panel.update(stores.inside, work.minds ? null : stores.spot, rental.offer?.act === 'rent' || homes.offer === 'see');
+      const atSpot = work.minds ? null : stores.spot;
+      panel.update(stores.inside, stores.kind, atSpot, rental.offer?.act === 'rent' || homes.offer === 'see');
       const elsewhere = railway.prompt ?? homes.prompt(sky.time === 'night') ?? rental.prompt;
       notices.offer(dialogOpen() || work.behind ? null : (work.prompt ?? panel.prompt ?? elsewhere));
     }

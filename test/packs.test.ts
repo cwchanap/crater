@@ -1,10 +1,14 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from 'vitest';
-import { SHELVES } from '../src/goods';
+import { TRADES } from '../src/goods';
 import { packSvg } from '../src/packs';
 
+const GOODS = Object.values(TRADES).flatMap(({ shelves }) =>
+  shelves.flatMap((shelf) => shelf.goods.map((good) => [good.id, good] as const)),
+);
+
 describe('the pictures of the products', () => {
-  it.each(SHELVES.flatMap((shelf) => shelf.goods).map((good) => [good.id, good] as const))('%s shows both its colours', (_, good) => {
+  it.each(GOODS)('%s shows both its colours', (_, good) => {
     const holder = document.createElement('div');
     holder.innerHTML = packSvg(good);
     expect(holder.children).toHaveLength(1);

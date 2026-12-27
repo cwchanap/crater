@@ -7,7 +7,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { DEPTH, PITCH, SIGN } from '../src/rental';
 import { toWorld } from '../src/storeRooms';
 import { KINDS } from '../src/traffic';
-import type { BikeStation, LaneData, Landmark, StationData, StoresData, WorldData } from '../src/world';
+import type { BikeStation, LaneData, Landmark, StationData, StoreKind, StoresData, WorldData } from '../src/world';
 import { HALL_FLOOR, parapet, station as model } from '../test/station.fixture';
 import { platformParts, railway, trainModel } from './fixtureRailway';
 import { box, emptyShape, glb, part, quad, type Part, type Rect, type Shape, type Vec } from './glb';
@@ -34,7 +34,7 @@ const BUILDINGS: Building[][] = [
 const SKYLINE = 18;
 
 /** The store cut into the shops, facing the street. */
-const STORE: StoresData = {
+const KIND: StoreKind = {
   size: [7, 8, 2.9],
   door: [1, 2.6],
   spots: [
@@ -47,7 +47,11 @@ const STORE: StoresData = {
     { id: 'till', kind: 'till', x: 1.6, z: -3.2, w: 0, d: 0 },
     { id: 'atm', kind: 'atm', x: -2.45, z: -0.9, w: 0, d: 0 },
   ],
-  sites: [{ name: 'テストマート 試験店', x: -8, z: -12, yaw: 0 }],
+  labels: [{ t: 'レジ', x: 2.2, y: 2.3, z: -3.2, yaw: -90, w: 0.9, h: 0.35, bg: '#0f6f6c', fg: '#ffffff' }],
+};
+const STORE: StoresData = {
+  kinds: { konbini: KIND },
+  sites: [{ kind: 'konbini', name: 'テストマート 試験店', x: -8, z: -12, yaw: 0 }],
 };
 /** Its footprints in its own frame: the front beside the door, as high as the building, and the fittings. */
 const FITTINGS: [Rect, height: number, colour: Vec][] = [
@@ -62,15 +66,15 @@ const FITTINGS: [Rect, height: number, colour: Vec][] = [
   [[-3.5, -1.2, -2.9, -0.6], 1.6, [0.3, 0.33, 0.38]],
 ];
 const FRONT: Rect[] = [
-  [-3.5, -0.15, STORE.door[0], 0],
-  [STORE.door[1], -0.15, 3.5, 0],
+  [-3.5, -0.15, KIND.door[0], 0],
+  [KIND.door[1], -0.15, 3.5, 0],
 ];
 /** The shopfront is this high. */
 const FRONT_HEIGHT = 3.1;
 /** The x of the store's side walls. */
 const storeSides = (): [left: number, right: number] => {
   const [{ x }] = STORE.sites;
-  return [x - STORE.size[0] / 2, x + STORE.size[0] / 2];
+  return [x - KIND.size[0] / 2, x + KIND.size[0] / 2];
 };
 const PACKS: Vec[] = [
   [0.55, 0.06, 0.04],
@@ -248,12 +252,12 @@ function level(shape: Shape, [x0, z0, x1, z1]: Rect, y: number, color: Vec, down
   quad(shape, down ? corners.reverse() : corners, [0, down ? -1 : 1, 0], color);
 }
 
-/** store.glb, with the nodes of docs/stores.md. */
-function store(): Buffer {
-  const [width, depth, height] = STORE.size;
-  const [door0, door1] = STORE.door;
+/** stores.glb, with the nodes of docs/stores.md. */
+function stores(): Buffer {
+  const [width, depth, height] = KIND.size;
+  const [door0, door1] = KIND.door;
   const half = width / 2;
-  const paint = part('store', 'paint', (s) => {
+  const paint = part('konbini', 'paint', (s) => {
     level(s, [-half, -depth, half, 0], 0.04, [0.55, 0.57, 0.58]);
     level(s, [-half, -depth, half, 0], height, [0.6, 0.6, 0.6], true);
     const wall: Vec = [0.66, 0.64, 0.6];
@@ -291,10 +295,10 @@ function store(): Buffer {
     level(s, [2.15, -4.65, 2.95, -1.95], 1.01, [0.7, 0.7, 0.68]);
     box(s, [-2.9, -1.1, -2.87, -0.7], 1.05, 1.4, [0.02, 0.2, 0.5]);
   });
-  const lamps = part('store', 'glow_lamp', (s) => {
+  const lamps = part('konbini', 'glow_lamp', (s) => {
     for (const x of [-2.4, -0.2, 2]) level(s, [x, -6.8, x + 0.4, -0.8], height - 0.02, [1, 1, 1], true);
   });
-  const lightbox = part('store', 'glow_sign', (s) => {
+  const lightbox = part('konbini', 'glow_sign', (s) => {
     box(s, [-half, 0, half, 0.08], 2.65, FRONT_HEIGHT, [0.85, 0.85, 0.85]);
     box(s, [-half, 0.08, half, 0.09], 2.72, 2.86, [0.0, 0.45, 0.42]);
   });
@@ -310,7 +314,7 @@ function store(): Buffer {
       [0, 0, 1],
       [0.6, 0.8, 0.85],
     );
-  const window = part('store_glass', 'store_glass', (s) => {
+  const window = part('konbini_glass', 'konbini_glass', (s) => {
     pane(s, -half, door0, 0.1, 2.65);
     pane(s, door1, half, 0.1, 2.65);
     pane(s, door0, door1, 2.4, 2.65);
@@ -320,10 +324,10 @@ function store(): Buffer {
       for (const x of [x0, x1 - 0.06]) box(s, [x, -0.1, x + 0.06, -0.06], 0, 2.4, [0.25, 0.27, 0.3]);
       for (const y of [0.05, 2.34]) box(s, [x0, -0.1, x1, -0.06], y, y + 0.06, [0.25, 0.27, 0.3]);
     }),
-    part(name, 'store_glass', (s) => pane(s, x0, x1, 0.1, 2.4)),
+    part(name, 'konbini_glass', (s) => pane(s, x0, x1, 0.1, 2.4)),
   ];
   const clerk = part(
-    'store_clerk',
+    'konbini_clerk',
     'paint',
     (s) => {
       box(s, [-0.15, -0.23, 0.15, 0.23], 0, 1.45, [0.02, 0.09, 0.16]);
@@ -334,12 +338,12 @@ function store(): Buffer {
     [3.2, 0, -3.2],
   );
   const far = [
-    part('store_far', 'paint', (s) => {
+    part('konbini_far', 'paint', (s) => {
       level(s, [-half, -depth, half, 0], 0.04, [0.55, 0.57, 0.58]);
       box(s, [-half, -depth, half, -depth + 0.04], 0, height, [0.66, 0.64, 0.6]);
       for (const [rect, top] of FITTINGS) box(s, rect, 0, top, PACKS[1]);
     }),
-    part('store_far', 'glow_sign', (s) => box(s, [-half, 0, half, 0.08], 2.65, FRONT_HEIGHT, [0.85, 0.85, 0.85])),
+    part('konbini_far', 'glow_sign', (s) => box(s, [-half, 0, half, 0.08], 2.65, FRONT_HEIGHT, [0.85, 0.85, 0.85])),
   ];
   const middle = (door0 + door1) / 2;
   return glb([
@@ -347,8 +351,8 @@ function store(): Buffer {
     lamps,
     lightbox,
     window,
-    ...leaf('store_door_l', door0, middle),
-    ...leaf('store_door_r', middle, door1),
+    ...leaf('konbini_door_l', door0, middle),
+    ...leaf('konbini_door_r', middle, door1),
     clerk,
     ...far,
   ]);
@@ -373,7 +377,7 @@ function footprints(): number[][] {
   const [left, right] = storeSides();
   return BUILDINGS.flat().map((building) => {
     const [[x0, z0, x1, z1], height] = building;
-    const back = z1 - STORE.size[1];
+    const back = z1 - KIND.size[1];
     const room = building === SHOPS ? [right, z1, right, back, left, back, left, z1] : [];
     return [height, x0, z0, x1, z0, x1, z1, ...room, x0, z1];
   });
@@ -539,7 +543,7 @@ export function writeFixtureWorld(dir: string): void {
     ...Object.fromEntries(world.tiles.names.map((name) => [`tiles/${name}.glb`, tile(name)])),
     'skyline.glb': skyline(),
     'props.glb': props(),
-    'store.glb': store(),
+    'stores.glb': stores(),
     'character.glb': character(),
     'railway.json': JSON.stringify(railway),
     'train.glb': trainModel(),

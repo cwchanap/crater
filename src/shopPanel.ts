@@ -1,10 +1,10 @@
 /**
- * The screens of a convenience store: what the prompt says of what is in front of you, the purse, and the dialog that
+ * The screens of a store: what the prompt says of what is in front of you, the purse, and the dialog that
  * shows a shelf, the till or the cash machine. The shopping itself is shop.ts, and the bag an app of the phone (bagApp.ts).
  */
 import { sheetDialog } from './dialog';
 import { element, make } from './dom';
-import { SHELVES } from './goods';
+import { TRADES, type Shelf } from './goods';
 import { picture, rows } from './goodsList';
 import { onPress } from './input';
 import { say, yen, type Notices, type Words } from './notices';
@@ -12,16 +12,14 @@ import { count, type Shop } from './shop';
 import type { StoreSpot } from './world';
 
 const ja = (text: string, tag: 'span' | 'b' | 'p' = 'span') => make(tag, { lang: 'ja' }, text);
-const shelfOf = (id: string) => SHELVES.find((shelf) => shelf.id === id)!;
 
 /** What the cash machine pays out at a press, apart from all there is; the last is the one at the foot. */
 const AMOUNTS = [5000, 10_000] as const;
 
 /** What the prompt says at a spot. */
-function promptAt({ id, kind }: StoreSpot): Words {
+function promptAt({ kind }: StoreSpot, shelf: Shelf | undefined): Words {
   if (kind === 'till') return ['レジで会計する', 'Go to the till'];
-  if (kind === 'atm') return ['ATMを使う', 'Use the cash machine'];
-  const shelf = shelfOf(id);
+  if (kind === 'atm' || !shelf) return ['ATMを使う', 'Use the cash machine'];
   return [`${shelf.ja}を見る`, `Look at the ${shelf.en.toLowerCase()}`];
 }
 
@@ -32,6 +30,8 @@ export class ShopPanel {
   private readonly go = element<HTMLButtonElement>('shop-go');
   private readonly purse = element('purse');
   private inside: number | null = null;
+  /** The kind of the store the player is in. */
+  private kind: string | null = null;
   private spot: StoreSpot | null = null;
   /** Whether there is something to pay for outside the stores. */
   private paying = false;
@@ -67,13 +67,18 @@ export class ShopPanel {
 
   /** What E does here, if it is for this panel. */
   get prompt(): Words | null {
-    return this.spot && !this.open ? promptAt(this.spot) : null;
+    return this.spot && !this.open ? promptAt(this.spot, this.shelfOf(this.spot.id)) : null;
+  }
+
+  private shelfOf(id: string): Shelf | undefined {
+    return this.kind === null ? undefined : TRADES[this.kind].shelves.find((shelf) => shelf.id === id);
   }
 
   /** Uses what is in front of the player. False if nothing is. */
   use(): boolean {
     const { spot } = this;
-    if (spot) this.present(() => (spot.kind === 'till' ? this.till() : spot.kind === 'atm' ? this.atm() : this.shelf(spot.id)));
+    if (spot)
+      this.present(() => (spot.kind === 'till' ? this.till() : spot.kind === 'atm' ? this.atm() : this.shelf(this.shelfOf(spot.id)!)));
     return spot !== null;
   }
 
@@ -81,8 +86,12 @@ export class ShopPanel {
    * Keeps the prompt and the purse to where the player is: the purse shows in a store, and wherever else one is `paying`.
    * Leaving a store ends its screens and puts the basket back.
    */
-  update(inside: number | null, spot: StoreSpot | null, paying = false): void {
+  update(inside: number | null, kind: string | null, spot: StoreSpot | null, paying = false): void {
     const left = this.inside !== null && inside !== this.inside;
+    if (kind !== this.kind) {
+      this.kind = kind;
+      document.documentElement.style.setProperty('--shop', kind ? TRADES[kind].colour : '');
+    }
     this.inside = inside;
     this.spot = spot;
     this.paying = paying;
@@ -132,8 +141,8 @@ export class ShopPanel {
   }
 
   /** Products on a shelf rail: each to take, and once it is in the basket to put back. */
-  private goods(id: string): { list: HTMLElement; first: HTMLElement; draw(): void } {
-    const tiles = shelfOf(id).goods.map((good) => {
+  private goods(shelf: Shelf): { list: HTMLElement; first: HTMLElement; draw(): void } {
+    const tiles = shelf.goods.map((good) => {
       const tag = make('span', { className: 'tag' }, ja(good.ja, 'b'), make('small', {}, good.en), make('i', {}, yen(good.price)));
       const take = make('button', { type: 'button', className: 'take' }, picture(good), tag);
       const back = make('button', { type: 'button', className: 'back' });
@@ -165,10 +174,9 @@ export class ShopPanel {
     };
   }
 
-  private shelf(id: string): HTMLElement {
-    const shelf = shelfOf(id);
+  private shelf(shelf: Shelf): HTMLElement {
     this.title(shelf.ja, shelf.en);
-    const goods = this.goods(id);
+    const goods = this.goods(shelf);
     this.scroll.append(goods.list);
     const sum = make('strong');
     this.note.replaceChildren(ja('かご'), ' Basket', sum);
@@ -183,8 +191,10 @@ export class ShopPanel {
 
   private till(): HTMLElement {
     this.title('お会計', 'Till');
-    const counter = this.goods('counter');
-    counter.list.classList.add('counter');
+    // some kinds of store sell a few things at the till itself
+    const shelf = this.shelfOf('counter');
+    const counter = shelf && this.goods(shelf);
+    counter?.list.classList.add('counter');
     const lines = make('ul', { className: 'lines' });
     const total = make('span');
     const purse = make('span');
@@ -194,7 +204,7 @@ export class ShopPanel {
       make('div', { className: 'total' }, make('span', {}, ja('合計'), ' Total'), total),
       make('div', {}, make('span', {}, ja('お財布'), ' In your purse'), purse),
     );
-    this.scroll.append(counter.list, lines, sums);
+    this.scroll.append(...(counter ? [counter.list] : []), lines, sums);
     const pay = this.button('支払う', 'Pay', () => {
       if (this.shop.pay()) {
         this.on.sound('pay');
@@ -202,7 +212,7 @@ export class ShopPanel {
       }
     });
     this.redraw = () => {
-      counter.draw();
+      counter?.draw();
       lines.replaceChildren(...rows(this.shop.basket, true));
       const cost = this.shop.total();
       const items = count(this.shop.basket);
@@ -212,11 +222,11 @@ export class ShopPanel {
       pay.disabled = !items || cost > this.shop.purse;
       if (!items) this.note.replaceChildren(ja('かごは空です。'), ' Your basket is empty.');
       else if (cost > this.shop.purse)
-        this.note.replaceChildren(ja('お金が足りません。'), ' Not enough money. Your wages are at the cash machine.');
+        this.note.replaceChildren(ja('お金が足りません。'), ' Not enough money. Your wages are at a cash machine.');
       else this.note.textContent = `${items} ${items === 1 ? 'item' : 'items'}`;
     };
     this.redraw();
-    return counter.first;
+    return counter?.first ?? pay;
   }
 
   private thanks(): void {
