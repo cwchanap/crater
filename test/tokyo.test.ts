@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import osm from '../data/shinagawa/osm.json';
 import south from '../data/shinagawa/south.json';
 import { Consist, Track, fromCar, toCar } from '../src/consist';
-import { goesOut } from '../src/fare';
+import { goesOut, Ticket } from '../src/fare';
 import { Places, type Spot } from '../src/places';
 import { neighbours } from '../src/railSigns';
 import { withRailway } from '../src/railway';
@@ -241,8 +241,18 @@ describe('Tokyo to Shinagawa', () => {
     }
     expect(neighbours(rail, first, 0, 1).map((s) => s?.name)).toEqual([undefined, 'Yurakucho']);
     expect(neighbours(rail, first - 1, 0, 1)[1]).toBeNull();
-    expect(rail.fares[first].slice(first)).toEqual([0, 155, 155, 199, 199, 199, 242]);
-    expect(rail.fares[first + 6][first]).toBe(242);
+  });
+
+  it('charges the JR East IC fare on exit for trips to and from Tokyo', () => {
+    expect(rail.fares[first][first]).toBe(0);
+    const ticket = new Ticket(rail.fares);
+    for (const [i, yen] of [155, 155, 199, 199, 199, 209].entries()) {
+      const station = first + i + 1;
+      ticket.board(first);
+      expect(ticket.leave(station)).toEqual({ from: first, yen });
+      ticket.board(station);
+      expect(ticket.leave(first)).toEqual({ from: station, yen });
+    }
   });
 
   it('places the ticket rows at mapped gates and connects both terminal entrances to their approaches', () => {
