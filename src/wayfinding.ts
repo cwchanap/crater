@@ -54,17 +54,20 @@ function within(middle: number, size: number, from: number, to: number): number 
 
 /**
  * The middle and the scale (pixels per metre) of a north-up map of this size that holds all the points, which are in
- * the city's `bounds`. It shows nothing beyond those, but across a city that is smaller than it.
+ * the city's `bounds`. It shows nothing beyond those, but across a city that is smaller than it. At its closest it is `across`
+ * metres wide.
  */
-export function mapView(points: readonly Point[], width: number, height: number, bounds: Bounds): Point & { scale: number } {
+export function mapView(
+  points: readonly Point[],
+  width: number,
+  height: number,
+  bounds: Bounds,
+  across = MAP_ACROSS,
+): Point & { scale: number } {
   const xs = points.map((p) => p.x);
   const zs = points.map((p) => p.z);
   const [west, east, north, south] = [Math.min(...xs), Math.max(...xs), Math.min(...zs), Math.max(...zs)];
-  const scale = Math.min(
-    Math.min(width, height) / MAP_ACROSS,
-    width / (east - west + 2 * MAP_ROOM),
-    height / (south - north + 2 * MAP_ROOM),
-  );
+  const scale = Math.min(Math.min(width, height) / across, width / (east - west + 2 * MAP_ROOM), height / (south - north + 2 * MAP_ROOM));
   const x = within((west + east) / 2, width / scale, bounds.minX, bounds.maxX);
   const z = within((north + south) / 2, height / scale, bounds.minZ, bounds.maxZ);
   return { x, z, scale };
@@ -100,6 +103,45 @@ export function drawDiamond(ctx: CanvasRenderingContext2D, x: number, y: number,
   ctx.strokeStyle = '#f6f4ee';
   ctx.lineWidth = outline;
   ctx.fill();
+  ctx.stroke();
+}
+
+/** A pin with its tip at (x, y), and a number in its head. Returns where down the map the middle of the head is. */
+export function drawPin(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  size: number,
+  colour: string,
+  ink: string,
+  number: string,
+): number {
+  const middle = y - size * 1.5;
+  ctx.beginPath();
+  ctx.arc(x, middle, size, Math.PI * 0.8, Math.PI * 0.2);
+  ctx.lineTo(x, y);
+  ctx.closePath();
+  ctx.fillStyle = colour;
+  ctx.strokeStyle = '#f6f4ee';
+  ctx.lineWidth = size * 0.17;
+  ctx.fill();
+  ctx.stroke();
+  ctx.fillStyle = ink;
+  ctx.font = `700 ${size + 1}px system-ui, sans-serif`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(number, x, middle + 0.5);
+  return middle;
+}
+
+/** The player's bike on a map, where they left it: a ring in the colour of its service. */
+export function drawRing(ctx: CanvasRenderingContext2D, x: number, y: number, size: number, colour: string): void {
+  ctx.beginPath();
+  ctx.arc(x, y, size, 0, Math.PI * 2);
+  ctx.fillStyle = '#f6f4ee';
+  ctx.fill();
+  ctx.lineWidth = 3;
+  ctx.strokeStyle = colour;
   ctx.stroke();
 }
 

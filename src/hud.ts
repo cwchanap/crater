@@ -10,7 +10,7 @@ import type { RailPlace } from './railway';
 import { RidePlate } from './ridePlate';
 import { SERVICES, type RentedBike } from './rental';
 import type { TimeOfDay } from './sky';
-import { drawArrow, drawDiamond, drawHouse, locate } from './wayfinding';
+import { drawArrow, drawDiamond, drawHouse, drawRing, locate } from './wayfinding';
 import type { BikeStation, Landmark, RailwayData, StationData, World, WorldData } from './world';
 
 const MAP_METRES = 120;
@@ -215,13 +215,7 @@ export class Hud {
     }
     if (!bike || bike.ridden) return;
     const [x, y] = place(bike, true)!;
-    ctx.beginPath();
-    ctx.arc(x, y, 5, 0, Math.PI * 2);
-    ctx.fillStyle = '#f6f4ee';
-    ctx.fill();
-    ctx.lineWidth = 3;
-    ctx.strokeStyle = SERVICES[bike.service].colour;
-    ctx.stroke();
+    drawRing(ctx, x, y, 5, SERVICES[bike.service].colour);
   }
 
   private setText(id: string, text: string): void {

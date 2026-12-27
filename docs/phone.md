@@ -8,6 +8,8 @@ and the apps:
   pays nothing back. Renting stays at the door ([apartments.md](apartments.md)).
 - **Bag** what was bought in the stores. B opens it directly.
 - **Map** the Places panel.
+- **Bikes** the rental bike stations round the player, with the bikes left at each, and the player's own ride
+  ([bikes.md](bikes.md)).
 
 The hour is 14:00 by day and 21:00 by night, as the game has only the two. Not there: bills, paying rent from the phone, and
 the character holding it.

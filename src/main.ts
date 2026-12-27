@@ -2,6 +2,7 @@ import { ACESFilmicToneMapping, Color, Group, PCFShadowMap, Scene, Vector3, WebG
 import type { Apartment } from './apartments';
 import { BagApp } from './bagApp';
 import { Bikes } from './bikes';
+import { BikesApp } from './bikesApp';
 import { createWordAtlas } from './boards';
 import { CameraRig, type Surroundings } from './camera';
 import { CarCamera } from './carCamera';
@@ -16,7 +17,7 @@ import { Input, onPress, type Action } from './input';
 import { DAYLIT, Interior, LAMPLIT } from './interior';
 import { LeasePanel } from './leasePanel';
 import { fillLine } from './line';
-import { angleDelta, forwardFromYaw } from './math';
+import { angleDelta, forwardFromYaw, rightFromYaw } from './math';
 import { Notices, type Words } from './notices';
 import { Phone, type PhoneApp } from './phone';
 import { Places, type Ground } from './places';
@@ -27,7 +28,7 @@ import { AdaptiveResolution } from './quality';
 import { Passengers } from './passengers';
 import { RailSigns } from './railSigns';
 import { Railway, withRailway } from './railway';
-import { Rental, SERVICES } from './rental';
+import { Rental, SERVICES, type RentedBike } from './rental';
 import { Ride } from './ride';
 import { City } from './scene';
 import { createSharedUniforms } from './shading';
@@ -416,6 +417,14 @@ async function boot(): Promise<CraterDebug> {
       rig.pitch = -0.25;
     });
   };
+  /** To the left of the bike they left somewhere, where one gets on. */
+  const goToBike = (bike: RentedBike): void => {
+    const [rx, rz] = rightFromYaw(bike.yaw);
+    goTo(bike, 'あなたの自転車', 'Your bike', () => {
+      stand(bike.x - rx * 0.8, bike.z - rz * 0.8, bike.yaw, 3.5);
+      rig.pitch = -0.25;
+    });
+  };
   const hud = new Hud({ ...data, bounds }, world.minimap, travel, world.station, places, world.railway, homes, visit, cycle);
 
   const setTime = (time: TimeOfDay, instant = false): void => {
@@ -459,6 +468,7 @@ async function boot(): Promise<CraterDebug> {
     },
   });
   const bagApp = new BagApp(shop);
+  const bikesApp = new BikesApp(rental, world.minimap, bounds, { player: pose, goTo: cycle, goToBike });
   const mapApp: PhoneApp = {
     names: ['地図', 'Map'],
     icon: 'pin',
@@ -468,7 +478,7 @@ async function boot(): Promise<CraterDebug> {
       hud.togglePlaces(pose());
     },
   };
-  const handset = new Phone([homesApp, bagApp, mapApp], bagApp, shop, {
+  const handset = new Phone([homesApp, bagApp, mapApp, bikesApp], bagApp, shop, {
     ...takeOver,
     time: () => sky.time,
     place: () => whereabouts(player.position),
