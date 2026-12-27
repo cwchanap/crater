@@ -57,7 +57,7 @@ footprint as high as the building; the fittings are footprints of their own heig
 centimetres, the rest decimetres). Nothing tells the walking code that it is indoors, apart from the room's ceiling, which
 `places.ts` gives to the camera. However high the room, the camera stays below 2.2 m (`SHOP_CAP`), so that looking down never
 puts the rail over the door or a board hung over an aisle in its way: what hangs over a way hangs higher than that. The
-boards with words are thin walls to it, and to nothing else (`boardWalls`), so it never sees the player through one.
+boards with words are thin walls to it, and to nothing else (`boardWalls`), so it never sees the player through one, nor just their head over one.
 
 The city's tiles: the wall is open over the shopfront (`width` wide, `FRONT_HEIGHT` = 3 m high), with no relief there, and the
 ground layers are cut away under each room (5 cm inside it), so the shop's own floor, 3 cm up, is the only ground there.

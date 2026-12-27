@@ -237,6 +237,27 @@ button {
   vertical-align: 1px;
 }
 
+/* no room between the map and what is over it in a low window: at the other side, under the tools and the purse */
+@media (max-height: 480px) {
+  body:not(.touch) #map-key {
+    position: fixed;
+    top: calc(max(12px, env(safe-area-inset-top)) + 110px);
+    right: max(12px, env(safe-area-inset-right));
+  }
+}
+
+/* and beside the map where the tools are a column at that side */
+@media (max-height: 480px) and (max-width: 560px) {
+  body:not(.touch) #map-key {
+    position: absolute;
+    top: auto;
+    right: auto;
+    bottom: 0;
+    left: calc(100% + 8px);
+    margin: 0;
+  }
+}
+
 #minimap-button {
   display: block;
   border-radius: 50%;

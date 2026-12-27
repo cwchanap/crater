@@ -446,7 +446,8 @@ export class Places implements Ground {
     const room = rooms.at(at.x, at.z);
     if (room === null) {
       const door = rooms.doorstep(at.x, at.z, DOORSTEP);
-      if (!door) return { ...open, ceiling };
+      // the camera can still be in the shop behind someone who is well out of it
+      if (!door) return { ...open, raycast, ceiling };
       const step = door.away / DOORSTEP;
       const top = highest(door.store);
       return { ...open, raycast, ceiling, cap: Math.min(open.cap, top + (OPEN_SKY - top) * step * step), shoulder: open.shoulder * step };

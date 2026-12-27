@@ -15,6 +15,8 @@ const LEAVE = 0.3;
 /** m: a board is this thick for the camera, and its frame this much wider than what is lettered. */
 const THICK = 0.06;
 const FRAME = 0.04;
+/** m over a board that the camera does not look through either: it would see the player's head there, and the board below. */
+const OVER = 0.3;
 
 /** Where a store's own frame, or anything's with a front, stands in the city. */
 type Frame = Pick<StoreSite, 'x' | 'z' | 'yaw'>;
@@ -31,8 +33,8 @@ export function toWorld({ x, z, yaw }: Frame, lx: number, lz: number): [x: numbe
 }
 
 /**
- * The boards with words in the stores as thin walls from their lower edge to their upper. They are for the camera alone, which
- * is not to look at the player through one: nobody walks into them, for they hang or stand on something.
+ * The boards with words in the stores as thin walls from their lower edge to a bit over their upper. They are for the camera
+ * alone, which is not to look at the player through one: nobody walks into them, for they hang or stand on something.
  */
 export function boardWalls({ kinds, sites }: StoresData, bounds: Bounds): CollisionWorld {
   const walls: number[][] = [];
@@ -47,8 +49,8 @@ export function boardWalls({ kinds, sites }: StoresData, bounds: Bounds): Collis
         [half, THICK / 2],
         [-half, THICK / 2],
       ];
-      walls.push([top, ...corners.flatMap(([u, v]) => toWorld(site, ...toWorld(board, u, v)))]);
-      levels.push([y - h / 2 - FRAME, top]);
+      walls.push([top + OVER, ...corners.flatMap(([u, v]) => toWorld(site, ...toWorld(board, u, v)))]);
+      levels.push([y - h / 2 - FRAME, top + OVER]);
     }
   }
   return new CollisionWorld(walls, bounds, 4, levels);
