@@ -70,6 +70,17 @@ describe('a meal ticket', () => {
     expect([purse, dining.owed(0), dining.owed(1), dining.owed(null)]).toEqual([5000 - MISO.price, MISO, null, null]);
   });
 
+  it('stays good while another restaurant sells and serves one', () => {
+    dining.buy(0, MISO);
+    sit(1);
+    wait(3, 1);
+    expect(dining.dish?.meal).toBe('shoyu');
+    dining.use();
+    wait(6, 1);
+    dining.use();
+    expect([dining.owed(0), dining.owed(1)]).toEqual([MISO, null]);
+  });
+
   it('is not sold to a purse that is short', () => {
     purse = 900;
     expect([dining.buy(0, SHOYU), purse, dining.owed(0)]).toEqual([false, 900, null]);
