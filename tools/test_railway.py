@@ -196,7 +196,7 @@ class Entrances(unittest.TestCase):
         self.assertEqual([(en, *out) for _, en, _, _, out in rows], [("West Gate", -1.0, 0.0), ("East Gate", 1.0, 0.0)])
 
     def test_walls_are_open_at_the_gates_and_at_the_foot_of_a_flight(self):
-        made = railway_halls.monuments("代々木", self.hall, {"inner": [("2", (1, 2, 3)), ("3", (4, 5, 6))]})
+        made = railway_halls.monuments("JR 代々木駅", self.hall, {"inner": [("2", (1, 2, 3)), ("3", (4, 5, 6))]})
         self.assertEqual([m.model for m in made],
                          ["rail_hall", "rail_hall", "jr_gate", "jr_gate", "rail_flight", "rail_elevator"])
         solid = shapely.union_all([geom for m in made[:2] for geom, _ in m.solids])
@@ -207,7 +207,7 @@ class Entrances(unittest.TestCase):
 
     def test_the_name_stands_where_one_comes_in_from_the_street(self):
         platforms = {"inner": []}
-        with_way, without = (railway_halls.monuments("代々木", hall, platforms)
+        with_way, without = (railway_halls.monuments("JR 代々木駅", hall, platforms)
                              for hall in (self.hall, {**self.hall, "ways": ()}))
         names = [[(s["t"], s["x"]) for m in made for s in m.signs if "代々木" in s["t"]] for made in (with_way, without)]
         self.assertEqual(names, [[("JR 代々木駅 西口", -8.15)], [("JR 代々木駅", -0.15), ("JR 代々木駅", 20.15)]])

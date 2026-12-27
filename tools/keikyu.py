@@ -507,7 +507,7 @@ def place(index: int, district: str) -> dict:
     station, gate = data["stations"][index], data["gates"][index]
     a, b = np.reshape(gate["line"], (2, 2))
     along, out = (b - a) / np.linalg.norm(b - a), np.asarray(gate["out"])
-    foot = _stations()[index]["hall"]["flights"][-1 if station is data["stations"][-1] else 0][1]
+    foot = _stations()[index]["halls"][0]["flights"][-1 if station is data["stations"][-1] else 0][1]
     lane = min(lanes(a, b)[1], key=lambda t: abs(t - (foot - a) @ along))
     at = a + along * lane
     return {"id": "kk" + station["code"][2:], "district": district, "name": station["name"], "nameJa": station["nameJa"],
