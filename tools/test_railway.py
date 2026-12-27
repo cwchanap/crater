@@ -163,6 +163,16 @@ class Signs(unittest.TestCase):
         two, one = railway_signs.departures(3, served, self.flight)
         self.assertLess(one["x"], two["x"])
 
+    def test_exit_faces_away_from_the_departures_without_blocking_them(self):
+        for count in (1, 2):
+            boards = railway_signs.departures(3, [("1", ("for Tokyo", "東京方面"))] * count, self.flight)
+            exit_sign = railway_signs.way_out(3, self.flight, count)
+            for board in boards:
+                self.assertGreater(exit_sign["z"], board["z"])
+                self.assertEqual(exit_sign["nz"], -board["nz"])
+                self.assertEqual(exit_sign["y"], board["y"])
+                self.assertLessEqual(abs(board["x"]) + board["w"] / 2, exit_sign["w"] / 2 + 0.01)
+
     def test_the_board_over_a_flight_has_a_row_for_each_platform_beside_its_number(self):
         served = [("2", ("for Shibuya", "渋谷方面")), ("1", ("for Shinjuku", "新宿方面"))]
         one, two = railway_signs.way_up(3, served, self.flight)

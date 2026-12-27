@@ -1245,3 +1245,21 @@ h1 {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* The seven-stop service uses JY numbers here. The next stop is named in both languages below. */
+#ride-line:has(> :nth-child(7)) .stop :is(span, small) {
+  display: none;
+}
+
+#ride-line:has(> :nth-child(7)) .stop b {
+  width: min(32px, 95%);
+  font-size: clamp(9px, calc(var(--width) / 18), 12px);
+  border-width: 2px;
+}
+
+#districts .stop small,
+.sign .stop small {
+  text-align: center;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}

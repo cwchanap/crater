@@ -1,4 +1,14 @@
-/** Join the western grid, Shinjuku-dori and Tokyo Station in the same metre coordinates. */
+/** Join the western grid, Shinjuku-dori and the walk to Shinagawa in the same metre coordinates. */
+import forum from '../data/shinagawa/forum.glb?url';
+import yurakucho from '../data/shinagawa/yurakucho.glb?url';
+import shimbashi from '../data/shinagawa/shimbashi.glb?url';
+import hamamatsucho from '../data/shinagawa/hamamatsucho.glb?url';
+import tamachi from '../data/shinagawa/tamachi.glb?url';
+import takanawa from '../data/shinagawa/takanawa.glb?url';
+import shinagawa from '../data/shinagawa/shinagawa.glb?url';
+import southGlow from '../data/shinagawa/south-glow.png';
+import southMap from '../data/shinagawa/south-map.png';
+import southData from '../data/shinagawa/south.json?url';
 import tokyoGlow from '../data/tokyo/glow.png';
 import tokyoMap from '../data/tokyo/minimap.png';
 import tokyoData from '../data/tokyo/tile.json?url';
@@ -13,14 +23,30 @@ import sakurada from '../data/yotsuya/sakurada.glb?url';
 import skyline from '../data/yotsuya/skyline.glb?url';
 import yotsuya from '../data/yotsuya/yotsuya.glb?url';
 import type { Bounds } from './collision';
-import type { District, World, WorldData } from './world';
+import type { District, RailwayData, World, WorldData } from './world';
 
 export { skyline };
-export const models: Record<string, string> = { gyoen, yotsuya, kojimachi, hanzomon, sakurada, tokyo };
+export const models: Record<string, string> = {
+  gyoen,
+  yotsuya,
+  kojimachi,
+  hanzomon,
+  sakurada,
+  tokyo,
+  forum,
+  yurakucho,
+  shimbashi,
+  hamamatsucho,
+  tamachi,
+  takanawa,
+  shinagawa,
+};
 
 export interface TokyoTile extends Pick<WorldData, 'landmarks' | 'areas' | 'streets' | 'signs' | 'walks'> {
   district: District;
   attribution: string;
+  railway?: Omit<RailwayData, 'train' | 'line' | 'rail'>;
+  boards?: number[][];
   tiles?: Record<string, District['box']>;
   polygons: number[][];
   tree: number[];
@@ -45,14 +71,32 @@ export async function loadTokyo() {
     ]);
     return { tile, bounds: boundsOf(tile.district.box), minimap, glow };
   };
-  return Promise.all([load(avenueData, avenueMap, avenueGlow), load(tokyoData, tokyoMap, tokyoGlow)]);
+  return Promise.all([load(avenueData, avenueMap, avenueGlow), load(tokyoData, tokyoMap, tokyoGlow), load(southData, southMap, southGlow)]);
+}
+
+/** Rebase the independent section's station and floor indices onto the shared railway. */
+function addRailway(west: RailwayData, east: NonNullable<TokyoTile['railway']>) {
+  const stations = west.stations.length;
+  const sheets = west.sheets.length;
+  for (const track of east.tracks) {
+    west.tracks.push({ ...track, stops: track.stops.map((s) => ({ ...s, station: s.station + stations, sheet: s.sheet + sheets })) });
+  }
+  west.stations.push(...east.stations);
+  west.sheets.push(...east.sheets);
+  west.feet.push(...east.feet);
+  west.walks.push(...east.walks.map((w) => ({ ...w, sheet: w.sheet + sheets })));
+  west.gates.push(...east.gates.map((g) => ({ ...g, station: g.station + stations })));
+  west.signs.push(...east.signs.map((s) => ({ ...s, station: s.station + stations })));
+  // Disconnected services: fast travel clears a ticket before entering the other section.
+  for (const row of west.fares) row.push(...east.stations.map(() => 0));
+  west.fares.push(...east.fares.map((row) => [...Array<number>(stations).fill(0), ...row]));
 }
 
 /**
  * Append the eastern districts in place. Keep data.bounds on the western grid so tileGrid counts only
  * regular columns. Use the returned bounds for movement and maps across the whole city.
  */
-export function addTokyo(data: WorldData, polygons: number[][], tiles: TokyoTile[]) {
+export function addTokyo(data: WorldData, polygons: number[][], tiles: TokyoTile[], railway?: RailwayData) {
   const strips: Record<string, Bounds> = {};
   for (const tile of tiles) {
     const { id, box } = tile.district;
@@ -60,6 +104,8 @@ export function addTokyo(data: WorldData, polygons: number[][], tiles: TokyoTile
       strips[name] = boundsOf(extent);
       data.tiles.names.push(name);
     }
+    if (railway && tile.railway) addRailway(railway, tile.railway);
+    if (tile.boards) data.boards.push(...tile.boards);
     data.districts.push(tile.district);
     data.attribution.push(tile.attribution);
     data.landmarks.push(...tile.landmarks);
@@ -74,12 +120,14 @@ export function addTokyo(data: WorldData, polygons: number[][], tiles: TokyoTile
   }
   data.tiles.strips = strips;
   const regions = [data.bounds, ...Object.values(strips)];
-  return { ...data.bounds, maxX: regions[regions.length - 1].maxX, strips: regions };
+  return { ...data.bounds, maxX: Math.max(...regions.map((b) => b.maxX)), maxZ: Math.max(...regions.map((b) => b.maxZ)), strips: regions };
 }
 
 /** Join each image once at startup. Only the diffuse light map can afford coarser pixels on phones. */
 export async function stitchMaps(world: World, east: Awaited<ReturnType<typeof loadTokyo>>, bounds: Bounds, phone: boolean) {
   const sources = [{ bounds: world.data.bounds, minimap: world.minimap, glow: world.glow.image as ImageBitmap }, ...east];
+  // Paint the long southern image first. Its unused north-west corner lies under Sakurada.
+  sources.sort((a, b) => b.bounds.maxZ - a.bounds.maxZ);
   const atlas = (key: 'minimap' | 'glow', metres: number) => {
     const canvas = document.createElement('canvas');
     canvas.width = Math.ceil((bounds.maxX - bounds.minX) / metres);

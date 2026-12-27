@@ -4,7 +4,7 @@ import math
 
 import shapely as sh
 
-from common import LIT, PLAIN, rings
+from common import LIT, PLAIN, polygons, rings
 from landmarks import uv1
 from meshes import linear
 
@@ -16,8 +16,13 @@ def marunouchi(mesh, base, point, angle):
     metal = linear((115, 128, 126))
     glass = linear((40, 47, 53))
     plain, lit = uv1(PLAIN, "brick", 5), uv1(LIT, "windows", 5)
-    mesh.prism(rings(base)[0], 0, 17.5, brick, plain)
-    solids = [(base, 18)]
+    # Open the centre door of the north dome through to the Marunouchi North entrance.
+    passage = sh.Polygon([point(u, v) for u, v in [(-124, -87.8), (-54, -87.8), (-54, -83.2), (-124, -83.2)]])
+    mesh.prism(rings(base)[0], 5, 17.5, brick, plain, bottom=True)
+    solids = []
+    for part in polygons(base.difference(passage)):
+        mesh.prism(rings(part)[0], 0, 5, brick, plain)
+        solids.append((part, 18))
 
     def pos(u, v, y):
         x, z = point(u, v)
@@ -28,12 +33,22 @@ def marunouchi(mesh, base, point, angle):
 
     def front(u, v, width, height):
         shape = sh.Polygon(
-            [point(x, z) for x, z in [(u, v - width / 2), (u, v + width / 2), (-92, v + width / 2), (-92, v - width / 2)]]
+            [
+                point(x, z)
+                for x, z in [(u, v - width / 2), (u, v + width / 2), (-92, v + width / 2), (-92, v - width / 2)]
+            ]
         )
-        solids.append((shape, height))
-        box((u - 92) / 2, v, 0, -92 - u, width, height, brick)
+        for part in polygons(shape.difference(passage)):
+            solids.append((part, height))
+            mesh.prism(rings(part)[0], 0, height, brick, plain)
+        if shape.intersects(passage):
+            box((u - 92) / 2, v, 5, -92 - u, 4.6, height - 5, brick)
         for y, thickness in [(0, 1), (5.6, 0.45), (11.3, 0.25), (16.5, 0.45), (height - 0.6, 0.6)]:
-            box(u, v, y, 1.1, width + 0.8, thickness, stone)
+            if y == 0 and shape.intersects(passage):
+                for side in (-1, 1):
+                    box(u, v + side * 7.4, y, 1.1, 10, thickness, stone)
+            else:
+                box(u, v, y, 1.1, width + 0.8, thickness, stone)
         for side in (-1, 1):
             box(u, v + side * (width / 2 - 0.6), 0, 0.85, 1, height, stone)
 
@@ -43,7 +58,8 @@ def marunouchi(mesh, base, point, angle):
             shape = [(-half, bottom), (half, bottom)]
             if arch:
                 shape += [
-                    (half * math.cos(a * math.pi / 10), top - half + half * math.sin(a * math.pi / 10)) for a in range(11)
+                    (half * math.cos(a * math.pi / 10), top - half + half * math.sin(a * math.pi / 10))
+                    for a in range(11)
                 ]
             else:
                 shape += [(half, top), (-half, top)]
@@ -110,6 +126,8 @@ def marunouchi(mesh, base, point, angle):
         front(-121, v, 24, 22)
         for i in (-1, 0, 1):
             for y in (0.25, 7.3, 14.4):
+                if v < 0 and i == 0 and y < 1:
+                    continue
                 window(-121, v + i * 6.2, y, 4, 5, True, y < 1)
         for y, r, top, end, tint in [
             (18, 21, 22, 20, slate),

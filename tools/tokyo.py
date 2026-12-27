@@ -1,4 +1,4 @@
-"""A stand-alone tile around Tokyo Station. Rebuild with python tools/tokyo.py."""
+"""Tokyo Station. Rebuild together with the line to Shinagawa using tools/shinagawa.py."""
 
 import hashlib
 import json
@@ -82,7 +82,7 @@ def tower(b, base):
     return None
 
 
-def buildings(rows):
+def buildings(rows, corridor):
     footprints = []
     meshes = {}
     # Low platform roofs are open underneath. Leave a cross-station walk at the north end.
@@ -93,11 +93,21 @@ def buildings(rows):
         if not WINDOW.intersects(shape) or shape.area < 8:
             continue
         base = max(polygons(sh.make_valid(shape)), key=lambda p: p.area).simplify(0.35)
+        # Southern buildings are owned by the neighbouring PLATEAU tiles beyond this seam.
+        if base.bounds[3] > BOUNDS[3]:
+            parts = polygons(base.intersection(WINDOW), 1)
+            if not parts:
+                continue
+            base = max(parts, key=lambda p: p.area)
         x, z = base.centroid.coords[0]
         u, v = (np.array([x, z]) - ORIGIN) @ AXES.T
         key, height = b["id"], b["height"] / 100
         if key == STATION:
             footprints.extend(marunouchi(station, base, point, ANGLE))
+            continue
+        # The new Yamanote deck, roofs and walk replace the low rail-yard geometry in this strip.
+        if base.intersects(corridor):
+            assert height < 30, (key, height)
             continue
         if height < 1:
             continue
@@ -137,12 +147,12 @@ def buildings(rows):
     # The raised tracks form a continuous deck, split at the pedestrian crossing on the north side.
     rail = Mesh(uvs=True, colors=True)
     for start, end in [(-275, -141), (-133, 233)]:
-        deck = rect(-55, start, 114, end)
+        deck = rect(-10, start, 114, end)
         footprints.append((deck, 8))
         rail.prism(rings(deck)[0], 0, 8, linear((127, 132, 140)), uv1(OFFICE, "deck", 4))
-    rail.prism(rings(rect(-55, -141, 114, -133))[0], 5, 8, linear((145, 140, 136)), uv1(PLAIN, "passage", 4), bottom=True)
+    rail.prism(rings(rect(-10, -141, 114, -133))[0], 5, 8, linear((145, 140, 136)), uv1(PLAIN, "passage", 4), bottom=True)
     for v in range(-205, 206, 25):
-        for u in range(-40, 111, 15):
+        for u in range(5, 111, 15):
             x, z = point(u, v)
             rail.box((x, 8, z), (0.55, 6.5, 0.55), linear((115, 117, 125)), -ANGLE, uv1(PLAIN, "pier", 4))
     footprints.extend(yaesu(rail, point))
@@ -155,7 +165,7 @@ def buildings(rows):
     return footprints
 
 
-def streets(footprints):
+def streets(footprints, halls):
     # Approximate street centrelines in the gaps between the measured blocks. Two carriageways flank Gyoko-dori.
     roads = [
         (17, [(-244, -600), (-224, 15), (-217, 325), (-213, 600)]),
@@ -186,7 +196,7 @@ def streets(footprints):
     lawns += [rect(-524, v, -354, v + 6) for v in (8, 28)]
     park = sh.union_all(lawns).intersection(WINDOW).difference(road)
     paved = sh.union_all([rect(-215, -72, -107, 82), rect(-600, 7, -218, 30), rect(116, -24, 179, 208)])
-    path = paved.intersection(WINDOW).difference(sh.union(road, park))
+    path = paved.union(halls).intersection(WINDOW).difference(sh.union(road, park))
     layers = {"road": road, "park": park, "path": path, "gravel": sh.Polygon(), "water": sh.Polygon()}
     rest = WINDOW.difference(sh.union_all([road, park, path]))
     for surface, area in [
@@ -262,16 +272,20 @@ def guide():
     return marks
 
 
-def main():
+def build(corridor, rail, deck, columns, north):
+    from shinagawa_rail import draw
     reset_scene()
-    footprints = buildings(source())
-    layers, lamps, trees, walks = streets(footprints)
+    footprints = buildings(source(), corridor)
+    draw(WINDOW, rail, deck, columns)
+    footprints += [(g, h) for m in rail.monuments if WINDOW.contains(sh.Point(m.x, m.z)) for g, h in m.solids]
+    footprints += [(p, h) for p, h in columns if WINDOW.contains(p.centroid)]
+    layers, lamps, trees, walks = streets(footprints, rail.halls.union(north))
     marks = guide()
     for m in marks:
         spawn = sh.Point(m["spawn"][:2])
         assert not layers["road"].intersects(spawn), m
         assert min(g.distance(spawn) for g, _ in footprints) > 1, m
-    signs = []
+    signs = [s for m in rail.monuments if WINDOW.contains(sh.Point(m.x, m.z)) for s in m.signs]
     for u, v, y, text, width, side in [
         (-116.5, 13.5, 17.8, "東 京 駅", 11, -1),
         (-122, -85.5, 6.2, "丸の内北口", 9, -1),
@@ -298,7 +312,7 @@ def main():
             ("外堀通り", "Sotobori-dori", SOTOBORI),
         ]
     ]
-    for u, side, name in [(-56, -1, "八重洲口へ"), (115, 1, "丸の内口へ")]:
+    for u, side, name in [(-11, -1, "八重洲口へ"), (115, 1, "丸の内口へ")]:
         x, z = point(u, -137)
         signs.append(
             {"x": x, "y": 6.3, "z": z, "t": name, "nx": side * C, "nz": side * S, "w": 7, "h": 1.45, "v": 0, "c": 7}
@@ -319,13 +333,9 @@ def main():
         },
     )
     empty = sh.Polygon()
-    write_atomic(DEST / "minimap.png", maps.minimap(layers, empty, footprints, rect(-145, -141, 160, -133), bounds=BOUNDS))
+    write_atomic(DEST / "minimap.png", maps.minimap(layers, deck.intersection(WINDOW), footprints, rect(-145, -141, 160, -133), bounds=BOUNDS))
     wash = [n for v in range(-110, 145, 7) for n in (*point(-121, v), 0)]
     wash.extend(n for u in range(-115, 156, 9) for n in (*point(u, -137), 0))
     write_atomic(DEST / "glow.png", maps.glow(lamps + wash, signs, [], [], empty, None, [], bounds=BOUNDS))
     export_glb(WORK / "tokyo.glb")
     subprocess.run(["bun", "tools/compress.mjs", WORK / "tokyo.glb", DEST / "tokyo.glb"], cwd=ROOT, check=True)
-
-
-if __name__ == "__main__":
-    main()

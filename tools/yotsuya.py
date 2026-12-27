@@ -272,11 +272,11 @@ def scenery(window, guide, bank):
         mesh.object("buildings_way", material("building", vertex_colored=True), smooth=180)
 
 
-def model(name, bounds, footprints, layers, guide, bank, dest=DEST):
+def model(name, bounds, footprints, layers, draw, dest=DEST):
     reset_scene()
     window = sh.box(*bounds)
     blocks([(p, h) for p, h in footprints if window.covers(p.centroid)])
-    scenery(window, guide, bank)
+    draw(window)
     for surface, shape in layers.items():
         mesh = Mesh()
         for poly in polygons(shape.intersection(window), 0.01):
@@ -338,7 +338,7 @@ def main():
     stone = sh.union_all([bank, *(p for p, _ in footprints)])
     trees, lamps, signs, walks = signs_and_props(ROUTE, window, park.difference(stone).buffer(-0.5), road, guide)
     for name, bounds in TILES.items():
-        model(name, bounds, footprints, layers, guide, bank)
+        model(name, bounds, footprints, layers, lambda part: scenery(part, guide, bank))
     areas, marks = [], []
     for key, en, ja, x, z in STOPS:
         d = ROUTE.project(sh.Point(x, z))

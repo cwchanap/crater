@@ -2,6 +2,7 @@
 /** The title shows before world.json is there, so index.html has the line's stops written out. */
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { district as south } from '../data/shinagawa/south.json';
 import { district as tokyo } from '../data/tokyo/tile.json';
 import { district as avenue } from '../data/yotsuya/avenue.json';
 import { element } from '../src/dom';
@@ -12,13 +13,17 @@ const read = (path: string): string => readFileSync(path, 'utf8');
 const match = (text: string, pattern: RegExp): string[] => pattern.exec(text)?.slice(1) ?? [];
 
 describe('the line on the title sign', () => {
-  it('has a stop for each western district followed by Tokyo Station', () => {
+  it('has a stop for each western district followed by the eastern districts', () => {
     const [order] = match(read('tools/districts/__init__.py'), /^DISTRICTS = \[(.*)\]$/m);
     const districts = order.split(', ').map((file) => {
       const [code, name, nameJa] = match(read(`tools/districts/${file}.py`), /^ID, CODE, NAME, NAME_JA = ".*", "(.*)", "(.*)", "(.*)"$/m);
       return [code, nameJa, name];
     });
-    districts.push([avenue.code, avenue.nameJa, avenue.name], [tokyo.code, tokyo.nameJa, tokyo.name]);
+    districts.push(
+      [avenue.code, avenue.nameJa, avenue.name],
+      [tokyo.code, tokyo.nameJa, tokyo.name],
+      [south.code, south.nameJa, south.name],
+    );
     const stops = read('index.html')
       .replaceAll('&amp;', '&')
       .matchAll(/<b>([^<]*)<\/b>\s*<span lang="ja">([^<]*)<\/span>\s*<small>([^<]*)<\/small>/g);
@@ -29,8 +34,8 @@ describe('the line on the title sign', () => {
     document.body.innerHTML = pageBody();
     const line = element('progress');
     const lit = (): boolean[] => [...line.querySelectorAll('.stop')].map((stop) => stop.classList.contains('on'));
-    expect(lit()).toEqual([true, false, false, false, false]);
+    expect(lit()).toEqual([true, false, false, false, false, false]);
     fillLine(line, 1);
-    expect(lit()).toEqual([true, true, true, true, true]);
+    expect(lit()).toEqual([true, true, true, true, true, true]);
   });
 });

@@ -10,6 +10,8 @@ from railway_flights import PLATFORM, RUN, THICK, Flight, board_rows
 
 # m from the platform to the middle of what hangs over it
 HUNG = 2.55
+# m past the landing, and the size of one departure display
+BOARD_OFFSET, BOARD_WIDTH, BOARD_HEIGHT = 1.6, 2.4, 0.55
 
 
 def _sign(kind: str, station: int, at, y: float, normal, w: float, h: float, **fields) -> dict:
@@ -48,12 +50,16 @@ def _spread(i: int, count: int, width: float) -> float:
 def departures(station: int, served: list, flight: Flight) -> list[dict]:
     """What is coming, over the head of a flight, for whoever has just come up. `served`: (number, bound) of each side of
     the platform, from the left to the right of whoever climbs the flight."""
-    return [_sign("departures", station, flight.at(RUN + 1.6, _spread(i, len(served), 2.4)), PLATFORM + HUNG, -flight.u,
-                  2.4, 0.55, platform=platform, ja=bound[1], en=bound[0]) for i, (platform, bound) in enumerate(served)]
+    return [_sign("departures", station, flight.at(RUN + BOARD_OFFSET, _spread(i, len(served), BOARD_WIDTH)), PLATFORM + HUNG, -flight.u,
+                  BOARD_WIDTH, BOARD_HEIGHT, platform=platform, ja=bound[1], en=bound[0]) for i, (platform, bound) in enumerate(served)]
 
 
-def way_out(station: int, flight: Flight) -> dict:
-    """Over the head of a flight, seen from the platform: the way down."""
+def way_out(station: int, flight: Flight, boards: int = 0) -> dict:
+    """Face the platform from the back of the departure display, keeping the view up the stairs clear."""
+    if boards:
+        width = BOARD_WIDTH * boards + 0.06 * (boards - 1)
+        return _sign("way", station, flight.at(RUN + BOARD_OFFSET + 0.08), PLATFORM + HUNG, flight.u,
+                     width, BOARD_HEIGHT, ja="出口", en="Exit", arrow="up")
     return _sign("way", station, flight.at(RUN + 0.1), PLATFORM + 2.4, flight.u, 1.3, 0.36, ja="出口", en="Exit",
                  arrow="up")
 

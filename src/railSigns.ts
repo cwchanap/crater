@@ -59,15 +59,20 @@ function placesOf(data: RailwayData): [x: number, z: number][] {
 
 /**
  * The stations next to `station` on the line, to the left and to the right of whoever reads a board there whose
- * rightwards is (tx, tz). The line is listed north to south and goes on past both ends of the list, out of the game.
+ * rightwards is (tx, tz). Follow one service so the end of one section never points to the start of another.
  */
 export function neighbours(data: RailwayData, station: number, tx: number, tz: number): [left: Station | null, right: Station | null] {
   const places = placesOf(data);
   const [x, z] = places[station];
   const along = (i: number): number => (places[i][0] - x) * tx + (places[i][1] - z) * tz;
   const found: [Station | null, Station | null] = [null, null];
-  for (const i of [station - 1, station + 1]) {
-    if (data.stations[i]) found[along(i) < 0 ? 0 : 1] = data.stations[i];
+  for (const { stops } of data.tracks) {
+    const index = stops.findIndex((s) => s.station === station);
+    if (index < 0) continue;
+    for (const stop of [stops[index - 1], stops[index + 1]]) {
+      if (stop) found[along(stop.station) < 0 ? 0 : 1] = data.stations[stop.station];
+    }
+    break;
   }
   return found;
 }

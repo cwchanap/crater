@@ -157,20 +157,22 @@ export class CollisionWorld {
   }
 
   private clampToBounds(p: Point, r: number): void {
-    // Adjoining strips run west to east. Only the exposed part of a shared edge is a wall.
-    const { strips } = this.bounds;
+    // A shared edge is open only where the neighbouring tile has room for the whole player.
+    const strips = this.bounds.strips ?? [this.bounds];
+    const beside = (a: Bounds) => p.z >= a.minZ + r && p.z <= a.maxZ - r;
+    const across = (a: Bounds) => p.x >= a.minX + r && p.x <= a.maxX - r;
+    // Most moves stay within one tile. Only look for neighbouring edges near a seam.
+    if (strips.some((b) => across(b) && beside(b))) return;
     let best = Infinity;
     let x = p.x,
       z = p.z;
-    const fits = (b?: Bounds) => b && p.z >= b.minZ + r && p.z <= b.maxZ - r;
-    for (let i = 0; i < (strips?.length ?? 1); i++) {
-      const b = strips?.[i] ?? this.bounds;
-      const left = strips?.[i - 1],
-        right = strips?.[i + 1];
-      const lo = b.minX + (left?.maxX === b.minX && fits(left) ? 0 : r);
-      const hi = b.maxX - (right?.minX === b.maxX && fits(right) ? 0 : r);
-      const cx = Math.min(Math.max(p.x, lo), hi);
-      const cz = Math.min(Math.max(p.z, b.minZ + r), b.maxZ - r);
+    for (const b of strips) {
+      const left = p.x < b.minX + r && strips.some((a) => a.maxX === b.minX && beside(a));
+      const right = p.x > b.maxX - r && strips.some((a) => a.minX === b.maxX && beside(a));
+      const top = p.z < b.minZ + r && strips.some((a) => a.maxZ === b.minZ && across(a));
+      const bottom = p.z > b.maxZ - r && strips.some((a) => a.minZ === b.maxZ && across(a));
+      const cx = Math.min(Math.max(p.x, b.minX + (left ? 0 : r)), b.maxX - (right ? 0 : r));
+      const cz = Math.min(Math.max(p.z, b.minZ + (top ? 0 : r)), b.maxZ - (bottom ? 0 : r));
       const d = (cx - p.x) ** 2 + (cz - p.z) ** 2;
       if (d === 0) return;
       if (d < best) {
