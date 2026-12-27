@@ -18,6 +18,9 @@ const MAP_METRES = 120;
 const PLAN_METRES = 55;
 /** Landmarks further off than this are left off the minimap: at its rim, all of the city's would be noise. */
 const RIM_METRES = 1000;
+/** How far in from the edge of the minimap the middle of its N is, and how far from that a diamond is clear of it, in pixels. */
+const NORTH_INSET = 10;
+const NORTH_CLEAR = 17;
 
 export interface Pose {
   x: number;
@@ -161,8 +164,8 @@ export class Hud {
     ctx.font = '700 11px system-ui, sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    const nx = radius + sin * (radius - 10);
-    const ny = radius - cos * (radius - 10);
+    const nx = radius + sin * (radius - NORTH_INSET);
+    const ny = radius - cos * (radius - NORTH_INSET);
     ctx.fillStyle = '#e8342a';
     ctx.beginPath();
     ctx.arc(nx, ny, 8, 0, Math.PI * 2);
@@ -187,7 +190,10 @@ export class Hud {
       const k = out > radius - 7 ? (radius - 7) / out : 1;
       if (k < 1 && !held) return null;
       const dx = (at.x - pose.x) * perMetre * k;
-      const dz = (at.z - pose.z) * perMetre * k;
+      let dz = (at.z - pose.z) * perMetre * k;
+      // what is held is kept south of the N, which would hide it
+      const north = NORTH_INSET - radius;
+      if (held && Math.hypot(dx, dz - north) < NORTH_CLEAR) dz = north + Math.sqrt(NORTH_CLEAR ** 2 - dx ** 2);
       return [radius + dx * cos - dz * sin, radius + dx * sin + dz * cos];
     };
     let wanted: BikeStation | null = null;

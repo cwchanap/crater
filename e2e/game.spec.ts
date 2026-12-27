@@ -6,6 +6,7 @@ import { CollisionWorld } from '../src/collision';
 import { doorstep } from '../src/homes';
 import { yawFromDirection } from '../src/math';
 import { Places, type Spot } from '../src/places';
+import { SERVICES } from '../src/rental';
 import { TILE_RANGE, tileAt, tileGrid, tilesWithin } from '../src/tiles';
 import { districtAt } from '../src/wayfinding';
 import type { StationData, WorldData } from '../src/world';
@@ -1309,4 +1310,26 @@ test('leads to the nearest bike station from Places', async ({ page }) => {
   expect([station, offer]).toEqual([bikes.indexOf(nearest), 'rent']);
   // the view is down at the bikes, from over the player's head
   expect(camera[1] - player.y).toBeGreaterThan(2.2);
+});
+
+test('shows the nearest bike station on the minimap when it is due north, clear of the N', async ({ page }) => {
+  test.skip(!FIXTURE, "knows the fixture's stations only");
+  await enter(page);
+  /** How many pixels of the minimap have the colour of the station's service, with the station at the rim. */
+  const red = async (x: number): Promise<number> => {
+    await page.evaluate((east) => window.__crater.setPose(east, 240, 0), x);
+    await step(page, 0.1);
+    return page.evaluate((colour) => {
+      const canvas = document.querySelector<HTMLCanvasElement>('#minimap')!;
+      const { data } = canvas.getContext('2d')!.getImageData(0, 0, canvas.width, canvas.height);
+      const [r, g, b] = [1, 3, 5].map((at) => parseInt(colour.slice(at, at + 2), 16));
+      let count = 0;
+      for (let i = 0; i < data.length; i += 4) if (data[i] === r && data[i + 1] === g && data[i + 2] === b) count++;
+      return count;
+    }, SERVICES.docomo.colour);
+  };
+  const aside = await red(60);
+  expect(aside).toBeGreaterThan(30);
+  // the edges of a diamond fall differently between pixels
+  expect(await red(4)).toBeGreaterThan(aside * 0.7);
 });
