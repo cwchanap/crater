@@ -4,15 +4,16 @@
  */
 import { make, pictogram } from './dom';
 import type { Pose } from './hud';
-import { yen } from './notices';
-import { appPage, both, button, heading, type Phone, type PhoneApp } from './phone';
+import { say, yen } from './notices';
+import { appPage, both, button, heading, ja, type Phone, type PhoneApp } from './phone';
 import { SERVICES, type Rental, type RentedBike } from './rental';
 import { distanceText, drawArrow, drawPin, drawRing, mapView } from './wayfinding';
 import type { BikeStation, World, WorldData } from './world';
 
 interface Row {
   station: BikeStation;
-  metres: number;
+  /** Its distance on the page. */
+  far: Text;
   /** Bikes to rent, or on a bike the places left for it. */
   left: number;
 }
@@ -33,6 +34,8 @@ const PIN = 11;
 const CHOSEN_PIN = 16;
 /** CSS pixels kept free at the top of the map, as a pin stands up from where its station is. */
 const HEADROOM = 24;
+/** Metres the player is carried before the map is drawn anew. */
+const MOVED = 3;
 /** CSS pixels from the middle of a pin's head within which a press is for it. */
 const REACH = 26;
 
@@ -60,12 +63,17 @@ export class BikesApp implements PhoneApp {
     const rows = this.rows();
     let chosen: Row | undefined = rows[0];
     let pins: Pin[] = [];
+    let drawnAt = { x: 0, z: 0 };
 
     const canvas = make('canvas', { className: 'map' });
     canvas.setAttribute('role', 'img');
     canvas.setAttribute('aria-label', 'Map of the stations around you');
     const list = make('ul', { className: 'stations' });
-    const draw = (): void => void (pins = this.draw(canvas, rows, chosen));
+    const draw = (): void => {
+      pins = this.draw(canvas, rows, chosen);
+      const { x, z } = this.on.player();
+      drawnAt = { x, z };
+    };
     const choose = (row: Row): void => {
       chosen = row;
       fill();
@@ -82,10 +90,16 @@ export class BikesApp implements PhoneApp {
     });
     fill();
 
+    const left = document.createTextNode(bike ? this.farOff(bike) : '');
     const title = bike?.ridden ? (['返却できる場所', 'Return it here'] as const) : (['近くのポート', 'Nearest stations'] as const);
-    const page = appPage(this, ...(bike ? [this.own(phone, bike)] : []), heading(title, rows.length), list);
+    const page = appPage(this, ...(bike ? [this.own(phone, bike, left)] : []), heading(title, rows.length), list);
     page.querySelector('header')!.after(canvas);
-    phone.show('Bikes', page);
+    // aboard a train the distances change; the order of the list stays, so that nothing moves away under a finger
+    phone.show('Bikes', page, () => {
+      for (const { station, far } of rows) say(far, this.farOff(station));
+      if (bike) say(left, this.farOff(bike));
+      if (this.away(drawnAt) > MOVED) draw();
+    });
     // it has a size from here on, and another when the window changes
     new ResizeObserver(draw).observe(canvas);
   }
@@ -95,22 +109,31 @@ export class BikesApp implements PhoneApp {
     return Math.hypot(x - at.x, z - at.z);
   }
 
+  /** A distance that is not broken over two lines. */
+  private farOff(place: { x: number; z: number }): string {
+    return distanceText(this.away(place)).replace(' ', '\u00a0');
+  }
+
   /** The stations of use to the player, the nearest first. */
   private rows(): Row[] {
     const { stations, docks, bike } = this.rental;
     const riding = bike?.ridden ?? false;
     return stations
-      .map((station, id) => ({ station, metres: this.away(station), left: docks[id].filter((has) => has !== riding).length }))
+      .map((station, id) => ({
+        station,
+        far: document.createTextNode(this.farOff(station)),
+        left: docks[id].filter((has) => has !== riding).length,
+      }))
       .filter(({ station }) => !riding || station.service === bike!.service)
-      .sort((a, b) => a.metres - b.metres);
+      .sort((a, b) => this.away(a.station) - this.away(b.station));
   }
 
-  /** The bike the player has out. */
-  private own(phone: Phone, bike: RentedBike): HTMLElement {
+  /** The bike the player has out. `far` is how far off it was left. */
+  private own(phone: Phone, bike: RentedBike, far: Text): HTMLElement {
     const { en, colour, ink } = SERVICES[bike.service];
     const words = bike.ridden
       ? both(['乗車中', `Return it at any ${en} station`])
-      : both(['あなたの自転車', `Left in the street, ${near(this.away(bike))}`]);
+      : [ja('あなたの自転車'), make('small', {}, 'Left in the street, ', far)];
     const go = button('pill', both(['戻る', 'Go to it']), () => {
       phone.close();
       this.on.goToBike(bike);
@@ -121,13 +144,13 @@ export class BikesApp implements PhoneApp {
     return own;
   }
 
-  private row(phone: Phone, { station, metres, left }: Row, on: boolean, choose: () => void): HTMLLIElement {
+  private row(phone: Phone, { station, far, left }: Row, on: boolean, choose: () => void): HTMLLIElement {
     const { en, colour, ink, fare } = SERVICES[station.service];
     const riding = this.rental.bike?.ridden;
     // a full station has one of its bikes taken away for the player's
     const about = riding ? (left ? `${left} free` : 'takes yours too') : plural(left, 'bike');
     const words = make('span', { className: 'words' }, ...both([station.name, `${en} · ${about}`]));
-    const press = button('row', [badge(colour, ink), words, make('b', {}, near(metres))], choose);
+    const press = button('row', [badge(colour, ink), words, make('b', {}, far)], choose);
     press.setAttribute('aria-expanded', String(on));
     if (!on) return make('li', {}, press);
     const go = button('pill', both(['ここへ行く', 'Go there']), () => {
@@ -179,9 +202,6 @@ export class BikesApp implements PhoneApp {
     return pins;
   }
 }
-
-/** A distance that is not broken over two lines. */
-const near = (metres: number): string => distanceText(metres).replace(' ', '\u00a0');
 
 function badge(background: string, color: string): HTMLElement {
   const mark = make('i', { innerHTML: pictogram('bike') });
