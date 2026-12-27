@@ -1,6 +1,5 @@
 node_modules/
 dist/
-dist-claude/
 dist-e2e/
 .wrangler/
 /data/work/

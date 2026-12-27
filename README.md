@@ -18,7 +18,6 @@ The dev server listens on this machine only. To try it on a phone on the same ne
 `bun run dev --host`.
 
     bun run build        # typecheck, then a static site in dist/
-    bun run build:claude # the same site in dist-claude/, packed so a Claude artifact can host it
     bun run preview      # serve dist/ locally
     bun run deploy       # build and put it online, see Deploy
     bun run test         # unit tests
