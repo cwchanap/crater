@@ -322,13 +322,32 @@ describe('the minimap', () => {
       [expect.closeTo(150), expect.closeTo(100 - 5)],
     ]);
     // on foot too, but not from the far end of the city
-    expect(drawn({}, 0, -900)).toEqual([[expect.closeTo(100), expect.closeTo(193 - 7)]]);
-    expect(drawn({}, 0, -1500)).toEqual([]);
+    expect(drawn({}, 0, -1399)).toEqual([[expect.closeTo(100), expect.closeTo(193 - 7)]]);
+    expect(drawn({}, 0, -1401)).toEqual([]);
     const bike = { service: 'docomo', x: 0, z: 0, ridden: true } as const;
     expect(drawn({ bike })[0]).toEqual([expect.closeTo(100), expect.closeTo(150 - 7)]);
-    // 300 m from either end, the one to the north is nearer
-    expect(drawn({ bike }, 0, -260)).toEqual([[expect.closeTo(100), expect.closeTo(7 - 7)]]);
+    // the one to the north is nearer, and kept 17 px off the N
+    expect(drawn({ bike }, 0, -260)).toEqual([[expect.closeTo(100), expect.closeTo(27 - 7)]]);
     expect(drawn({ bike, below: 0 })).toEqual([]);
+  });
+
+  it('keeps the nearest bike station clear of the N, whichever way the map is turned', () => {
+    const canvas = sized();
+    for (const heading of [0, 1, Math.PI / 2, 4]) {
+      // from just inside the rim to far beyond it, due north and a little to either side
+      for (const [x, z] of [
+        [0, -300],
+        [0, -285],
+        [12, -260],
+        [-12, -260],
+      ]) {
+        hud.update(0, pose(x, z, { heading, bike: { service: 'docomo', x, z, ridden: true } }));
+        const drawn = canvases.of(canvas);
+        const [left, top] = drawn.of('moveTo').at(-2)!.at;
+        const [nx, ny] = drawn.of('fillText').at(-1)!.at;
+        expect(Math.hypot(left - nx, top + 7 - (ny - 0.5))).toBeGreaterThan(16.99);
+      }
+    }
   });
 
   it('shows where a bike was left, at the rim if that is far', () => {

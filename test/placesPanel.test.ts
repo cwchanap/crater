@@ -373,6 +373,14 @@ describe('the bike stations', () => {
     expect(y).toBeLessThan(size.height);
   });
 
+  it('are led by one over the border where none of the district takes the bike back', () => {
+    element('districts').replaceChildren();
+    const [, hello, docomo] = bikes;
+    panel = new PlacesPanel({ ...data, bikes: [hello, docomo] }, map, { isRented: () => false }, { travel, visit, cycle });
+    panel.show({ ...at(200, -900), bike: { service: 'docomo', x: 200, z: -900, ridden: true } });
+    expect(listed()[0][1]).toBe('駅前');
+  });
+
   it('are led by the nearest that takes the bike back for whoever rides', () => {
     const bike = { service: 'docomo', x: 200, z: -900, ridden: true } as const;
     panel.close();

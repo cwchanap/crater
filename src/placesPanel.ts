@@ -172,7 +172,7 @@ export class PlacesPanel {
     const fits = ({ service }: BikeStation): boolean => !bike?.ridden || service === bike.service;
     const stations = this.stations().filter(fits);
     // near a border the nearest may be over it
-    const among = here && stations.length ? this.data.bikes.filter(fits) : stations;
+    const among = here && this.stations().length ? this.data.bikes.filter(fits) : stations;
     const away = ({ x, z }: BikeStation): number => Math.hypot(x - from.x, z - from.z);
     return among.reduce<BikeStation | null>((a, b) => (a && away(a) <= away(b) ? a : b), null);
   }
