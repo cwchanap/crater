@@ -1,5 +1,8 @@
 // @vitest-environment happy-dom
 import { afterEach, expect, it, vi } from 'vitest';
+import { Railway } from '../src/railway';
+import { railway } from '../e2e/fixtureRailway';
+import type { Places } from '../src/places';
 import type { Player } from '../src/player';
 import { Sound } from '../src/sound';
 
@@ -113,4 +116,25 @@ it('honours a saved mute before loading files and keeps the same loops across mu
   sound.play('basket');
   expect(start).toHaveBeenCalledTimes(6);
   expect(localStorage.getItem('crater.sound')).toBe('off');
+});
+
+it('plays the stop sequence once beside the train, skips distant trains and omits the terminal jingle', () => {
+  const sound = new Sound();
+  const play = vi.spyOn(sound, 'play').mockImplementation(() => {});
+  Object.assign(sound, { context: {} });
+  const rail = new Railway(railway, {} as Places, 0, {} as Player, { pay: () => true, tell: () => {} });
+  const { timetable, track, data } = rail.lines[0];
+  function listen(stop: number, distance: number) {
+    play.mockClear();
+    const [x, z] = track.at(data.stops[stop].s);
+    for (let tick = -40; tick <= 210; tick++) {
+      rail.clock = timetable.when(stop, 0) + tick / 10 + 0.01;
+      const train = rail.trains().find((t) => t.line === 0 && t.run.n === 0)!;
+      sound.trains(rail, [train], { x: x + distance, z }, 0.1);
+    }
+    return play.mock.calls.map(([name]) => name);
+  }
+  expect(listen(0, 0)).toEqual(['brake', 'open', 'Shinjuku', 'chime', 'close', 'depart']);
+  expect(listen(0, 500)).toEqual([]);
+  expect(listen(1, 0)).toEqual(['brake', 'open', 'chime', 'close', 'depart']);
 });

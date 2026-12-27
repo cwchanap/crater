@@ -25,7 +25,8 @@ The buildings are the map's own. Their names, and that anything in them is to le
   (`crater.homes`), as the purse is.
 - **Money never blocks.** The cash machines in the stores hand out ¥50,000 and ¥300,000 too.
 - **The bed changes the time of day**, night to morning and day to night.
-- Not there: moving out, buying furniture, balconies, and sounds of its own.
+- The [sound pack](sound.md) covers the lease, lift, door, sleep and the room by day and night.
+- Moving out, buying furniture and balconies remain outside this release.
 
 ## Contract
 

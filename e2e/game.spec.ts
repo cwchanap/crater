@@ -239,7 +239,7 @@ test('plays sounds and mutes from Places when the sound pack is installed', asyn
   });
   await enter(page);
   const html = page.locator('html');
-  await expect(html).toHaveAttribute('data-loop', '4');
+  await expect(html).toHaveAttribute('data-loop', '8');
   await expect(html).toHaveAttribute('data-audio', 'running');
   await expect(html).toHaveAttribute('data-shot', '1'); // Start walking
   await page.locator('#btn-time').click();
@@ -281,7 +281,7 @@ test('plays sounds and mutes from Places when the sound pack is installed', asyn
   await expect(html).toHaveAttribute('data-audio', 'suspended');
   await page.keyboard.press('KeyW');
   await expect(html).toHaveAttribute('data-audio', 'running');
-  await expect(html).toHaveAttribute('data-loop', '4');
+  await expect(html).toHaveAttribute('data-loop', '8');
 });
 
 test('walks forward in the live loop when W is held', async ({ page }) => {

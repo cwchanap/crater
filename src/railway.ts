@@ -122,7 +122,7 @@ export class Railway {
     /** Index of the line's first sheet among places'. */
     private readonly base: number,
     private readonly player: Player,
-    private readonly says: { pay(amount: number): boolean; tell(words: Words): void },
+    private readonly says: { beep?(): void; pay(amount: number): boolean; tell(words: Words): void },
     /** s that the line's clock is ahead of the game's: where the timetable is when the walk starts. */
     private phase = 0,
   ) {
@@ -248,7 +248,11 @@ export class Railway {
     const from = this.last;
     if (!from || !this.atStreet) return;
     for (const gate of this.data.gates) {
-      if (!goesOut(gate, from, { x, z })) continue;
+      if (!goesOut(gate, from, { x, z })) {
+        if (goesOut(gate, { x, z }, from)) this.says.beep?.();
+        continue;
+      }
+      this.says.beep?.();
       const due = this.ticket.leave(gate.station);
       if (!due) continue;
       const names = this.data.stations;

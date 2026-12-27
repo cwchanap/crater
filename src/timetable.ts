@@ -15,9 +15,9 @@ const PULL = 0.85;
 /** m before and past the ends of its track that a train is followed: the whole of it is off the map there. */
 const BEYOND = 300;
 /** s after stopping that the doors start to open, s they take either way, and s they are shut before it starts. */
-const OPENS = 1;
-const SWING = 1.4;
-const SHUT = 1.5;
+export const OPENS = 1;
+export const SWING = 1.4;
+export const SHUT = 1.5;
 
 export interface Run {
   /** Which run of the track this is. */
