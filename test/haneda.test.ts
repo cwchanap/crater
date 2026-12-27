@@ -121,6 +121,22 @@ describe('the Keikyu Line', () => {
     }
   });
 
+  it('lets the camera look over the tracks under Terminal 3, but not through the walls there', () => {
+    for (const { points, heights, stops } of [down, up]) {
+      const track = new Track(points, heights);
+      const stop = stops.find((s) => rail.stations[s.station].code === 'KK16')!;
+      // a little way from where the middle of a train stops, and so clear of the stairs
+      const here = track.car(stop.s + 10);
+      const across = (metres: number) => fromCar(here, 0, stop.doors * metres, 0);
+      const [x, z] = across(TRAIN.width / 2 + 0.65);
+      const y = places.floor(base + stop.sheet, x, z);
+      const view = places.surroundings(base + stop.sheet, { x, z }, y);
+      const free = ([bx, bz]: readonly number[]) => view.raycast(x, y + 1.45, z, bx, y + 1.45, bz);
+      expect(free(across(0)), stop.platform).toBe(1);
+      expect(free(across(8)), stop.platform).toBeLessThan(1);
+    }
+  });
+
   it('charges its own IC fares at the gate', () => {
     const [shinagawa, kamataStation, airport] = down.stops.map((s) => s.station);
     expect(rail.fares[shinagawa][kamataStation]).toBe(228);
