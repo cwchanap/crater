@@ -355,16 +355,15 @@ async function boot(): Promise<CraterDebug> {
     // at once: a key pressed before the next frame would be held all the way
     gateInput();
   };
-  /** Goes dark under the name of an apartment meanwhile. */
-  const goHome = (home: Apartment, move: Trip['move']): void => {
+  /** Goes dark under these names meanwhile. */
+  const goTo = ({ x, z }: { x: number; z: number }, nameJa: string, name: string, move: Trip['move']): void => {
     input.release();
-    const { id: district } = districtAt(data.districts, home.x, home.z);
-    trip.start(
-      { nameJa: `${home.nameJa} ${home.number}`, name: `${home.name} ${home.number}`, district },
-      { move, ready: () => around(250, 120) },
-    );
+    const { id: district } = districtAt(data.districts, x, z);
+    trip.start({ nameJa, name, district }, { move, ready: () => around(250, 120) });
     gateInput();
   };
+  const goHome = (home: Apartment, move: Trip['move']): void =>
+    goTo(home, `${home.nameJa} ${home.number}`, `${home.name} ${home.number}`, move);
   const goUp = (home: Apartment): void =>
     goHome(home, () => {
       sound.play('lift', 0.2);
@@ -406,15 +405,8 @@ async function boot(): Promise<CraterDebug> {
   const visit = (home: Apartment): void => (homes.isRented(home) ? goUp(home) : goDown(home, false));
   /** To the front of a bike station, facing the bikes, where E rents one. */
   const cycle = (station: BikeStation): void => {
-    const { x, z, yaw, name: nameJa, service } = station;
-    const { id: district } = districtAt(data.districts, x, z);
-    const [atX, atZ] = toWorld(station, 0, 1.2);
-    input.release();
-    trip.start(
-      { nameJa, name: `Rental bikes · ${SERVICES[service].en}`, district },
-      { move: () => stand(atX, atZ, yaw, 3.5), ready: () => around(250, 120) },
-    );
-    gateInput();
+    const [x, z] = toWorld(station, 0, 1.2);
+    goTo(station, station.name, `Rental bikes · ${SERVICES[station.service].en}`, () => stand(x, z, station.yaw, 3.5));
   };
   const hud = new Hud({ ...data, bounds }, world.minimap, travel, world.station, places, world.railway, homes, visit, cycle);
 

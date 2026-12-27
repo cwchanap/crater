@@ -10,6 +10,8 @@ import { SERVICES } from './rental';
 import { distanceText, districtAt, drawArrow, drawDiamond, drawHouse, locate, mapView } from './wayfinding';
 import type { BikeStation, Landmark, World, WorldData } from './world';
 
+type Whereabouts = Pick<Pose, 'x' | 'z' | 'facing' | 'bike'>;
+
 interface Pixel {
   x: number;
   y: number;
@@ -57,8 +59,8 @@ export class PlacesPanel {
     make('span', { lang: 'ja', textContent: '現在地' }),
     make('small', { textContent: ' Here' }),
   );
-  /** Where the player was when the panel was opened. */
-  private at: Pick<Pose, 'x' | 'z' | 'facing'> = { x: 0, z: 0, facing: 0 };
+  /** Where the player was when the panel was opened, and their bike. */
+  private at: Whereabouts = { x: 0, z: 0, facing: 0, bike: null };
   /** Numbers in `data.districts`: the one the player is in, and the one whose tab is chosen. */
   private here = 0;
   private chosen = 0;
@@ -107,7 +109,7 @@ export class PlacesPanel {
   }
 
   /** Opens on the district the player is in, the one the street plate names. */
-  show(at: Pick<Pose, 'x' | 'z' | 'facing'>): void {
+  show(at: Whereabouts): void {
     this.at = at;
     this.here = this.data.districts.indexOf(locate(this.data, at.x, at.z).district);
     this.tabs[this.here].append(this.mark);
@@ -159,13 +161,18 @@ export class PlacesPanel {
     return bikes.filter(({ x, z }) => districtAt(districts, x, z) === districts[this.chosen]);
   }
 
-  /** The bike station nearest to the player, or in another district to its first landmark; null in one without any. */
+  /**
+   * The bike station nearest to the player, or in another district to its first landmark; null in one without any. Whoever
+   * rides is led to one that takes the bike back.
+   */
   private station(): BikeStation | null {
     const here = this.chosen === this.here;
     const from = here ? this.at : this.stops()[0].place;
-    const stations = this.stations();
+    const { bike } = this.at;
+    const fits = ({ service }: BikeStation): boolean => !bike?.ridden || service === bike.service;
+    const stations = this.stations().filter(fits);
     // near a border the nearest may be over it
-    const among = here && stations.length ? this.data.bikes : stations;
+    const among = here && stations.length ? this.data.bikes.filter(fits) : stations;
     const away = ({ x, z }: BikeStation): number => Math.hypot(x - from.x, z - from.z);
     return among.reduce<BikeStation | null>((a, b) => (a && away(a) <= away(b) ? a : b), null);
   }
@@ -285,7 +292,12 @@ export class PlacesPanel {
       ctx.lineTo(x, y);
     });
     ctx.stroke();
-    for (const { x, z, service } of this.stations()) drawDiamond(ctx, px(x), pz(z), 4.5, SERVICES[service].colour, 1);
+    // the one in the list stands out
+    const listed = this.station();
+    for (const station of this.stations()) {
+      const size = station === listed ? 7 : 4.5;
+      drawDiamond(ctx, px(station.x), pz(station.z), size, SERVICES[station.service].colour, station === listed ? 2 : 1);
+    }
     for (const home of apartments) drawHouse(ctx, px(home.x), pz(home.z), 8, this.homes.isRented(home));
     ctx.lineWidth = 1;
     ctx.font = '700 11px system-ui, sans-serif';
