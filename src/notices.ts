@@ -10,7 +10,7 @@ const TOLD = 3500;
 
 export const yen = (amount: number): string => `¥${amount.toLocaleString('en-US')}`;
 
-export function say(node: Element, text: string): void {
+export function say(node: Node, text: string): void {
   if (node.textContent !== text) node.textContent = text;
 }
 

@@ -51,6 +51,7 @@ export class Phone {
   private readonly opened: () => void;
   /** The app on the screen, null for the home screen. */
   private app: PhoneApp | null = null;
+  private refresh: (() => void) | undefined;
 
   /**
    * `bag` is the app that B opens. `on.opening` hands the keyboard and mouse over to the phone and `on.closed` takes them
@@ -91,39 +92,59 @@ export class Phone {
     this.focus();
   }
 
-  /** Fills the screen. `title` is what it is called to those who do not see it. */
-  show(title: string, content: HTMLElement): void {
+  /** To be called each frame: a train goes on with the phone out. */
+  update(): void {
+    if (this.isOpen) this.refresh?.();
+  }
+
+  /**
+   * Fills the screen. `title` is what it is called to those who do not see it, and `refresh` brings what changes on the way,
+   * such as distances, up to date.
+   */
+  show(title: string, content: HTMLElement, refresh?: () => void): void {
     this.screen.replaceChildren(content);
+    this.refresh = refresh;
     this.dialog.setAttribute('aria-label', title);
     if (this.isOpen) this.focus();
   }
 
   private focus(): void {
     // a page with nothing to press leaves it to the bar
-    (this.screen.querySelector<HTMLElement>('button:not([disabled])') ?? this.bar).focus({ preventScroll: true });
+    const first = this.screen.querySelector<HTMLElement>('button:not([disabled])') ?? this.bar;
+    first.focus({ preventScroll: true });
+    // a list is seen from its top, but whoever is on the keyboard has to see what Enter would press
+    if (first.matches(':focus-visible')) first.scrollIntoView({ block: 'nearest' });
   }
 
   private turnTo(app: PhoneApp | null): void {
     this.app = app;
     this.bar.setAttribute('aria-label', app ? 'Home screen' : 'Put the phone away');
     if (app) app.open(this);
-    else this.show('Phone', this.home());
+    else this.home();
   }
 
-  private home(): HTMLElement {
-    const [placeJa, place] = this.on.place();
+  private home(): void {
+    const here = make('p', { className: 'here' });
+    let shown = '';
+    const refresh = (): void => {
+      const [placeJa, place] = this.on.place();
+      if (place !== shown) here.replaceChildren(ja(placeJa), place);
+      shown = place;
+    };
+    refresh();
     const icons = this.apps.map((app) => {
       const face = make('span', { className: 'icon', innerHTML: pictogram(app.icon) });
       face.style.setProperty('--app', app.colour);
       return button('', [face, make('span', {}, ...both(app.names))], () => this.turnTo(app));
     });
-    return make(
+    const page = make(
       'div',
       { className: 'start' },
       make('p', { className: 'clock' }, CLOCK[this.on.time()]),
-      make('p', { className: 'here' }, ja(placeJa), place),
+      here,
       make('div', { className: 'wallet' }, make('span', {}, ...both(['お財布', 'Purse'])), make('b', {}, yen(this.shop.purse))),
       make('div', { className: 'apps' }, ...icons),
     );
+    this.show('Phone', page, refresh);
   }
 }
