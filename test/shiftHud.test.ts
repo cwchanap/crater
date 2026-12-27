@@ -40,19 +40,19 @@ describe('the shift at the top of the screen', () => {
 });
 
 describe('the marks', () => {
-  const show = (...list: Mark[]) => {
+  /** For each mark: which way it points, and where its left upper corner is. */
+  const show = (...list: Mark[]): [way: string | undefined, x: number, y: number][] => {
     hud.update(new Shift(STORE_JOB, STORE_JOB.hours[0]), list, camera);
-    return marks().map(({ dataset, style }) => [
-      dataset.way,
-      parseFloat(style.getPropertyValue('--x')),
-      parseFloat(style.getPropertyValue('--y')),
-    ]);
+    return marks().map(({ dataset, style }) => {
+      const [x, y] = style.transform.match(/-?[\d.]+/g)!.map(Number);
+      return [dataset.way, x, y];
+    });
   };
 
   it('are over what they stand for', () => {
     expect(show(mark(0, 0, -5), mark(1, 1, -5, true))).toEqual([
-      ['here', 50, 50],
-      ['here', expect.closeTo(67.32, 1), expect.closeTo(32.68, 1)],
+      ['here', innerWidth / 2, innerHeight / 2 - 9],
+      ['here', expect.closeTo(innerWidth * 0.6732, 0), expect.closeTo(innerHeight * 0.3268 - 9, 0)],
     ]);
     expect(marks().map((node) => node.classList.contains('urgent'))).toEqual([false, true]);
     expect(marks()[0].textContent).toBe('補充Crate: drinks');
@@ -67,22 +67,15 @@ describe('the marks', () => {
     ]);
     // neither at the very top nor at the bottom, where the controls are
     const [[, , high], [, , low]] = show(mark(0, 20, -5), mark(0, -20, -5));
-    expect(high).toBeGreaterThanOrEqual(20);
-    expect(low).toBeLessThan(75);
+    expect(high).toBeGreaterThan(innerHeight * 0.15);
+    expect(low).toBeLessThan(innerHeight * 0.75);
   });
 
-  it('make way for the bar of the shift, and for one another', () => {
-    const at = (node: Element, x: number, y: number, width: number, height: number) => {
-      node.getBoundingClientRect = () => new DOMRect(x, y, width, height);
-    };
-    show(mark(-1, 0, 5), mark(-2, 0, 5), mark(1, 0, 5));
-    at(element('shift'), 10, 120, 200, 40);
-    const [first, second, third] = marks();
-    at(first, 20, 110, 150, 40);
-    at(second, 40, 110, 110, 40);
-    at(third, 300, 110, 110, 40);
-    show(mark(-1, 0, 5), mark(-2, 0, 5), mark(1, 0, 5));
-    // under the bar, which ends at 160, then under the first, and the last where it was
-    expect(marks().map(({ style }) => style.getPropertyValue('--down'))).toEqual(['60.0px', '110.0px', '0.0px']);
+  it('make way for the rest of the screen, and for one another', () => {
+    // over the left edge, half way down
+    element('plate').getBoundingClientRect = () => new DOMRect(0, innerHeight / 2 - 30, 200, 60);
+    const [[, x1, y1], [, x2, y2]] = show(mark(-1, 0, 5), mark(-2, 0, 5));
+    expect([y1, y2].every((y) => y <= innerHeight / 2 - 40)).toBe(true);
+    expect(Math.max(Math.abs(x1 - x2), Math.abs(y1 - y2))).toBeGreaterThanOrEqual(10);
   });
 });

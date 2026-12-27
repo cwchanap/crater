@@ -145,6 +145,33 @@ async function checkApart(page: Page, shown: string[], maybe: string[] = []): Pr
 /** The parts of the HUD that a finger always has. */
 const TOUCH_HUD = ['#plate', '#minimap-button', '#tools', '#btn-run', '#btn-jump'];
 
+/**
+ * With a shelf empty and a customer waiting in the fixture's shop: both marks can be read, whole and with nothing over them, from
+ * the front aisle and from the till, whichever way one looks.
+ */
+async function checkMarks(page: Page, sizes: number[][], shown: string[]): Promise<void> {
+  const marks = page.locator('#marks p');
+  const ways = new Set<string>();
+  for (const [x, z] of [
+    [-9.6, -13.2],
+    [-6.4, -15.2],
+  ]) {
+    for (const yaw of [0, 1, 2, Math.PI, 4, 5]) {
+      await page.evaluate((pose) => window.__crater.setPose(...pose), [x, z, yaw] as [number, number, number]);
+      for (const [width, height] of sizes) {
+        await page.setViewportSize({ width, height });
+        await step(page, 0.02);
+        await expect(marks).toHaveCount(2);
+        await checkApart(page, ['#marks p:nth-child(1)', '#marks p:nth-child(2)', '#shift', ...shown], ['#use', '#hint']);
+        // being off the screen is being apart too
+        for (const mark of await marks.all()) await expect(mark).toBeInViewport({ ratio: 0.99 });
+      }
+      ways.add((await marks.evaluateAll((all) => all.map((mark) => (mark as HTMLElement).dataset.way))).join());
+    }
+  }
+  expect([...ways]).toEqual(expect.arrayContaining(['left,left', 'right,right']));
+}
+
 /** A page whose chances a test can decide. */
 type Fated = Window & typeof globalThis & { chance?: number };
 
@@ -689,6 +716,18 @@ test('works a shift in a store: fills a shelf, serves a customer, and is paid', 
   // a shelf runs out
   await until((now) => now.short !== null);
   await expect(page.locator('#marks')).toContainText('Crate: ');
+  await expect(use).toContainText('Take the crate');
+  for (let i = 0; i < 40 && (await page.locator('#marks p').count()) < 2; i++) await step(page, 0.5);
+  await page.keyboard.press('KeyV');
+  const windows = [
+    [640, 360],
+    [800, 450],
+    [800, 600],
+    [1280, 720],
+  ];
+  await checkMarks(page, windows, ['#plate', '#minimap-button', '#tools']);
+  await page.keyboard.press('KeyV');
+  await staffDoor();
   await expect(use).toContainText('Take the crate');
   await page.keyboard.press('KeyE');
   await step(page, 0.1);
@@ -1309,21 +1348,9 @@ test.describe('on a touch screen', () => {
       await checkApart(page, ['#shift', '#use', ...TOUCH_HUD]);
     }
 
-    // a shelf is empty too: from the front aisle both marks can be read whichever way one looks
+    // a shelf is empty too
     await page.getByRole('button', { name: 'View' }).tap();
-    const marks = ['#marks p:nth-child(1)', '#marks p:nth-child(2)'];
-    const ways = new Set<string>();
-    for (const yaw of [0, 1, 2, 3, 4, 5]) {
-      await page.evaluate((turn) => window.__crater.setPose(-9.6, -13.2, turn), yaw);
-      await step(page, 0.05);
-      ways.add((await page.locator('#marks p').evaluateAll((all) => all.map((mark) => (mark as HTMLElement).dataset.way))).join());
-      for (const [width, height] of sizes) {
-        await page.setViewportSize({ width, height });
-        await step(page, 0.01);
-        await checkApart(page, ['#shift', ...marks, ...TOUCH_HUD], ['#use']);
-      }
-    }
-    expect([...ways]).toEqual(expect.arrayContaining(['left,left', 'right,right']));
+    await checkMarks(page, sizes, TOUCH_HUD);
 
     await page.evaluate(() => window.__crater.setPose(-6.4, -15.2, 0));
     await step(page, 0.1);

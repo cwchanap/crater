@@ -35,7 +35,7 @@ those of the shop and the trains until there are some of its own.
 | `storeDuty.ts` | what there is to do in a store: customers, queue and empty shelf, as plain data in the store's frame |
 | `sale.ts` | one customer at the till: scanned goods, payment, change |
 | `work.ts` | the player at work: joins the above with the store they are in |
-| `jobPanel.ts`, `shiftHud.ts`, `jobsApp.ts` | the sheets, the bar and marks, and the phone's app |
+| `jobPanel.ts`, `shiftHud.ts`, `jobsApp.ts` | the sheets, the bar and marks (put where the screen is free by `freeSpot.ts`), and the phone's app |
 | `customers.ts`, `uniform.ts`, `crate.ts` | what is drawn |
 
 The staff door is a spot of every store like the shelves and the till (`docs/stores.md`), but not in `world.json`:

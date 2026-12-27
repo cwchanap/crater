@@ -53,11 +53,10 @@
 
 #marks p {
   position: absolute;
-  left: clamp(100px, var(--x), 100% - var(--right, 100px));
-  top: max(126px, var(--y));
+  left: 0;
+  top: 0;
   max-width: 154px;
   padding: 6px 11px;
-  transform: translate(-50%, calc(-100% - 9px + var(--down)));
   background: var(--exit);
   color: var(--ink);
   box-shadow: 0 3px 12px rgb(0 0 0 / 0.35);
@@ -428,11 +427,6 @@
 
   #shift .track {
     width: 60px;
-  }
-
-  /* clear of the map */
-  #marks {
-    --right: 214px;
   }
 }
 
