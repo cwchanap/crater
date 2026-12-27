@@ -288,4 +288,17 @@ describe('the clerk', () => {
     run(stores, STREET);
     expect(turn(stores)).toBeCloseTo(0, 2);
   });
+
+  it('in a restaurant is a cook, who faces the counter on the left', () => {
+    const spots: StoreKind['spots'] = [{ id: 'machine', kind: 'ticket', x: -2, z: -1, w: 0, d: 0 }];
+    const diner = new StoreRooms({ ...data, kinds: { konbini: { ...konbini, spots } } });
+    const stores = new Stores(model(), diner, grid);
+    stores.show('0_0');
+    expect(run(stores, STREET).serves).toBe(false);
+    run(stores, new Vector3(0, 0, -3));
+    expect([stores.serves, turn(stores)]).toEqual([true, expect.closeTo(0, 2)]);
+    run(stores, new Vector3(2, 0, -1.5));
+    expect(turn(stores)).toBeCloseTo(Math.PI / 4, 2);
+    expect(run(make(), TILL).serves).toBe(false);
+  });
 });

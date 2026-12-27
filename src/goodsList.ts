@@ -2,14 +2,17 @@
 import { make } from './dom';
 import type { Good } from './goods';
 import { yen } from './notices';
-import { packSvg } from './packs';
+import { packArt } from './packs';
 import { GOODS, type Items } from './shop';
 
-export function picture(good: Good): Node {
+/** `art` is what is in a 48 x 48 picture, as SVG. */
+export function drawing(art: string): Node {
   const holder = document.createElement('template');
-  holder.innerHTML = packSvg(good);
+  holder.innerHTML = `<svg viewBox="0 0 48 48" aria-hidden="true">${art}</svg>`;
   return holder.content.firstChild!;
 }
+
+export const picture = (good: Good): Node => drawing(packArt(good));
 
 /** One row each: picture, names, how many and, where they are being paid for, what they cost. */
 export function rows(items: Items, priced: boolean): HTMLLIElement[] {

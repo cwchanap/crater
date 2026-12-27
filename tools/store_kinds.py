@@ -1,5 +1,5 @@
 """The kinds of store there are to walk into (docs/stores.md): the room of each, what stands in it, and which places of
-the map are one. Another kind is another entry of KINDS, a model in build_store.py and its goods in src/goods.ts.
+the map are one. Another kind is another entry of KINDS, a model in build_stores.py and its goods in src/goods.ts.
 
 Each is laid out in the frame of stores.py: +Z out to the street, +X to the right of someone looking in, the room at
 z -depth..0. No bpy here: the pipeline and the models read the same layout.
@@ -23,7 +23,8 @@ class Kind:
     door: tuple  # the way in, x0 to x1 on z = 0
     # what stands in the room: footprint (x0, x1, z0, z1) and height. Aisles between them are 1.1 m or wider.
     fittings: dict
-    # where one stands to use something: id, kind, the middle (x, z) of that strip of floor and its size along x and z
+    # where one stands to use something: id, kind, the middle (x, z) of that strip of floor and its size along x and z,
+    # and for a seat how one sits there (`_seat`)
     spots: tuple
     clerk: tuple  # where the member of staff stands, x and z: behind the counter, facing -X
     names: re.Pattern  # the places of the map that are one
@@ -52,7 +53,7 @@ class Kind:
     def record(self) -> dict:
         """What world.json says of it."""
         return {"size": list(self.size), "door": list(self.door),
-                "spots": [dict(zip(("id", "kind", "x", "z", "w", "d"), spot)) for spot in self.spots],
+                "spots": [dict(zip(("id", "kind", "x", "z", "w", "d", "seat"), spot)) for spot in self.spots],
                 "labels": [dict(zip(("t", "x", "y", "z", "yaw", "w", "h", "bg", "fg"), label)) for label in self.labels]}
 
 
@@ -189,4 +190,93 @@ YEN100 = Kind(
     ),
 )
 
-KINDS = {kind.id: kind for kind in (KONBINI, DONKI, YEN100)}
+# ---- restaurants: a meal ticket from the machine, a seat, and the cook puts the dish on the counter. Their staff's side is
+# open to walk into, and has spots of its own: `pass`, where the dishes come out of the kitchen, and `staff`, their door.
+
+
+def _seat(name: str, stand: tuple, at: tuple, yaw: int, dish: tuple) -> tuple:
+    """A seat as a spot: `stand` (x, z) is the floor beside it, `at` (x, y, z) the top of it, `yaw` in degrees the way one
+    faces on it (0 looks in from the street, -90 to the right) and `dish` (x, y, z) where one's meal is put."""
+    return name, "seat", *stand, 0.0, 0.0, {**dict(zip("xyz", at)), "yaw": yaw, "dish": list(dish)}
+
+
+def _stools(x: float, zs: list, half: float, top: float) -> dict:
+    return {f"stool_{n + 1}": (x - half, x + half, round(z - half, 2), round(z + half, 2), top) for n, z in enumerate(zs)}
+
+
+_STOOLS = [round(-2.15 - k * 0.8, 2) for k in range(6)]
+_PAPER, _INK, _BRICK, _NAVY = "#f6ecd2", "#22160e", "#b3261a", "#1f3f6e"
+# lettered downwards, where the long vowel's bar stands upright
+_STRIPS = ("醤油ラ｜メン", "味噌ラ｜メン", "豚骨ラ｜メン", "つけ麺", "餃子", "味玉")
+
+RAMEN = Kind(
+    id="ramen",
+    size=(5.0, 8.0, 2.9),
+    door=(-2.0, -0.4),
+    fittings={
+        "counter": (-0.32, 0.5, -7.05, -1.55, 1.2),
+        **_stools(-0.72, _STOOLS, 0.17, 0.68),
+        "stove": (1.82, 2.5, -7.4, -1.0, 0.92),
+        "noodle_boxes": (0.55, 2.5, -0.8, -0.2, 0.95),
+        "machine": (-2.5, -2.04, -1.5, -0.7, 1.8),
+        "water": (-2.5, -2.12, -7.85, -7.4, 1.35),
+    },
+    spots=(("machine", "ticket", -1.6, -1.1, 0.0, 0.0),
+           *(_seat(f"seat_{n + 1}", (-1.3, z), (-0.72, 0.68, z), -90, (-0.13, 1.03, z)) for n, z in enumerate(_STOOLS)),
+           ("pass", "crew", 1.15, -5.0, 0.0, 0.0), ("staff", "crew", 1.2, -7.5, 0.0, 0.0)),
+    clerk=(1.12, -3.2),
+    names=re.compile("ラーメン|らーめん|らぁめん|拉麺|ramen|一蘭|一風堂|天下一品|麺屋|日高屋", re.IGNORECASE),
+    # upstairs, under the ground, other kinds of restaurant that also serve it, and other noodles
+    others=re.compile("B1|地下|2F|3F|2階|焼肉|居酒屋|洋麺屋|素麺屋|タイ国", re.IGNORECASE),
+    confidence=0.9,
+    reach=14.0,
+    labels=(
+        # the curtain in the doorway
+        *((letter, round(-1.77 + k * 0.38, 2), 2.13, -0.03, 0, 0.37, 0.4, _NAVY, "#ffffff") for k, letter in enumerate("らーめん")),
+        # the menu on strips of paper, and the machine's own board
+        *(("\n".join(text), -2.478, 1.86, round(-2.1 - k * 0.55, 2), 90, 0.3, 1.1, _BRICK if k == 0 else _PAPER,
+           _PAPER if k == 0 else _INK) for k, text in enumerate(_STRIPS)),
+        ("食券", -2.02, 1.96, -1.1, 90, 0.62, 0.25, _YELLOW, _BLACK),
+        ("一杯入魂", -1.0, 2.2, -7.97, 0, 2.0, 0.52, "#2a1a12", "#f3d9a0"),
+    ),
+)
+
+_COUNTER_STOOLS = [round(-1.85 - k * 0.84, 2) for k in range(6)]
+_BOOTHS = (-2.65, -5.35)
+_ORANGE = "#e8650a"
+
+GYUDON = Kind(
+    id="gyudon",
+    size=(7.0, 8.0, 2.9),
+    door=(-1.2, 0.6),
+    fittings={
+        "counter": (0.72, 1.46, -6.35, -1.35, 1.01),
+        **_stools(0.42, _COUNTER_STOOLS, 0.17, 0.66),
+        **{f"table_{n + 1}": (-3.15, -1.9, z - 0.36, z + 0.36, 0.75) for n, z in enumerate(_BOOTHS)},
+        **{f"bench_{n + 1}{side}": (-3.5, -1.85, *sorted((round(z + way * 0.6, 2), round(z + way * 1.08, 2))), 1.05)
+           for n, z in enumerate(_BOOTHS) for side, way in (("a", 1), ("b", -1))},
+        "kitchen": (-3.5, 3.5, -8.0, -6.85, 2.9),
+        "machine": (-2.4, -1.6, -0.62, -0.16, 1.8),
+    },
+    spots=(("machine", "ticket", -2.0, -1.08, 0.0, 0.0),
+           *(_seat(f"seat_{n + 1}", (-0.16, z), (0.42, 0.66, z), -90, (0.94, 1.01, z)) for n, z in enumerate(_COUNTER_STOOLS)),
+           *(_seat(f"booth_{n + 1}{side}", (-1.45, round(z + way * 0.8, 2)), (-2.4, 0.46, round(z + way * 0.78, 2)), turn,
+                   (-2.4, 0.75, round(z + way * 0.17, 2)))
+             for n, z in enumerate(_BOOTHS) for side, way, turn in (("a", 1, 0), ("b", -1, 180))),
+           ("pass", "crew", 2.2, -6.45, 0.0, 0.0), ("staff", "crew", 3.0, -5.7, 0.0, 0.0)),
+    clerk=(2.1, -3.4),
+    names=re.compile("吉野家|^松屋|すき家|^yoshinoya|^matsuya( shi|$)|^sukiya$", re.IGNORECASE),
+    # Korean dishes, the head offices and a hall of the same names
+    others=re.compile("korean|フーズ|ホール", re.IGNORECASE),
+    sign_height=1.0,
+    look=(1, 1),
+    labels=(
+        ("食券", -2.0, 1.96, -0.64, 180, 0.62, 0.25, _YELLOW, _BLACK),
+        *((text, x, 2.2, -6.83, 0, 1.02, 0.46, "#fff8e8", _ORANGE)
+          for text, x in (("牛丼 並\n¥498", -0.55), ("牛丼 大盛\n¥698", 0.6), ("ねぎ玉牛丼\n¥648", 1.75), ("カレー\n¥580", 2.9))),
+    ),
+)
+
+KINDS = {kind.id: kind for kind in (KONBINI, DONKI, YEN100, GYUDON, RAMEN)}
+# what the restaurants serve, by the ids of src/meals.ts: each a model of its own
+DISHES = ("shoyu", "miso", "tonkotsu", "tsukemen", "gyoza", "ajitama", "gyudon", "gyudon_large", "negitama", "curry")

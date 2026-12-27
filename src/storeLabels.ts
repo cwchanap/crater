@@ -44,7 +44,7 @@ function letter(ctx: CanvasRenderingContext2D, { label, x, y, w, h }: Art): void
   const lines = label.t.split('\n');
   ctx.fillStyle = toned(label.fg);
   ctx.fillRect(x, y, w, h);
-  const line = Math.max(3, h * 0.045);
+  const line = Math.max(3, Math.min(w, h) * 0.045);
   ctx.fillStyle = toned(label.bg);
   ctx.fillRect(x + line, y + line, w - line * 2, h - line * 2);
   ctx.fillStyle = toned(label.fg);

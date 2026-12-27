@@ -1,11 +1,12 @@
 /**
  * The screens of a store: what the prompt says of what is in front of you, the purse, and the dialog that
- * shows a shelf, the till or the cash machine. The shopping itself is shop.ts, and the bag an app of the phone (bagApp.ts).
+ * shows a shelf, the till, the cash machine or a restaurant's ticket machine. The shopping itself is shop.ts, and the bag an app of the phone (bagApp.ts).
  */
+import type { Dining } from './dining';
 import { sheetDialog } from './dialog';
 import { element, make } from './dom';
 import { TRADES, type Shelf } from './goods';
-import { picture, rows } from './goodsList';
+import { drawing, picture, rows } from './goodsList';
 import { onPress } from './input';
 import { say, yen, type Notices, type Words } from './notices';
 import { count, type Shop } from './shop';
@@ -19,6 +20,7 @@ const AMOUNTS = [5000, 10_000] as const;
 /** What the prompt says at a spot. */
 function promptAt({ kind }: StoreSpot, shelf: Shelf | undefined): Words {
   if (kind === 'till') return ['レジで会計する', 'Go to the till'];
+  if (kind === 'ticket') return ['食券を買う', 'Buy a meal ticket'];
   if (kind === 'atm' || !shelf) return ['ATMを使う', 'Use the cash machine'];
   return [`${shelf.ja}を見る`, `Look at the ${shelf.en.toLowerCase()}`];
 }
@@ -42,6 +44,7 @@ export class ShopPanel {
   /** `opening` hands the keyboard and mouse over to the dialog, `closed` takes them back; `bag` shows what is in the bag. */
   constructor(
     private readonly shop: Shop,
+    private readonly dining: Pick<Dining, 'owed' | 'buy'>,
     private readonly notices: Pick<Notices, 'tell'>,
     private readonly on: { opening(): void; closed(): void; bag(): void; sound(cue: 'basket' | 'pay'): void },
   ) {
@@ -77,9 +80,14 @@ export class ShopPanel {
   /** Uses what is in front of the player. False if nothing is. */
   use(): boolean {
     const { spot } = this;
-    if (spot)
-      this.present(() => (spot.kind === 'till' ? this.till() : spot.kind === 'atm' ? this.atm() : this.shelf(this.shelfOf(spot.id)!)));
+    if (spot) this.present(() => this.screen(spot));
     return spot !== null;
+  }
+
+  private screen({ id, kind }: StoreSpot): HTMLElement {
+    if (kind === 'till') return this.till();
+    if (kind === 'atm') return this.atm();
+    return kind === 'ticket' ? this.tickets() : this.shelf(this.shelfOf(id)!);
   }
 
   /**
@@ -93,7 +101,8 @@ export class ShopPanel {
       document.documentElement.style.setProperty('--shop', kind ? TRADES[kind].colour : '');
     }
     this.inside = inside;
-    this.spot = spot;
+    // seats are for dining.ts
+    this.spot = spot?.kind === 'seat' ? null : spot;
     this.paying = paying;
     if (left) {
       // whoever opened a screen at a run can still slide out of the door
@@ -241,6 +250,54 @@ export class ShopPanel {
     this.note.replaceChildren(ja('お支払いが済みました。'), ' Paid.');
     this.redraw = () => {};
     this.close('Back to the shop').focus();
+  }
+
+  /** The ticket machine of a restaurant: one meal at a time, picked and then paid for. */
+  private tickets(): HTMLElement {
+    this.title('食券', 'Meal tickets');
+    const store = this.inside!;
+    const owed = this.dining.owed(store);
+    if (owed) {
+      const ready = make('p', {}, `You have a ticket for ${owed.en.toLowerCase()}. Take a seat, and it will be brought to you.`);
+      this.scroll.append(make('div', { className: 'note' }, ja('お好きな席へどうぞ。', 'p'), ready));
+      this.note.replaceChildren(ja(owed.ja));
+      return this.close('Back to the restaurant');
+    }
+    const meals = TRADES[this.kind!].meals!;
+    let picked = meals[0];
+    const buttons = meals.map((meal) => {
+      const words = [ja(meal.ja, 'b'), make('small', {}, meal.en), make('i', {}, yen(meal.price))];
+      const button = make('button', { type: 'button' }, drawing(meal.art), ...words);
+      button.addEventListener('click', () => {
+        picked = meal;
+        this.on.sound('basket');
+        this.redraw();
+      });
+      return button;
+    });
+    this.scroll.append(make('div', { className: 'machine' }, ...buttons));
+    const buy = this.button('食券を買う', 'Buy ticket', () => {
+      if (!this.dining.buy(store, picked)) return;
+      this.on.sound('pay');
+      this.dialog.close();
+      this.notices.tell(['お好きな席へどうぞ', 'Take any seat with your ticket.']);
+    });
+    const purse = make('strong');
+    this.redraw = () => {
+      buttons.forEach((button, i) => button.setAttribute('aria-pressed', String(meals[i] === picked)));
+      const short = picked.price > this.shop.purse;
+      say(buy.querySelector('small')!, `Buy ticket ${yen(picked.price)}`);
+      buy.disabled = short;
+      say(purse, yen(this.shop.purse));
+      if (short)
+        this.note.replaceChildren(
+          ja('お金が足りません。'),
+          ' Not enough money. Your wages are at the cash machine of any convenience store.',
+        );
+      else this.note.replaceChildren(ja('お財布'), ' Purse', purse);
+    };
+    this.redraw();
+    return buttons[0];
   }
 
   private atm(): HTMLElement {

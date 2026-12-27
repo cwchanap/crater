@@ -26,7 +26,8 @@ TILE, GROUT = (216, 213, 203), (160, 157, 148)
 # what shines, by material glow_<name>: the game takes this colour from the material's emission and multiplies it with
 # the painted light
 GLOWS = {"panel": (255, 253, 243), "fridge": (226, 240, 248), "teal": (20, 158, 153), "warm": (255, 172, 82),
-         "screen": (102, 180, 255), "yellow": (255, 206, 0), "red": (226, 34, 30), "pink": (229, 36, 123)}
+         "screen": (102, 180, 255), "yellow": (255, 206, 0), "red": (226, 34, 30), "pink": (229, 36, 123), "orange": (240, 116, 16),
+         "lantern": (240, 78, 42)}
 
 # the inner face of the front, and the planes of the header, of the fixed window and of the sliding doors behind it
 INNER_Z, HEADER_Z, GLASS_Z, DOOR_Z = -0.12, -0.04, -0.075, -0.122
@@ -402,6 +403,16 @@ def drum(p: Paint, x: float, z: float, bands: list, sides: int = 8) -> None:
                     for r, y, t in ((below, low, t0), (below, low, t1), (above, high, t1), (above, high, t0))], rgb, way)
 
 
+def _towel(head: Mesh) -> None:
+    """The rolled white towel that cooks tie round the head, as people.py measures it."""
+    p = Paint()
+    drum(p, 0.0, 0.0, [((248, 247, 242), 1.6, 1.622, 0.128, 0.138), ((248, 247, 242), 1.622, 1.65, 0.138, 0.124)], 10)
+    towel = p.mesh("paint")
+    head.pos += towel.pos
+    head.sizes += towel.sizes
+    head.col += towel.col
+
+
 def till_machine(p: Paint, z: float, front: float) -> None:
     """The register on a counter whose front is at x `front`: a drawer, the staff's screen and a small one for the
     customer, and the card reader."""
@@ -471,7 +482,7 @@ class Style:
     """The colours of a shop: its own one as paint, in the shade, and as the glow of its lit boards."""
     accent: tuple
     dark: tuple
-    glow: str
+    glow: str | tuple  # or as paint, where the front is not lit
     band: tuple = (2.46, 2.68)  # round the top of the walls, from and to
     stripe: tuple | str = WHITE
     wall: tuple = WALL
@@ -480,6 +491,9 @@ class Style:
     rail: tuple = WHITE  # the price rails
     body: tuple = IVORY  # the shelving
     frame: tuple = ALU  # of the window and the doors
+    shirt: tuple | None = None  # the staff's, unless it is of the shop's colour
+    headband: bool = False
+    lit_ceiling: bool = True  # lamp panels in it, as seen from afar
 
 
 class Shop:
@@ -716,7 +730,7 @@ class Shop:
         p.y(RAIL_TOP, -half, half, -0.05, HEADER_Z, style.frame, DOWN)
         for side, way in ((-half, RIGHT), (half, LEFT)):
             p.x(side, -0.13, 0.0, FLOOR, FRONT_HEIGHT, style.frame, way)
-        p.z(INNER_Z, -half, half, RAIL_TOP - 0.05, self.height, IVORY, BACK, light=0.85)
+        p.z(INNER_Z, -half, half, RAIL_TOP - 0.05, self.height, style.wall, BACK, light=0.85)
         # the door's track and its sensor
         p.box(door[0] + 0.05, door[1] - 0.05, DOOR_TOP, 2.46, -0.15, -0.105, STEEL, "bdlr")
         middle = sum(door) / 2
@@ -757,20 +771,24 @@ class Shop:
             p.box(a, b, low, high, z0, z1, frame, "fblr")
         for z, way in ((z1, FRONT), (z0, BACK)):
             step = 0.001 * way[2]
-            p.z(z + step, x0 + 0.05, x1 - 0.05, 1.0, 1.1, self.style.accent, way, light=0.95)
-            p.z(z + step * 2, x0 + 0.05, x1 - 0.05, 1.035, 1.055, self.style.stripe, way, light=1.0)
+            self.door_band(p, z + step, way, x0 + 0.05, x1 - 0.05)
             hand = x1 - 0.16 if meeting > (x0 + x1) / 2 else x0 + 0.07
             p.z(z + step, hand, hand + 0.09, 1.17, 1.29, DARK, way)
             p.z(z + step * 2, hand + 0.02, hand + 0.07, 1.2, 1.26, "screen", way)
         p.z(DOOR_Z, x0 + 0.05, x1 - 0.05, y0 + 0.12, y1 - 0.06, (206, 232, 238), light=1.0, into="glass")
         p.object(name, materials)
 
+    def door_band(self, p: Paint, z: float, way, x0: float, x1: float) -> None:
+        """What is across the glass of a leaf, on the side towards `way`, so that nobody walks into it."""
+        p.z(z, x0, x1, 1.0, 1.1, self.style.accent, way, light=0.95)
+        p.z(z + 0.001 * way[2], x0, x1, 1.035, 1.055, self.style.stripe, way, light=1.0)
+
     # -- the staff
 
     def clerk(self, materials: dict) -> None:
         """A person in the shop's colour, built of the parts of people.py, facing +Z with the feet at the origin."""
         d = CROWD
-        shirt, collar, trousers = linear(self.style.accent), linear((244, 244, 240)), linear((44, 48, 60))
+        shirt, collar, trousers = linear(self.style.shirt or self.style.accent), linear((244, 244, 240)), linear((44, 48, 60))
         skin, hair = linear((230, 186, 158)), linear((40, 28, 24))
         body = Mesh(colors=True)
         _pelvis(body, d, trousers)
@@ -783,6 +801,8 @@ class Shop:
         head = Mesh(colors=True)
         _head(head, d, skin, (40, 28, 24), lip=(188, 96, 92))
         _hair(head, d, hair, ((0, 1.636), (32, 1.628), (80, 1.56), (125, 1.49), (180, 1.45)), volume=.022, sweep=.3)
+        if self.style.headband:
+            _towel(head)
         head.pos = [(x * 1.1, 1.44 + (y - 1.452) * 1.1, z * 1.1) for x, y, z in head.pos]  # as big as the crowd's
         arm = _arm(d, shirt, collar, skin)
         # the arms reach a little forward, towards the counter
@@ -828,12 +848,12 @@ class Shop:
         p.z(-depth + 0.02, -half, half, *style.band, style.accent, light=0.9)
         p.x(-half + 0.02, -depth, -0.13, *style.band, style.accent, RIGHT, light=0.82)
         p.x(half - 0.02, -depth, -0.13, *style.band, style.accent, LEFT, light=0.8)
-        for z in (-depth * 0.15, -depth * 0.48, -depth * 0.81):
+        for z in (-depth * 0.15, -depth * 0.48, -depth * 0.81) if style.lit_ceiling else ():
             p.y(self.height - 0.01, 0.6 - half, half - 0.7, z - 0.14, z + 0.14, "panel", DOWN)
         self.furnish_far(p)
         # the member of staff
         x, _, z = self.clerk_at
-        p.box(x - 0.1, x + 0.1, 0.9, 1.45, z - 0.2, z + 0.2, style.accent, "flbt")
+        p.box(x - 0.1, x + 0.1, 0.9, 1.45, z - 0.2, z + 0.2, style.shirt or style.accent, "flbt")
         p.box(x - 0.1, x + 0.1, 1.5, 1.74, z - 0.11, z + 0.11, (214, 170, 144), "flbt")
         # the front
         for x in (*self.mullions, sum(self.door) / 2):
@@ -844,7 +864,7 @@ class Shop:
         p.z(HEADER_Z, -half, half, RAIL_TOP, FRONT_HEIGHT + 0.02, style.glow)
         self.header(p)
         for a, b in ((self.door[0], sum(self.door) / 2), (sum(self.door) / 2, self.door[1])):
-            p.z(-0.045, a, b, 1.0, 1.1, style.accent)
+            self.door_band(p, -0.045, FRONT, a, b)
         p.object(f"{self.kind.id}_far", materials)
 
     def far_run(self, p: Paint, facing, at: float, a0: float, a1: float, levels, colours: list) -> None:

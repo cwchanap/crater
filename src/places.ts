@@ -7,7 +7,7 @@
 import type { Surroundings } from './camera';
 import { CollisionWorld, CoverMask, type Bounds, type Levels, type Point } from './collision';
 import { cellKey, clamp } from './math';
-import { boardWalls, type StoreRooms } from './storeRooms';
+import { boardWalls, overDoors, type StoreRooms } from './storeRooms';
 import type { Obstacles } from './walkers';
 import type { SheetData, StationArea, StationData } from './world';
 
@@ -257,6 +257,8 @@ export class Places implements Ground {
   private readonly shown: CollisionWorld[];
   /** The boards in the stores, which the camera keeps to. */
   private readonly lettered?: CollisionWorld;
+  /** What hangs low over a way, and in the doorways of the stores. */
+  private readonly boards: readonly (readonly number[])[];
 
   constructor(
     readonly street: CollisionWorld,
@@ -265,7 +267,7 @@ export class Places implements Ground {
     private readonly cover = new CoverMask(),
     private readonly rooms?: StoreRooms,
     /** What hangs low over a way, as in world.json. */
-    private readonly boards: readonly (readonly number[])[] = [],
+    boards: readonly (readonly number[])[] = [],
     private readonly line: Raised = { from: Infinity, feet: [], seen: [] },
     /** The high halls that the street goes on into: how high their roof is over it, then their outline. */
     roofs: readonly (readonly number[])[] = [],
@@ -277,6 +279,7 @@ export class Places implements Ground {
     this.feet = line.feet.map(boxed);
     this.seen = line.seen.map((sheet, i) => wallWorld(sheet, street.bounds, this.sheets[line.from + i].raised));
     this.shown = [...this.sheets.slice(0, line.from).map((sheet) => sheet.collision), ...this.seen];
+    this.boards = rooms ? [...boards, ...overDoors(rooms.data)] : boards;
     this.lettered = rooms && boardWalls(rooms.data, street.bounds);
   }
 

@@ -356,6 +356,67 @@ body.touch #use {
   cursor: default;
 }
 
+/* the ticket machine: its buttons, two abreast, and lit once pressed */
+.shop .machine {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8px;
+  padding: 12px;
+  background: #2a2c30;
+}
+
+.shop .machine button {
+  display: grid;
+  grid-template-columns: 62px 1fr;
+  grid-template-rows: auto auto auto;
+  align-content: center;
+  column-gap: 8px;
+  min-height: 84px;
+  padding: 7px 8px;
+  background: #fbfaf5;
+  color: var(--ink);
+  border-bottom: 4px solid #b9b5a8;
+  border-radius: 3px;
+  text-align: left;
+}
+
+.shop .machine button[aria-pressed='true'] {
+  background: #fff3b0;
+  border-bottom-color: var(--exit);
+  outline: 3px solid var(--exit);
+}
+
+.shop .machine button:focus-visible {
+  outline: 3px solid #fff;
+}
+
+.shop .machine svg {
+  grid-row: 1 / 4;
+  align-self: center;
+  width: 62px;
+  height: 62px;
+}
+
+.shop .machine b {
+  align-self: end;
+  font-family: var(--ja);
+  font-size: 14px;
+  line-height: 1.2;
+}
+
+.shop .machine small {
+  color: var(--muted);
+  font-weight: 400;
+  line-height: 1.2;
+}
+
+.shop .machine i {
+  font-style: normal;
+  font-size: 18px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
 /* the till's receipt, and the bag */
 .shop .lines {
   list-style: none;

@@ -35,7 +35,7 @@ from meshes import Mesh
 from places import BLOCKED
 from railway_flights import Flight
 from scatter import lit_crossings, painted_crossings, split_crossings
-from store_kinds import FLOOR, FRONT_HEIGHT, FRONT_WALL, KINDS, WALL, Kind
+from store_kinds import DISHES, FLOOR, FRONT_HEIGHT, FRONT_WALL, KINDS, WALL, Kind
 from streets import DECK_UNDER, GRID, RAIL_TOP, STREET_NAME, crosswalks, deck_area, park_area, rail_lines, road_area, vehicle_roads
 from roadgraph import CARS
 
@@ -69,10 +69,13 @@ VIEW_BEHIND, VIEW_AHEAD, VIEW_HEIGHT = 3.5, 5.0, 2.5
 PARK_LIT, PARK_REACH = 0.9, 16.0
 # stores.glb (docs/stores.md): every near store draws all of its kind but the stand-in, every other store the stand-in
 STORE_PARTS = ["", "_clerk", "_door_l", "_door_r", "_far", "_glass"]
-MAX_STORES_BYTES, MAX_STORE_FAR_TRIANGLES = 1_000_000, 400
+MAX_STORES_BYTES, MAX_STORE_FAR_TRIANGLES = 1_200_000, 400
 # there are many convenience stores close together, and one Don Quijote here and there
-MAX_STORE_TRIANGLES = {"konbini": 12_000, "yen100": 16_000, "donki": 22_000}
-STORES_AT_LEAST = {"konbini": 130, "yen100": 8, "donki": 4}
+MAX_STORE_TRIANGLES = {"konbini": 12_000, "yen100": 16_000, "donki": 22_000, "gyudon": 5_000, "ramen": 6_000}
+STORES_AT_LEAST = {"konbini": 130, "yen100": 8, "donki": 4, "gyudon": 30, "ramen": 60}
+MAX_DISH_TRIANGLES = 300
+# what a shop has one of, and what a restaurant has: the rest of the spots are as many as there is room for
+SHOP_SPOTS, DINER_SPOTS = {"till": 1}, {"ticket": 1, "crew": 2}
 failures: list[str] = []
 
 
@@ -995,9 +998,26 @@ def check_kind(kind: Kind, count: int) -> None:
           f"{count} of {kind.id}: rooms of {width} x {depth} x {height} m with a way in {right - left:.1f} m wide")
     spots = kind.record()["spots"]
     kinds = [s["kind"] for s in spots]
-    check(len({s["id"] for s in spots}) == len(spots) and set(kinds) <= {"shelf", "till", "atm"} and kinds.count("till") == 1
+    once, many = (DINER_SPOTS, {"seat"}) if "ticket" in kinds else (SHOP_SPOTS, {"shelf", "atm"})
+    check(len({s["id"] for s in spots}) == len(spots) and set(kinds) <= set(once) | many
+          and all(kinds.count(k) == n for k, n in once.items()) and many & set(kinds)
           and all(abs(s["x"]) + s["w"] / 2 < width / 2 and -depth < s["z"] - s["d"] / 2 and s["z"] + s["d"] / 2 < 0
                   for s in spots), f"{kind.id} has {len(spots)} spots: {', '.join(s['id'] for s in spots)}")
+    seats = [s for s in spots if s["kind"] == "seat"]
+    if seats:
+        # each is on top of a fitting, with a dish on another within the reach of an arm, straight ahead
+        def tops(x: float, z: float) -> list[float]:
+            return [top for x0, x1, z0, z1, top in kind.fittings.values() if x0 <= x <= x1 and z0 <= z <= z1]
+
+        astray = []
+        for s in seats:
+            seat, turn = s["seat"], math.radians(s["seat"]["yaw"])
+            x, y, z = seat["dish"]
+            ahead = (x - seat["x"]) * -math.sin(turn) + (z - seat["z"]) * -math.cos(turn)
+            if not (tops(seat["x"], seat["z"]) and min(tops(x, z), default=0.0) >= y - 0.01 and 0.4 < ahead < 0.7
+                    and math.dist((x, z), (seat["x"], seat["z"])) - ahead < 0.01 and 0.2 < y - seat["y"] < 0.45):
+                astray.append(s["id"])
+        check(not astray, f"{kind.id} has {len(seats)} seats, each with its dish before it {astray}")
 
 
 def check_rooms(sites: list[dict]) -> None:
@@ -1015,7 +1035,7 @@ def check_rooms(sites: list[dict]) -> None:
                  ((left - width / 2) / 2, -0.07), ((right + width / 2) / 2, -0.07)]
         walls += [((x0 + x1) / 2, (z0 + z1) / 2) for x0, x1, z0, z1, _ in kind.fittings.values()]
         # the ends of each strip of floor to use something from
-        ends = [(x + k * w / 2, z + k * d / 2) for _, _, x, z, w, d in kind.spots for k in (-1, 1)]
+        ends = [(x + k * w / 2, z + k * d / 2) for _, _, x, z, w, d, *_ in kind.spots for k in (-1, 1)]
         near = shapely.union_all(obstacles[tree.query(frame.rect(-width, width, -depth - 2, 4), predicate="intersects")])
         room = frame.rect(-width / 2 + 0.07, width / 2 - 0.07, -depth + 0.07, -FRONT_WALL - 0.02)
         fittings = shapely.union_all([frame.rect(*f[:4]) for f in kind.fittings.values()]).buffer(0.03)
@@ -1087,14 +1107,17 @@ def check_store_models() -> None:
     info = inspect("stores.glb")
     check("EXT_meshopt_compression" in info["extensionsRequired"], "stores.glb is meshopt-compressed")
     nodes = {n["name"]: n for n in info["nodes"]}
-    complete = sorted(nodes) == sorted(name + part for name in KINDS for part in STORE_PARTS)
-    check(complete, f"stores.glb has {len(nodes)} nodes, {len(STORE_PARTS)} for each kind")
+    dishes = [f"dish_{name}{part}" for name in DISHES for part in ("", "_food")]
+    complete = sorted(nodes) == sorted([name + part for name in KINDS for part in STORE_PARTS] + dishes)
+    check(complete, f"stores.glb has {len(nodes)} nodes, {len(STORE_PARTS)} for each kind and 2 for each of {len(DISHES)} dishes")
     if not complete:
         return
     prims = [p for n in info["nodes"] for p in n["primitives"]]
     used = sorted({p["material"] for p in prims})
     check(all(m in ("paint", "glass") or m.startswith("glow_") for m in used)
           and all("COLOR_0" in p["attributes"] for p in prims), f"stores.glb is vertex-coloured, with materials {used}")
+    largest = max(sum(p["triangles"] for p in nodes[f"dish_{name}{part}"]["primitives"]) for name in DISHES for part in ("", "_food"))
+    check(largest <= MAX_DISH_TRIANGLES, f"a dish is at most {int(largest)} triangles, and as many again for what is in it")
     for kind in KINDS.values():
         check_store_model(kind, {part: nodes[kind.id + part] for part in STORE_PARTS})
 
@@ -1120,10 +1143,14 @@ def check_store_model(kind: Kind, nodes: dict[str, dict]) -> None:
     check(all(a - 0.01 <= low[0] and high[0] <= b + 0.01 and high[0] - low[0] > (b - a) - 0.05 and high[1] > 2.0
               for (low, high), a, b in leaves), f"the door's leaves close the two halves of {kind.id}'s doorway")
     low, high = bounds("_clerk")
+    # a shop's till and the space behind it are one fitting, while the staff's side of a restaurant is open to walk into
     x0, x1, z0, z1, _ = kind.fittings["counter"]
+    within = x0 < low[0] and high[0] < x1 and z0 < low[2] and high[2] < z1
+    clear = low[0] > x1 - 0.1 and not any(f[0] < high[0] and low[0] < f[1] and f[2] < high[2] and low[2] < f[3]
+                                          for name, f in kind.fittings.items() if name != "counter")
     feet = nodes["_clerk"]["translation"]
-    check(x0 < low[0] and high[0] < x1 and z0 < low[2] and high[2] < z1 and abs(feet[1] - FLOOR) < 0.01
-          and 1.5 < high[1] - low[1] < 1.9, f"the clerk of {kind.id} stands behind the counter, origin at the feet {feet}")
+    check((within or clear) and abs(feet[1] - FLOOR) < 0.01 and 1.5 < high[1] - low[1] < 1.9,
+          f"the clerk of {kind.id} stands behind the counter, origin at the feet {feet}")
 
 
 def check_bikes() -> None:

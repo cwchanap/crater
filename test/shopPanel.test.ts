@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { readFileSync } from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Dining } from '../src/dining';
 import { element } from '../src/dom';
 import { TRADES } from '../src/goods';
 import type { Notices } from '../src/notices';
@@ -16,6 +17,7 @@ const at = (id: string, kind: StoreSpot['kind'] = 'shelf'): StoreSpot => ({ id, 
 const DRINKS = at('drinks');
 const TILL = at('till', 'till');
 const ATM = at('atm', 'atm');
+const MACHINE = at('machine', 'ticket');
 
 const text = (id: string): string => (element(id).textContent ?? '').replace(/\s+/g, ' ').trim();
 const shown = (id: string): boolean => !element(id).hidden;
@@ -33,6 +35,7 @@ const tap = (target: HTMLElement): void => {
 
 let shop: Shop;
 let panel: ShopPanel;
+let dining: { owed: ReturnType<typeof vi.fn<Dining['owed']>>; buy: ReturnType<typeof vi.fn<Dining['buy']>> };
 let tell: ReturnType<typeof vi.fn<Notices['tell']>>;
 let on: {
   sound: ReturnType<typeof vi.fn<(cue: 'basket' | 'pay') => void>>;
@@ -46,7 +49,8 @@ beforeEach(() => {
   shop = new Shop(() => ({ getItem: () => null, setItem: () => {} }));
   on = { sound: vi.fn(), opening: vi.fn<() => void>(), closed: vi.fn<() => void>(), bag: vi.fn<() => void>() };
   tell = vi.fn<Notices['tell']>();
-  panel = new ShopPanel(shop, { tell }, on);
+  dining = { owed: vi.fn<Dining['owed']>(() => null), buy: vi.fn<Dining['buy']>((_, meal) => shop.spend(meal.price)) };
+  panel = new ShopPanel(shop, dining, { tell }, on);
 });
 
 afterEach(() => {
@@ -301,4 +305,50 @@ describe('the cash machine', () => {
     amounts()[1].click();
     expect([shop.purse, shop.bank, panel.open]).toEqual([32_300, 0, true]);
   });
+});
+
+describe('the ticket machine of a restaurant', () => {
+  const buy = (): HTMLButtonElement => element<HTMLButtonElement>('shop-go');
+  const meals = (): HTMLButtonElement[] => [...dialog().querySelectorAll<HTMLButtonElement>('.machine button')];
+  const picked = (): string[] => meals().map((button) => button.getAttribute('aria-pressed')!);
+
+  beforeEach(() => {
+    panel.update(3, 'ramen', MACHINE);
+    expect(panel.prompt?.[1]).toBe('Buy a meal ticket');
+    panel.use();
+  });
+
+  it('sells a ticket for the meal that is picked, and sends the player to a seat', () => {
+    expect(meals()).toHaveLength(TRADES.ramen.meals!.length);
+    expect([picked()[0], text('shop-go')]).toEqual(['true', '食券を買うBuy ticket ¥980']);
+    tap(meals()[1]);
+    expect(picked().slice(0, 2)).toEqual(['false', 'true']);
+    expect([on.sound.mock.lastCall, text('shop-go')]).toEqual([['basket'], '食券を買うBuy ticket ¥1,080']);
+    buy().click();
+    expect(dining.buy.mock.calls).toEqual([[3, TRADES.ramen.meals![1]]]);
+    expect([panel.open, shop.purse, on.sound.mock.lastCall]).toEqual([false, 3920, ['pay']]);
+    expect(tell.mock.lastCall?.[0][1]).toBe('Take any seat with your ticket.');
+  });
+
+  it('sells none that the purse is short for', () => {
+    shop.spend(4900);
+    tap(meals()[1]);
+    expect(buy().disabled).toBe(true);
+    expect(text('shop-note')).toContain('Your wages are at the cash machine of any convenience store');
+  });
+
+  it('sells no second one before the first is eaten', () => {
+    dialog().close();
+    dining.owed.mockReturnValue(TRADES.ramen.meals![0]);
+    panel.use();
+    expect(meals()).toHaveLength(0);
+    expect(text('shop-body')).toContain('You have a ticket for soy sauce ramen.');
+    buy().click();
+    expect([panel.open, dining.buy.mock.calls.length]).toEqual([false, 0]);
+  });
+});
+
+it('leaves the seats of a restaurant to the dining', () => {
+  panel.update(3, 'gyudon', at('stool-1', 'seat'));
+  expect([panel.prompt, panel.use()]).toEqual([null, false]);
 });

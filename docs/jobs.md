@@ -48,5 +48,5 @@ in the city is still paid for from the purse with `spend()`.
 ## Adding a job elsewhere
 
 `Shift`, `Job`, the bar, the marks, the offer and the pay slip know nothing of stores. A restaurant needs a `Job` with its
-hours and wages, a spot of kind `staff` in its room, and a duty of its own beside `StoreDuty`: with the second one, `Work`
+hours and wages, a spot of kind `staff` in its room (its `crew` spots are where the dishes and the staff come out), and a duty of its own beside `StoreDuty`: with the second one, `Work`
 gets the duty to begin from the kind of place.

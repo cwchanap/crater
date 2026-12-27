@@ -1,6 +1,6 @@
 export const clamp = (v: number, lo: number, hi: number): number => (v < lo ? lo : v > hi ? hi : v);
 
-const lerp = (a: number, b: number, t: number): number => a + (b - a) * t;
+export const lerp = (a: number, b: number, t: number): number => a + (b - a) * t;
 
 /** 0 up to `from`, 1 from `to` and eased between, as GLSL's smoothstep. */
 export const smooth = (from: number, to: number, v: number): number => {

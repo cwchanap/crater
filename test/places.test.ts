@@ -415,6 +415,29 @@ describe('in and before a store', () => {
     }
   });
 
+  it('goes under the letters over a door behind someone on their way out', () => {
+    const letters = [1.3, 1.8, 2.3].map((x) => ({ x, y: 2.13, z: -0.03, w: 0.4, h: 0.4, t: 'ら', yaw: 0, bg: '#246', fg: '#fff' }));
+    const ramen = new StoreRooms({
+      kinds: { ramen: { size: [8, 8, 2.9], door: [1, 2.6], spots: [], labels: letters } },
+      sites: [{ kind: 'ramen', name: 'shop', x: 0, z: 0, yaw: 0 }],
+    } as StoresData);
+    const places = new Places(new CollisionWorld(walls, bounds), around, new CoverMask(), ramen);
+    const rig = new CameraRig();
+    rig.yaw = Math.PI;
+    const player = new Vector3(1.8, 0, -3);
+    const step = (): void => rig.update(1 / 60, player, 0, places.surroundings(null, player, 0));
+    for (let i = 0; i < 200; i++) step();
+    let last = rig.camera.position.clone();
+    for (; player.z < 6; player.z += 1.7 / 60) {
+      step();
+      const camera = rig.camera.position;
+      expect(camera.distanceTo(last)).toBeLessThan(0.3);
+      // in the plane of the letters it is below them
+      if (Math.abs(camera.z + 0.03) < 0.1) expect(camera.y).toBeLessThan(1.93);
+      last = camera.clone();
+    }
+  });
+
   // through the middle of the door and along either side of it, where the wall is right beside the view
   const ways = [1.8, 1.36, 2.24].flatMap((x) => [-0.06, -0.35, -0.65].map((pitch) => ({ x, pitch })));
   it.each(ways)('walks in and out at x $x with the camera gliding, at a pitch of $pitch', ({ x, pitch }) => {
