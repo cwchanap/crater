@@ -145,6 +145,9 @@ async function checkApart(page: Page, shown: string[], maybe: string[] = []): Pr
 /** The parts of the HUD that a finger always has. */
 const TOUCH_HUD = ['#plate', '#minimap-button', '#tools', '#btn-run', '#btn-jump'];
 
+/** A page whose chances a test can decide. */
+type Fated = Window & typeof globalThis & { chance?: number };
+
 /** A long, straight wall with open ground in front of it, near the first landmark. */
 function findWall(): { mx: number; mz: number; nx: number; nz: number; tx: number; tz: number } {
   const { polygons } = readWorld<{ polygons: number[][] }>('collision.json');
@@ -1276,6 +1279,11 @@ test.describe('on a touch screen', () => {
 
   test('works a shift, with the till clear of the hands on any phone', async ({ page }) => {
     test.skip(!FIXTURE, "knows its way round the fixture's shop only");
+    // chance, until the test has a say in it
+    await page.addInitScript(() => {
+      const chance = Math.random;
+      Math.random = () => (window as Fated).chance ?? chance();
+    });
     await page.goto('./');
     await page.locator('#start').tap();
     await page.evaluate(() => window.__crater.stop());
@@ -1286,7 +1294,8 @@ test.describe('on a touch screen', () => {
     await expect.poll(async () => (await stats(page)).shift).not.toBeNull();
     await page.evaluate(() => window.__crater.setPose(-6.4, -15.2, 0));
     const use = page.locator('#use');
-    for (let i = 0; i < 80 && !(await use.textContent())?.includes('Serve'); i++) await step(page, 0.5);
+    const both = async (): Promise<boolean> => !!(await use.textContent())?.includes('Serve') && (await stats(page)).short !== null;
+    for (let i = 0; i < 80 && !(await both()); i++) await step(page, 0.5);
     const sizes = [
       [390, 844],
       [360, 560],
@@ -1297,10 +1306,58 @@ test.describe('on a touch screen', () => {
       await page.setViewportSize({ width, height });
       await checkApart(page, ['#shift', '#use', ...TOUCH_HUD]);
     }
+
+    // a shelf is empty too: from the front aisle both marks can be read whichever way one looks
+    await page.getByRole('button', { name: 'View' }).tap();
+    const marks = ['#marks p:nth-child(1)', '#marks p:nth-child(2)'];
+    const ways = new Set<string>();
+    for (const yaw of [0, 1, 2, 3, 4, 5]) {
+      await page.evaluate((turn) => window.__crater.setPose(-9.6, -13.2, turn), yaw);
+      await step(page, 0.05);
+      ways.add((await page.locator('#marks p').evaluateAll((all) => all.map((mark) => (mark as HTMLElement).dataset.way))).join());
+      for (const [width, height] of sizes) {
+        await page.setViewportSize({ width, height });
+        await step(page, 0.01);
+        await checkApart(page, ['#shift', ...marks, ...TOUCH_HUD], ['#use']);
+      }
+    }
+    expect([...ways]).toEqual(expect.arrayContaining(['left,left', 'right,right']));
+
+    await page.evaluate(() => window.__crater.setPose(-6.4, -15.2, 0));
+    await step(page, 0.1);
+    // cash, and with the largest note
+    await page.evaluate(() => {
+      (window as Fated).chance = 0.9;
+    });
     await use.tap();
     // held sideways all of the till is there at once
     for (const list of ['.scan', '.counter']) await expect(page.locator(`#job ${list} .take`).last()).toBeInViewport({ ratio: 1 });
-    await expect(page.locator('#job-go')).toBeInViewport({ ratio: 1 });
+    const go = page.locator('#job-go');
+    await expect(go).toBeInViewport({ ratio: 1 });
+    for (const item of await page.locator('#job .scan .take').all()) await item.tap();
+    await go.tap();
+
+    // the drawer is all there and stays where it is, whatever is on the tray
+    const drawer = page.locator('#job .drawer button');
+    const press = (yen: string): Promise<void> =>
+      page
+        .locator('#job')
+        .getByRole('button', { name: `¥${yen}`, exact: true })
+        .tap();
+    const places = async (): Promise<number[][]> => {
+      const all = [];
+      for (const [width, height] of sizes) {
+        await page.setViewportSize({ width, height });
+        for (const button of await drawer.all()) await expect(button).toBeInViewport({ ratio: 1 });
+        all.push(await drawer.evaluateAll((buttons) => buttons.map((button) => button.getBoundingClientRect().top)));
+      }
+      return all;
+    };
+    const empty = await places();
+    for (const coin of ['1,000', '1,000', '1,000', '1,000', '500', '100', '100', '100', '10', '10', '5', '1', '1']) await press(coin);
+    for (const coin of ['5,000', '50']) await press(coin);
+    expect(await places()).toEqual(empty);
+    await expect(page.locator('#job-note')).toContainText('¥9,877');
   });
 
   test('puts what can be done at an apartment in place of the instructions for whoever has not walked yet', async ({ page }) => {

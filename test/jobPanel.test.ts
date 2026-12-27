@@ -103,6 +103,7 @@ describe('the till', () => {
     expect(button('Tray, empty').textContent).toContain('goes on this tray');
     for (const coin of [500, 100, 50, 10, 10, 10, 5, 1, 1, 1, 1]) button(`¥${coin}`).click();
     expect([text('job-note'), go().disabled]).toEqual(['On the tray¥689', false]);
+    expect(button('Tray with ¥689. Put it all back.').textContent).toBe('5001005010×351×4');
     go().click();
     expect(end).toHaveBeenCalledExactlyOnceWith(true);
   });

@@ -17,10 +17,14 @@ export interface Mark {
 
 /** Of the screen, how near its edge a mark may come: one out of view is kept there, on its side. */
 const EDGE = { x: 0.84, top: 0.6, bottom: -0.45 };
+/** px between a mark and what is over it: room for the point under another mark. */
+const GAP = 10;
 
 export class ShiftHud {
   private readonly bar = element('shift');
   private readonly marks = element('marks');
+  /** What the marks make way for. */
+  private readonly around = ['shift', 'plate', 'minimap-button', 'tools'].map((id) => element(id));
   private readonly at = new Vector3();
 
   /** `shift` is null off work. */
@@ -35,6 +39,24 @@ export class ShiftHud {
     say(element('shift-earned'), yen(shift.pay));
     element('shift-done').style.width = `${(shift.progress * 100).toFixed(1)}%`;
     marks.forEach((mark, i) => this.place(this.marks.children[i] as HTMLElement, mark, camera));
+    if (marks.length) this.spread();
+  }
+
+  /** Moves marks down until each is clear of what is around and of those before it: two places may lie the same way. */
+  private spread(): void {
+    const nodes = [...this.marks.children] as HTMLElement[];
+    for (const node of nodes) node.style.setProperty('--down', '0px');
+    // all of them measured before any is moved, which takes one layout
+    const taken = this.around.map((node) => node.getBoundingClientRect());
+    const boxes = nodes.map((node) => node.getBoundingClientRect());
+    boxes.forEach(({ left, right, top, height }, i) => {
+      let down = 0;
+      const meets = (other: DOMRect): boolean =>
+        left < other.right && right > other.left && top + down < other.bottom + GAP && top + down + height > other.top;
+      for (let hit = taken.find(meets); hit; hit = taken.find(meets)) down = hit.bottom + GAP - top;
+      nodes[i].style.setProperty('--down', `${down.toFixed(1)}px`);
+      taken.push(new DOMRect(left, top + down, right - left, height));
+    });
   }
 
   private place(node: HTMLElement, { words, urgent, x, y, z }: Mark, camera: PerspectiveCamera): void {

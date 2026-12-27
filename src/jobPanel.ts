@@ -15,6 +15,13 @@ const ja = (text: string, tag: 'span' | 'b' = 'span') => make(tag, { lang: 'ja' 
 const money = (value: number): HTMLElement =>
   make('span', { className: value >= 1000 ? `bill b${value}` : `coin c${value}` }, value >= 1000 ? yen(value) : String(value));
 
+/** What is on the tray, in a pile for each kind of note and coin, the largest first. */
+const piles = (tray: readonly number[]): HTMLElement[] =>
+  CASH.filter((value) => tray.includes(value)).map((value) => {
+    const many = tray.filter((each) => each === value).length;
+    return make('span', { className: 'pile' }, money(value), ...(many > 1 ? [make('b', {}, `×${many}`)] : []));
+  });
+
 /** What a customer says. */
 const speech = ([japanese, english]: Words): HTMLElement => make('p', { className: 'say' }, ja(japanese, 'b'), english);
 
@@ -205,7 +212,7 @@ export class JobPanel {
       this.close();
     });
     const draw = (): void => {
-      if (sale.tray.length) tray.replaceChildren(...sale.tray.map(money));
+      if (sale.tray.length) tray.replaceChildren(...piles(sale.tray));
       else tray.textContent = 'What you take from the drawer goes on this tray.';
       tray.setAttribute('aria-label', sale.tray.length ? `Tray with ${yen(sale.given)}. Put it all back.` : 'Tray, empty');
       const over = sale.given > sale.due;
