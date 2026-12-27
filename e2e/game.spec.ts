@@ -1299,7 +1299,9 @@ test.describe('on a touch screen', () => {
     const sizes = [
       [390, 844],
       [360, 560],
+      [360, 720],
       [480, 320],
+      [1024, 600],
       [568, 320],
     ];
     for (const [width, height] of sizes) {
