@@ -88,6 +88,21 @@ export function drawHouse(ctx: CanvasRenderingContext2D, x: number, y: number, s
   ctx.stroke();
 }
 
+/** A bike station on a map: a diamond in the colour of its service. */
+export function drawDiamond(ctx: CanvasRenderingContext2D, x: number, y: number, size: number, colour: string, outline: number): void {
+  ctx.beginPath();
+  ctx.moveTo(x, y - size);
+  ctx.lineTo(x + size, y);
+  ctx.lineTo(x, y + size);
+  ctx.lineTo(x - size, y);
+  ctx.closePath();
+  ctx.fillStyle = colour;
+  ctx.strokeStyle = '#f6f4ee';
+  ctx.lineWidth = outline;
+  ctx.fill();
+  ctx.stroke();
+}
+
 /** The player's arrow on a map, pointing up before it is turned clockwise by `angle`. */
 export function drawArrow(ctx: CanvasRenderingContext2D, x: number, y: number, angle: number, scale: number, colour: string): void {
   ctx.save();

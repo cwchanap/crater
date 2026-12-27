@@ -89,6 +89,7 @@ const street = () => [text('street-ja'), text('street-en'), element('street').hi
 let canvases: ReturnType<typeof fakeCanvas>;
 let travel: ReturnType<typeof vi.fn<(landmark: Landmark) => void>>;
 let visit: ReturnType<typeof vi.fn<(home: Apartment) => void>>;
+let cycle: ReturnType<typeof vi.fn<(station: WorldData['bikes'][number]) => void>>;
 let hud: Hud;
 
 beforeEach(() => {
@@ -96,8 +97,9 @@ beforeEach(() => {
   canvases = fakeCanvas();
   travel = vi.fn();
   visit = vi.fn();
+  cycle = vi.fn();
   // the first apartment is the player's
-  hud = new Hud(data, map, travel, station, halls, railway, { isRented: (home) => home === data.apartments[0] }, visit);
+  hud = new Hud(data, map, travel, station, halls, railway, { isRented: (home) => home === data.apartments[0] }, visit, cycle);
 });
 
 afterEach(() => {
@@ -130,8 +132,14 @@ describe('the display', () => {
 
   it('travels to the place picked on the panel', () => {
     hud.togglePlaces(pose(0, 0));
-    element('place-list').querySelector('button')!.click();
+    element('place-list').querySelector<HTMLButtonElement>('li:not(.bikes) button')!.click();
     expect(travel.mock.calls).toEqual([[data.landmarks[0]]]);
+  });
+
+  it('goes to the bike station picked on the panel', () => {
+    hud.togglePlaces(pose(0, 0));
+    element('place-list').querySelector<HTMLButtonElement>('.bikes button')!.click();
+    expect(cycle.mock.calls).toEqual([[data.bikes[0]]]);
   });
 });
 
@@ -299,9 +307,9 @@ describe('the minimap', () => {
     expect(marks()).toHaveLength(1);
   });
 
-  it('marks the bike stations, and out on a bike holds the nearest that takes it back at the rim', () => {
+  it('marks the bike stations, and holds the nearest at the rim, on a bike the nearest that takes it back', () => {
     const canvas = sized();
-    /** The top corners of the diamonds drawn last: 5 px over the middle, 7 px for the one to ride to. */
+    /** The top corners of the diamonds drawn last: 5 px over the middle, 7 px for the nearest. */
     const drawn = (more: Partial<Pose>, x = 0, z = 0): [number, number][] => {
       const before = canvases.of(canvas).of('moveTo').length;
       hud.update(0, pose(x, z, more));
@@ -310,9 +318,12 @@ describe('the minimap', () => {
       return corners.slice(0, -1).map((c) => c.at);
     };
     expect(drawn({})).toEqual([
-      [expect.closeTo(100), expect.closeTo(150 - 5)],
+      [expect.closeTo(100), expect.closeTo(150 - 7)],
       [expect.closeTo(150), expect.closeTo(100 - 5)],
     ]);
+    // on foot too, but not from the far end of the city
+    expect(drawn({}, 0, -900)).toEqual([[expect.closeTo(100), expect.closeTo(193 - 7)]]);
+    expect(drawn({}, 0, -1500)).toEqual([]);
     const bike = { service: 'docomo', x: 0, z: 0, ridden: true } as const;
     expect(drawn({ bike })[0]).toEqual([expect.closeTo(100), expect.closeTo(150 - 7)]);
     // 300 m from either end, the one to the north is nearer
