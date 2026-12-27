@@ -64,10 +64,10 @@ describe('Tokyo Station', () => {
         true,
       );
       const [glow, map] = contexts;
-      expect(west.glow.image).toMatchObject({ width: Math.ceil((west.minimap.width * 2.5) / 4) });
+      expect(west.glow.image).toMatchObject({ width: Math.ceil((west.minimap.width * 2.25) / 4) });
       expect(west.minimap.width * west.minimap.height).toBeLessThan(16.7e6);
       expect(glow.of('lineTo')).toHaveLength(0);
-      expect(map.of('drawImage').map((call) => Math.round(call.at[0] * 2.5 + bounds.minX))).toEqual([
+      expect(map.of('drawImage').map((call) => Math.round(call.at[0] * 2.25 + bounds.minX))).toEqual([
         2950, // Shinagawa
         bounds.minX,
         860, // Yotsuya

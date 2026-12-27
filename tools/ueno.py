@@ -8,6 +8,7 @@ data tools/shinagawa.py writes; this draws the part of it that lies here.
     CRATER_AREA=ueno python tools/fetch_plateau.py
     CRATER_AREA=ueno python tools/ueno.py
 """
+import json
 import math
 import subprocess
 
@@ -66,6 +67,13 @@ def other_rails(tracks: dict) -> list:
     return [part for line in mapped for part in lines(line.difference(ours)) if part.length > 30]
 
 
+def across_the_seam(window) -> list[tuple]:
+    """What stands in this area of the Tokyo Station tile's own buildings, with its height: that tile draws them whole."""
+    tile = json.loads((ROOT / "data" / "tokyo" / "tile.json").read_bytes())
+    solid = [(shapely.Polygon(np.reshape(ring, (-1, 2))).buffer(0), height) for height, *ring in tile["polygons"]]
+    return [(part, height) for geom, height in solid for part in polygons(geom.intersection(window), 1.0)]
+
+
 def shops_under_tracks(deck, road, taken: list) -> list[dict]:
     """The row of small shops under the railway along Ameyoko, one after another, off the road and off what is `taken`."""
     name, (north, south) = ueno.UNDER_TRACKS
@@ -109,6 +117,9 @@ def surroundings():
     corridors += [(shape, 2.5) for _, shape in streets.segments("road", ("pedestrian",))]
     solids = buildings.carve_streets([s for s in solids if window.contains(s["geom"].centroid)], corridors)
     solids = [{**s, "geom": part} for s in solids for part in polygons(s["geom"].intersection(window), 6.0)]
+    theirs = across_the_seam(window)
+    tokyo_side = shapely.union_all([g for g, _ in theirs])
+    solids = [s for s in solids if s["geom"].intersection(tokyo_side).area < 0.5 * s["geom"].area]
     solids = expressway.cut_under(buildings.place_on_deck(solids, deck), flyover)
     solids = simplified(buildings.cut_passage(solids, open_ground))
     solids, lifted = railway_clear.clear(solids, line.envelope)
@@ -118,7 +129,7 @@ def surroundings():
     solids = handmade.make_way(solids, sights)
     made = here + sights + railway.lifted_columns(line, lifted, deck, platforms=False)[0]
     made_solids = [solid for m in made for solid in m.solids]
-    footprint = shapely.union(buildings.ground_union(solids), shapely.union_all([g for g, _ in made_solids]))
+    footprint = shapely.union(buildings.ground_union(solids), shapely.union_all([tokyo_side, *(g for g, _ in made_solids)]))
     print(f"{len(solids)} solids, {len(lifted)} lifted over the railway, {len(sights)} sights")
 
     paved = shapely.union_all([m.paved for m in made if m.paved is not None])
@@ -139,7 +150,7 @@ def surroundings():
     collision += [(shapely.Point(x, z).buffer(r, quad_segs=2), expressway.UNDER) for x, z, r in legs]
     collision += [(piece, WATER_HEIGHT) for pond in polygons(layers["water"], 1.0)
                   for piece in without_holes(pond.simplify(0.35))]
-    obstacles = [g for g, _ in collision]
+    obstacles = [g for g, _ in [*collision, *theirs]]
     blocked = shapely.union_all([footprint, *obstacles, *kept_clear])
     walk_lines = walks.build_walks(roads, obstacles, layers["road"], [])
     walk_lines += [walk for m in made for walk in m.walks]
@@ -154,7 +165,7 @@ def surroundings():
     signs = [s for s in signs if window.contains(shapely.Point(s["x"], s["z"]))]
     print(f"{len(walk_lines)} walk lines, {len(signs)} signs, stacks on {stacked} of {facing} buildings")
 
-    footprints = [(s["geom"], s["y1"]) for s in ground_solids] + made_solids
+    footprints = [(s["geom"], s["y1"]) for s in ground_solids] + made_solids + theirs
     write_atomic(DEST / "ueno-map.png", maps.minimap(layers, shapely.union(deck, flyover), footprints, halls))
 
     grid = WalkGrid(obstacles)

@@ -1325,6 +1325,15 @@ test('walks in Tokyo Station and travels back to the western map', async ({ page
     return [...line.querySelectorAll('b')].every((badge) => marker.bottom <= badge.getBoundingClientRect().top);
   });
   expect(clear).toBe(true);
+  // and break no name in the middle of a word
+  const lines = await page.locator('#districts .stop > small').evaluateAll((names) =>
+    names.map((name) => {
+      const text = document.createRange();
+      text.selectNodeContents(name);
+      return { words: name.textContent.split(' ').length, rows: new Set([...text.getClientRects()].map((box) => box.top)).size };
+    }),
+  );
+  for (const { words, rows } of lines) expect(rows).toBeLessThanOrEqual(words);
   await page.getByRole('button', { name: /Yaesu/ }).click();
   await settled(page);
   await expect(page.locator('#plate')).toContainText('Yaesu');

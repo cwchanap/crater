@@ -1136,6 +1136,36 @@ body.touch #plate:has(#ride:not([hidden])) ~ #purse {
   }
 }
 
+/* a narrow phone: the line keeps its names whole and scrolls sideways; the title's has no room for the English ones */
+@media (max-width: 480px) {
+  .sign .stop small {
+    display: none;
+  }
+
+  #districts {
+    --stop: 58px;
+    grid-auto-columns: var(--stop);
+    flex-shrink: 0;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  #districts::before,
+  #districts::after {
+    left: calc(4px + var(--stop) / 2);
+    width: calc(var(--stop) * (var(--stops) - 1));
+  }
+
+  #districts::after {
+    width: calc(var(--stop) * (var(--stops) - 1) * var(--done));
+  }
+
+  #districts button[aria-selected='true']::after {
+    bottom: 0;
+    height: 4px;
+  }
+}
+
 /* a phone held sideways: the map stays in view beside the list as that scrolls */
 @media (max-height: 520px) and (orientation: landscape) {
   #overview {
