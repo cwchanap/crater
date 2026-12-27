@@ -293,7 +293,7 @@ test('walks forward in the live loop when W is held', async ({ page }) => {
   await expect(page.locator('#start')).toBeVisible();
   // the line on the title sign is full once the city is in
   await expect(page.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '100');
-  await expect(page.locator('#progress .stop.on').filter({ hasText: 'Shinagawa' })).toHaveCount(1);
+  await expect(page.locator('#progress .stop.on').filter({ hasText: 'Ueno' })).toHaveCount(1);
   await expect(page.locator('#progress .stop:not(.on)')).toHaveCount(0);
   await page.locator('#start').click();
   const before = (await stats(page)).player;
@@ -391,7 +391,7 @@ test('opens Places on the district the player is in, and travels from another ta
   };
 
   await page.keyboard.press('KeyM');
-  await expect(tabs).toHaveCount(districts.length + 3);
+  await expect(tabs).toHaveCount(districts.length + 4);
   await expectTab(start);
   await expect(tabs.nth(start)).toContainText('現在地');
   await page.keyboard.press('ArrowRight');
@@ -1424,16 +1424,19 @@ test('shows the nearest bike station on the minimap when it is due north, clear 
   expect(await red(4)).toBeGreaterThan(aside * 0.7);
 });
 
-test('visits all seven Yamanote gates and rides between Tokyo and Shinagawa in both directions', async ({ page }) => {
+test('visits all eleven Yamanote gates of the east and rides between Ueno and Shinagawa in both directions', async ({ page }) => {
   test.slow(); // Simulate the full timetable in both directions at 60 Hz.
   await enter(page);
-  const names = ['Tokyo', 'Yurakucho', 'Shimbashi', 'Hamamatsucho', 'Tamachi', 'Takanawa Gateway', 'Shinagawa'];
-  for (const [i, name] of names.entries()) {
+  const north = ['Ueno', 'Okachimachi', 'Akihabara', 'Kanda'];
+  const south = ['Tokyo', 'Yurakucho', 'Shimbashi', 'Hamamatsucho', 'Tamachi', 'Takanawa Gateway', 'Shinagawa'];
+  const names = [...north, ...south];
+  for (const name of names) {
     await page.keyboard.press('KeyM');
-    await page.getByRole('tab', { name: /Shinagawa/ }).click();
-    await expect(page.locator(PLACES)).toHaveCount(7);
-    await expect(page.locator(PLACES).nth(i).locator('.en')).toHaveText(name);
-    await pick(page, i);
+    await page.getByRole('tab', { name: north.includes(name) ? /Ueno/ : /Shinagawa/ }).click();
+    await expect(page.locator(PLACES)).toHaveCount(north.includes(name) ? 15 : 7);
+    const stops = await page.locator(`${PLACES} .en`).allTextContents();
+    if (south.includes(name)) expect(stops).toEqual(south);
+    await pick(page, stops.indexOf(name));
     await expect(page.locator('#plate')).toContainText(name);
     expect((await stats(page)).place).toBe('street');
     // Each destination faces an open ticket lane and the stair beyond it.
@@ -1465,7 +1468,7 @@ test('visits all seven Yamanote gates and rides between Tokyo and Shinagawa in b
     }
     await step(page, 19);
     expect((await stats(page)).place).toMatch(/^east_r/);
-    await expect(page.locator('#plate')).toContainText(order[6]);
+    await expect(page.locator('#plate')).toContainText(order.at(-1)!);
     await expect(page.locator('#plate')).toContainText('arrivals only');
   }
 });

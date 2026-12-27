@@ -115,8 +115,9 @@ export class City {
     const { names, strips } = this.grid;
     if (strips) {
       const east = Math.max(...Object.values(strips).map((b) => b.maxX));
+      const north = Math.min(data.bounds.minZ, ...Object.values(strips).map((b) => b.minZ));
       const south = Math.max(data.bounds.maxZ, ...Object.values(strips).map((b) => b.maxZ));
-      lay(ground(data.bounds.maxX + 2500, data.bounds.minZ - 2500, east + 2500, south + 2500));
+      lay(ground(data.bounds.maxX + 2500, north - 2500, east + 2500, south + 2500));
       if (south > data.bounds.maxZ) lay(ground(data.bounds.minX - 2500, data.bounds.maxZ + 2500, data.bounds.maxX + 2500, south + 2500));
     }
     for (const name of names) {

@@ -13,7 +13,7 @@ import numpy as np
 import pyarrow.parquet as pq
 import shapely
 
-from area import BBOX, BOUNDS, ORIGIN, PLATEAU_WARDS, RAW
+from area import BBOX, BOUNDS, ORIGIN, OVERTURE, PLATEAU_WARDS, RAW
 
 # facade styles, as written into TEXCOORD_1 (see docs/design.md)
 # LIT is "lit trim": it glows in its own colour at night, TEXCOORD_0.x saying how strongly.
@@ -45,7 +45,7 @@ def bounds_box(margin: float = 0.0):
 @lru_cache(maxsize=None)
 def overture(kind: str) -> list[dict]:
     """Rows of one Overture layer that touch the play bounds; `geom` is in game coordinates."""
-    rows = pq.read_table(RAW / f"{kind}.parquet").to_pylist()
+    rows = pq.read_table(OVERTURE / f"{kind}.parquet").to_pylist()
     geoms = to_local(shapely.from_wkb([r.pop("geometry") for r in rows]))
     keep = shapely.intersects(geoms, bounds_box())
     out = []

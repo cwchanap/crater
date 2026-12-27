@@ -360,14 +360,8 @@ def structures(rail: Rail, lifted: list, deck) -> list[Monument]:
         x, z = platform.plan.representative_point().coords[0]
         out.append(Monument("rail_platform", float(x), float(z), spec, boards=[_board(s) for s in signs]))
 
-    held = railway_clear.footing([p.plan for p in rail.platforms], deck, rail.envelope)
-    taken = shapely.union_all([f.footprint.buffer(0.8) for p in rail.platforms for f in p.flights])
-    posts = railway_clear.columns(lifted, held, taken)
-    cells: dict = {}
-    for x, z, y in posts:
-        cells.setdefault((int(x // 100), int(z // 100)), []).append([x, z, y])
-    out += [Monument("rail_columns", cell[0][0], cell[0][1], {"columns": cell, "top": railway_clear.CLEAR})
-            for _, cell in sorted(cells.items())]
+    columns, posts = lifted_columns(rail, lifted, deck)
+    out += columns
     # the sheets go round those that stand on a platform
     for k, platform in enumerate(rail.platforms):
         own = [square(x, z, COLUMN) for x, z, y in posts
@@ -375,6 +369,19 @@ def structures(rail: Rail, lifted: list, deck) -> list[Monument]:
         rail.data["sheets"].append(railway_sheets.sheet(f"r{k}", platform.plan, platform.flights,
                                                         [square(x, z, COLUMN) for x, z in platform.columns] + own))
     return out
+
+
+def lifted_columns(rail: Rail, lifted: list, deck, platforms: bool = True) -> tuple[list[Monument], list]:
+    """The columns under the buildings that were lifted over the line, and where each stands: (x, z, height). They
+    keep off the platforms unless those may have some."""
+    held = railway_clear.footing([p.plan for p in rail.platforms] if platforms else [], deck, rail.envelope)
+    taken = shapely.union_all([f.footprint.buffer(0.8) for p in rail.platforms for f in p.flights])
+    posts = railway_clear.columns(lifted, held, taken)
+    cells: dict = {}
+    for x, z, y in posts:
+        cells.setdefault((int(x // 100), int(z // 100)), []).append([x, z, y])
+    return [Monument("rail_columns", cell[0][0], cell[0][1], {"columns": cell, "top": railway_clear.CLEAR})
+            for _, cell in sorted(cells.items())], posts
 
 
 def _board(sign: dict) -> list:

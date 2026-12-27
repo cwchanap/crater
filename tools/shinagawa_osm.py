@@ -13,6 +13,10 @@ SOURCE = f"https://raw.githubusercontent.com/ryuki-lab/tokyo-station-map/{REV}/s
 DEST = ROOT / "data" / "shinagawa" / "osm.json"
 # Snapshot, outer and inner platform outlines (one for shared islands), and the selected access node.
 FEATURES = {
+    "Ueno": ("ueno", [6021030, 6021027], 7040879661),
+    "Okachimachi": ("okachimachi", [81606326, 60538893], 7093693307),
+    "Akihabara": ("akihabara", [89034996, 60538891], 12923457390),
+    "Kanda": ("kanda", [128292763, 128292761], 13205550551),
     "Tokyo": ("tokyo", [12550236, 12550237], 7087262566),
     "Yurakucho": ("ginza", [128248385, 128248384], 6284573851),
     "Shimbashi": ("shimbashi", [128199237, 128199238], 13186540327),

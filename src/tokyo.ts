@@ -1,4 +1,4 @@
-/** Join the western grid, Shinjuku-dori and the walk to Shinagawa in the same metre coordinates. */
+/** Join the western grid, Shinjuku-dori, the walk to Shinagawa and the streets up to Ueno in the same metre coordinates. */
 import forum from '../data/shinagawa/forum.glb?url';
 import yurakucho from '../data/shinagawa/yurakucho.glb?url';
 import shimbashi from '../data/shinagawa/shimbashi.glb?url';
@@ -13,6 +13,9 @@ import tokyoGlow from '../data/tokyo/glow.png';
 import tokyoMap from '../data/tokyo/minimap.png';
 import tokyoData from '../data/tokyo/tile.json?url';
 import tokyo from '../data/tokyo/tokyo.glb?url';
+import uenoGlow from '../data/ueno/ueno-glow.png';
+import uenoMap from '../data/ueno/ueno-map.png';
+import uenoData from '../data/ueno/ueno.json?url';
 import avenueGlow from '../data/yotsuya/avenue-glow.png';
 import avenueMap from '../data/yotsuya/avenue-map.png';
 import avenueData from '../data/yotsuya/avenue.json?url';
@@ -26,6 +29,8 @@ import type { Bounds } from './collision';
 import type { District, RailwayData, World, WorldData } from './world';
 
 export { skyline };
+/** Ueno's models are the squares of a grid, so they are found by their names: ueno_0_0.glb and so on. */
+const ueno = Object.entries(import.meta.glob<string>('../data/ueno/*.glb', { query: '?url', import: 'default', eager: true }));
 export const models: Record<string, string> = {
   gyoen,
   yotsuya,
@@ -40,6 +45,7 @@ export const models: Record<string, string> = {
   tamachi,
   takanawa,
   shinagawa,
+  ...Object.fromEntries(ueno.map(([path, url]) => [path.replace(/^.*\/|\.glb$/g, ''), url])),
 };
 
 export interface TokyoTile extends Pick<WorldData, 'landmarks' | 'areas' | 'streets' | 'signs' | 'walks'> {
@@ -71,7 +77,12 @@ export async function loadTokyo() {
     ]);
     return { tile, bounds: boundsOf(tile.district.box), minimap, glow };
   };
-  return Promise.all([load(avenueData, avenueMap, avenueGlow), load(tokyoData, tokyoMap, tokyoGlow), load(southData, southMap, southGlow)]);
+  return Promise.all([
+    load(avenueData, avenueMap, avenueGlow),
+    load(tokyoData, tokyoMap, tokyoGlow),
+    load(southData, southMap, southGlow),
+    load(uenoData, uenoMap, uenoGlow),
+  ]);
 }
 
 /** Rebase the independent section's station and floor indices onto the shared railway. */
@@ -120,10 +131,16 @@ export function addTokyo(data: WorldData, polygons: number[][], tiles: TokyoTile
   }
   data.tiles.strips = strips;
   const regions = [data.bounds, ...Object.values(strips)];
-  return { ...data.bounds, maxX: Math.max(...regions.map((b) => b.maxX)), maxZ: Math.max(...regions.map((b) => b.maxZ)), strips: regions };
+  return {
+    minX: data.bounds.minX,
+    minZ: Math.min(...regions.map((b) => b.minZ)),
+    maxX: Math.max(...regions.map((b) => b.maxX)),
+    maxZ: Math.max(...regions.map((b) => b.maxZ)),
+    strips: regions,
+  };
 }
 
-/** Join each image once at startup. Only the diffuse light map can afford coarser pixels on phones. */
+/** Join each image once at startup. Phones get coarser ones: older iPhones cannot paint more than 16.8 megapixels at once. */
 export async function stitchMaps(world: World, east: Awaited<ReturnType<typeof loadTokyo>>, bounds: Bounds, phone: boolean) {
   const sources = [{ bounds: world.data.bounds, minimap: world.minimap, glow: world.glow.image as ImageBitmap }, ...east];
   // Paint the long southern image first. Its unused north-west corner lies under Sakurada.
@@ -158,5 +175,5 @@ export async function stitchMaps(world: World, east: Awaited<ReturnType<typeof l
     return createImageBitmap(canvas);
   };
   world.glow.image = await atlas('glow', phone ? 4 : 2);
-  world.minimap = await atlas('minimap', 2);
+  world.minimap = await atlas('minimap', phone ? 2.5 : 2);
 }

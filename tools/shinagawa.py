@@ -15,7 +15,6 @@ import tokyo
 import yotsuya
 from area import ROOT, WORK
 from common import polygons, project, rings, rounded_line, write_atomic, write_json
-from monuments_shinjuku import lanes
 from streets import DECK_UNDER
 from yotsuya import frame
 
@@ -30,6 +29,7 @@ TILES = {
     "takanawa": (3150, 5360, 4250, 6400),
     "shinagawa": (2950, 6400, 4040, 7200),
 }
+TOKYO = list(trains.STOPS).index("Tokyo")
 VERSION = "977530a04d3c0b0d8c8acc92928bc58c037da976"
 SOURCE = f"https://raw.githubusercontent.com/indigo-lab/plateau-tokyo23ku-building-mvt-2020/{VERSION}/15"
 
@@ -72,49 +72,31 @@ def buildings(window, clear):
 def guide(axis, rail, centres, access):
     """Start at the Marunouchi North approach, then follow the pavement east of the tracks via every gate."""
     marks, stops, points, areas = [], [], [], []
-    for i, (station, gate, d) in enumerate(zip(rail.data["stations"], rail.data["gates"], centres)):
-        # Start facing a free lane lined up with the outer-loop stair, clear of the ticket machines.
-        a, b = np.reshape(gate["line"], (2, 2))
-        across = (b - a) / np.linalg.norm(b - a)
-        stair = np.asarray(rail.platforms[rail.data["tracks"][0]["stops"][i]["sheet"]].flights[0].foot)
-        closest = min(lanes(a, b)[1], key=lambda t: abs(t - (stair - a) @ across))
-        x, z = a + across * closest
-        out = np.asarray(gate["out"])
-        spawn = np.asarray([x, z]) + out * 9
+    # the stations north of Tokyo have their own guide (tools/ueno.py)
+    for i in range(TOKYO, len(rail.data["stations"])):
+        mark = trains.place(rail, i, "tokyo" if i == TOKYO else "shinagawa")
+        spawn, out = np.asarray(mark["spawn"][:2]), np.asarray(rail.data["gates"][i]["out"])
         approach = axis.project(sh.Point(spawn))
-        if i:
+        names = {"name": mark["name"], "nameJa": mark["nameJa"]}
+        if i > TOKYO:
             part = substring(axis, previous, approach).offset_curve(-23.5).simplify(0.35)
             points.extend(part.coords)
-            if station["id"] == "Shinagawa":
+            if mark["name"] == "Shinagawa":
                 points.append(access[i])
+            p = axis.interpolate(centres[i])
+            areas.append({**names, "x": round(p.x, 1), "z": round(p.y, 1), "r": 370})
         else:
-            areas.append({"name": "Tokyo Station", "nameJa": "東京駅", "x": round(x, 1), "z": round(z, 1), "r": 75})
+            areas.append(
+                {"name": "Tokyo Station", "nameJa": "東京駅", "x": round(mark["x"], 1), "z": round(mark["z"], 1), "r": 75}
+            )
         points.append(spawn)
         # Places faces along the first segment. Approach the gates before turning onto the pavement.
-        if not i:
+        if i == TOKYO:
             points.append(spawn - 4 * out)
         previous = approach
-        key = "jy" + station["code"][2:]
-        marks.append(
-            {
-                "id": key,
-                "district": "shinagawa" if i else "tokyo",
-                "name": station["name"],
-                "nameJa": station["nameJa"],
-                "x": round(x, 2),
-                "z": round(z, 2),
-                "height": 5,
-                "spawn": [*spawn.round(2), round(math.atan2(*out), 4)],
-            }
-        )
-        if i:
-            p = axis.interpolate(d)
-            areas.append(
-                {"name": station["name"], "nameJa": station["nameJa"], "x": round(p.x, 1), "z": round(p.y, 1), "r": 370}
-            )
-        stops.append(
-            {"id": key, "label": key[2:], "metres": round(sh.LineString(np.round(points, 2)).length) if i else 0}
-        )
+        marks.append(mark)
+        walked = round(sh.LineString(np.round(points, 2)).length) if i > TOKYO else 0
+        stops.append({"id": mark["id"], "label": mark["id"][2:], "metres": walked})
     route = {
         "name": "Yamanote Line · Tokyo → Shinagawa",
         "caption": "Walking distance from Tokyo",
@@ -132,7 +114,7 @@ def main():
     window = sh.union_all([sh.box(*b) for b in TILES.values()])
     walk = sh.LineString(np.reshape(route["points"], (-1, 2)))
     avenue = axis.offset_curve(-34)
-    junctions = [frame(axis, axis.project(sh.Point(p)) - 30)[0] for p in access[1:]]
+    junctions = [frame(axis, axis.project(sh.Point(p)) - 30)[0] for p in access[TOKYO + 1 :]]
     road, path, paint = yotsuya.layout(avenue, window, junctions)
     # Keep every ticket lane accessible from the pavement, even where PLATEAU
     # includes station buildings directly in front of the mapped gates.
@@ -155,7 +137,7 @@ def main():
         if min(abs(d - stop) for stop in centres) > 155 and road.distance(p) > 1:
             columns.append((sh.box(p.x - 0.6, p.y - 0.6, p.x + 0.6, p.y + 0.6), DECK_UNDER))
     corridor = deck.buffer(1).union(walk.buffer(2.5)).union(rail.halls)
-    north = sh.LineString([tokyo.point(-140, -85.5), access[0], marks[0]["spawn"][:2]]).buffer(2)
+    north = sh.LineString([tokyo.point(-140, -85.5), access[TOKYO], marks[0]["spawn"][:2]]).buffer(2)
     tokyo.build(corridor.union(north), rail, deck, columns, north)
     clear = sh.union_all([corridor, road.buffer(1), path.buffer(1)])
     sh.prepare(window)

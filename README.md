@@ -1,7 +1,8 @@
 # crater
 
 A walkable Tokyo in the browser. Explore the underground halls of Shinjuku Station, ride the Yamanote Line
-through Harajuku to Shibuya, or walk east via Yotsuya to Tokyo Station, Marunouchi and Yaesu. From Tokyo Station, walk or ride south to Shinagawa.
+through Harajuku to Shibuya, or walk east via Yotsuya to Tokyo Station, Marunouchi and Yaesu. From Tokyo Station, walk or ride south to Shinagawa,
+or north through Akihabara to Ueno.
 The game uses TypeScript, Three.js and Vite.
 Blender's Python module builds the world from open data.
 
@@ -123,22 +124,36 @@ entrances, Gyoko-dori, JP Tower, the Shin-Marunouchi Building and the Yamanote g
 
 Choose **M → Shinagawa → 01 Tokyo** for the Yamanote Line gates, or pick any of the other six stops.
 Walk through a gate and up to platform 5 for Shinagawa. Ride via Yurakucho, Shimbashi, Hamamatsucho,
-Tamachi and Takanawa Gateway. Return from platform 1 at Shinagawa. The Shibuya section is a separate service.
+Tamachi and Takanawa Gateway. Return from platform 1 at Shinagawa: the trains go on through Tokyo to Ueno.
+The Shibuya section is a separate service.
 
 On foot, the yellow route runs beside the tracks and turns in to each entrance. Map numbers are JY codes
 and distances follow the walk from Tokyo. You can also walk from the plaza through the centre door of
 the north dome. Buildings use PLATEAU footprints and heights. Tracks, platforms and one approach per station
 use OpenStreetMap data. The road, crossings, viaduct and station interiors are simplified. See [the railway notes](docs/railway.md) for data and assumptions.
 
+## Tokyo Station to Ueno
+
+Choose **M → Ueno → 1 Tokyo** to start at the Marunouchi North gates. The yellow line runs 6.4 km: through the passage
+under the tracks, up to Kanda Station, over Manseibashi with its brick arches, along Akihabara's Electric Town, past
+Okachimachi and down Ameyoko to Ueno Station, then through Ueno Park by the statue of Saigo Takamori and Benten-do on
+Shinobazu Pond to the great fountain. Or ride: platform 4 at Tokyo, by Kanda, Akihabara and Okachimachi.
+
+These are the mapped streets, pavements and buildings with the real names of the shops on their signs, as in Shinjuku and
+Shibuya. The advertisements on the big screens and posters of Electric Town are made up. There is no traffic, and the
+ground is flat: Ueno's hill does not show.
+
 ## Rebuild the eastern districts
 
-The extensions in `data/yotsuya/`, `data/tokyo/` and `data/shinagawa/` ship in Git alongside the existing DVC snapshot.
+The extensions in `data/yotsuya/`, `data/tokyo/`, `data/shinagawa/` and `data/ueno/` ship in Git alongside the existing DVC snapshot.
 The street models stream as you approach. The maps, guides and distant skyline load at startup.
 Rebuild them with Python 3.13, the packages in `tools/requirements.txt` and Bun.
 
     bun install --cwd tools --frozen-lockfile
     python tools/yotsuya.py
-    python tools/shinagawa.py   # also builds Tokyo Station
+    python tools/shinagawa.py   # also builds Tokyo Station, and plans the railway as far as Ueno
+    CRATER_AREA=ueno python tools/fetch_plateau.py
+    CRATER_AREA=ueno python tools/ueno.py
     bun tools/east-skyline.mjs
 
 Rebuild the shared skyline after changing any set of models. It keeps the tall facades of each section in one mesh.
@@ -150,7 +165,12 @@ park and gatehouse are stylised approximations. The new route does not simulate 
 The Shinagawa generator caches railway data and PLATEAU building tiles under `data/work/`.
 It reads the checked-in `data/shinagawa/osm.json`. To recreate that extract from pinned snapshots,
 run `python tools/shinagawa_osm.py` before building the line.
-For Tokyo Station it downloads a pinned 2.4 MB extract to `data/work/marunouchi.json`. The generator projects
+
+Ueno comes out of the western city's own pipeline (below), told by `CRATER_AREA=ueno` to work on the second area of
+`tools/area.py`. Its extract of Overture Maps is checked in under `data/ueno/overture/`, since Overture takes old releases
+down; `tools/fetch_overture.py` makes it anew. The build takes about a minute and a half.
+
+For Tokyo Station the Shinagawa generator downloads a pinned 2.4 MB extract to `data/work/marunouchi.json`. The generator projects
 the footprints into the same coordinates as the western walk and uses upper roof faces to separate towers
 from podiums. The station facades, GranRoof, rail deck, streets, plaza and walking routes are approximations.
 
@@ -205,7 +225,12 @@ stop.
 
 ## Data and credits
 
-- Tokyo–Shinagawa station names, order, locations and line geometry adapted from
+- Kanda to Ueno: buildings adapted from MLIT [Project PLATEAU](https://www.mlit.go.jp/plateau/) 2023 via Pacific Spatial
+  Solutions ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)); streets, parks and railways ©
+  [OpenStreetMap contributors](https://www.openstreetmap.org/copyright)
+  ([ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/)) and shop names
+  ([CDLA-Permissive 2.0](https://cdla.dev/permissive-2-0/)) via [Overture Maps](https://overturemaps.org/).
+- Ueno–Shinagawa station names, order, locations and line geometry adapted from
   [Mini Tokyo 3D](https://github.com/nagix/mini-tokyo-3d/tree/51eb1f61f54046dd63eb25ab6903079ef09c7a7e/data),
   © 2019–2026 Akihiko Kusanagi ([MIT](data/shinagawa/LICENSE.txt)), using Public Transportation Open Data Center data.
   Tracks, platforms and selected gates and entrances © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright)

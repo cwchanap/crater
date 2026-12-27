@@ -1,6 +1,7 @@
-"""Yamanote Line, Tokyo to Shinagawa. The eastern section shares the western train and station builders."""
+"""Yamanote Line, Ueno to Shinagawa. The eastern section shares the western train and station builders."""
 
 import json
+import math
 import urllib.request
 
 import numpy as np
@@ -21,9 +22,15 @@ from yotsuya import frame
 # Mini Tokyo 3D, Akihiko Kusanagi (MIT). Use the actual line coordinates, before diagram offsets.
 VERSION = "51eb1f61f54046dd63eb25ab6903079ef09c7a7e"
 LINE = "JR-East.Yamanote"
-BOUND = {"outer": ("for Shinagawa", "品川方面"), "inner": ("for Tokyo", "東京方面")}
+# The trains go on past Ueno as far as this (z), out of sight.
+NORTH_END = -3200
+BOUND = {"outer": ("for Shinagawa", "品川方面"), "inner": ("for Ueno", "上野方面")}
 # Local modelling choices: JY number, southbound and northbound platform, and JR operating km from Tokyo.
 STOPS = {
+    "Ueno": ("05", "3", "2", -3.6),
+    "Okachimachi": ("04", "2", "3", -3.0),
+    "Akihabara": ("03", "3", "2", -2.0),
+    "Kanda": ("02", "2", "3", -1.3),
     "Tokyo": ("01", "5", "4", 0),
     "Yurakucho": ("30", "3", "2", 0.8),
     "Shimbashi": ("29", "4", "5", 1.9),
@@ -48,7 +55,7 @@ def alignment():
         return next(r for r in rows if r["id"] == LINE)
 
     ids = yamanote(source("railways"))["stations"]
-    ids = ids[ids.index(LINE + ".Tokyo") : ids.index(LINE + ".Shinagawa") + 1]
+    ids = ids[ids.index(LINE + ".Ueno") : ids.index(LINE + ".Shinagawa") + 1]
     assert ids == [LINE + "." + key for key in STOPS]
     rows = {s["id"]: s for s in source("stations")}
     places = [rows[key] for key in ids]
@@ -57,21 +64,26 @@ def alignment():
         for s in yamanote(source("coordinates")["railways"])["sublines"]
         if s["start"]["railway"] == "Base.TabataShinagawa" and s["type"] == "sub"
     )
-    # The extracts leave two short gaps either side of Hamamatsucho. Mini Tokyo follows
+    # The extracts leave short gaps either side of Hamamatsucho and of Akihabara. Mini Tokyo follows
     # the outer track there. Fill the inner track from its parallel curve 4 metres west.
-    fallback = sh.LineString(project(np.asarray(sub["coords"]))).intersection(sh.box(2800, 250, 6500, 7400))
+    fallback = sh.LineString(project(np.asarray(sub["coords"]))).intersection(sh.box(2800, NORTH_END, 7500, 7400))
     osm = json.loads(OSM.read_bytes())
-    pieces = rt.joined([project(np.asarray(points)) for points in osm["ways"].values()])
+    mapped = sh.MultiLineString([project(np.asarray(points)) for points in osm["ways"].values()])
+    mapped = mapped.intersection(sh.box(2800, NORTH_END, 7500, 7500))
+    # short connections beside the running lines are left out
+    pieces = [p for p in rt.joined(list(sh.get_parts(mapped))) if rt.lengths(p)[-1] > 100]
 
     def continuous(south, guide):
         runs = [rt.directed(p, True) for p in pieces if (p[-1, 1] > p[0, 1]) == south]
         runs.sort(key=lambda p: p[0, 1])
-        assert len(runs) == 3
         path = [runs[0]]
         for a, b in zip(runs, runs[1:]):
-            start = guide.project(sh.Point(a[-1]))
-            end = guide.project(sh.Point(b[0]))
-            path.extend([substring(guide, start + 2, end - 2).coords, b])
+            # where two runs all but meet, at a switch, a straight piece will do
+            if np.linalg.norm(b[0] - a[-1]) > 50:
+                start = guide.project(sh.Point(a[-1]))
+                end = guide.project(sh.Point(b[0]))
+                path.append(substring(guide, start + 2, end - 2).coords)
+            path.append(b)
         return rt.smooth(np.vstack(path), sigma=18)
 
     outer = continuous(True, fallback)
@@ -90,6 +102,10 @@ def alignment():
 
 
 GATES = {
+    "Ueno": ("不忍改札", "Shinobazu Gate"),
+    "Okachimachi": ("北口改札", "North Gate"),
+    "Akihabara": ("電気街改札", "Electric Town Gate"),
+    "Kanda": ("北改札", "North Gate"),
     "Tokyo": ("丸の内北口", "Marunouchi North"),
     "Yurakucho": ("京橋口", "Kyobashi Exit"),
     "Shimbashi": ("北改札", "North Gate"),
@@ -98,6 +114,8 @@ GATES = {
     "TakanawaGateway": ("北改札", "North Gate"),
     "Shinagawa": ("中央改札", "Central Gate"),
 }
+APPROACHED = ("Ueno", "Okachimachi", "Tokyo", "Shinagawa")
+SOUTH_GATES = ("Ueno",)
 
 
 def station(axis, key, row, mapped):
@@ -109,12 +127,15 @@ def station(axis, key, row, mapped):
     for number, p in [(south, platforms[0]), (north, platforms[-1])]:
         assert number in p["ref"].replace(":", ";").split(";")
 
-    # Mapped ticket validators locate the front of a simplified hall. At the two terminals
-    # the source marks an entrance on the public approach, 9 m before the ticket row along the line.
+    # Mapped ticket validators locate the front of a simplified hall. Where the source marks
+    # an entrance on the public approach instead, that is 9 m before the ticket row along the line.
     access = project(np.array([mapped["access"]["point"]]))[0]
-    approach = 9 if key in ("Tokyo", "Shinagawa") else 0
-    d = axis.project(sh.Point(access)) + approach
-    foot, way, west = frame(axis, d + 22)
+    approach = 9 if key in APPROACHED else 0
+    # One enters from the north and climbs south, but the other way round at the gates south of the platforms.
+    turn = -1 if key in SOUTH_GATES else 1
+    d = axis.project(sh.Point(access)) + turn * approach
+    foot, way, west = frame(axis, d + turn * 22)
+    way, west = turn * way, turn * west
     origin = foot - 22 * way
     width = 6 if island else 12
     lateral = 0 if approach else (access - origin) @ west
@@ -128,7 +149,7 @@ def station(axis, key, row, mapped):
     flights = (
         [("outer", foot, way, 3.6)]
         if island
-        else [("outer", foot - 7.6 * west, way, 3.6), ("inner", foot + 7.6 * west, way, 3.6)]
+        else [("outer", foot - turn * 7.6 * west, way, 3.6), ("inner", foot + turn * 7.6 * west, way, 3.6)]
     )
     return {
         "id": key,
@@ -141,6 +162,11 @@ def station(axis, key, row, mapped):
     }
 
 
+def fare(km):
+    """JR East's IC fare since March 2026, in yen."""
+    return next((yen for limit, yen in ((0, 0), (3, 155), (6, 199), (10, 209)) if km <= limit), 242)
+
+
 def scenic_line(line):
     # The timetable runs 300 m past each end and the outermost car reaches another 110 m.
     before, after = rt.at(line, [-450, rt.lengths(line)[-1] + 450])
@@ -148,10 +174,11 @@ def scenic_line(line):
 
 
 def plan(axis, rows, paths, mapped):
+    """The whole line. South of Tokyo and north of it are drawn by modules of their own, on this one plan."""
     stations = [station(axis, key, row, mapped[key]) for key, row in zip(STOPS, rows)]
     line = np.asarray(axis.coords)
     km = [s[-1] for s in STOPS.values()]
-    fares = [[0 if a == b else 155 if abs(a - b) <= 3 else 199 if abs(a - b) <= 6 else 209 for a in km] for b in km]
+    fares = [[fare(round(abs(a - b), 1)) for a in km] for b in km]
     rail = railway.section(stations, paths, [], BOUND, fares)
     deck = sh.union_all(
         [rail.deck, *(scenic_line(track).buffer(5) for track in paths.values()), scenic_line(line).buffer(4)]
@@ -163,23 +190,47 @@ def plan(axis, rows, paths, mapped):
     return rail, deck
 
 
+def place(rail, index, district):
+    """The landmark of a station: 9 m before its gates, in line with a free lane that leads to the stairs of the
+    trains to Shinagawa, clear of the ticket machines."""
+    station, gate = rail.data["stations"][index], rail.data["gates"][index]
+    a, b = np.reshape(gate["line"], (2, 2))
+    across = (b - a) / np.linalg.norm(b - a)
+    stair = np.asarray(rail.platforms[rail.data["tracks"][0]["stops"][index]["sheet"]].flights[0].foot)
+    lane = a + across * min(lanes(a, b)[1], key=lambda t: abs(t - (stair - a) @ across))
+    out = np.asarray(gate["out"])
+    return {
+        "id": "jy" + station["code"][2:],
+        "district": district,
+        "name": station["name"],
+        "nameJa": station["nameJa"],
+        "x": round(lane[0], 2),
+        "z": round(lane[1], 2),
+        "height": 5,
+        "spawn": [*(lane + out * 9).round(2), round(math.atan2(*out), 4)],
+    }
+
+
+def draw_slab(mesh, deck):
+    """The railway's concrete deck, with its sides."""
+    for poly in polygons(deck, 0.01):
+        loops = rings(poly)
+        mesh.flat(loops, DECK_TOP)
+        mesh.flat(loops, DECK_UNDER, down=True)
+        for loop in loops:
+            for a, b in zip(loop, loop[1:] + loop[:1]):
+                mesh.wall(a, b, DECK_UNDER, DECK_TOP)
+
+
 def draw(window, rail, deck, columns):
     """Clip the deck and rails at tile seams. Keep each station together for accurate stairwell cuts."""
-    # The two terminal tiles also carry the scenery outside the walkable map.
+    # The last tile also carries the scenery outside the walkable map.
     west, north, east, south = window.bounds
-    if window.contains(sh.Point(rail.data["gates"][0]["line"][:2])):
-        north = deck.bounds[1]
     if window.contains(sh.Point(rail.data["gates"][-1]["line"][:2])):
         south = deck.bounds[3]
     window = sh.box(west, north, east, south)
     slab = Mesh()
-    for poly in polygons(deck.intersection(window), 0.01):
-        loops = rings(poly)
-        slab.flat(loops, DECK_TOP)
-        slab.flat(loops, DECK_UNDER, down=True)
-        for loop in loops:
-            for a, b in zip(loop, loop[1:] + loop[:1]):
-                slab.wall(a, b, DECK_UNDER, DECK_TOP)
+    draw_slab(slab, deck.intersection(window))
     for p, h in columns:
         if window.contains(p.centroid):
             slab.prism(rings(p)[0], 0, h)
