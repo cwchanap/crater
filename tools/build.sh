@@ -4,6 +4,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 PYTHON="${PYTHON:-python3}"
+export CRATER_AREA=west
 
 "$PYTHON" -m unittest discover -s tools
 rm -rf public/world

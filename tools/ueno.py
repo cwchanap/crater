@@ -49,6 +49,8 @@ CREDIT = (
 OURS = 2.6
 # the ground before a row of ticket gates that is kept free
 APPROACH = 11.0
+# m to each side of the walking route without trees or lamps
+CLEAR_WAY = 1.2
 # m along the lane and back from its middle of a shop under the tracks
 SHOP_WIDTH, SHOP_DEPTH = 9.0, 14.0
 SHOP_TINTS = [(196, 186, 168), (210, 204, 192), (170, 150, 126), (186, 190, 192)]
@@ -172,7 +174,8 @@ def surroundings():
     marks = [trains.place(line, i, ueno.ID) for i in range(len(gates))] + sight_marks(grid)
     route = walking_route(marks, trains.place(line, len(gates), "tokyo"), obstacles, layers, walk_lines)
     view = shapely.union(blocked, guide.view_clearance(marks))
-    shaded = shapely.union(view, flyover)
+    yellow_line = shapely.LineString(np.reshape(route["points"], (-1, 2)))
+    shaded = shapely.union_all([view, flyover, yellow_line.buffer(CLEAR_WAY)])
     walked = [shapely.LineString(np.reshape(w, (-1, 2))) for w in walk_lines]
     surfaces = shapely.union_all([layers["road"], layers["water"], layers["path"], halls])
     paths = shapely.union(layers["path"], shapely.union_all(shapely.buffer(walked, 0.6)))
@@ -215,13 +218,15 @@ def surroundings():
         **props,
         "walks": walk_lines,
         "signs": signs,
-        "boards": [board for m in made for board in m.boards],
+        # the railway's own come with the line (tools/shinagawa.py)
+        "boards": [board for m in sights for board in m.boards],
         "polygons": [[round(float(h), 1), *np.round(np.asarray(part.exterior.coords)[:-1], 1).ravel().tolist()]
                      for g, h in collision
                      for part in polygons(shapely.set_precision(g.simplify(0.35), 0.1), 0.05)],
     }
     lit = props["lamp"] + [v for x, z in under_lamps for v in (x, z, 0.0)]
-    write_atomic(DEST / "ueno-glow.png", maps.glow(lit, signs, [], edges, empty, buildings.in_nightlife, []))
+    screens = [screen for m in made for screen in m.spec.get("screens", ())]
+    write_atomic(DEST / "ueno-glow.png", maps.glow(lit, signs, screens, edges, empty, buildings.in_nightlife, []))
     write_json(DEST / "ueno.json", record)
     return city, {"signs": signs, "props": props, "walks": walk_lines, "streets": named}
 

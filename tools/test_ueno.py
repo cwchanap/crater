@@ -33,10 +33,27 @@ class Way(unittest.TestCase):
             Footpath([half.buffer(1) for half in halves], shapely.Polygon(), []).between((0, 0), (40, 0))
 
 
+def guide(path):
+    return json.loads((ROOT / "data" / path).read_bytes())
+
+
+class Guide(unittest.TestCase):
+    def test_nothing_stands_on_the_yellow_line(self):
+        ueno = guide("ueno/ueno.json")
+        way = shapely.LineString(np.reshape(ueno["district"]["route"]["points"], (-1, 2)))
+        for kind in ("tree", "lamp"):
+            spots = shapely.points(np.reshape(ueno[kind], (-1, 3))[:, :2])
+            self.assertGreater(shapely.distance(spots, way).min(), 1, kind)
+
+    def test_leaves_the_boards_of_the_railway_to_the_line(self):
+        ueno, line = ({tuple(b) for b in guide(path)["boards"]} for path in ("ueno/ueno.json", "shinagawa/south.json"))
+        self.assertFalse(ueno & line)
+
+
 class Seam(unittest.TestCase):
     def test_no_building_stands_in_both_tiles(self):
         def solids(path):
-            rings = json.loads((ROOT / "data" / path).read_bytes())["polygons"]
+            rings = guide(path)["polygons"]
             return shapely.union_all([shapely.Polygon(np.reshape(ring[1:], (-1, 2))).buffer(0) for ring in rings])
 
         self.assertLess(solids("ueno/ueno.json").intersection(solids("tokyo/tile.json")).area, 1)
