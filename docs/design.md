@@ -1,7 +1,7 @@
 # Crater: walkable Tokyo in the browser
 
 A hobby game built from open data. Walk from Shinjuku south through Yoyogi and Harajuku to Shibuya, or east via
-Yotsuya to Tokyo Station, and from there to Shinagawa and Ueno. Priorities, in order: it feels good to walk in, it looks like the place
+Yotsuya to Tokyo Station, and from there to Ueno, Shinagawa and Haneda Airport. Priorities, in order: it feels good to walk in, it looks like the place
 (dense, neon, towers in Nishi-Shinjuku, forest at Meiji Shrine, the Scramble Crossing), it is easy to extend to other
 districts, it is cheap to run (static files, no server). KISS and YAGNI apply everywhere: no ECS, no physics engine,
 no state library, no plugin system.
@@ -28,14 +28,17 @@ At startup `src/tokyo.ts` joins their guides, collision shapes and maps to the w
 Shinjuku-dori and the station have rectangular bounds in west-to-east order. They use the same streaming distances
 as the western squares. Only the shared portion of two adjacent edges is open to walkers.
 
-`tools/ueno.py` builds the streets from Kanda to Ueno with the western city's own modules, run on another area:
+`tools/ueno.py` builds the streets from Kanda to Ueno, and `tools/haneda.py` those from Shinagawa to the airport in three
+parts, with the western city's own modules, run on another area (`tools/mapped.py`):
 `CRATER_AREA` picks it from `AREAS` in `tools/area.py`, and with it the districts (`tools/districts/ueno.py`) and the
-models made by hand (`monuments_ueno.py`, `landmarks_ueno.py`). It has no signals, traffic, shops to walk into or underground,
-so it writes a guide like the other eastern sections (`data/ueno/ueno.json`) and 14 tiles of 500 m. This is the way to add
-the next mapped part of Tokyo.
+models made by hand (`monuments_ueno.py`, `landmarks_ueno.py`). An area can be a strip: `rows` says which tiles it has.
+None has no signals, traffic, shops to walk into or underground,
+so each is a guide like the other eastern sections (`data/ueno/ueno.json`) and its tiles, of 500 m or 250 m. This is the
+way to add the next mapped part of Tokyo: an area, a district, and what its railway needs of `mapped.Line`.
 
-The joined minimap and light map are at 2.25 m per pixel: older iPhones and iPads cannot paint a canvas of more than 16.8
-megapixels, and the city is now 8 by 10 km. The next extension needs them cut into pieces.
+The street map and the light map stay in one piece per section (`src/cityMap.ts`): older iPhones cannot paint a canvas of
+more than 16.8 megapixels, which one picture of the whole city would pass. Maps draw the pieces in view, and the shaders
+get the light map as a square of 4 km round the player, painted anew every 500 m.
 
 The city is one map, and it only grows. Everything heavy (meshes, sign lettering, moving cars) is there only around
 the player, so the size of the map costs download space, not frame rate. To add a district:
@@ -338,7 +341,7 @@ the layouts), `homes`, `apartmentRoom`, `interior` (with `furniture`), `entrance
   controls hint, attribution. One is in the area one is deepest inside, whichever district lists it, and the code is
   that district's. The circles approximate neighborhoods. A landmark named like an area has its arrival point inside it.
   The Places map shifts crowded numbers away from the player and connects them to the original pins. District tabs
-  give straight-line distances to landmarks. The Yotsuya, Shinagawa and Ueno tabs show distance along their yellow routes,
+  give straight-line distances to landmarks. The tabs of the eastern sections show distance along their yellow routes,
   and choosing its first stop faces the player down the walk. The title's stops are written out
   in `index.html`, as it shows before `world.json` is there.
 - Works on a laptop at 60 fps and on a phone with touch controls.

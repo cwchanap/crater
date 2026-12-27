@@ -4,7 +4,8 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { INNER, NORTH } from '../e2e/fixtureRailway';
 import { Aboard, CEILING } from '../src/aboard';
 import { CarCamera, CarSolids } from '../src/carCamera';
-import { Consist, Track } from '../src/consist';
+import { Consist } from '../src/consist';
+import { trackOf } from '../src/railway';
 import type { World } from '../src/world';
 import { fixtureWorld } from './world.fixture';
 
@@ -17,13 +18,13 @@ beforeAll(async () => {
 function aboardAt(x: number, z: number, doors = 0, car = 5, entering = 0) {
   const { railway } = world;
   const consist = new Consist(railway.train);
-  const track = new Track(railway.tracks[0].points);
+  const track = trackOf(railway, railway.tracks[0]);
   const s = track.nearest(INNER, NORTH);
   const floor = railway.rail + railway.train.floor;
-  const aboard = new Aboard(consist, track, 0, 0, floor, { x, z: -consist.middle(car) + z });
+  const aboard = new Aboard(consist, track, 0, 0, { x, z: -consist.middle(car) + z });
   aboard.follow(0, s, -1, doors);
   const camera = new CarCamera(world.train, railway.train.length);
-  const around = camera.surroundings(consist, track, s, railway.rail, aboard, false, entering);
+  const around = camera.surroundings(consist, track, s, aboard, false, entering);
   /** How far a line from the player to (x, y, z) of the same car gets, both given as in the frame. */
   const look = (to: [x: number, y: number, z: number], from: [number, number, number] = [x, 1.45, z]): number => {
     const a = consist.place(track, s, from[0], -consist.middle(car) + from[2]);
@@ -90,7 +91,7 @@ describe('the camera in a car', () => {
   it('does not go past the end of the car from a seat', () => {
     const { camera, consist, track, s, aboard, look } = aboardAt(0, 9);
     const end = world.railway.train.length / 2 - 0.4;
-    const seated = camera.surroundings(consist, track, s, world.railway.rail, aboard, true, 0);
+    const seated = camera.surroundings(consist, track, s, aboard, true, 0);
     const [from, to] = [8, 12].map((z) => consist.place(track, s, 0, -consist.middle(5) - z));
     const y = aboard.floor + 1.2;
     expect(seated.raycast(from.x, y, from.z, to.x, y, to.z)).toBeCloseTo((end - 8) / 4, 1);
@@ -106,8 +107,8 @@ describe('the camera in a car', () => {
 
   it('keeps lower for someone seated', () => {
     const { camera, consist, track, s, aboard } = aboardAt(0, 0);
-    const seated = camera.surroundings(consist, track, s, world.railway.rail, aboard, true, 0);
-    const stood = camera.surroundings(consist, track, s, world.railway.rail, aboard, false, 0);
+    const seated = camera.surroundings(consist, track, s, aboard, true, 0);
+    const stood = camera.surroundings(consist, track, s, aboard, false, 0);
     expect(seated.pivot).toBeLessThan(stood.pivot!);
     expect(seated.eye).toBeLessThan(stood.eye!);
   });

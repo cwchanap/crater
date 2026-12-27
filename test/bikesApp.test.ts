@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { CityMap } from '../src/cityMap';
 import { BikesApp } from '../src/bikesApp';
 import { element } from '../src/dom';
 import { Phone } from '../src/phone';
@@ -15,7 +16,8 @@ const stations: BikeStation[] = [
   { service: 'docomo', name: '北口', x: 0, z: -2500, yaw: 0, docks: 4, bikes: 2 },
 ];
 const bounds = { minX: -3000, maxX: 3000, minZ: -3000, maxZ: 3000 };
-const map = { width: 512, height: 512 } as ImageBitmap;
+const picture = { width: 512, height: 512 } as ImageBitmap;
+const map = new CityMap([{ bounds: bounds, image: picture }]);
 
 const screen = (): HTMLElement => element('phone-screen');
 const rows = (): string[] => [...screen().querySelectorAll('.stations .row')].map((row) => row.textContent!.replace(/\u00a0/g, ' '));

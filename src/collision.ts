@@ -163,6 +163,9 @@ export class CollisionWorld {
     const across = (a: Bounds) => p.x >= a.minX + r && p.x <= a.maxX - r;
     // Most moves stay within one tile. Only look for neighbouring edges near a seam.
     if (strips.some((b) => across(b) && beside(b))) return;
+    // Where four tiles meet, each has room for its own quarter of the player.
+    const open = (x: number, z: number) => strips.some((b) => x >= b.minX && x <= b.maxX && z >= b.minZ && z <= b.maxZ);
+    if (open(p.x - r, p.z - r) && open(p.x + r, p.z - r) && open(p.x - r, p.z + r) && open(p.x + r, p.z + r)) return;
     let best = Infinity;
     let x = p.x,
       z = p.z;

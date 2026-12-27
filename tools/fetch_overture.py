@@ -7,17 +7,21 @@ import os
 from concurrent.futures import ThreadPoolExecutor
 from urllib.parse import urlparse
 
+import numpy as np
 import pyarrow as pa
 import pyarrow.compute as pc
 import pyarrow.fs as fs
 import pyarrow.parquet as pq
 import shapely
 
-from area import BBOX, OVERTURE, OVERTURE_RELEASE
+from area import AREAS, BBOX, OVERTURE, OVERTURE_RELEASE, ROWS
+from common import to_local
 
 BUCKET = "overturemaps-us-west-2/release"
 # degrees (about 200 m) kept around BBOX when clipping
 MARGIN = 0.002
+# m kept round a strip of tiles, and what is kept further off: the airport's ground and buildings of this area (m²)
+STRIP_MARGIN, AIRFIELD, LARGE = 120.0, ("runway", "taxiway", "apron"), 8000.0
 # (theme, type): the columns the pipeline reads, besides the geometry
 LAYERS = {
     ("buildings", "building"): ["id", "names", "height"],
@@ -93,6 +97,21 @@ def clip(table):
     return table.set_column(table.schema.get_field_index("geometry"), "geometry", column).filter(pa.array(keep))
 
 
+def near_strips(table, kind):
+    """Of a long strip (area.py), only what is near it, and of an airport also what is seen from afar."""
+    strips = [shapely.box(x0, z0, x1, z0 + a.tile) for a in AREAS.values() if a.rows and a.overture == OVERTURE
+              for z0, (x0, x1) in a.rows.items()]
+    window = shapely.union_all(strips).buffer(STRIP_MARGIN, join_style="mitre")
+    shapely.prepare(window)
+    geoms = to_local(shapely.from_wkb(table.column("geometry").to_pylist()))
+    keep = shapely.intersects(window, geoms)
+    if kind == "infrastructure":
+        keep |= np.isin(table.column("class").to_pylist(), AIRFIELD)
+    if kind == "building":
+        keep |= shapely.area(geoms) > LARGE
+    return table.filter(pa.array(keep))
+
+
 def main():
     store = s3()
     OVERTURE.mkdir(parents=True, exist_ok=True)
@@ -110,6 +129,8 @@ def main():
         # streets are not clipped: their flags and junctions are positions along the whole line
         if kind != "segment":
             table = clip(table)
+        if ROWS:
+            table = near_strips(table, kind)
         partial = target.with_suffix(".part")
         pq.write_table(table.replace_schema_metadata(None), partial, compression="zstd", compression_level=19)
         os.replace(partial, target)

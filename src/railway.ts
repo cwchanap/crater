@@ -1,18 +1,18 @@
 /**
- * The Yamanote Line in the running game (docs/railway.md), as underground.ts is the station's wiring: the trains by the
+ * The railway in the running game (docs/railway.md), as underground.ts is the station's wiring: the trains by the
  * clock, getting on and off, the seats, the end of the line, the gates, and what the plate and the camera need to know.
  */
 import { Aboard, LEFT, PAST_DOOR, PASSABLE } from './aboard';
 import type { Surroundings } from './camera';
 import type { Point } from './collision';
-import { carYaw, Consist, fromCar, toCar, Track, type CarPose } from './consist';
+import { carYaw, Consist, fromCar, railsAt, toCar, Track, type CarPose } from './consist';
 import { goesOut, Ticket } from './fare';
 import { forwardFromYaw, rightFromYaw, segmentDistance, smooth, yawFromDirection } from './math';
 import { yen, type Words } from './notices';
 import type { Places, Raised } from './places';
 import type { MoveIntent, Player } from './player';
 import { Timetable, type Run } from './timetable';
-import type { Gate, OtherPlatform, RailStop, RailTrack, RailwayData, StationData } from './world';
+import type { Gate, OtherPlatform, RailStop, RailTrack, RailwayData, StationData, TrainSpec } from './world';
 
 /** m past the side of the car within which a doorway can be stepped into. */
 const STEP_IN = 0.65;
@@ -35,11 +35,15 @@ const BESIDE_DOOR = 0.4;
 const DOORSTEP = 2.2;
 const NEARBY = 5.5;
 const CAR_REACH = 2.6;
+/** m: a wall this far over or under a track is not one along it. */
+const OTHER_LEVEL = 4;
 
 export interface Line {
   data: RailTrack;
   track: Track;
   timetable: Timetable;
+  /** The train that runs on it. */
+  consist: Consist;
 }
 
 /** One train on the line now. */
@@ -68,24 +72,31 @@ export type RailPlace =
       side: -1 | 1;
     };
 
+/** A track as its trains run on it. */
+export const trackOf = ({ rail, train }: RailwayData, track: RailTrack): Track =>
+  new Track(track.points, track.heights ?? rail, (track.train ?? train).bogie);
+
 /**
  * The walls of the line's floors that are there to be seen. Those along a track are only the edge of a platform, which
  * the camera looks over.
  */
 function seenWalls(railway: RailwayData): Raised['seen'] {
   const near = railway.train.width / 2 + 0.6;
-  const tracks = [...railway.tracks, ...railway.others].map((line) => new Track(line.points));
-  const clear = (x: number, z: number): boolean =>
+  const others = railway.others.map((other) => new Track(other.points, railway.rail));
+  const tracks = [...railway.tracks.map((track) => trackOf(railway, track)), ...others];
+  const clear = (x: number, y: number, z: number): boolean =>
     tracks.every((track) => {
-      const [tx, tz] = track.at(track.nearest(x, z));
-      return Math.hypot(tx - x, tz - z) > near;
+      const s = track.nearest(x, z);
+      const [tx, tz] = track.at(s);
+      return Math.hypot(tx - x, tz - z) > near || Math.abs(track.height(s) - y) > OTHER_LEVEL;
     });
   return railway.sheets.map(({ walls, wallFloors, headroom }) => {
     const seen: number[][] = [];
     const floors: number[][] = [];
     walls.forEach((wall, n) => {
       for (let i = 0; i + 3 < wall.length; i += 2) {
-        if (!clear((wall[i] + wall[i + 2]) / 2, (wall[i + 1] + wall[i + 3]) / 2)) continue;
+        const level = (wallFloors[n][i / 2] + wallFloors[n][i / 2 + 1]) / 2;
+        if (!clear((wall[i] + wall[i + 2]) / 2, level, (wall[i + 1] + wall[i + 3]) / 2)) continue;
         seen.push(wall.slice(i, i + 4));
         floors.push(wallFloors[n].slice(i / 2, i / 2 + 2));
       }
@@ -103,7 +114,6 @@ export function withRailway(station: StationData, railway: RailwayData): { stati
 }
 
 export class Railway {
-  readonly consist: Consist;
   readonly lines: Line[];
   aboard: Aboard | null = null;
   readonly ticket: Ticket;
@@ -130,19 +140,17 @@ export class Railway {
     /** s that the line's clock is ahead of the game's: where the timetable is when the walk starts. */
     private phase = 0,
   ) {
-    this.consist = new Consist(data.train);
+    const consists = new Map<TrainSpec, Consist>();
     this.lines = data.tracks.map((line, i) => {
-      const track = new Track(line.points);
+      const track = trackOf(data, line);
       const stops = line.stops.map((stop) => stop.s);
-      return { data: line, track, timetable: new Timetable(track.length, stops, i * APART) };
+      const train = line.train ?? data.train;
+      const consist = consists.get(train) ?? new Consist(train);
+      consists.set(train, consist);
+      return { data: line, track, consist, timetable: new Timetable(track.length, stops, i * APART, train.top) };
     });
-    this.others = data.others.map((other) => ({ ...other, track: new Track(other.points) }));
+    this.others = data.others.map((other) => ({ ...other, track: new Track(other.points, data.rail) }));
     this.ticket = new Ticket(data.fares);
-  }
-
-  /** y of the floor of the cars and platforms. */
-  get floor(): number {
-    return this.data.rail + this.data.train.floor;
   }
 
   /** Whether the player is on the level a gate is on: in the underground station, or by the street and no higher. */
@@ -191,8 +199,9 @@ export class Railway {
 
   /** Puts the player on the platform beside the nearest door, however they came to still be aboard. */
   private putOff(stop: RailStop): void {
-    const { aboard, consist } = this;
+    const { aboard } = this;
     if (!aboard) return;
+    const { consist } = this.lines[aboard.line];
     const doors = consist.doors.filter((door) => door.car === aboard.car);
     const door = doors.reduce((a, b) => (Math.abs(b.z - aboard.at.z) < Math.abs(a.z - aboard.at.z) ? b : a));
     aboard.at.x = stop.doors * (consist.spec.width / 2 + LEFT + 0.1);
@@ -241,11 +250,12 @@ export class Railway {
     const { player, aboard } = this;
     const { x, z } = player.position;
     if (aboard) {
-      const run = this.lines[aboard.line].timetable.run(aboard.run, this.clock);
+      const { timetable, data, consist } = this.lines[aboard.line];
+      const run = timetable.run(aboard.run, this.clock);
       if (!run || run.at === null) return;
-      const stop = this.lines[aboard.line].data.stops[run.at];
+      const stop = data.stops[run.at];
       const sheet = this.base + stop.sheet;
-      const out = aboard.at.x * stop.doors > this.consist.spec.width / 2 + LEFT;
+      const out = aboard.at.x * stop.doors > consist.spec.width / 2 + LEFT;
       if (out && this.places.sheets[sheet].floorAt(x, z, 0.5) !== null) this.off(sheet);
       return;
     }
@@ -271,13 +281,13 @@ export class Railway {
 
   /** Steps into a train, if the player walks at an open door of one standing at their platform. */
   private board(intent: MoveIntent, heading: number): void {
-    const { player, consist } = this;
+    const { player } = this;
     const [fx, fz] = forwardFromYaw(heading);
     const [rx, rz] = rightFromYaw(heading);
     const want = { x: fx * intent.y + rx * intent.x, z: fz * intent.y + rz * intent.x };
     if (Math.hypot(want.x, want.z) < 0.2) return;
     const sheet = (player.sheet ?? 0) - this.base;
-    for (const [line, { data, track, timetable }] of this.lines.entries()) {
+    for (const [line, { data, track, timetable, consist }] of this.lines.entries()) {
       for (const run of timetable.runs(this.clock)) {
         if (run.at === null || run.doors < PASSABLE) continue;
         const stop = data.stops[run.at];
@@ -317,7 +327,8 @@ export class Railway {
   }
 
   private embark(line: number, run: Run, at: Point): void {
-    const aboard = new Aboard(this.consist, this.lines[line].track, line, run.n, this.floor, at);
+    const { consist, track } = this.lines[line];
+    const aboard = new Aboard(consist, track, line, run.n, at);
     aboard.follow(0, run.s, this.stopOf(line, run).doors, run.doors);
     this.aboard = aboard;
     this.walkingOff = false;
@@ -422,13 +433,14 @@ export class Railway {
 
   /** 0 in an open doorway that the player faces, up to 1 from DOORSTEP away, before its doors open and facing along the train. */
   private doorstep(x: number, z: number): number {
-    const { consist } = this;
     const [fx, fz] = forwardFromYaw(this.player.yaw);
     let near = 1;
     for (const { line, run, side } of this.trains()) {
       const opened = (run.doors - PASSABLE) / (1 - PASSABLE);
       if (opened <= 0) continue;
-      const { track } = this.lines[line];
+      const { track, consist } = this.lines[line];
+      const [mx, mz] = track.at(run.s);
+      if (Math.hypot(mx - x, mz - z) > consist.half + DOORSTEP + 10) continue;
       for (const door of consist.doors) {
         const middle = consist.middle(door.car);
         const pose = track.car(run.s + middle);
@@ -448,12 +460,10 @@ export class Railway {
    * from inside, through the doorway.
    */
   raycast(ax: number, ay: number, az: number, bx: number, by: number, bz: number): number {
-    const { consist } = this;
-    const { rail } = this.data;
-    const { width, height, length } = consist.spec;
     let free = 1;
     for (const { line, run, side } of this.trains()) {
-      const { track } = this.lines[line];
+      const { track, consist } = this.lines[line];
+      const { width, height, length } = consist.spec;
       const [mx, mz] = track.at(run.s);
       if (Math.hypot(mx - ax, mz - az) > consist.half + Math.hypot(bx - ax, bz - az) + 10) continue;
       for (let car = 0; car < consist.cars; car++) {
@@ -465,7 +475,7 @@ export class Railway {
         for (const [from, to, low, high] of [
           [x0, x1, -width / 2, width / 2],
           [z0, z1, -middle - length / 2, -middle + length / 2],
-          [ay, by, rail, rail + height],
+          [ay - railsAt(pose, middle, z0), by - railsAt(pose, middle, z1), 0, height],
         ]) {
           const d = to - from;
           if (Math.abs(d) < 1e-9) {
@@ -499,12 +509,11 @@ export class Railway {
    * to stand on the platform by a door of its middle car, facing it.
    */
   seek(line: number, stop: number, seconds: number, elapsed: number): { x: number; z: number; yaw: number; sheet: number } {
-    const { timetable, data, track } = this.lines[line];
+    const { timetable, data, track, consist } = this.lines[line];
     // a run well into the day, so that the clock never goes before its start
     this.clock = timetable.when(stop, 20) + seconds;
     this.phase = this.clock - elapsed;
     const { sheet, s, doors } = data.stops[stop];
-    const { consist } = this;
     const car = Math.floor(consist.cars / 2);
     const door = consist.doors.filter((d) => d.car === car)[1];
     const middle = consist.middle(car);
@@ -516,12 +525,12 @@ export class Railway {
 
   /** For tests: puts the player in at that door of the train that is standing there. */
   enter(line: number, stop: number): boolean {
-    const { timetable, data } = this.lines[line];
+    const { timetable, data, consist } = this.lines[line];
     const run = timetable.runs(this.clock).find((r) => r.at === stop);
     if (!run) return false;
-    const car = Math.floor(this.consist.cars / 2);
-    const door = this.consist.doors.filter((d) => d.car === car)[1];
-    this.embark(line, run, { x: data.stops[stop].doors * (this.consist.side - 0.5), z: door.z });
+    const car = Math.floor(consist.cars / 2);
+    const door = consist.doors.filter((d) => d.car === car)[1];
+    this.embark(line, run, { x: data.stops[stop].doors * (consist.side - 0.5), z: door.z });
     this.ticket.board(data.stops[stop].station);
     return true;
   }

@@ -17,6 +17,8 @@ CELL, TIGHT, ROOM = 0.5, 0.8, 1.3
 WALKED, GROUND, ROAD, CLOSE = 1.0, 2.2, 9.0, 12.0
 # how far a corner may be cut when the way is straightened (m)
 STRAIGHT = 0.25
+# how many of the raster's points away from a wall that a way ends at
+NEARBY = 6
 
 
 class Footpath:
@@ -46,7 +48,12 @@ class Footpath:
         rows, columns = self.cost.shape
 
         def cell(p) -> int:
+            """The one that `p` lies in, or the nearest with room where `p` is close to a wall."""
             i, j = np.clip((np.asarray(p) - self.origin) // CELL, 0, (columns - 1, rows - 1)).astype(int)
+            top, left = max(j - NEARBY, 0), max(i - NEARBY, 0)
+            free = np.argwhere(np.isfinite(self.cost[top:j + NEARBY + 1, left:i + NEARBY + 1])) + (top, left)
+            if len(free):
+                j, i = min(free.tolist(), key=lambda at: math.dist(at, (j, i)))
             return int(j * columns + i)
 
         cost = self.cost.ravel()

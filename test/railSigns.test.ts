@@ -2,21 +2,16 @@
 import { MeshBasicMaterial, Vector3, type Mesh } from 'three';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { railway } from '../e2e/fixtureRailway';
-import { Track } from '../src/consist';
 import { inkOn, neighbours, RailSigns, until } from '../src/railSigns';
-import { ARRIVING, type Line } from '../src/railway';
-import { Timetable } from '../src/timetable';
+import { ARRIVING } from '../src/railway';
 import { fakeCanvas } from './canvas.fixture';
+import { linesOf } from './world.fixture';
 
 let canvases: ReturnType<typeof fakeCanvas>;
 beforeEach(() => void (canvases = fakeCanvas()));
 afterEach(() => vi.restoreAllMocks());
 
-const lines: Line[] = railway.tracks.map((data) => {
-  const track = new Track(data.points);
-  const stops = data.stops.map((stop) => stop.s);
-  return { data, track, timetable: new Timetable(track.length, stops, 0) };
-});
+const lines = linesOf(railway);
 
 const written = (): string[] => canvases.all.flatMap((context) => context.of('fillText').map((call) => call.args[0] as string));
 

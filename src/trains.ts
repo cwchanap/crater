@@ -1,5 +1,5 @@
 /**
- * Draws the trains of the line from train.glb (docs/railway.md): the cars near the camera in full, with their insides,
+ * Draws the trains of one kind from their model, such as train.glb (docs/railway.md): the cars near the camera in full, with their insides,
  * sliding doors, screens and destination panels, those further off as stand-ins, and none that is out of view. A car's
  * inside is lit by its own lamps, by day and by night.
  */
@@ -24,11 +24,11 @@ import {
   type Material,
 } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import type { Consist, Track } from './consist';
-import { ARRIVING, type Train } from './railway';
+import type { Consist } from './consist';
+import { ARRIVING, type Line, type Train } from './railway';
 import { patchMaterial, ROOM_GLSL, type SharedUniforms } from './shading';
 import { FONT } from './signs';
-import type { RailwayData } from './world';
+import type { RailTrack, RailwayData } from './world';
 import type { Viewer } from './walkers';
 
 /** m from the camera: cars in full within NEAR, their stand-ins to FAR. */
@@ -153,14 +153,18 @@ export function panelsOf(root: Object3D): BufferGeometry {
   return mergeGeometries(found);
 }
 
-/** The cell of the canvas with what a screen of `line` says of `stop`. */
-const screenCell = (data: RailwayData, line: number, stop: number, state: (typeof STATES)[number]): number =>
-  data.tracks.slice(0, line).reduce((sum, t) => sum + t.stops.length * STATES.length, 0) + stop * STATES.length + STATES.indexOf(state);
+/** The cell of the canvas with what a screen of the train on `track`, one of `tracks`, says of `stop`. */
+const screenCell = (tracks: readonly RailTrack[], track: number, stop: number, state: (typeof STATES)[number]): number =>
+  tracks.slice(0, track).reduce((sum, t) => sum + t.stops.length * STATES.length, 0) + stop * STATES.length + STATES.indexOf(state);
 
-/** Every screen and destination there can be, drawn once: the screens first, then each line's destination. */
-function panelAtlas(data: RailwayData, anisotropy: number): { map: CanvasTexture; rows: number; dest: number } {
-  const screens = data.tracks.reduce((sum, t) => sum + t.stops.length * STATES.length, 0);
-  const rows = Math.ceil((screens + data.tracks.length) / COLUMNS);
+/** Every screen and destination there can be on `tracks`, drawn once: the screens first, then each track's destination. */
+function panelAtlas(
+  data: RailwayData,
+  tracks: readonly RailTrack[],
+  anisotropy: number,
+): { map: CanvasTexture; rows: number; dest: number } {
+  const screens = tracks.reduce((sum, t) => sum + t.stops.length * STATES.length, 0);
+  const rows = Math.ceil((screens + tracks.length) / COLUMNS);
   const canvas = document.createElement('canvas');
   canvas.width = CELL_W * COLUMNS;
   canvas.height = CELL_H * rows;
@@ -177,12 +181,13 @@ function panelAtlas(data: RailwayData, anisotropy: number): { map: CanvasTexture
     ctx.fillText(words, x, y, width);
   };
   ctx.textBaseline = 'middle';
-  for (const [line, track] of data.tracks.entries()) {
+  for (const [i, track] of tracks.entries()) {
+    const line = track.line ?? data.line;
     for (const [s, stop] of track.stops.entries()) {
       const { name, nameJa } = data.stations[stop.station];
       for (const state of STATES) {
-        cell(screenCell(data, line, s, state), '#0d1420');
-        ctx.fillStyle = data.line.color;
+        cell(screenCell(tracks, i, s, state), '#0d1420');
+        ctx.fillStyle = line.color;
         ctx.fillRect(0, 0, CELL_W, 10);
         ctx.textAlign = 'left';
         const lead = state === 'next' ? ['次は', 'Next: '] : state === 'arriving' ? ['まもなく', 'Arriving: '] : ['ただいま', ''];
@@ -194,9 +199,9 @@ function panelAtlas(data: RailwayData, anisotropy: number): { map: CanvasTexture
         text(left ? 'Doors: left' : 'Doors: right', CELL_W - 12, 78, 18, '#ffd400', 120);
       }
     }
-    cell(screens + line, '#05070a');
+    cell(screens + i, '#05070a');
     ctx.textAlign = 'center';
-    text(`${data.line.nameJa} ${track.nameJa}`, CELL_W / 2, 38, 36, '#ffffff', CELL_W - 20);
+    text(`${line.nameJa} ${track.nameJa}`, CELL_W / 2, 38, 36, '#ffffff', CELL_W - 20);
     text(track.name, CELL_W / 2, 76, 22, '#9fe36a', CELL_W - 20);
   }
   const map = new CanvasTexture(canvas);
@@ -302,10 +307,12 @@ export class Trains {
   private readonly dests: Panels;
   private readonly fronts: Panels;
   private readonly destCell: number;
+  private readonly tracks: readonly RailTrack[];
   private readonly matrix = new Matrix4();
   /** The last car as it goes, which its model is turned round from. */
   private readonly travel = new Matrix4();
   private readonly leaf = new Matrix4();
+  private readonly pitch = new Matrix4();
   private readonly turn = new Matrix4().makeRotationY(Math.PI);
   /** m from the middle line to the door leaves, as modelled. */
   private readonly leafSide: number;
@@ -314,15 +321,18 @@ export class Trains {
 
   constructor(
     model: Object3D,
-    private readonly data: RailwayData,
+    data: RailwayData,
+    /** All of the railway's. This draws the trains of those that `consist` runs on. */
+    private readonly lines: readonly Line[],
     private readonly consist: Consist,
-    private readonly tracks: readonly Track[],
     uniforms: SharedUniforms,
     anisotropy: number,
   ) {
+    const { spec } = consist;
+    this.tracks = lines.filter((line) => line.consist === consist).map((line) => line.data);
     const node = (name: string): Object3D => {
       const found = model.getObjectByName(name);
-      if (!found) throw new Error(`train.glb has no node "${name}"`);
+      if (!found) throw new Error(`The train's model has no node "${name}"`);
       return found;
     };
     const paints = materials(uniforms);
@@ -347,19 +357,21 @@ export class Trains {
     if (!first) throw new Error('train.glb: the door has nothing in it');
     first.computeBoundingBox();
     const middle = first.boundingBox!.getCenter(new Vector3());
-    this.leafSide = Math.abs(middle.x) > 0.5 ? Math.abs(middle.x) : data.train.width / 2 - 0.05;
+    this.leafSide = Math.abs(middle.x) > 0.5 ? Math.abs(middle.x) : spec.width / 2 - 0.05;
     for (const geometry of leaf.values()) {
       geometry.translate(-middle.x, 0, -middle.z);
       // +x of a leaf is turned outwards in every doorway: what looks the other way is seen from inside
       const normal = geometry.getAttribute('normal');
       lit(geometry, (i) => normal.getX(i) < -0.5);
     }
-    this.leaves = batches(leaf, NEAR_CARS * data.train.doors.length * 4);
+    this.leaves = batches(leaf, NEAR_CARS * spec.doors.length * 4);
 
-    const atlas = panelAtlas(data, anisotropy);
+    const atlas = panelAtlas(data, this.tracks, anisotropy);
     this.destCell = atlas.dest;
     const picture = new MeshBasicMaterial({ map: atlas.map });
     patchMaterial(picture, uniforms, { key: 'train-panel', after: {} });
+    // how many rows there are is written into the shader, so each line's has its own
+    picture.customProgramCacheKey = () => `train-panel-${atlas.rows}`;
     const compile = picture.onBeforeCompile.bind(picture);
     // every instance shows its own cell of the canvas
     picture.onBeforeCompile = (shader, renderer) => {
@@ -382,20 +394,22 @@ export class Trains {
 
   /** Puts every car that is to be seen from `camera` where it is now. */
   update(trains: readonly Train[], view: Viewer, camera: Vector3): void {
-    const { consist, data } = this;
-    const { length } = data.train;
+    const { consist, tracks } = this;
+    const { length } = consist.spec;
     let near = 0;
     let far = 0;
     const lens = Math.hypot(view.fx, view.fz) || 1;
     for (const train of trains) {
-      const { run, line, stop, side } = train;
-      const track = this.tracks[line];
+      const { run, stop, side } = train;
+      const { track, data, consist: own } = this.lines[train.line];
+      if (own !== consist) continue;
+      const line = tracks.indexOf(data);
       const state = run.at !== null ? 'now' : run.eta <= ARRIVING ? 'arriving' : 'next';
-      const cell = screenCell(data, line, stop, state);
+      const cell = screenCell(tracks, line, stop, state);
       for (let car = 0; car < consist.cars; car++) {
         const pose = track.car(run.s + consist.middle(car));
         const [dx, dz] = [pose.x - view.x, pose.z - view.z];
-        const distance = Math.hypot(dx, dz, data.rail - camera.y);
+        const distance = Math.hypot(dx, dz, pose.y - camera.y);
         const flat = Math.hypot(dx, dz);
         // in view, give or take the length of a car
         const ahead = (dx * view.fx + dz * view.fz) / (flat * lens || 1);
@@ -406,7 +420,8 @@ export class Trains {
         const tail = car === consist.cars - 1;
         const full = distance < NEAR && near < NEAR_CARS;
         const which = lead || tail ? 'cab' : 'car';
-        this.matrix.makeRotationY(Math.atan2(pose.fx, pose.fz)).setPosition(pose.x, data.rail, pose.z);
+        this.matrix.makeRotationY(Math.atan2(pose.fx, pose.fz)).setPosition(pose.x, pose.y, pose.z);
+        if (pose.climb) this.matrix.multiply(this.pitch.makeRotationX(-Math.atan(pose.climb)));
         this.travel.copy(this.matrix);
         if (tail) this.matrix.multiply(this.turn);
         for (const [kind, batch] of (full ? this.near : this.far)[which]) {
@@ -435,7 +450,7 @@ export class Trains {
 
   /** Two leaves in every doorway of one car, those of the side `opening` slid apart by `open`. */
   private doors(car: Matrix4, open: number, opening: -1 | 1): void {
-    const { doors, doorWidth } = this.data.train;
+    const { doors, doorWidth } = this.consist.spec;
     for (const side of [1, -1]) {
       // +x of a car is its left, which is side -1
       const slid = side === -opening ? (open * doorWidth) / 2 : 0;

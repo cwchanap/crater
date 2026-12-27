@@ -195,7 +195,7 @@ describe.runIf(existsSync('public/world/railway.json'))('the built line', () => 
 
   it('lets one on and off again by every door that has a platform beside it', () => {
     const { player, railway, run, wait } = walker();
-    const { consist } = railway;
+    const { consist } = railway.lines[0];
     const failed: string[] = [];
     let tried = 0;
     rail.tracks.forEach((track, line) => {
@@ -237,7 +237,7 @@ describe.runIf(existsSync('public/world/railway.json'))('the built line', () => 
 
   it('puts one on the platform, not behind its edge, who goes out of a doorway and along the train', () => {
     const { player, railway, run, wait } = walker();
-    const { consist } = railway;
+    const { consist } = railway.lines[0];
     const failed: string[] = [];
     rail.tracks.forEach((track, line) => {
       for (const [s, stop] of track.stops.slice(0, -1).entries()) {

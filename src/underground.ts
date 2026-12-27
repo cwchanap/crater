@@ -16,6 +16,8 @@ import type { World } from './world';
 /** m from an open stairwell within which the station is drawn for someone in the street, and the city from below. */
 const STATION_FROM_STREET = 32;
 const CITY_FROM_BELOW = 30;
+/** m under the street from where the line is in its tunnel, and nothing is to be seen of the sky. */
+const TUNNEL = 3;
 /** How brightly the room's lamps light people, relative to their colour. */
 const ON_PEOPLE = 0.72;
 /** What is seen where nothing is drawn, down below. */
@@ -74,18 +76,19 @@ export class Underground {
 
   /**
    * Draws the station from in it or near a stairwell, and `city` (with the sky) from the street or near one.
-   * `sheet` and `ground` are where the player is, `lens` where the camera is. Returns whether the city is shown.
+   * `sheet` and `ground` are where the player is, `sheet` null aboard a train too; `lens` is where the camera is. Returns whether the city is shown.
    */
   show(scene: Scene, sky: Sky, city: Object3D, sheet: number | null, ground: number, lens: Vector3): boolean {
     const { places } = this;
-    // the line's platforms stand above the street: nothing of the station shows from them
-    const below = sheet !== null && !places.sheets[sheet].raised;
+    // the line's platforms and tunnels are drawn with the city: nothing of the station shows from them
+    const below = sheet !== null && !places.onLine(sheet);
     const station = below || places.holeNear(lens.x, lens.z, STATION_FROM_STREET);
-    const outdoors = sheet === null || ground > -1.5 || places.holeNear(lens.x, lens.z, CITY_FROM_BELOW);
+    const outdoors = !below || ground > -1.5 || places.holeNear(lens.x, lens.z, CITY_FROM_BELOW);
+    const open = outdoors && (below || ground > -TUNNEL);
     this.inside.visible = station;
     city.visible = outdoors;
-    sky.show(outdoors);
-    scene.background = outdoors ? null : DARK;
+    sky.show(open, outdoors && !open);
+    scene.background = open ? null : DARK;
     return outdoors;
   }
 

@@ -5,7 +5,7 @@ import numpy as np
 import shapely
 
 from common import lines, polygons, rings
-from railway_flights import PLATFORM, RUN, Elevator, Flight
+from railway_flights import PLATFORM, Elevator, Flight
 
 # m over the floor to the platform's roof
 HEADROOM = 3.45
@@ -13,7 +13,7 @@ HEADROOM = 3.45
 
 def floor(plan, flights: list[Flight], elevators: list[Elevator] | tuple = ()):
     """The platform without the wells of its flights and the shafts of its elevators: what of it is walked on."""
-    wells = [f.rect(0.0, RUN, -f.width / 2 - 0.02, f.width / 2 + 0.02) for f in flights]
+    wells = [f.rect(0.0, f.run, -f.width / 2 - 0.02, f.width / 2 + 0.02) for f in flights]
     wells += [e.footprint for e in elevators]
     pieces = polygons(plan.difference(shapely.union_all(wells)), 1.0)
     if len(pieces) != 1:
@@ -29,11 +29,12 @@ def _triangles(polygon) -> tuple[np.ndarray, np.ndarray]:
     return points, earcut.triangulate_float64(points, ends).reshape(-1, 3)
 
 
-def sheet(ident: str, plan, flights: list[Flight], pillars: list, elevators: list[Elevator] | tuple = ()) -> dict:
-    """`pillars`: polygons on the platform that one walks round."""
+def sheet(ident: str, plan, flights: list[Flight], pillars: list, elevators: list[Elevator] | tuple = (),
+          level: float = PLATFORM, headroom: float = HEADROOM) -> dict:
+    """`pillars`: polygons on the platform that one walks round; `level`: how high it lies."""
     ground = floor(plan, flights, elevators)
     flat, corners = _triangles(ground)
-    points = [[float(x), PLATFORM, float(z)] for x, z in flat]
+    points = [[float(x), level, float(z)] for x, z in flat]
     triangles = [int(i) for i in corners.ravel()]
     for flight in flights:
         for tri in flight.triangles():
@@ -49,11 +50,11 @@ def sheet(ident: str, plan, flights: list[Flight], pillars: list, elevators: lis
     landings = shapely.union_all([f.top_edge.buffer(0.01, cap_style="flat") for f in flights])
     for ring in [ground.exterior, *ground.interiors]:
         for part in lines(shapely.LineString(ring.coords).difference(landings)):
-            wall(part.coords, [PLATFORM] * len(part.coords))
+            wall(part.coords, [level] * len(part.coords))
     for flight in flights:
         for line, heights in flight.side_walls():
             wall(line, heights)
     for pillar in pillars:
-        wall(pillar.exterior.coords, [PLATFORM] * len(pillar.exterior.coords))
+        wall(pillar.exterior.coords, [level] * len(pillar.exterior.coords))
     return {"id": ident, "points": [round(v, 3) for p in points for v in p], "triangles": triangles,
-            "walls": walls, "wallFloors": floors, "headroom": HEADROOM}
+            "walls": walls, "wallFloors": floors, "headroom": headroom}

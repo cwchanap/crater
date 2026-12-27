@@ -17,12 +17,12 @@ import {
   Vector3,
 } from 'three';
 import type { Point } from './collision';
-import { carYaw, fromCar, type Consist, type Track } from './consist';
+import { carYaw, fromCar, railsAt } from './consist';
 import { blobMesh, Crowd, outfit } from './crowd';
 import { clamp, mulberry32, smooth } from './math';
 import { sheetObstacles, type Places } from './places';
 import { flattenModel } from './props';
-import type { Train } from './railway';
+import type { Line, Train } from './railway';
 import { riders } from './riders';
 import { patchMaterial, ROOM_GLSL, type SharedUniforms } from './shading';
 import { LAMPLIGHT } from './trains';
@@ -136,9 +136,8 @@ export class Passengers {
 
   constructor(
     models: Object3D,
-    private readonly data: RailwayData,
-    private readonly consist: Consist,
-    private readonly tracks: readonly Track[],
+    data: RailwayData,
+    private readonly lines: readonly Line[],
     places: Places,
     /** The index of the first of the line's sheets among those of `places`. */
     base: number,
@@ -235,18 +234,18 @@ export class Passengers {
     firstPerson: boolean,
     inside: Inside | null,
   ): void {
-    const { consist, matrix, rotation, at, scale, up } = this;
-    const floor = this.data.rail + this.data.train.floor;
+    const { matrix, rotation, at, scale, up } = this;
     const counts = this.meshes.map(() => 0);
     let blobs = 0;
     for (const { run, line } of trains) {
-      const track = this.tracks[line];
+      const { track, consist } = this.lines[line];
+      const { length, floor: over } = consist.spec;
       for (let car = 0; car < consist.cars; car++) {
         const middle = consist.middle(car);
         const pose = track.car(run.s + middle);
-        const distance = Math.hypot(pose.x - camera.x, floor + 1 - camera.y, pose.z - camera.z);
+        const distance = Math.hypot(pose.x - camera.x, pose.y + over + 1 - camera.y, pose.z - camera.z);
         // from half a car nearer than its middle, as its near end may be
-        const shown = smooth(NEAR, NEAR - FADE, distance - this.data.train.length / 2);
+        const shown = smooth(NEAR, NEAR - FADE, distance - length / 2);
         if (shown <= 0) continue;
         const yaw = carYaw(pose);
         const own = inside && inside.line === line && inside.run === run.n ? inside.at : null;
@@ -266,6 +265,7 @@ export class Passengers {
           const wanted = seenInCar(wx, wz, view, player, firstPerson) < 0.5 ? 0 : 1;
           const before = figure.clear ?? wanted;
           figure.clear = before + clamp(wanted - before, -CLEARING * dt, CLEARING * dt);
+          const floor = railsAt(pose, middle, figure.z) + over;
           const seen = shown * figure.clear;
           const variant = figure.variant;
           if (seen <= 0.02 || counts[variant] === CAPACITY) continue;
@@ -284,7 +284,7 @@ export class Passengers {
     }
     // and the player's own shadow
     if (inside && !firstPerson) {
-      this.blobs.setMatrixAt(blobs++, matrix.compose(at.set(player.x, floor + 0.02, player.z), rotation.identity(), scale.set(1, 1, 1)));
+      this.blobs.setMatrixAt(blobs++, matrix.compose(at.set(player.x, player.y + 0.02, player.z), rotation.identity(), scale.set(1, 1, 1)));
     }
     this.blobs.count = blobs;
     this.blobs.instanceMatrix.needsUpdate = true;
@@ -307,7 +307,7 @@ export class Passengers {
     // runs come and go all day: what was worked out for them is not kept for ever
     if (this.figures.size > 300) this.figures.clear();
     found = this.names.length
-      ? riders(this.consist, line, run, car).map((rider) => {
+      ? riders(this.lines[line].consist, line, run, car).map((rider) => {
           const random = mulberry32(Math.floor(rider.seed * 0xffffffff));
           const variant = Math.floor(random() * this.names.length);
           const [top, trousers] = outfit(this.names[variant], random);

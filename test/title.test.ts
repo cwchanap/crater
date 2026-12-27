@@ -2,6 +2,9 @@
 /** The title shows before world.json is there, so index.html has the line's stops written out. */
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { district as haneda } from '../data/keikyu/haneda.json';
+import { district as kamata } from '../data/keikyu/kamata.json';
+import { district as tokaido } from '../data/keikyu/tokaido.json';
 import { district as south } from '../data/shinagawa/south.json';
 import { district as tokyo } from '../data/tokyo/tile.json';
 import { district as ueno } from '../data/ueno/ueno.json';
@@ -20,12 +23,7 @@ describe('the line on the title sign', () => {
       const [code, name, nameJa] = match(read(`tools/districts/${file}.py`), /^ID, CODE, NAME, NAME_JA = ".*", "(.*)", "(.*)", "(.*)"$/m);
       return [code, nameJa, name];
     });
-    districts.push(
-      [avenue.code, avenue.nameJa, avenue.name],
-      [tokyo.code, tokyo.nameJa, tokyo.name],
-      [south.code, south.nameJa, south.name],
-      [ueno.code, ueno.nameJa, ueno.name],
-    );
+    districts.push(...[avenue, tokyo, south, ueno, tokaido, kamata, haneda].map(({ code, nameJa, name }) => [code, nameJa, name]));
     const stops = read('index.html')
       .replaceAll('&amp;', '&')
       .matchAll(/<b>([^<]*)<\/b>\s*<span lang="ja">([^<]*)<\/span>\s*<small>([^<]*)<\/small>/g);
@@ -36,8 +34,8 @@ describe('the line on the title sign', () => {
     document.body.innerHTML = pageBody();
     const line = element('progress');
     const lit = (): boolean[] => [...line.querySelectorAll('.stop')].map((stop) => stop.classList.contains('on'));
-    expect(lit()).toEqual([true, false, false, false, false, false, false]);
+    expect(lit()).toEqual([true, ...Array<boolean>(9).fill(false)]);
     fillLine(line, 1);
-    expect(lit()).toEqual([true, true, true, true, true, true, true]);
+    expect(lit()).toEqual(Array<boolean>(10).fill(true));
   });
 });

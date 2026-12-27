@@ -86,11 +86,12 @@ def arcade(_: Site) -> Monument:
                     solids=[(line.buffer(0.5, cap_style="flat"), 6.6)], clear=line.buffer(1.5))
 
 
-def ameyoko_arch(site: Site) -> Monument:
-    """The arch over the north end of Ameyoko, as wide as the lane is between its walls."""
-    lanes = [r["geom"] for r in overture("segment") if primary_name(r) == AMEYOKO]
-    lane = min(lanes, key=lambda line: line.distance(shapely.Point(ARCH_AT)))
-    start = lane.project(shapely.Point(ARCH_AT))
+def street_arch(site: Site, street: str, at: tuple, name: tuple[str, int], under: tuple[str, int]) -> Monument:
+    """An arch over a shopping lane, as wide as the lane is between its walls: what its board and the line below say,
+    each with its colour."""
+    lanes = [r["geom"] for r in overture("segment") if primary_name(r) == street]
+    lane = min(lanes, key=lambda line: line.distance(shapely.Point(at)))
+    start = lane.project(shapely.Point(at))
     a, b = (np.array(lane.interpolate(start + d).coords[0]) for d in (-3.0, 3.0))
     u = (b - a) / np.linalg.norm(b - a)
     walls = shapely.union_all(near([s["geom"] for s in site.solids if s["y0"] == 0], lane, 9.0))
@@ -103,8 +104,8 @@ def ameyoko_arch(site: Site) -> Monument:
         x, z = centre + n * 0.42
         place = {"x": round(float(x), 2), "z": round(float(z), 2), "nx": round(float(n[0]), 4),
                  "nz": round(float(n[1]), 4), "v": 0}
-        signs += [{"t": "アメヤ横丁", **place, "y": 7.35, "w": round(1.5 * half, 2), "h": 1.6, "c": 0},
-                  {"t": "AMEYOKO", **place, "y": 5.75, "w": round(1.0 * half, 2), "h": 0.75, "c": 2}]
+        signs += [{"t": name[0], **place, "y": 7.35, "w": round(1.5 * half, 2), "h": 1.6, "c": name[1]},
+                  {"t": under[0], **place, "y": 5.75, "w": round(1.0 * half, 2), "h": 0.75, "c": under[1]}]
     spec = {"x": round(float(centre[0]), 2), "z": round(float(centre[1]), 2), "axis": side.round(4).tolist(),
             "half": half}
     return Monument("ameyoko_arch", *centre, spec, solids=[(post, 9.0) for post in posts],
@@ -170,5 +171,5 @@ FOUNTAIN_BOX = shapely.box(6700, -3029, 6790, -2930)
 
 def plan(site: Site) -> list[Monument]:
     fronts = [front(n, site, *what) for n, what in enumerate(FRONTS)]
-    return [radio_kaikan(site), *fronts, arcade(site), ameyoko_arch(site), saigo(site), bentendo(site), fountain(site),
+    return [radio_kaikan(site), *fronts, arcade(site), street_arch(site, AMEYOKO, ARCH_AT, ("アメヤ横丁", 0), ("AMEYOKO", 2)), saigo(site), bentendo(site), fountain(site),
             museum(site)]

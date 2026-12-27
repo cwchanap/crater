@@ -1,10 +1,12 @@
 """The grid the city is cut on: which tile and chunk a point belongs to, and shapes cut along the tiles' edges."""
 import math
+from functools import lru_cache
 
 import numpy as np
 import shapely
 
 from area import BOUNDS, CHUNK, TILE
+from area import ROWS as BUILT
 from common import polygons
 
 COLUMNS = math.ceil((BOUNDS[2] - BOUNDS[0]) / TILE)
@@ -17,18 +19,35 @@ def _cell(x: float, z: float, size: float, columns: int, rows: int) -> tuple[int
 
 
 def tile_of(x: float, z: float) -> tuple[int, int]:
-    """The tile a point is in; the nearest one for a point outside the bounds."""
+    """The tile a point is in; the nearest one for a point outside them all."""
+    x, z = _inside(x, z)
     return _cell(x, z, TILE, COLUMNS, ROWS)
+
+
+def _inside(x: float, z: float) -> tuple[float, float]:
+    """The point, or the nearest one in a tile that is built."""
+    if BUILT is None:
+        return x, z
+    spots = []
+    for z0, (x0, x1) in BUILT.items():
+        spots.append((min(max(x, x0), x1 - 0.01), min(max(z, z0), z0 + TILE - 0.01)))
+    return min(spots, key=lambda p: math.dist(p, (x, z)))
 
 
 def chunk_of(x: float, z: float) -> tuple[int, int]:
     """The building chunk a point is in, one of its tile's."""
+    x, z = _inside(x, z)
     split = round(TILE / CHUNK)
     return _cell(x, z, CHUNK, COLUMNS * split, ROWS * split)
 
 
+@lru_cache(maxsize=None)
 def tiles() -> list[tuple[int, int]]:
-    return [(i, j) for j in range(ROWS) for i in range(COLUMNS)]
+    every = [(i, j) for j in range(ROWS) for i in range(COLUMNS)]
+    if BUILT is None:
+        return every
+    middles = {tile: tile_box(tile).centroid for tile in every}
+    return [tile for tile, p in middles.items() for x0, x1 in [BUILT.get(int(p.y - TILE / 2), (0, 0))] if x0 < p.x < x1]
 
 
 def tile_name(tile: tuple[int, int]) -> str:
@@ -44,7 +63,8 @@ def cut(geom) -> list:
     """(tile, polygon) for every piece of `geom` between the tiles' edges."""
     x0, z0, x1, z1 = geom.bounds
     (i0, j0), (i1, j1) = tile_of(x0, z0), tile_of(x1, z1)
-    return [((i, j), piece) for j in range(j0, j1 + 1) for i in range(i0, i1 + 1)
+    built = set(tiles())
+    return [((i, j), piece) for j in range(j0, j1 + 1) for i in range(i0, i1 + 1) if (i, j) in built
             for piece in polygons(geom.intersection(tile_box((i, j))), 0.01)]
 
 

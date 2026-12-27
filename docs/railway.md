@@ -1,15 +1,16 @@
-# The Yamanote Line
+# The railways
 
-A train one can really ride, on two sections, Shinjuku–Shibuya and Ueno–Shinagawa, both ways. The player walks up the stairs of
+Trains one can really ride, both ways: the Yamanote Line on two sections, Shinjuku–Shibuya and Ueno–Shinagawa, and the
+Keikyu Line from Shinagawa to Haneda Airport. The player walks up the stairs of
 a station, waits, walks into the car, stands, walks about or sits while the live city goes by, and pays the real fare at
 the gate on the way out. The railway is a module of its own in the pipeline (`tools/railway.py` and the
-`railway_*.py` beside it) and in the game (`src/railway.ts` and what it uses): another line later is more data.
+`railway_*.py` beside it) and in the game (`src/railway.ts` and what it uses): another line is more data.
 
 ## What decides what
 
 - **One timetable.** Where every train is, which doors are open and what comes next is a pure function of the game clock
   (as `lights.ts` is for the signals). Trains, doors, platform signs, the screens in the cars and the name plate all read it,
-  so they cannot disagree and nothing is stored. On each track a train every 120 s; at most 25 m/s, 0.85 m/s² up and down;
+  so they cannot disagree and nothing is stored. On each track a train every 120 s; at most 25 m/s on the Yamanote Line, 0.85 m/s² up and down;
   20 s at a stop with the doors open for most of it.
 - **A car is a floor that moves.** Someone aboard is held in the car's own frame (which train, which car, x and z in it).
   Walking, walls and the camera work there as on any floor, and the frame carries them along. The cars are straight, 20 m
@@ -131,6 +132,30 @@ Tokyo Station and `tools/ueno.py` north of there. It shares the western train an
 `src/tokyo.ts` appends its stations, platforms, signs, fares and both tracks, adjusting indices.
 The timetable, route display and neighbouring station signs follow each track's own stops.
 
+### Shinagawa to Haneda Airport
+
+The Keikyu Line, planned by `tools/keikyu.py` and drawn by it and `keikyu_mesh.py`; its data is in
+`data/keikyu/haneda.json`. A track can have a `line` and a `train` of its own, else it has the Yamanote's, and `heights`
+of its rails, else they lie at the common `rail`.
+
+| Station | To the airport | To Shinagawa | Modelled access |
+|---|---|---|---|
+| KK01 Shinagawa | 1, doors left | 2, arrivals only | Takanawa Gate, to the street |
+| KK11 Keikyu Kamata | 1, doors right | 4, doors right | Central Gate |
+| KK16 Haneda Airport Terminal 3 | 1, arrivals only | 2, doors left | Ticket Gates, on the ground floor |
+
+The tracks are OpenStreetMap's to Haneda, with the other beside it. They climb from Shinagawa over JR's tracks, run on a
+viaduct, and go under the street past Kojiya. Trains start and end in the tunnels past Shinagawa and Terminal 3. In reality
+the station at Kamata has two floors, one for each direction: here it is one island. The line passes nine more stations on
+the viaduct without stopping, whose platforms and name boards are there; those in the tunnel are not.
+
+Terminal 3's station is planned as if it stood on a viaduct and then turned upside down: the platforms lie as far under the
+hall (7.29 m) as the others stand over the street. Down there the lamps of the tunnel light the scene instead of the sun
+(`Sky.show`).
+
+The train is modelled after the 1000 series: 8 cars of 18 m, three doors a side, at up to 33 m/s.
+Fares are Keikyu's for an IC card: ¥228 to Kamata, ¥327 to the airport, ¥230 between those two.
+
 ## Contract: `public/world/railway.json`
 
     { "line": { "code": "JY", "name", "nameJa", "color": "#rrggbb" },
@@ -140,6 +165,7 @@ The timetable, route display and neighbouring station signs follow each track's 
       "train": { "cars": 11, "length": 20, "width": 2.95, "height": 3.62,      // one car, m
                  "floor": 1.13,                                                // over the rails
                  "doors": [z, ...], "doorWidth": 1.3,                          // the same on both sides
+                 "top"?: 33,                                                   // m/s it runs at, 25 if not given
                  "cab": 8.15,                                                  // a leading car's partition, ahead of its middle
                  "walls": [[x, z, x, z, ...], ...],                            // solid inside; the doorways are left open
                  "seats": [[x, z, yaw], ...] },
@@ -147,7 +173,8 @@ The timetable, route display and neighbouring station signs follow each track's 
                    "points": [x, z, ...],                                      // the way the trains go, across the whole map
                    "stops": [{ "station": index, "platform": "14", "sheet": index,
                                "s": m,                                         // along the track, where the train's middle stops
-                               "doors": -1|1 }] }],                            // the side that opens: -1 left, 1 right
+                               "doors": -1|1 }],                               // the side that opens: -1 left, 1 right
+                   "heights"?: [y, ...] }],                                    // of the rails at each point, `rail` if not given
       "others": [{ "station": index, "platform": "7", "sheet": index,           // a side of a platform without trains
                    "name": "for Tokyo", "nameJa",
                    "code": "JC05", "color": "#rrggbb",                         // the station's number on its line

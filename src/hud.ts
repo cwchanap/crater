@@ -1,5 +1,6 @@
 /** DOM heads-up display, styled after Tokyo station signage: place plate, minimap, places panel. */
 import type { Apartment } from './apartments';
+import type { CityMap } from './cityMap';
 import { element, make } from './dom';
 import { TRADES } from './goods';
 import { ordinal, type Homes } from './homes';
@@ -12,7 +13,7 @@ import { RidePlate } from './ridePlate';
 import { SERVICES, type RentedBike } from './rental';
 import type { TimeOfDay } from './sky';
 import { drawArrow, drawDiamond, drawHouse, drawRing, locate } from './wayfinding';
-import type { BikeStation, Landmark, RailwayData, StationData, World, WorldData } from './world';
+import type { BikeStation, Landmark, RailwayData, StationData, WorldData } from './world';
 
 const MAP_METRES = 120;
 /** Halls are small beside streets, so the plan below ground is drawn closer. */
@@ -57,7 +58,7 @@ export class Hud {
 
   constructor(
     private readonly data: WorldData,
-    private readonly map: World['minimap'],
+    private readonly map: CityMap,
     travel: (landmark: Landmark) => void,
     station: StationData,
     private readonly halls: Pick<Places, 'areaAt'>,
@@ -121,7 +122,6 @@ export class Hud {
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
     const radius = size / 2;
-    const { minX, maxX, minZ, maxZ } = this.data.bounds;
     const perMetre = radius / (pose.below === null ? MAP_METRES : PLAN_METRES);
     ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
     ctx.fillStyle = '#10141d';
@@ -130,7 +130,7 @@ export class Hud {
     ctx.translate(radius, radius);
     ctx.rotate(pose.heading);
     if (pose.below === null) {
-      ctx.drawImage(this.map, (minX - pose.x) * perMetre, (minZ - pose.z) * perMetre, (maxX - minX) * perMetre, (maxZ - minZ) * perMetre);
+      this.map.draw(ctx, pose.x, pose.z, perMetre, size / perMetre);
     } else {
       this.plan.draw(ctx, pose.below, pose.x, pose.z, perMetre);
     }

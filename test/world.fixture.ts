@@ -4,7 +4,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { vi } from 'vitest';
 import { writeFixtureWorld } from '../e2e/fixtureWorld';
-import { loadWorld, type World } from '../src/world';
+import { Consist } from '../src/consist';
+import { trackOf, type Line } from '../src/railway';
+import { Timetable } from '../src/timetable';
+import { loadWorld, type RailwayData, type World } from '../src/world';
 
 export const BASE = 'world/';
 
@@ -44,4 +47,14 @@ export async function fixtureWorld(): Promise<World> {
   } finally {
     vi.unstubAllGlobals();
   }
+}
+
+/** The lines of a railway without any trains on them yet, all of one kind. */
+export function linesOf(railway: RailwayData): Line[] {
+  const consist = new Consist(railway.train);
+  return railway.tracks.map((data) => {
+    const track = trackOf(railway, data);
+    const stops = data.stops.map((stop) => stop.s);
+    return { data, track, timetable: new Timetable(track.length, stops, 0), consist };
+  });
 }

@@ -1,4 +1,4 @@
-import { LinearFilter, Mesh, SRGBColorSpace } from 'three';
+import { Mesh } from 'three';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { loadWorld, type World, type WorldData } from '../src/world';
@@ -100,13 +100,6 @@ describe('loading the world', () => {
     const { world } = await load();
     expect(world.data.landmarks.find((l) => l.id === 'scramble')).toMatchObject({ x: 5, z: 3383 });
     expect(world.data.landmarks.find((l) => l.id === 'shinsen_station')?.nameJa).toBe('神泉駅');
-  });
-
-  it('keeps the glow map as the shaders sample it: in sRGB, the north row first, unmipped', async () => {
-    serve(files);
-    const { glow } = (await load()).world;
-    expect([glow.colorSpace, glow.flipY, glow.generateMipmaps, glow.minFilter]).toEqual([SRGBColorSpace, false, false, LinearFilter]);
-    expect(glow.version).toBeGreaterThan(0);
   });
 
   it('reports progress that only climbs, to 92% once all is downloaded, keeping the rest for parsing', async () => {

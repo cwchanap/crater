@@ -21,7 +21,7 @@ afterEach(() => vi.restoreAllMocks());
 
 function underground(from: World = world) {
   const places = new Places(new CollisionWorld(from.polygons, from.data.bounds), from.station);
-  const uniforms = createSharedUniforms(from.glow, from.data.bounds);
+  const uniforms = createSharedUniforms(new Texture(), from.data.bounds);
   const station = new Underground(from, places, uniforms, new Texture(), { people: 12, anisotropy: 1 });
   const scene = new Scene();
   const sky = new Sky(scene, uniforms, 512);

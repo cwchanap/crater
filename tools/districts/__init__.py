@@ -11,9 +11,10 @@ import importlib
 import importlib.util
 
 from area import NAME
-from districts import harajuku, shibuya, shinjuku, ueno
+from districts import haneda, harajuku, kamata, shibuya, shinjuku, tokaido, ueno
 
-DISTRICTS = {"west": [shinjuku, harajuku, shibuya], "ueno": [ueno]}[NAME]
+DISTRICTS = {"west": [shinjuku, harajuku, shibuya], "ueno": [ueno], "tokaido": [tokaido], "kamata": [kamata],
+             "haneda": [haneda]}[NAME]
 
 
 def _list(name: str) -> list:
@@ -39,6 +40,7 @@ BAR_ALLEYS = _list("BAR_ALLEYS")
 
 CLOSED_FORESTS = _list("CLOSED_FORESTS")
 PATH_WIDTHS = _table("PATH_WIDTHS")
+NARROW_STREETS = _table("NARROW_STREETS")
 NO_RAIL = _list("NO_RAIL")
 NO_LAWN = _list("NO_LAWN")
 SCRAMBLES = _list("SCRAMBLES")

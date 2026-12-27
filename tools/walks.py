@@ -190,7 +190,7 @@ def build_walks(roads: list[Road], obstacles: list, road, scrambles: list) -> li
     but where they cross it; the lines over the `scrambles` are not among them."""
     blocked = [shapely.buffer(o, CLEARANCE, quad_segs=2) for o in obstacles]
     tree = shapely.STRtree(blocked)
-    inside = bounds_box(-3.0).bounds
+    inside = bounds_box(-3.0)
 
     def clear(line, shortest=1.0) -> list:
         hits = tree.query(line, predicate="intersects")
@@ -198,7 +198,8 @@ def build_walks(roads: list[Road], obstacles: list, road, scrambles: list) -> li
             line = line.difference(shapely.union_all([blocked[i] for i in hits]))
         # clipped: an intersection would also split a line where it crosses itself, as at the end of a crosswalk that
         # is tied to a pavement just behind it
-        return [p for p in lines(shapely.clip_by_rect(line, *inside)) if p.length > shortest]
+        line = shapely.clip_by_rect(line, *inside.bounds)
+        return [p for p in lines(line if inside.covers(line) else line.intersection(inside)) if p.length > shortest]
 
     kerbs = Kerbs(road, roads, shapely.union_all(blocked), scrambles)
     pieces = [q for line in _sources(roads, kerbs.blocked) for p in clear(line) for r in kerbs.off_crosswalks(p)

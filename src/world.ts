@@ -1,5 +1,5 @@
 /** Loads everything under public/world/ (the contract with the asset pipeline). */
-import { LinearFilter, SRGBColorSpace, Texture, type Group, type Object3D } from 'three';
+import { type Group, type Object3D } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { APARTMENTS, type Apartment } from './apartments';
@@ -179,6 +179,8 @@ export interface WorldData {
   signs: Sign[];
   /** What hangs low over a way, for the camera to stay under: x and z of its two ends and the height of its lower edge. */
   boards: number[][];
+  /** The high halls that the street goes on into, for the camera: how high the roof is, then x, z, x, z, ... round it. */
+  roofs?: number[][];
   props: Record<'tree' | 'lamp' | 'vending' | 'signal' | 'signal_ped', number[]>;
   walks: number[][];
   /** 0 .. 1 for each walk: how many people are about on it. */
@@ -235,7 +237,7 @@ export interface StationData {
   areas: StationArea[];
 }
 
-/** The Yamanote Line, see docs/railway.md. */
+/** The railway, see docs/railway.md. */
 export interface RailStop {
   /** Index into stations. */
   station: number;
@@ -249,14 +251,27 @@ export interface RailStop {
   doors: -1 | 1;
 }
 
+/** What a line is called, the letters of its stations' numbers, and its colour. */
+export interface RailLine {
+  code: string;
+  name: string;
+  nameJa: string;
+  color: string;
+}
+
 export interface RailTrack {
-  id: 'inner' | 'outer';
+  id: string;
   /** Where its trains go: "for Shibuya & Shinagawa". */
   name: string;
   nameJa: string;
   /** x, z, ... the way the trains go, across the whole map. */
   points: number[];
   stops: RailStop[];
+  /** y of the rails' top at each of the points, where the track climbs or goes underground. */
+  heights?: number[];
+  /** Its line and the train that runs on it, where those are not the railway's own. */
+  line?: RailLine;
+  train?: TrainSpec;
 }
 
 /** One car of the train, in its frame: origin on the rails' top in its middle, +z the way it goes, +x to its left. */
@@ -276,6 +291,9 @@ export interface TrainSpec {
   walls: number[][];
   /** x, z and the way one sitting there faces. */
   seats: [number, number, number][];
+  /** m from the middle of a car to each of its bogies, and m/s at which it runs between stations, if not the usual. */
+  bogie?: number;
+  top?: number;
 }
 
 /** A platform of a line that has no trains here: only its floor, signs and track. */
@@ -327,9 +345,9 @@ export interface Gate {
 }
 
 export interface RailwayData {
-  line: { code: string; name: string; nameJa: string; color: string };
-  /** From north to south. */
-  stations: { id: string; code: string; name: string; nameJa: string }[];
+  line: RailLine;
+  /** From north to south; `line` where that is another than the railway's own. */
+  stations: { id: string; code: string; name: string; nameJa: string; line?: RailLine }[];
   /** Yen from one station to another. */
   fares: number[][];
   /** y of the rails' top. */
@@ -359,7 +377,7 @@ export interface World {
   character: Object3D;
   railway: RailwayData;
   train: Object3D;
-  glow: Texture;
+  glow: ImageBitmap;
   minimap: ImageBitmap;
 }
 
@@ -469,31 +487,22 @@ export async function loadWorld(
     await Promise.allSettled(first.values());
   });
 
-  const [data, skyline, station, stationModel, collision, props, stores, character, railway, train, glowImage, minimap] = await Promise.all(
-    [
-      dataLoaded,
-      get('skyline.glb', model),
-      get('station.json', json<StationData>),
-      get('station.glb', model),
-      get('collision.json', json<{ polygons: number[][] }>),
-      get('props.glb', model),
-      get('stores.glb', model),
-      get('character.glb', model),
-      get('railway.json', json<RailwayData>),
-      get('train.glb', model),
-      get('glow.png', image),
-      get('minimap.png', image),
-      firstLoaded,
-    ],
-  );
+  const [data, skyline, station, stationModel, collision, props, stores, character, railway, train, glow, minimap] = await Promise.all([
+    dataLoaded,
+    get('skyline.glb', model),
+    get('station.json', json<StationData>),
+    get('station.glb', model),
+    get('collision.json', json<{ polygons: number[][] }>),
+    get('props.glb', model),
+    get('stores.glb', model),
+    get('character.glb', model),
+    get('railway.json', json<RailwayData>),
+    get('train.glb', model),
+    get('glow.png', image),
+    get('minimap.png', image),
+    firstLoaded,
+  ]);
   loading = false;
-
-  const glow = new Texture(glowImage);
-  glow.colorSpace = SRGBColorSpace;
-  glow.flipY = false;
-  glow.generateMipmaps = false;
-  glow.minFilter = LinearFilter;
-  glow.needsUpdate = true;
 
   return {
     data,

@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { CityMap } from '../src/cityMap';
 import { APARTMENTS, type Apartment } from '../src/apartments';
 import { element } from '../src/dom';
 import { PlacesPanel } from '../src/placesPanel';
@@ -54,7 +55,8 @@ const data: WorldData = {
   bikes: [],
   apartments: [],
 };
-const map = { width: 1000, height: 2500 } as ImageBitmap;
+const picture = { width: 1000, height: 2500 } as ImageBitmap;
+const map = new CityMap([{ bounds: data.bounds, image: picture }]);
 
 const at = (x: number, z: number, facing = 0): Parameters<PlacesPanel['show']>[0] => ({ x, z, facing, bike: null });
 const dialog = (): HTMLDialogElement => element<HTMLDialogElement>('places');
@@ -436,7 +438,7 @@ describe('the map of a district', () => {
     const on = (x: number, z: number): [number, number] => [200 + (x - middle[0]) * perMetre, 150 + (z - middle[1]) * perMetre];
     const [west, north] = on(-1000, -2000);
     expect(drawn().of('drawImage')[0].args).toEqual([
-      map,
+      picture,
       ...[west, north, 2000 * perMetre, 5000 * perMetre].map((v) => expect.closeTo(v)),
     ]);
     expect(numbers()).toEqual([

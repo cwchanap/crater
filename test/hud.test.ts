@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { CityMap } from '../src/cityMap';
 import { APARTMENTS, type Apartment } from '../src/apartments';
 import { element } from '../src/dom';
 import { TRADES } from '../src/goods';
@@ -68,7 +69,8 @@ const data: WorldData = {
     { ...APARTMENTS[2], x: 0, z: 2400 },
   ],
 };
-const map = { width: 512, height: 256 } as ImageBitmap;
+const picture = { width: 512, height: 256 } as ImageBitmap;
+const map = new CityMap([{ bounds: data.bounds, image: picture }]);
 /** A hall east of x = 100 only. */
 const halls = { areaAt: (x: number) => (x > 100 ? { name: 'East Hall', nameJa: '東', level: 'B2', ring: [] } : undefined) };
 
@@ -285,7 +287,7 @@ describe('the minimap', () => {
     hud.update(0, pose(20, 40));
     const [drawn] = canvases.of(canvas).of('drawImage');
     const perMetre = 100 / 120;
-    expect(drawn.args).toEqual([map, -120 * perMetre, -140 * perMetre, 200 * perMetre, 200 * perMetre]);
+    expect(drawn.args).toEqual([picture, -120 * perMetre, -140 * perMetre, 200 * perMetre, 200 * perMetre]);
     // its origin is the centre of the minimap, where the player is
     expect(drawn.at).toEqual([expect.closeTo(100 - 120 * perMetre), expect.closeTo(100 - 140 * perMetre)]);
   });
@@ -425,7 +427,7 @@ describe('the minimap', () => {
     hud.update(0, pose(20, 0, { below: 1 }));
     const drawn = canvases.of(canvas).of('drawImage');
     expect(drawn).toHaveLength(station.sheets.length);
-    expect(drawn.map((c) => c.args[0])).not.toContain(map);
+    expect(drawn.map((c) => c.args[0])).not.toContain(picture);
     // the player's own sheet goes on top, bright
     expect(drawn.map((c) => c.alpha)).toEqual([0.3, 0.3, 1]);
     // the hall spans x 10..30 and z -5..5, with 2 m to spare all round

@@ -10,12 +10,21 @@ await MeshoptDecoder.ready;
 const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'meshopt.decoder': MeshoptDecoder });
 const output = new Document();
 const scene = output.createScene();
-const { tiles } = JSON.parse(await readFile('data/yotsuya/avenue.json', 'utf8'));
-
-const south = JSON.parse(await readFile('data/shinagawa/south.json', 'utf8'));
-const ueno = JSON.parse(await readFile('data/ueno/ueno.json', 'utf8'));
-const sections = { yotsuya: Object.keys(tiles), tokyo: ['tokyo'], shinagawa: Object.keys(south.tiles), ueno: Object.keys(ueno.tiles) };
-for (const [folder, name] of Object.entries(sections).flatMap(([folder, names]) => names.map((name) => [folder, name]))) {
+/** The folder and the names of the models of each section. */
+const guide = async (folder, name) => {
+  const { tiles } = JSON.parse(await readFile(`data/${folder}/${name}.json`, 'utf8'));
+  return Object.keys(tiles).map((tile) => [folder, tile]);
+};
+const sections = [
+  await guide('yotsuya', 'avenue'),
+  [['tokyo', 'tokyo']],
+  await guide('shinagawa', 'south'),
+  await guide('ueno', 'ueno'),
+  await guide('keikyu', 'tokaido'),
+  await guide('keikyu', 'kamata'),
+  await guide('keikyu', 'haneda'),
+];
+for (const [folder, name] of sections.flat()) {
   const source = await io.read(`data/${folder}/${name}.glb`);
   await source.transform(dequantize());
   const parts = [];

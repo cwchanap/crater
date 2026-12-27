@@ -126,6 +126,8 @@ export class Sheet {
   readonly headroom: number;
   /** The highest of its floor. */
   readonly top: number;
+  /** A platform of the line over the street, or a stair up to one. */
+  readonly raised: boolean;
   /** Nine numbers, three corners of x, y, z, per triangle. */
   private readonly corners: Float64Array;
   private readonly cells = new Map<number, number[]>();
@@ -133,18 +135,19 @@ export class Sheet {
   constructor(
     data: SheetData,
     bounds: Bounds,
-    /** A platform of the line or a stair up to one. */
-    readonly raised = false,
+    /** One of the line's floors, which are over the street unless they are the platforms of a tunnel. */
+    ofLine = false,
   ) {
     this.id = data.id;
     this.headroom = data.headroom;
-    this.collision = wallWorld(data, bounds, raised);
+    this.top = data.points.reduce((top, v, i) => (i % 3 === 1 && v > top ? v : top), -Infinity);
+    this.raised = ofLine && this.top > STEP;
+    this.collision = wallWorld(data, bounds, this.raised);
     this.corners = Float64Array.from(
       { length: data.triangles.length * 3 },
       (_, i) => data.points[data.triangles[(i / 3) | 0] * 3 + (i % 3)],
     );
     const c = this.corners;
-    this.top = data.points.reduce((top, v, i) => (i % 3 === 1 && v > top ? v : top), -Infinity);
     for (let t = 0; t < c.length; t += 9) {
       const span = (axis: number): [number, number] => [
         Math.floor((Math.min(c[t + axis], c[t + axis + 3], c[t + axis + 6]) - SEAM * 2) / CELL),
@@ -247,6 +250,7 @@ export class Places implements Ground {
   private readonly holes: Ring[];
   private readonly feet: Ring[];
   private readonly areas: StationArea[];
+  private readonly roofs: (Ring & { y: number })[];
   /** The line's walls that the camera keeps to. */
   private readonly seen: CollisionWorld[];
   /** The boards in the stores, which the camera keeps to. */
@@ -261,13 +265,21 @@ export class Places implements Ground {
     /** What hangs low over a way, as in world.json. */
     private readonly boards: readonly (readonly number[])[] = [],
     private readonly line: Raised = { from: Infinity, feet: [], seen: [] },
+    /** The high halls that the street goes on into: how high their roof is over it, then their outline. */
+    roofs: readonly (readonly number[])[] = [],
   ) {
+    this.roofs = roofs.map(([y, ...ring]) => ({ y, ...boxed(ring) }));
     this.sheets = station.sheets.map((sheet, i) => new Sheet(sheet, street.bounds, i >= line.from));
     this.areas = station.areas;
     this.holes = station.holes.map(boxed);
     this.feet = line.feet.map(boxed);
     this.seen = line.seen.map((sheet) => wallWorld(sheet, street.bounds, true));
     this.lettered = rooms && boardWalls(rooms.data, street.bounds);
+  }
+
+  /** Whether that sheet is one of the line's floors, over the street or under it. */
+  onLine(sheet: number | null): boolean {
+    return sheet !== null && sheet >= this.line.from;
   }
 
   collisionOf(sheet: number | null): CollisionWorld {
@@ -417,7 +429,10 @@ export class Places implements Ground {
   /** The camera's limits around someone in the street, which includes the inside of a store. */
   private outdoors(at: Point): Surroundings {
     const { street, cover, rooms, lettered } = this;
-    const low = (x: number, z: number): number => (cover.covers(x, z) ? LOW_CEILING : Infinity);
+    const low = (x: number, z: number): number => {
+      if (cover.covers(x, z)) return LOW_CEILING;
+      return (this.roofs.find((roof) => within(roof, x, z))?.y ?? Infinity) - UNDER;
+    };
     const open: Surroundings = {
       raycast: (...ray) => street.raycast(...ray),
       wallDistance: (x, z, reach) => street.wallDistance(x, z, reach),

@@ -26,8 +26,10 @@ TILES = {
     "shimbashi": (4780, 2180, 5700, 3160),
     "hamamatsucho": (4630, 3160, 5650, 4330),
     "tamachi": (3520, 4330, 5400, 5360),
-    "takanawa": (3150, 5360, 4250, 6400),
-    "shinagawa": (2950, 6400, 4040, 7200),
+    "takanawa": (3150, 5360, 4250, 6450),
+    # beside and below them lies the way to Haneda (tools/haneda.py)
+    "shinagawa": (3418, 6450, 4040, 6950),
+    "konan": (3668, 6950, 4040, 7200),
 }
 TOKYO = list(trains.STOPS).index("Tokyo")
 VERSION = "977530a04d3c0b0d8c8acc92928bc58c037da976"
