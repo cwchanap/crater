@@ -36,6 +36,11 @@ const goTo = vi.fn();
 const goToBike = vi.fn();
 const bike = (more: Partial<RentedBike>): RentedBike => ({ service: 'docomo', home: 0, x: 0, z: 0, yaw: 0, ridden: true, ...more });
 
+const phoneOf = (rental: Rental): Phone => {
+  const app = new BikesApp(rental, map, bounds, { player: () => ({ ...at, facing: 0 }), goTo, goToBike });
+  const on = { opening: () => {}, closed: () => {}, time: () => 'day' as const, place: () => ['新宿', 'Shinjuku'] as const };
+  return new Phone([app], app, { purse: 5000 }, on);
+};
 const open = (): void => {
   phone.takeOut();
   button('Bikes').click();
@@ -67,8 +72,7 @@ beforeEach(() => {
   goToBike.mockReset();
   const shop = new Shop(() => ({ getItem: () => null, setItem: () => {} }));
   rental = new Rental(stations, shop, () => {});
-  const app = new BikesApp(rental, map, bounds, { player: () => ({ ...at, facing: 0 }), goTo, goToBike });
-  phone = new Phone([app], app, shop, { opening: () => {}, closed: () => {}, time: () => 'day', place: () => ['新宿', 'Shinjuku'] });
+  phone = phoneOf(rental);
 });
 
 afterEach(() => {
@@ -113,6 +117,34 @@ describe('the bikes app', () => {
     expect(pins().at(-1)!.number).toBe('3');
   });
 
+  it('takes a press on pins over each other for the one on top, and a press beside them for the nearest', () => {
+    // 14 px apart, with the nearest station's larger pin over the other
+    at = { x: 0, z: 195 };
+    rental = new Rental(
+      [stations[2], { ...stations[1], x: 0, z: 240 }],
+      new Shop(() => ({ getItem: () => null, setItem: () => {} })),
+      () => {},
+    );
+    phone = phoneOf(rental);
+    open();
+    const press = (x: number, y: number): void => {
+      const click = new MouseEvent('click');
+      Object.defineProperties(click, { offsetX: { value: x }, offsetY: { value: y } });
+      canvas().dispatchEvent(click);
+    };
+    const [under, over] = pins();
+    const [dx, dy] = [under.at[0] - over.at[0], under.at[1] - over.at[1]];
+    const apart = Math.hypot(dx, dy);
+    expect(apart).toBeLessThan(26);
+    // in the head on top, but nearer to the middle of the one under it
+    const part = 15 / apart;
+    expect(part).toBeGreaterThan(0.5);
+    press(over.at[0] + dx * part, over.at[1] + dy * part);
+    expect(chosen()).toBe('役所');
+    press(under.at[0] + (dx / apart) * 14, under.at[1] + (dy / apart) * 14);
+    expect(chosen()).toBe('公園');
+  });
+
   it('is drawn closer where the map is low', () => {
     open();
     const wide = canvases.of(canvas()).of('drawImage').at(-1)!.args[3] as number;
@@ -133,6 +165,18 @@ describe('the bikes app', () => {
     ]);
     expect(own()).toBe('乗車中Return it at any Docomo Bike Share station');
     expect(screen().querySelector('.do')!.textContent).toContain('Hand your bike in here');
+  });
+
+  it('leaves out the station a bike was just taken from until it has been ridden off', () => {
+    const near = { x: 0, z: -398.8, yaw: 0, speed: 0 };
+    at = near;
+    rental.update(near);
+    rental.use();
+    open();
+    expect(rows().map((row) => row.slice(0, 2))).toEqual(['役所', '北口']);
+    rental.update({ ...near, z: -380 });
+    open();
+    expect(rows().map((row) => row.slice(0, 2))).toEqual(['駅前', '役所', '北口']);
   });
 
   it('keeps the distances and the map up to date aboard a train, in the order they were', () => {

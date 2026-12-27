@@ -22,8 +22,9 @@ gives up a few of its places before it moves away. Three in five are within 5 m 
   would punish looking around, which is what the game is for.
 - **One prompt at the racks** (E, or a tap) rents, returns, gets off and gets on again.
 - **An app on the phone finds them.** Bikes has the stations by distance, on a map and in a list, with how many bikes each
-  has just now, and leads to the one chosen. On a bike it has only those that take it back, with their free places. A bike
-  left in the street is on it too, to go back to. Renting and paying stay at the racks.
+  has just now, and leads to the one chosen. On a bike it has only those that take it back, with their free places. The one
+  it was just taken from is not among them until the bike has been ridden off. A bike left in the street is on it too, to go
+  back to. Renting and paying stay at the racks.
 - **Easy to find.** The nearest station is held at the rim of the minimap within 1 km. Places has them all on its map, and
   the nearest first in its list, which leads to its bikes.
 - **A bike may be left anywhere.** It stays there, with a ring on the minimap. Renting another sends it home, so nobody is

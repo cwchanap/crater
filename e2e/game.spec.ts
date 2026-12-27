@@ -1493,12 +1493,12 @@ test('finds bikes, a place to return one and the one left behind on the phone', 
   const first = bikes.findIndex((station) => station.name === name);
   expect(await go('Go there')).toMatchObject({ station: first, offer: 'rent' });
 
-  // on the bike only those of its service are left, and it comes along
+  // on the bike only those of its service are left, without the one it was just taken from, and it comes along
   await page.keyboard.press('KeyE');
   await openApp();
   await expect(phone.locator('.own')).toContainText('Return it at any Docomo Bike Share station');
-  await expect(phone.locator('.stations li')).toHaveCount(bikes.filter((station) => station.service === 'docomo').length);
-  await docomo.nth(1).click();
+  await expect(phone.locator('.stations li')).toHaveCount(bikes.filter((station) => station.service === 'docomo').length - 1);
+  await docomo.first().click();
   const there = await go('Go there');
   expect(there).toMatchObject({ offer: 'return', bike: { ridden: true } });
   expect(there.station).not.toBe(first);
