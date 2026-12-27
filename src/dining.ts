@@ -1,12 +1,14 @@
 /**
  * Eating out: a ticket from the machine, a seat, the dish that comes for the ticket, and eating it. Which restaurant and
  * what is within reach there is from stores.ts, the machine's screen from shopPanel.ts, and dishes.ts draws the dish.
+ * The tickets are kept in localStorage where that is allowed.
  */
+import { TRADES } from './goods';
 import { clamp } from './math';
 import type { Meal } from './meals';
 import type { Words } from './notices';
 import type { MoveIntent, Player } from './player';
-import type { Shop } from './shop';
+import type { Kept, Shop } from './shop';
 import { toWorld, type StoreRooms } from './storeRooms';
 import type { StoreSeat, StoreSpot } from './world';
 
@@ -16,6 +18,7 @@ const BITE = 0.95;
 const BITES = 6;
 /** m from the front: a guest who has the door this near on their right has the ticket machine in the way there. */
 const BY_DOOR = 3;
+const KEY = 'crater.tickets';
 
 /** A dish on the table: where in the world, which way its near side is, and how much is still in it, 1 to 0. */
 export interface Dish {
@@ -48,7 +51,10 @@ export class Dining {
     private readonly shop: Pick<Shop, 'spend'>,
     private readonly player: Pick<Player, 'ground' | 'seated' | 'rest' | 'rise' | 'dine'>,
     private readonly on: { tell(words: Words): void; sat(yaw: number, side: 1 | -1): void; served(): void },
-  ) {}
+    private readonly storage: () => Kept = () => localStorage,
+  ) {
+    this.load();
+  }
 
   /** The meal the player has a ticket for in `store`. */
   owed(store: number | null): Meal | null {
@@ -59,6 +65,7 @@ export class Dining {
   buy(store: number, meal: Meal): boolean {
     if (!this.shop.spend(meal.price)) return false;
     this.tickets.set(store, meal);
+    this.save();
     return true;
   }
 
@@ -112,8 +119,39 @@ export class Dining {
   }
 
   private leave(): void {
-    if (this.course === 'eating' || this.course === 'done') this.tickets.delete(this.place!.store);
+    if (this.course === 'eating' || this.course === 'done') {
+      this.tickets.delete(this.place!.store);
+      this.save();
+    }
     this.place = null;
+  }
+
+  /** Names a restaurant by where it stands: its number changes when the city is built with other stores in it. */
+  private address(store: number): string {
+    const { x, z } = this.rooms.data.sites[store];
+    return `${x},${z}`;
+  }
+
+  private load(): void {
+    try {
+      const kept = new Map(Object.entries(JSON.parse(this.storage().getItem(KEY) ?? '{}') as Record<string, unknown>));
+      this.rooms.data.sites.forEach(({ kind }, store) => {
+        const id = kept.get(this.address(store));
+        const meal = TRADES[kind]?.meals?.find((one) => one.id === id);
+        if (meal) this.tickets.set(store, meal);
+      });
+    } catch {
+      /* no storage, or not JSON: no tickets */
+    }
+  }
+
+  private save(): void {
+    const tickets = [...this.tickets].map(([store, meal]) => [this.address(store), meal.id]);
+    try {
+      this.storage().setItem(KEY, JSON.stringify(Object.fromEntries(tickets)));
+    } catch {
+      /* private window or sandbox: the tickets last as long as the page */
+    }
   }
 
   /** What the player does this frame, given what the keys say: to walk off is to get up, though not with a mouthful. */
