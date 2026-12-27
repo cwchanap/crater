@@ -618,6 +618,15 @@ test('walks into a store from the street, shops at a shelf, pays at the till and
   await expect(use).toContainText('Go to the till');
   await expect(page.locator('#street')).toContainText('テストマート 試験店');
   await expect(page.locator('#purse')).toContainText('¥5,000');
+  for (const [width, height] of [
+    [1280, 720],
+    [800, 400],
+    [480, 400],
+    [640, 360],
+  ]) {
+    await page.setViewportSize({ width, height });
+    await checkApart(page, ['#map-key', '#purse', '#use', '#plate', '#minimap-button', '#tools']);
+  }
 
   await walk('KeyW', (at) => at.z < -18.6);
   expect(await walk('KeyA', (at) => at.x < -8.4)).toMatchObject({ spot: 'drinks' });

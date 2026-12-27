@@ -316,6 +316,7 @@ describe('in and before a store', () => {
       x: -0.35,
       z: -5.8,
       yaw: 0,
+      pitch: -0.06,
       stand: [-0.85, 0.15, -3.1, -2.3, 0.75],
       label: { x: -0.35, y: 1.42, z: -2.68, w: 0.8, h: 0.52 },
     },
@@ -324,32 +325,56 @@ describe('in and before a store', () => {
       x: -1.22,
       z: -4.6,
       yaw: -0.41,
+      pitch: -0.06,
       stand: [-2.9, -2, -6.6, -1.6, 1.45],
       label: { x: -2.45, y: 1.74, z: -1.75, w: 0.8, h: 0.5 },
     },
-  ])('does not look at the player through a price board of $kind', ({ kind, x, z, yaw, stand: [x0, x1, z0, z1, top], label }) => {
-    const site = { kind, name: 'shop', x: 0, z: 0, yaw: 0 };
-    const labels = [{ ...label, t: '¥110', yaw: 0, bg: '#fff', fg: '#000' }];
-    const shop = new StoreRooms({
-      kinds: { [kind]: { size: [12, 11, 3.4], door: [1, 2.6], spots: [], labels } },
-      sites: [site],
-    } as StoresData);
-    const stand = [top, x0, z0, x1, z0, x1, z1, x0, z1];
-    const places = new Places(new CollisionWorld([stand], bounds), around, new CoverMask(), shop);
-    const rig = new CameraRig();
-    [rig.yaw, rig.pitch] = [yaw, -0.06];
-    const player = new Vector3(x, 0, z);
-    for (let i = 0; i < 200; i++) rig.update(1 / 60, player, 0, places.surroundings(null, player, 0));
-    const camera = rig.camera.position;
-    for (const height of [1, 1.5, 1.75]) {
-      const part = (label.z - camera.z) / (z - camera.z);
-      const [atX, atY] = [camera.x + (x - camera.x) * part, camera.y + (height - camera.y) * part];
-      const crossed = part > 0 && part < 1 && Math.abs(atX - label.x) < label.w / 2 && Math.abs(atY - label.y) < label.h / 2;
-      expect(crossed).toBe(false);
-    }
-    // it still trails the player
-    expect(camera.distanceTo(player)).toBeGreaterThan(2);
-  });
+    // and from in there at someone who is out of the door and past its doorstep
+    {
+      kind: 'yen100',
+      x: 0.1,
+      z: 3.2,
+      yaw: Math.PI,
+      pitch: -0.06,
+      stand: [-0.45, 0.45, -6.6, -1.6, 1.45],
+      label: { x: 0, y: 1.74, z: -1.75, w: 0.8, h: 0.5 },
+    },
+    // nor just over its edge, at no more than their head
+    {
+      kind: 'yen100',
+      x: -0.2,
+      z: 0.8,
+      yaw: Math.PI,
+      pitch: -0.25,
+      stand: [-0.45, 0.45, -6.6, -1.6, 1.45],
+      label: { x: 0, y: 1.74, z: -1.75, w: 0.8, h: 0.5 },
+    },
+  ])(
+    'does not look at the player at $x, $z through a price board of $kind',
+    ({ kind, x, z, yaw, pitch, stand: [x0, x1, z0, z1, top], label }) => {
+      const site = { kind, name: 'shop', x: 0, z: 0, yaw: 0 };
+      const labels = [{ ...label, t: '¥110', yaw: 0, bg: '#fff', fg: '#000' }];
+      const shop = new StoreRooms({
+        kinds: { [kind]: { size: [12, 11, 3.4], door: [1, 2.6], spots: [], labels } },
+        sites: [site],
+      } as StoresData);
+      const stand = [top, x0, z0, x1, z0, x1, z1, x0, z1];
+      const places = new Places(new CollisionWorld([stand], bounds), around, new CoverMask(), shop);
+      const rig = new CameraRig();
+      [rig.yaw, rig.pitch] = [yaw, pitch];
+      const player = new Vector3(x, 0, z);
+      for (let i = 0; i < 200; i++) rig.update(1 / 60, player, 0, places.surroundings(null, player, 0));
+      const camera = rig.camera.position;
+      for (const height of [0.9, 1.5, 1.75]) {
+        const part = (label.z - camera.z) / (z - camera.z);
+        const [atX, atY] = [camera.x + (x - camera.x) * part, camera.y + (height - camera.y) * part];
+        const crossed = part > 0 && part < 1 && Math.abs(atX - label.x) < label.w / 2 && Math.abs(atY - label.y) < label.h / 2;
+        expect(crossed).toBe(false);
+      }
+      // it still trails the player
+      expect(camera.distanceTo(player)).toBeGreaterThan(2);
+    },
+  );
 
   it('leaves the street as it is, but for a camera over a room and on the doorstep', () => {
     const far = at(20, 20);
