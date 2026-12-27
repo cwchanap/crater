@@ -2,6 +2,7 @@
  * Where the stores' rooms are: each store's own frame (docs/stores.md), who is in which, what is within reach there, and
  * where its doorway is.
  */
+import { CollisionWorld, type Bounds } from './collision';
 import { clamp } from './math';
 import type { StoreKind, StoreSite, StoresData, StoreSpot } from './world';
 
@@ -11,6 +12,9 @@ export const REACH = 1.1;
 const HOLD = 0.15;
 /** m past the walls someone has to be to count as out again, so that standing on the threshold does not flicker. */
 const LEAVE = 0.3;
+/** m: a board is this thick for the camera, and its frame this much wider than what is lettered. */
+const THICK = 0.06;
+const FRAME = 0.04;
 
 /** Where a store's own frame, or anything's with a front, stands in the city. */
 type Frame = Pick<StoreSite, 'x' | 'z' | 'yaw'>;
@@ -24,6 +28,30 @@ export function toLocal({ x, z, yaw }: Frame, wx: number, wz: number): [x: numbe
 export function toWorld({ x, z, yaw }: Frame, lx: number, lz: number): [x: number, z: number] {
   const [cos, sin] = [Math.cos(yaw), Math.sin(yaw)];
   return [x + lx * cos + lz * sin, z - lx * sin + lz * cos];
+}
+
+/**
+ * The boards with words in the stores as thin walls from their lower edge to their upper. They are for the camera alone, which
+ * is not to look at the player through one: nobody walks into them, for they hang or stand on something.
+ */
+export function boardWalls({ kinds, sites }: StoresData, bounds: Bounds): CollisionWorld {
+  const walls: number[][] = [];
+  const levels: [number, number][] = [];
+  for (const site of sites) {
+    for (const { x, y, z, yaw, w, h } of kinds[site.kind].labels) {
+      const board = { x, z, yaw: (yaw * Math.PI) / 180 };
+      const [half, top] = [w / 2 + FRAME, y + h / 2 + FRAME];
+      const corners = [
+        [-half, -THICK / 2],
+        [half, -THICK / 2],
+        [half, THICK / 2],
+        [-half, THICK / 2],
+      ];
+      walls.push([top, ...corners.flatMap(([u, v]) => toWorld(site, ...toWorld(board, u, v)))]);
+      levels.push([y - h / 2 - FRAME, top]);
+    }
+  }
+  return new CollisionWorld(walls, bounds, 4, levels);
 }
 
 export class StoreRooms {

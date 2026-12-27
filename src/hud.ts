@@ -46,6 +46,9 @@ export interface Pose {
 
 export class Hud {
   private readonly minimap = element<HTMLCanvasElement>('minimap');
+  private readonly key = element('map-key');
+  /** The kinds of store the key lists. */
+  private keyed = '';
   private readonly panel: PlacesPanel;
   private readonly hint = element('hint');
   private nextPlateAt = 0;
@@ -93,6 +96,22 @@ export class Hud {
     else this.panel.show(pose);
   }
 
+  /** What the colours of the stores on the minimap stand for. */
+  private listStores(shown: ReadonlySet<string>): void {
+    const kinds = Object.keys(TRADES).filter((kind) => shown.has(kind));
+    if (kinds.join() === this.keyed) return;
+    this.keyed = kinds.join();
+    this.key.hidden = !kinds.length;
+    this.key.replaceChildren(
+      ...kinds.map((kind) => {
+        const item = document.createElement('li');
+        item.textContent = TRADES[kind].en;
+        item.style.setProperty('--kind', TRADES[kind].pin);
+        return item;
+      }),
+    );
+  }
+
   private drawMinimap(pose: Pose): void {
     const canvas = this.minimap;
     const size = canvas.clientWidth;
@@ -120,6 +139,7 @@ export class Hud {
     const cos = Math.cos(pose.heading);
     const sin = Math.sin(pose.heading);
     // the stores one can walk into, those on the map only
+    const shown = new Set<string>();
     if (pose.below === null) {
       ctx.strokeStyle = '#f6f4ee';
       ctx.lineWidth = 1;
@@ -127,13 +147,15 @@ export class Hud {
         const dx = (site.x - pose.x) * perMetre;
         const dz = (site.z - pose.z) * perMetre;
         if (Math.hypot(dx, dz) > radius - 6) continue;
-        ctx.fillStyle = TRADES[site.kind].colour;
+        shown.add(site.kind);
+        ctx.fillStyle = TRADES[site.kind].pin;
         ctx.beginPath();
         ctx.rect(radius + dx * cos - dz * sin - 3, radius + dx * sin + dz * cos - 3, 6, 6);
         ctx.fill();
         ctx.stroke();
       }
     }
+    this.listStores(shown);
 
     if (pose.below === null) {
       for (const home of this.data.apartments) {

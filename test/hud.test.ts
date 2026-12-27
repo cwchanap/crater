@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { APARTMENTS, type Apartment } from '../src/apartments';
 import { element } from '../src/dom';
+import { TRADES } from '../src/goods';
 import { Hud, type Pose } from '../src/hud';
 import type { District, Landmark, WorldData } from '../src/world';
 import { railway } from '../e2e/fixtureRailway';
@@ -311,6 +312,22 @@ describe('the minimap', () => {
     hud.update(1, pose(24, 130));
     hud.update(1, pose(24, 12, { below: 0 }));
     expect(marks()).toHaveLength(1);
+  });
+
+  it('says what the marks of the stores on it stand for, of the kinds that are there', () => {
+    sized();
+    const key = element('map-key');
+    const lines = (): (string | null)[] => (key.hidden ? [] : [...key.children].map((line) => line.textContent));
+    hud.update(0, pose(0, 0));
+    expect(lines()).toEqual(['Convenience store']);
+    expect((key.firstElementChild as HTMLElement).style.getPropertyValue('--kind')).toBe(TRADES.konbini.pin);
+    // out of sight of the store, back, and below ground
+    hud.update(1, pose(24, 130));
+    expect(lines()).toEqual([]);
+    hud.update(1, pose(24, 12));
+    expect(lines()).toEqual(['Convenience store']);
+    hud.update(1, pose(24, 12, { below: 0 }));
+    expect(lines()).toEqual([]);
   });
 
   it('marks the bike stations, and holds the nearest at the rim, on a bike the nearest that takes it back', () => {

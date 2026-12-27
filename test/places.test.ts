@@ -5,6 +5,7 @@ import { Places, wallWorld, type Spot } from '../src/places';
 import { bounds, DEEP_FLOOR, HALL_FLOOR, parapet, station, street } from './station.fixture';
 import { CollisionWorld, CoverMask } from '../src/collision';
 import { StoreRooms } from '../src/storeRooms';
+import type { StoresData } from '../src/world';
 
 const R = 0.35;
 const [STAIR, HALL, DEEP] = [0, 1, 2];
@@ -306,6 +307,48 @@ describe('in and before a store', () => {
     expect(places.surroundings(null, { x: 1.8, z: 0.001 }, 0).cap).toBeCloseTo(CAP, 2);
     // and a camera still in the room behind someone who has just walked out
     expect(places.surroundings(null, { x: 1.8, z: 1.5 }, 0).ceiling(1.8, -4)).toBe(CAP);
+  });
+
+  // Don Quijote's bargain bins with their price boards, and the boards over the ends of a 100-yen shop's shelves
+  it.each([
+    {
+      kind: 'donki',
+      x: -0.35,
+      z: -5.8,
+      yaw: 0,
+      stand: [-0.85, 0.15, -3.1, -2.3, 0.75],
+      label: { x: -0.35, y: 1.42, z: -2.68, w: 0.8, h: 0.52 },
+    },
+    {
+      kind: 'yen100',
+      x: -1.22,
+      z: -4.6,
+      yaw: -0.41,
+      stand: [-2.9, -2, -6.6, -1.6, 1.45],
+      label: { x: -2.45, y: 1.74, z: -1.75, w: 0.8, h: 0.5 },
+    },
+  ])('does not look at the player through a price board of $kind', ({ kind, x, z, yaw, stand: [x0, x1, z0, z1, top], label }) => {
+    const site = { kind, name: 'shop', x: 0, z: 0, yaw: 0 };
+    const labels = [{ ...label, t: '¥110', yaw: 0, bg: '#fff', fg: '#000' }];
+    const shop = new StoreRooms({
+      kinds: { [kind]: { size: [12, 11, 3.4], door: [1, 2.6], spots: [], labels } },
+      sites: [site],
+    } as StoresData);
+    const stand = [top, x0, z0, x1, z0, x1, z1, x0, z1];
+    const places = new Places(new CollisionWorld([stand], bounds), around, new CoverMask(), shop);
+    const rig = new CameraRig();
+    [rig.yaw, rig.pitch] = [yaw, -0.06];
+    const player = new Vector3(x, 0, z);
+    for (let i = 0; i < 200; i++) rig.update(1 / 60, player, 0, places.surroundings(null, player, 0));
+    const camera = rig.camera.position;
+    for (const height of [1, 1.5, 1.75]) {
+      const part = (label.z - camera.z) / (z - camera.z);
+      const [atX, atY] = [camera.x + (x - camera.x) * part, camera.y + (height - camera.y) * part];
+      const crossed = part > 0 && part < 1 && Math.abs(atX - label.x) < label.w / 2 && Math.abs(atY - label.y) < label.h / 2;
+      expect(crossed).toBe(false);
+    }
+    // it still trails the player
+    expect(camera.distanceTo(player)).toBeGreaterThan(2);
   });
 
   it('leaves the street as it is, but for a camera over a room and on the doorstep', () => {
