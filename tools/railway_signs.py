@@ -95,7 +95,7 @@ def way_up(station: int, served: list, flight: Flight) -> list[dict]:
     `served` as for `departures`."""
     # the number is a square at the board's left end (railway_mesh.py)
     left, right = -flight.board + 0.75, flight.board - 0.08
-    return [_sign("way", station, flight.at(-0.07, (left + right) / 2), y, -flight.u, round(right - left, 2), 0.42,
+    return [_sign("way", station, flight.at(flight.board_at - 0.07, (left + right) / 2), y, -flight.u, round(right - left, 2), 0.42,
                   platform=face.number, ja=face.bound[1], en=face.bound[0], arrow="up", **_tinted(face))
             for face, y in zip(sorted(served, key=lambda f: f.number), board_rows(len(served)))]
 

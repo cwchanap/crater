@@ -260,8 +260,9 @@ def check_signs(check, data: dict, world: dict) -> None:
         told = {kind: {s["platform"] for s in signs if s["station"] == station and s["kind"] == kind and "platform" in s}
                 for kind in ("departures", "way")}
         every = served | {other["platform"] for other in data["others"] if other["station"] == station}
-        check(told["departures"] == served and told["way"] in (every, set()),
-              f"{entry['name']}'s platforms {sorted(served)} all have departures and the way up to them")
+        check(told["departures"] == served, f"{entry['name']}'s platforms {sorted(served)} all have departures")
+        check(told["way"] in (every, set()), f"{entry['name']} shows the way up to {sorted(told['way'], key=int)} of its "
+                                             f"platforms {sorted(every, key=int)}")
         numbered = {s["platform"] for s in signs if s["station"] == station and s["kind"] == "platform"}
         # one side of an island may be another line's: the board one reads with its track behind one is that line's
         wrong = []

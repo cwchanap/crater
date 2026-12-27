@@ -49,7 +49,7 @@ def rooms(stations: list) -> tuple:
 def _flight_monument(flight: Flight, platforms: list) -> Monument:
     x, z = flight.footprint.centroid.coords[0]
     spec = {**flight.record(), "platforms": [[int(p), list(colour)] for p, colour in platforms]}
-    board = [*(round(float(v), 2) for t in (-flight.board, flight.board) for v in flight.at(0.0, t)), 2.82]
+    board = [*(round(float(v), 2) for t in (-flight.board, flight.board) for v in flight.at(flight.board_at, t)), 2.82]
     return Monument("rail_flight", float(x), float(z), spec, solids=flight.solids(), boards=[board, flight.lip])
 
 
@@ -62,7 +62,9 @@ def _name_board(text: str, at, normal, width: float) -> dict:
 
 def _walls(ring: list, opened, flights: list[Flight]) -> list:
     """The lines [x, z, x, z] of the walls along the sides of a ring that are not `opened`, but for the feet of flights."""
-    feet = shapely.union_all([f.rect(-0.6, RUN, -f.width / 2 - THICK, f.width / 2 + THICK) for f in flights])
+    # a wall is as much longer than its line at either end as it is thick; it ends flush with a flight's own walls
+    ends = [f.width / 2 + THICK + WALL - 0.02 for f in flights]
+    feet = shapely.union_all([f.rect(-0.6, RUN, -t, t) for f, t in zip(flights, ends)])
     out = []
     for k, (p, q) in enumerate(zip(ring, [*ring[1:], ring[0]])):
         line = shapely.LineString([p, q])

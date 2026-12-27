@@ -115,11 +115,16 @@ class Flight:
         """Half the width of the board over its foot: no narrower than its lettering needs."""
         return max(1.35, min(self.width / 2 + 0.15, 1.85))
 
+    @property
+    def board_at(self) -> float:
+        """`s` where that board hangs: over the foot, or before the wall round the foot if it is wider than the mouth."""
+        return -0.26 if self.board > self.width / 2 + THICK + 1e-6 else 0.0
+
     def record(self) -> dict:
         """What Blender needs of it."""
         return {"foot": [round(float(v), 2) for v in self.foot], "u": [round(float(v), 4) for v in self.u],
-                "width": self.width, "board": self.board, "run": RUN, "rise": PLATFORM, "opens": round(self.opens, 2),
-                "escalators": self.escalators}
+                "width": self.width, "board": self.board, "board_at": self.board_at, "run": RUN, "rise": PLATFORM,
+                "opens": round(self.opens, 2), "escalators": self.escalators}
 
 
 @dataclass(frozen=True)
