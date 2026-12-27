@@ -16,7 +16,7 @@ lit up seen from outside.
 
 In a restaurant you buy a meal ticket at the machine by the door, take any seat, and the dish for the ticket is put
 before you; you eat it bite by bite and get up. Getting up before the first bite keeps the ticket, which is good in that
-restaurant only and is gone when the game is closed.
+restaurant only and is kept, like the purse, when the game is closed.
 
 ## Approaches weighed
 

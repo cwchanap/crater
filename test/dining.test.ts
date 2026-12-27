@@ -38,6 +38,7 @@ let on: {
   served: ReturnType<typeof vi.fn<() => void>>;
 };
 let dining: Dining;
+let kept: Record<string, string>;
 
 beforeEach(() => {
   purse = 5000;
@@ -49,9 +50,16 @@ beforeEach(() => {
     dine: vi.fn<Player['dine']>(),
   };
   on = { tell: vi.fn<(words: Words) => void>(), sat: vi.fn<(yaw: number, side: 1 | -1) => void>(), served: vi.fn<() => void>() };
-  const spend = (yen: number): boolean => purse >= yen && ((purse -= yen), true);
-  dining = new Dining(new StoreRooms(data), { spend }, player, on);
+  kept = {};
+  dining = open();
 });
+
+/** The game as it starts, with what was kept from before. */
+function open(sites = data.sites): Dining {
+  const spend = (yen: number): boolean => purse >= yen && ((purse -= yen), true);
+  const storage = { getItem: (key: string) => kept[key] ?? null, setItem: (key: string, value: string) => void (kept[key] = value) };
+  return new Dining(new StoreRooms({ ...data, sites }), { spend }, player, on, () => storage);
+}
 
 /** Lets `seconds` go by at the stool of `store`. */
 function wait(seconds: number, store = 0): void {
@@ -79,6 +87,28 @@ describe('a meal ticket', () => {
     wait(6, 1);
     dining.use();
     expect([dining.owed(0), dining.owed(1)]).toEqual([MISO, null]);
+  });
+
+  it('is kept for the next time the game is played, until the meal is eaten', () => {
+    dining.buy(1, MISO);
+    expect(open().owed(1)).toBe(MISO);
+    // in a city with other stores in it too, it is still for the same restaurant
+    const more = open([{ ...data.sites[0], x: -40 }, ...data.sites]);
+    expect([more.owed(0), more.owed(1), more.owed(2)]).toEqual([null, null, MISO]);
+    dining.update(0, 1, STOOL);
+    dining.use();
+    wait(3, 1);
+    dining.use();
+    wait(6, 1);
+    dining.use();
+    expect(open().owed(1)).toBeNull();
+  });
+
+  it('is not made up from what cannot be read', () => {
+    for (const bad of ['{', 'null', '[]', '{"0,0":"no such dish"}']) {
+      kept = { 'crater.tickets': bad };
+      expect(open().owed(0)).toBeNull();
+    }
   });
 
   it('is not sold to a purse that is short', () => {
