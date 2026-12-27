@@ -37,6 +37,7 @@ export class Sound {
   private enabled = true;
   private readonly clips = new Map<string, AudioBuffer>();
   private readonly playing = new Map<string, { source: AudioBufferSourceNode; volume: GainNode; level: number; rate: number }>();
+  private readonly shots = new Set<AudioBufferSourceNode>();
   private foot = 0;
   private airborne = false;
   private step = 0;
@@ -50,6 +51,9 @@ export class Sound {
       button.setAttribute('aria-pressed', String(this.enabled));
       element('sound-state').textContent = this.enabled ? 'On' : 'Off';
       if (!this.enabled || document.hidden) {
+        // Suspending the audio clock alone would replay old cues when sound returns.
+        for (const shot of this.shots) shot.stop();
+        this.shots.clear();
         void this.context?.suspend();
         return;
       }
@@ -141,6 +145,8 @@ export class Sound {
     const volume = context.createGain();
     volume.gain.value = level;
     source.connect(volume).connect(context.destination);
+    this.shots.add(source);
+    source.onended = () => this.shots.delete(source);
     source.start(context.currentTime + delay);
   }
 
@@ -159,8 +165,9 @@ export class Sound {
   }
 
   /** Play only events crossed on this tick. A jump in the timetable mustn't replay missed stops. */
-  trains(rail: Railway, running: Train[], listener: { x: number; z: number }, dt: number): void {
+  trains(rail: Railway, running: Train[], listener: { x: number; z: number }, previousClock: number): void {
     if (!this.context || !this.enabled || document.hidden) return;
+    const crossed = (time: number) => previousClock < time && time <= rail.clock;
     let inside = 0;
     let passing = 0;
     for (const { line, run, stop } of running) {
@@ -181,11 +188,10 @@ export class Sound {
       const speed = smooth(0, 14, run.v);
       if (aboard) inside = speed;
       else passing = Math.max(passing, level * speed);
-      const since = rail.clock - timetable.when(stop, run.n);
-      const crossed = (time: number) => since >= time && since - dt < time;
-      if (crossed(-3)) this.play('brake', level * 0.2);
-      if (crossed(OPENS)) this.play('open', level * 0.3);
-      const closing = DWELL - SHUT - SWING;
+      const arrival = timetable.when(stop, run.n);
+      if (crossed(arrival - 3)) this.play('brake', level * 0.2);
+      if (crossed(arrival + OPENS)) this.play('open', level * 0.3);
+      const closing = arrival + DWELL - SHUT - SWING;
       if (crossed(closing - 5) && stop < data.stops.length - 1) {
         const melody = jingles[rail.data.stations[data.stops[stop].station].code];
         if (melody) this.play(melody, level * 0.18);
@@ -194,10 +200,7 @@ export class Sound {
       if (crossed(closing)) this.play('close', level * 0.3);
       // At departure the timetable already points to the following stop.
       const previous = (run.next ?? data.stops.length) - 1;
-      if (previous >= 0) {
-        const away = rail.clock - timetable.when(previous, run.n) - DWELL;
-        if (away >= 0 && away < dt) this.play('depart', level * 0.22);
-      }
+      if (previous >= 0 && crossed(timetable.when(previous, run.n) + DWELL)) this.play('depart', level * 0.22);
     }
     this.mix('car', inside * 0.24);
     this.mix('pass', passing * 0.22);

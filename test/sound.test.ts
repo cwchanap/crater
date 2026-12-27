@@ -7,6 +7,7 @@ import type { Player } from '../src/player';
 import { Sound } from '../src/sound';
 
 afterEach(() => {
+  vi.restoreAllMocks();
   vi.unstubAllGlobals();
   localStorage.clear();
 });
@@ -61,6 +62,7 @@ it('honours a saved mute before loading files and keeps the same loops across mu
   const button = document.querySelector('button')!;
   localStorage.setItem('crater.sound', 'off');
   const start = vi.fn();
+  const stop = vi.fn();
   let state = 'running';
   const suspend = vi.fn();
   const resume = vi.fn(async () => {});
@@ -75,7 +77,7 @@ it('honours a saved mute before loading files and keeps the same loops across mu
       resume = resume;
       suspend = suspend;
       decodeAudioData = async () => ({});
-      createBufferSource = () => ({ connect: (to: GainNode) => to, start, context: this, playbackRate: param() });
+      createBufferSource = () => ({ connect: (to: GainNode) => to, start, stop, context: this, playbackRate: param() });
       createGain = () => ({ gain: param(), connect: vi.fn() });
     },
   );
@@ -90,11 +92,14 @@ it('honours a saved mute before loading files and keeps the same loops across mu
   await vi.waitFor(() => expect(start).toHaveBeenCalledTimes(5));
   expect(localStorage.getItem('crater.sound')).toBe('on');
   sound.update({ speed: 9, ride: {}, hop: 0, footfall: 0, sheet: null } as Player, null);
-  sound.play('basket');
+  sound.play('basket', 0.3, 1, 1.6);
+  expect(start).toHaveBeenLastCalledWith(1.6);
   expect(start).toHaveBeenCalledTimes(6);
   const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(true);
   document.dispatchEvent(new Event('visibilitychange'));
   expect(suspend).toHaveBeenCalledOnce();
+  expect(stop).toHaveBeenCalledTimes(2); // click and scheduled shot, never the four loops
+  stop.mockClear();
   state = 'suspended';
   document.dispatchEvent(new KeyboardEvent('keydown'));
   expect(resume).toHaveBeenCalledOnce();
@@ -108,13 +113,15 @@ it('honours a saved mute before loading files and keeps the same loops across mu
   state = 'running';
   document.dispatchEvent(new KeyboardEvent('keydown'));
   expect(resume).toHaveBeenCalledTimes(4);
+  sound.play('basket');
   button.click();
+  expect(stop).toHaveBeenCalledOnce();
   state = 'suspended';
   document.dispatchEvent(new PointerEvent('pointerdown'));
   expect(resume).toHaveBeenCalledTimes(4);
   sound.click();
   sound.play('basket');
-  expect(start).toHaveBeenCalledTimes(6);
+  expect(start).toHaveBeenCalledTimes(7);
   expect(localStorage.getItem('crater.sound')).toBe('off');
 });
 
@@ -124,17 +131,20 @@ it('plays the stop sequence once beside the train, skips distant trains and omit
   Object.assign(sound, { context: {} });
   const rail = new Railway(railway, {} as Places, 0, {} as Player, { pay: () => true, tell: () => {} });
   const { timetable, track, data } = rail.lines[0];
-  function listen(stop: number, distance: number) {
+  function listen(stop: number, distance: number, fps = 60) {
     play.mockClear();
     const [x, z] = track.at(data.stops[stop].s);
-    for (let tick = -40; tick <= 210; tick++) {
-      rail.clock = timetable.when(stop, 0) + tick / 10 + 0.01;
+    const arrival = timetable.when(stop, 0);
+    rail.clock = arrival - 4;
+    for (let tick = -4 * fps + 1; tick <= 21 * fps; tick++) {
+      const previousClock = rail.clock;
+      rail.clock = arrival + tick / fps;
       const train = rail.trains().find((t) => t.line === 0 && t.run.n === 0)!;
-      sound.trains(rail, [train], { x: x + distance, z }, 0.1);
+      sound.trains(rail, [train], { x: x + distance, z }, previousClock);
     }
     return play.mock.calls.map(([name]) => name);
   }
-  expect(listen(0, 0)).toEqual(['brake', 'open', 'Shinjuku', 'chime', 'close', 'depart']);
+  for (const fps of [10, 30, 60]) expect(listen(0, 0, fps)).toEqual(['brake', 'open', 'Shinjuku', 'chime', 'close', 'depart']);
   expect(listen(0, 500)).toEqual([]);
   expect(listen(1, 0)).toEqual(['brake', 'open', 'chime', 'close', 'depart']);
 });

@@ -107,7 +107,8 @@ export class Timetable {
     while (this.legs[i].t > t) i--;
     const leg = this.legs[i];
     const since = t - leg.t;
-    const next = this.arrives.findIndex((arrives) => t < arrives + DWELL);
+    // Use the same absolute departure time as the audio cues at the boundary between stops.
+    const next = this.arrives.findIndex((_, stop) => clock < this.when(stop, n) + DWELL);
     const stood = next < 0 ? -1 : t - this.arrives[next];
     const at = stood >= 0 ? next : null;
     const open = Math.min((stood - OPENS) / SWING, (DWELL - SHUT - stood) / SWING);
