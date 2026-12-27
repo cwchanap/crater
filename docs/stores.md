@@ -55,7 +55,8 @@ convenience store, is its shelf `counter`, which has no spot. The game letters t
 `collision.json`: the building's footprint has the room cut out of it; what is left of the front beside the door is a thin
 footprint as high as the building; the fittings are footprints of their own height (the footprints round a store have
 centimetres, the rest decimetres). Nothing tells the walking code that it is indoors, apart from the room's ceiling, which
-`places.ts` gives to the camera.
+`places.ts` gives to the camera. However high the room, the camera stays below 2.2 m (`SHOP_CAP`), so that looking down never
+puts the rail over the door or a board hung over an aisle in its way: what hangs over a way hangs higher than that.
 
 The city's tiles: the wall is open over the shopfront (`width` wide, `FRONT_HEIGHT` = 3 m high), with no relief there, and the
 ground layers are cut away under each room (5 cm inside it), so the shop's own floor, 3 cm up, is the only ground there.

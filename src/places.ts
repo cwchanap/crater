@@ -55,11 +55,13 @@ export const INDOORS = { reach: 3.6, pivot: 1.45, shoulder: 0.3 };
  * m: from this near a store's door the view comes down and in behind the player, to be where it is inside by the time
  * they are through; further out it may be as high as OPEN_SKY, more than it ever is.
  */
-const DOORSTEP = 2.2;
+const DOORSTEP = 2.6;
 /** m: in a store the camera trails no further than to FRONT_GAP behind its front, though always SHOP_REACH. */
 const FRONT_GAP = 0.45;
 const SHOP_REACH = 2;
 const OPEN_SKY = 24;
+/** m: a camera around a store stays under the rail over the door and the boards hung over the aisles, however high the room. */
+const SHOP_CAP = 2.2;
 const DEPTH = 2.5;
 /** m: the cells of a sheet's triangle index. */
 const CELL = 4;
@@ -441,7 +443,7 @@ export class Places implements Ground {
       const door = rooms.doorstep(at.x, at.z, DOORSTEP);
       if (!door) return { ...open, ceiling };
       const step = door.away / DOORSTEP;
-      const top = rooms.height(door.store) - UNDER;
+      const top = Math.min(rooms.height(door.store) - UNDER, SHOP_CAP);
       return { ...open, ceiling, cap: Math.min(open.cap, top + (OPEN_SKY - top) * step * step), shoulder: open.shoulder * step };
     }
     return {
@@ -453,7 +455,7 @@ export class Places implements Ground {
       reach: clamp(rooms.depth(room, at.x, at.z) - FRONT_GAP, SHOP_REACH, INDOORS.reach),
       ceiling,
       // wherever it stands, also out in the street looking in: from any higher it would see over the shopfront
-      cap: rooms.height(room) - UNDER,
+      cap: Math.min(rooms.height(room) - UNDER, SHOP_CAP),
       // no eaves in here
       wallDistance: (_x, _z, reach) => reach,
     };

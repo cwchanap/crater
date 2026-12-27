@@ -281,6 +281,8 @@ describe('in and before a store', () => {
   const around = { sheets: [], holes: [], walks: [], signs: [], areas: [] };
   const shopping = new Places(new CollisionWorld(walls, bounds), around, new CoverMask(), rooms);
   const at = (x: number, z: number) => shopping.surroundings(null, { x, z }, 0);
+  /** Under the rail over the door, and what hangs from the ceiling. */
+  const CAP = 2.2;
   const TOP = 2.9 - 0.4;
 
   it('gives the camera what it has indoors, under the ceiling wherever it stands', () => {
@@ -291,8 +293,18 @@ describe('in and before a store', () => {
     expect(at(0, -0.5).reach).toBe(2);
     expect(inside.pivot).toBe(1.45);
     expect(inside.shoulder).toBe(0);
-    expect(inside.cap).toBeCloseTo(TOP);
+    expect(inside.cap).toBe(CAP);
     expect(inside.ceiling(0, -2)).toBeCloseTo(TOP);
+  });
+
+  it('keeps the camera under what hangs in a higher room too', () => {
+    const high = new StoreRooms({
+      kinds: { donki: { size: [8, 8, 3.4], door: [1, 2.6], spots: [], labels: [] } },
+      sites: [{ kind: 'donki', name: 'shop', x: 0, z: 0, yaw: 0 }],
+    });
+    const places = new Places(new CollisionWorld(walls, bounds), around, new CoverMask(), high);
+    expect(places.surroundings(null, { x: 0, z: -6 }, 0).cap).toBe(CAP);
+    expect(places.surroundings(null, { x: 1.8, z: 0.001 }, 0).cap).toBeCloseTo(CAP, 2);
   });
 
   it('leaves the street as it is, but for a camera over a room and on the doorstep', () => {
@@ -301,15 +313,15 @@ describe('in and before a store', () => {
     expect(far.ceiling(20, 20)).toBe(Infinity);
     expect(far.ceiling(0, -2)).toBeCloseTo(TOP);
     // the view comes down as the door gets near, without a jump
-    let last = at(1.8, 2.19).cap;
+    let last = at(1.8, 2.59).cap;
     expect(last).toBeGreaterThan(20);
-    for (let z = 2.14; z > 0; z -= 0.05) {
+    for (let z = 2.54; z > 0; z -= 0.05) {
       const { cap, reach } = at(1.8, z);
       expect(cap).toBeLessThan(last);
       expect(reach).toBe(18);
       last = cap;
     }
-    expect(at(1.8, 0.001).cap).toBeCloseTo(TOP, 2);
+    expect(at(1.8, 0.001).cap).toBeCloseTo(CAP, 2);
   });
 
   it('does not jump as the player steps aside from the way in', () => {
