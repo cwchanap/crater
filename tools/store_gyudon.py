@@ -1,10 +1,8 @@
 """The beef bowl restaurant (docs/stores.md), laid out in store_kinds.py and built of the parts of store_kit.py and
 store_food.py: a counter, two booths, and the kitchen behind its pass."""
-import numpy as np
-
-from store_food import condiments, disc, pot, served, stool, ticket_machine
+from store_food import condiments, pot, served, stool, ticket_machine
 from store_kinds import FLOOR, GYUDON
-from store_kit import (ALU, BACK, DARK, DOWN, FRONT, GREY, LEFT, RIGHT, STEEL, UP, WHITE, Paint, Rack, Shop, Style, poster, smooth)
+from store_kit import (BACK, DARK, DOWN, FRONT, GREY, LEFT, RIGHT, STEEL, WHITE, Paint, Rack, Shop, Style, poster, smooth)
 
 ORANGE, ORANGE_DARK, WOOD, LEATHER = (240, 116, 16), (176, 78, 8), (206, 152, 92), (128, 62, 30)
 PASS = (-1.2, 3.4, 1.05, 1.95)  # the opening to the kitchen: from, to, and its height

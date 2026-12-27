@@ -1,4 +1,5 @@
-import { BoxGeometry, Group, Mesh, MeshStandardMaterial, type Object3D } from 'three';
+import { Box3, BoxGeometry, CylinderGeometry, Group, Mesh, MeshStandardMaterial, type Object3D, Vector3 } from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { Dish } from '../src/dining';
 import { Dishes } from '../src/dishes';
@@ -15,7 +16,7 @@ function model(): Group {
   );
 }
 const drawn = (node: Object3D): string[] =>
-  node.children
+  (node === food ? food.children[0] : node).children
     .filter((child): child is Mesh => child instanceof Mesh)
     .map(({ geometry }) => {
       geometry.computeBoundingBox();
@@ -42,11 +43,36 @@ describe('the dish on the table', () => {
 
   it('empties as it is eaten, down to the crockery', () => {
     dishes.update(dish());
-    expect([food.visible, food.scale.y]).toEqual([true, 1]);
+    expect([food.visible, food.children[0].scale.y]).toEqual([true, 1]);
     dishes.update(dish({ left: 0.4 }));
-    expect(food.scale.y).toBeCloseTo(0.4);
+    expect(food.children[0].scale.y).toBeCloseTo(0.4);
     dishes.update(dish({ left: 0 }));
     expect([dishes.group.visible, food.visible]).toEqual([true, false]);
+  });
+
+  it('empties each of two bowls about its own middle', () => {
+    // as wide as the noodles, and as the soup beside them
+    const parts = [
+      new CylinderGeometry(0.088, 0.088, 0.045, 12).translate(-0.075, 0.05, -0.01),
+      new CylinderGeometry(0.057, 0.057, 0.01, 12).translate(0.105, 0.05, 0.03),
+    ];
+    const nodes = [new BoxGeometry(), mergeGeometries(parts)].map((geometry) => new Mesh(geometry, new MeshStandardMaterial()));
+    nodes.forEach((mesh, i) => (mesh.name = ['dish_tsukemen', 'dish_tsukemen_food'][i]));
+    dishes = new Dishes(new Group().add(...nodes));
+    food = dishes.group.children.find((child) => child instanceof Group)!;
+    const middles = (left: number): number[][] => {
+      dishes.update(dish({ meal: 'tsukemen', at: [0, 0, 0], yaw: 0, left }));
+      dishes.group.updateMatrixWorld(true);
+      return food.children.map((bowl) => {
+        const { x, z } = new Box3().setFromObject(bowl).getCenter(new Vector3());
+        return [x, z].map((n) => Math.round(n * 1000) / 1000);
+      });
+    };
+    expect(middles(1)).toEqual([
+      [-0.075, -0.01],
+      [0.105, 0.03],
+    ]);
+    expect(middles(0.1)).toEqual(middles(1));
   });
 
   it('makes room for the next', () => {

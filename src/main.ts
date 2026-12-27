@@ -805,8 +805,8 @@ async function boot(): Promise<CraterDebug> {
       }
     }
     const seen = places.surroundings(player.sheet, player.position, player.ground);
-    if (player.seated) return { ...seen, pivot: seen.pivot - player.sunk, eye: EYE_HEIGHT - player.sunk };
-    return places.onLine(player.sheet) ? railway.platformView(seen) : seen;
+    const around = places.onLine(player.sheet) ? railway.platformView(seen) : seen;
+    return player.seated ? { ...around, pivot: around.pivot - player.sunk, eye: EYE_HEIGHT - player.sunk } : around;
   };
 
   const render = (): void => {
