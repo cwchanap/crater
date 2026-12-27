@@ -16,7 +16,10 @@ import type { StoreSeat, StoreSpot } from './world';
 const COOKING = 2.5;
 const BITE = 0.95;
 const BITES = 6;
-/** m from the front: a guest who has the door this near on their right has the ticket machine in the way there. */
+/**
+ * m from the front: a guest who has it this near on their right, as at a counter on the right, has its wall and the ticket
+ * machine in the way there. At a counter on the left it is their left side.
+ */
 const BY_DOOR = 3;
 const KEY = 'crater.tickets';
 

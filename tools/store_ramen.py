@@ -1,12 +1,10 @@
 """The ramen shop (docs/stores.md), laid out in store_kinds.py and built of the parts of store_kit.py and store_food.py:
 dark timber, one long counter under red lanterns, and the cook behind it."""
-import math
-
 import numpy as np
 
 from store_food import condiments, disc, hood, pot, served, stool, ticket_machine
 from store_kinds import FLOOR, RAMEN
-from store_kit import (BACK, DARK, DOOR_TOP, FRONT, GREY, HEADER_Z, LEFT, RAIL_TOP, RIGHT, STEEL, WHITE, Paint, Rack, Shop, Style,
+from store_kit import (BACK, DARK, DOOR_TOP, FRONT, GREY, HEADER_Z, LEFT, RAIL_TOP, RIGHT, STEEL, Paint, Rack, Shop, Style,
                        drum, smooth)
 
 TIMBER, TIMBER_DARK, WOOD, WOOD_LIGHT = (92, 58, 36), (62, 40, 26), (168, 112, 58), (204, 146, 82)

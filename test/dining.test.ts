@@ -145,7 +145,9 @@ describe('taking a seat', () => {
   it('is seen from the right where nothing stands there', () => {
     const inner = { ...STOOL, z: -5, seat: { ...STOOL.seat!, z: -5 } };
     const booth = { ...STOOL, seat: { ...STOOL.seat!, yaw: 0 } };
-    for (const spot of [inner, booth]) {
+    // at a counter on the left, the front is on the left too
+    const left = { ...STOOL, seat: { ...STOOL.seat!, yaw: 90 } };
+    for (const spot of [inner, booth, left]) {
       dining.buy(0, SHOYU);
       dining.update(0, 0, spot);
       dining.use();
