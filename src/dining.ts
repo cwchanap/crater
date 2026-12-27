@@ -31,8 +31,8 @@ type Course = 'waiting' | 'served' | 'eating' | 'done';
 const STILL: MoveIntent = { x: 0, y: 0, run: false, jump: false };
 
 export class Dining {
-  /** The meal that is paid for, and the restaurant that owes it. */
-  private ticket: { store: number; meal: Meal } | null = null;
+  /** The meals that are paid for, by the restaurant that owes them. */
+  private readonly tickets = new Map<number, Meal>();
   /** Where the player sits. */
   private place: { store: number; stand: StoreSpot; seat: StoreSeat; yaw: number } | null = null;
   private course: Course = 'waiting';
@@ -52,13 +52,13 @@ export class Dining {
 
   /** The meal the player has a ticket for in `store`. */
   owed(store: number | null): Meal | null {
-    return this.ticket && this.ticket.store === store ? this.ticket.meal : null;
+    return (store !== null && this.tickets.get(store)) || null;
   }
 
   /** Buys a ticket at the machine of `store`. False, with nothing changed, if the purse is short. */
   buy(store: number, meal: Meal): boolean {
     if (!this.shop.spend(meal.price)) return false;
-    this.ticket = { store, meal };
+    this.tickets.set(store, meal);
     return true;
   }
 
@@ -66,7 +66,7 @@ export class Dining {
   get prompt(): Words | null {
     if (this.place) {
       if (this.course === 'done') return ['ごちそうさま', 'Get up'];
-      return this.course === 'served' ? ['いただきます', `Eat the ${this.ticket!.meal.en.toLowerCase()}`] : null;
+      return this.course === 'served' ? ['いただきます', `Eat the ${this.owed(this.place.store)!.en.toLowerCase()}`] : null;
     }
     if (!this.free) return null;
     return ['席にすわる', this.owed(this.inside) ? 'Take a seat with your ticket' : 'Take a seat'];
@@ -112,7 +112,7 @@ export class Dining {
   }
 
   private leave(): void {
-    if (this.course === 'eating' || this.course === 'done') this.ticket = null;
+    if (this.course === 'eating' || this.course === 'done') this.tickets.delete(this.place!.store);
     this.place = null;
   }
 
@@ -153,6 +153,6 @@ export class Dining {
     // each bite is gone from the dish as the hand leaves it
     const bites = this.time / BITE;
     const eaten = this.course === 'eating' ? (Math.floor(bites) + clamp((bites % 1) * 4, 0, 1)) / BITES : 0;
-    return { meal: this.ticket!.meal.id, at: [wx, y, wz], yaw, left: this.course === 'done' ? 0 : 1 - eaten };
+    return { meal: this.owed(store)!.id, at: [wx, y, wz], yaw, left: this.course === 'done' ? 0 : 1 - eaten };
   }
 }
