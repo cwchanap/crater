@@ -15,7 +15,7 @@ it('holds the light map round the player and paints it anew only once they are f
     }),
   });
   const image = {} as ImageBitmap;
-  const piece = (minX: number) => ({ bounds: { minX, minZ: 0, maxX: minX + 1000, maxZ: 1000 }, image });
+  const piece = (minX: number) => ({ bounds: { minX, minZ: 0, maxX: minX + 1000, maxZ: 1000 }, image, at: [0, 0, 250, 250] as const });
   const glow = new GlowWindow(new CityMap([piece(0), piece(9000)]), 4);
   const rect = new Vector4();
   glow.follow(500, 500, rect);

@@ -70,7 +70,7 @@ const data: WorldData = {
   ],
 };
 const picture = { width: 512, height: 256 } as ImageBitmap;
-const map = new CityMap([{ bounds: data.bounds, image: picture }]);
+const map = new CityMap([{ bounds: data.bounds, image: picture, at: [0, 0, 512, 256] }]);
 /** A hall east of x = 100 only. */
 const halls = { areaAt: (x: number) => (x > 100 ? { name: 'East Hall', nameJa: '東', level: 'B2', ring: [] } : undefined) };
 

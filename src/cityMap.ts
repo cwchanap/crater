@@ -1,13 +1,15 @@
 /**
- * The city from above, in pieces: one picture for each section of the map. A single one for all of it would be more than a
- * phone can paint, and grow with every district.
+ * The city from above, in pieces: the tiles of each section, from its one picture. A single picture for all of it would be
+ * more than a phone can paint, and grow with every district.
  */
 import { SRGBColorSpace, Texture, LinearFilter, type Vector4 } from 'three';
 import type { Bounds } from './collision';
 
 export interface Piece {
   bounds: Bounds;
+  /** Pixels, of which the piece is the part `at`: its west and north edges, width and depth. */
   image: CanvasImageSource;
+  at: readonly [x: number, y: number, width: number, height: number];
 }
 
 /** m across the part of the light map that is held round the player, and how far they go before it is painted anew. */
@@ -15,20 +17,19 @@ const HELD = 4096;
 const STRAY = 500;
 
 export class CityMap {
-  /** Later pieces are painted over earlier ones. */
   constructor(private readonly pieces: readonly Piece[]) {}
 
   /** Paints what lies round a canvas's part of the city, with (x, z) at its origin and `scale` pixels to the metre. */
   draw(ctx: CanvasRenderingContext2D, x: number, z: number, scale: number, reach = Infinity): void {
     // half a pixel over its edges, or the ground colour would show between two pieces on a turned map
     const over = this.pieces.length > 1 ? 0.5 / scale : 0;
-    for (const { bounds, image } of this.pieces) {
+    for (const { bounds, image, at } of this.pieces) {
       const west = bounds.minX - over - x;
       const north = bounds.minZ - over - z;
       const width = bounds.maxX - bounds.minX + 2 * over;
       const depth = bounds.maxZ - bounds.minZ + 2 * over;
       if (west > reach || north > reach || west + width < -reach || north + depth < -reach) continue;
-      ctx.drawImage(image, west * scale, north * scale, width * scale, depth * scale);
+      ctx.drawImage(image, ...at, west * scale, north * scale, width * scale, depth * scale);
     }
   }
 }

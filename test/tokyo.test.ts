@@ -52,35 +52,40 @@ describe('Tokyo Station', () => {
     });
     try {
       const close = vi.fn();
-      const picture = (guide: Pick<TokyoTile, 'district'>) => {
+      const picture = (guide: TokyoTile) => {
         const [minX, minZ, maxX, maxZ] = guide.district.box;
         const image = { close, width: (maxX - minX) / 2, height: (maxZ - minZ) / 2 } as unknown as ImageBitmap;
-        return { tile: guide as TokyoTile, bounds: { minX, minZ, maxX, maxZ }, glow: image, minimap: image };
+        return { tile: guide, bounds: { minX, minZ, maxX, maxZ }, glow: image, minimap: image };
       };
-      const lights = {} as ImageBitmap;
+      const lights = { width: 64, height: 64 } as ImageBitmap;
       const west = { ...world, data, minimap: { close, width: 64, height: 64 } as unknown as ImageBitmap, glow: lights };
       // A district without a route may be loaded first.
-      const maps = joinMaps(west, [picture(tile as TokyoTile), picture(avenue as unknown as TokyoTile), picture(extension), picture(ueno)]);
-      expect(contexts).toHaveLength(5);
-      expect(close).toHaveBeenCalledTimes(5);
-      const routes = [avenue, south, north].flatMap((guide) => guide.district.route.points);
+      const sections = [tile as TokyoTile, avenue as unknown as TokyoTile, extension, ueno, ...keikyu];
+      const maps = joinMaps(west, sections.map(picture));
+      expect(contexts).toHaveLength(8);
+      expect(close).toHaveBeenCalledTimes(8);
+      const routes = sections.flatMap((guide) => guide.district.route?.points ?? []);
       for (const context of contexts) expect(context.of('lineTo').flatMap((call) => call.args)).toEqual(routes);
 
+      // every tile from its own section's picture, two metres to the pixel, and half a pixel over its edges
       const ctx = new FakeContext({} as HTMLCanvasElement);
-      maps.minimap.draw(ctx as unknown as CanvasRenderingContext2D, bounds.minX, bounds.minZ, 0.5);
-      const corners = ctx.of('drawImage').map(({ args }) => [1, 2].map((i) => Math.round((args[i] as number) * 2)));
-      const order = [
-        extension.district.box,
-        [data.bounds.minX, data.bounds.minZ],
-        avenue.district.box,
-        tile.district.box,
-        ueno.district.box,
-      ];
-      // half a pixel over their edges
-      expect(corners).toEqual(order.map(([x, z]) => [x - bounds.minX - 1, z - bounds.minZ - 1]));
+      maps.minimap.draw(ctx as unknown as CanvasRenderingContext2D, 0, 0, 0.5);
+      const drawn = ctx.of('drawImage').map(({ args, from }) => ({ image: args[0], numbers: [...from!, ...(args.slice(1) as number[])] }));
+      expect(drawn).toHaveLength(strips.length);
+      drawn.slice(1).forEach(({ image, numbers: [left, top, width, height, x, z, across, down] }, i) => {
+        const strip = strips.slice(1).find((b) => Math.abs(b.minX / 2 - 0.5 - x) + Math.abs(b.minZ / 2 - 0.5 - z) < 0.01)!;
+        expect([across, down], String(i)).toEqual([width + 1, height + 1]);
+        expect([width, height], String(i)).toEqual([(strip.maxX - strip.minX) / 2, (strip.maxZ - strip.minZ) / 2]);
+        const [minX, minZ] = sections[contexts.findIndex((c) => c.canvas === image) - 1].district.box;
+        expect([minX + left * 2, minZ + top * 2], String(i)).toEqual([strip.minX, strip.minZ]);
+      });
       const near = new FakeContext({} as HTMLCanvasElement);
       maps.glow.draw(near as unknown as CanvasRenderingContext2D, 0, 0, 1, 200);
       expect(near.of('drawImage').map(({ args }) => args[0])).toEqual([lights]);
+      // Old Tokaido, before Keikyu's Shinagawa Station, lies in the blank corner of the picture of the section before
+      const entrance = new FakeContext({} as HTMLCanvasElement);
+      maps.glow.draw(entrance as unknown as CanvasRenderingContext2D, 3407, 6809, 1, 1);
+      expect(entrance.of('drawImage').map(({ args }) => (args[0] as ImageBitmap).height)).toEqual([2500]);
     } finally {
       vi.unstubAllGlobals();
     }

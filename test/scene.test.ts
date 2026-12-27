@@ -1,4 +1,5 @@
 import {
+  Box3,
   BoxGeometry,
   BufferAttribute,
   BufferGeometry,
@@ -7,13 +8,15 @@ import {
   MeshBasicMaterial,
   MeshDepthMaterial,
   PlaneGeometry,
+  Raycaster,
   Texture,
+  Vector3,
   type Material,
 } from 'three';
 import { describe, expect, it, vi } from 'vitest';
 import { CoverMask } from '../src/collision';
 import { SURFACES } from '../src/ground';
-import { addCover, City, earthFrame } from '../src/scene';
+import { addCover, City, earthAround } from '../src/scene';
 import { createSharedUniforms } from '../src/shading';
 import { compile } from './shader.fixture';
 
@@ -262,20 +265,26 @@ describe('the models turned into the scene', () => {
     });
   });
 
-  it('frames the bounds in earth without covering anything inside them', () => {
-    const frame = earthFrame({ minX: -100, maxX: 100, minZ: -60, maxZ: 60 }, 500);
-    frame.computeBoundingBox();
-    expect([frame.boundingBox!.min.toArray(), frame.boundingBox!.max.toArray()]).toEqual([
-      [-600, expect.closeTo(0), -560],
-      [600, expect.closeTo(0), 560],
+  it('lays earth all round what is built, and none in it, where stairs and cuttings go down', () => {
+    // the second part stands clear of the first, and the third in the corner between them
+    const built = [
+      { minX: -100, maxX: 100, minZ: -60, maxZ: 60 },
+      { minX: 300, maxX: 550, minZ: 40, maxZ: 290 },
+      { minX: 100, maxX: 300, minZ: 60, maxZ: 90 },
+    ];
+    const earth = new Mesh(earthAround(built, 500), new MeshBasicMaterial());
+    const { min, max } = new Box3().setFromObject(earth);
+    expect([min.toArray(), max.toArray()]).toEqual([
+      [-600, 0, -560],
+      [1050, 0, 790],
     ]);
-    const position = frame.getAttribute('position');
-    const index = frame.index!;
-    for (let i = 0; i < index.count; i += 3) {
-      const corners = [0, 1, 2].map((k) => index.getX(i + k));
-      const x = corners.reduce((sum, c) => sum + position.getX(c), 0) / 3;
-      const z = corners.reduce((sum, c) => sum + position.getZ(c), 0) / 3;
-      expect(Math.abs(x) < 100 && Math.abs(z) < 60).toBe(false);
+    const covered = (x: number, z: number): boolean =>
+      new Raycaster(new Vector3(x, 50, z), new Vector3(0, -1, 0)).intersectObject(earth).length > 0;
+    for (let x = -595; x < 1050; x += 35) {
+      for (let z = -555; z < 790; z += 35) {
+        const inside = built.some((b) => x > b.minX && x < b.maxX && z > b.minZ && z < b.maxZ);
+        expect(covered(x, z), `${x} ${z}`).toBe(!inside);
+      }
     }
   });
 });

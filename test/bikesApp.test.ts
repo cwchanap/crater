@@ -17,7 +17,7 @@ const stations: BikeStation[] = [
 ];
 const bounds = { minX: -3000, maxX: 3000, minZ: -3000, maxZ: 3000 };
 const picture = { width: 512, height: 512 } as ImageBitmap;
-const map = new CityMap([{ bounds: bounds, image: picture }]);
+const map = new CityMap([{ bounds: bounds, image: picture, at: [0, 0, 512, 512] }]);
 
 const screen = (): HTMLElement => element('phone-screen');
 const rows = (): string[] => [...screen().querySelectorAll('.stations .row')].map((row) => row.textContent!.replace(/\u00a0/g, ' '));

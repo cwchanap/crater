@@ -462,7 +462,7 @@ async function boot(): Promise<CraterDebug> {
       rig.pitch = -0.25;
     });
   };
-  const hud = new Hud({ ...data, bounds }, maps.minimap, travel, world.station, places, world.railway, homes, visit, cycle);
+  const hud = new Hud({ ...data, bounds }, maps.minimap, travel, line.station, places, world.railway, homes, visit, cycle);
 
   const setTime = (time: TimeOfDay, instant = false): void => {
     sky.set(time, instant);

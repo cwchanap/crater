@@ -32,6 +32,19 @@ describe('the plan of the station', () => {
     expect(hall.of('stroke')).toHaveLength(station.sheets[1].walls.length);
   });
 
+  it('leaves out what stays over the street, whose places among the sheets stay the same', () => {
+    const [stair, hall, other] = station.sheets;
+    const platform: SheetData = { ...hall, points: hall.points.map((v, i) => (i % 3 === 1 ? 7 : v)) };
+    const plan = new StationPlan([stair, platform, other]);
+    expect(canvases.all).toHaveLength(2);
+    const ctx = canvases.of(document.createElement('canvas'));
+    plan.draw(ctx as unknown as CanvasRenderingContext2D, 2, 0, 0, 1);
+    expect(ctx.of('drawImage').map((c) => [c.args[0], c.alpha])).toEqual([
+      [canvases.all[0].canvas, 0.3],
+      [canvases.all[1].canvas, 1],
+    ]);
+  });
+
   it('winds every triangle the same way, so that shared edges do not cancel', () => {
     const [sheet] = station.sheets;
     // the same floor with its second quad wound the other way round
