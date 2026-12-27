@@ -125,7 +125,8 @@ def build() -> Station:
         classify(found, sheets, partitions, closures, removed, exits)
         rows = [m for *_, openings in STATION_GATES for a, b in openings for m in machines(sheet, a, b)]
         inside = distinct(partitions_inside(sheet, partitions))
-        walls.append(merge_levels([p.ends() for p in found if p.kind not in ("open", "mouth")] + stand(inside + [side for m in rows for side in m.sides], sheet)))
+        standing = stand(inside + [side for m in rows for side in m.sides], sheet)
+        walls.append(merge_levels([p.ends() for p in found if p.kind not in ("open", "mouth")] + standing))
         pieces.append(found)
         gates.append(rows)
     every = [p for found in pieces for p in found]

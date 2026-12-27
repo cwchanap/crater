@@ -18,7 +18,7 @@ DECK_TOP, DECK_UNDER = 6.0, 4.8
 # the top of the rails, which lie on the deck
 RAIL_TOP = DECK_TOP + 0.16
 # The flat city has no footbridge or deck to dive under: a shorter "tunnel" (m) of a railway or main road stays open.
-SHORT_RAIL_TUNNEL, SHORT_ROAD_TUNNEL = 30.0, 60.0
+SHORT_RAIL_TUNNEL, SHORT_ROAD_TUNNEL = 40.0, 60.0
 
 # half carriageway width in metres by road class: (one-way, two-way)
 HALF_WIDTH = {
