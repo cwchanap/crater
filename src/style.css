@@ -345,8 +345,8 @@ small {
   opacity: 0;
 }
 
-/* what E does here stands in the same place, and says more of use just then */
-#hud:has(#use:not([hidden])) #hint {
+/* what E does here stands in the same place, and says more of use just then; whoever is at work knows how to walk */
+#hud:has(:is(#use, #shift):not([hidden])) #hint {
   visibility: hidden;
 }
 
