@@ -118,13 +118,18 @@
 /* the home screen */
 #phone .start {
   flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-width: none;
   display: flex;
   flex-direction: column;
-  padding: 58px 20px 40px;
+  padding: 58px 20px 16px;
+  /* the bar's, which nothing to press may get under, though the wallpaper does */
+  border-bottom: 24px solid transparent;
   color: #fff;
   background:
-    linear-gradient(rgb(5 7 16 / 0.55), rgb(5 7 16 / 0) 45%),
-    url('./photos/wallpaper-night.jpg') center / cover;
+    linear-gradient(rgb(5 7 16 / 0.55), rgb(5 7 16 / 0) 45%) border-box,
+    url('./photos/wallpaper-night.jpg') center / cover border-box;
   text-shadow: 0 1px 6px rgb(0 0 0 / 0.7);
 }
 #phone .clock {
@@ -232,6 +237,7 @@
   min-height: 0;
   overflow-y: auto;
   padding-bottom: 34px;
+  scroll-padding-bottom: 28px;
   scrollbar-width: none;
 }
 #phone h3 {
@@ -573,7 +579,7 @@
     font-size: 40px;
   }
   #phone .start {
-    padding: 44px 16px 26px;
+    padding: 44px 16px 2px;
   }
   #phone .photo {
     height: 120px;
@@ -587,5 +593,11 @@
   }
   #phone .bar {
     padding: 8px 12px 24px;
+  }
+}
+/* lower still, the hour at the top of the screen has to do */
+@media (max-height: 360px) {
+  #phone .clock {
+    display: none;
   }
 }

@@ -1047,6 +1047,13 @@ test('boards a train, rides it to the end of the line, and pays on the way out',
   await checkApart(page, ['#plate', '#minimap-button', '#tools'], ['#purse', '#use']);
   await page.setViewportSize({ width: 640, height: 360 });
 
+  // the phone tells how far the homes are, as the train goes
+  await page.keyboard.press('KeyP');
+  const phone = page.locator('#phone');
+  const homes = phone.locator('.free .words');
+  await phone.getByRole('button', { name: 'Homes' }).click();
+  const before = await homes.allTextContents();
+
   // the doors shut, the train goes, and comes to the next station
   const calls = ['次は 試験下', 'まもなく 試験下', 'ただいま 試験下'];
   for (const call of calls) {
@@ -1060,6 +1067,17 @@ test('boards a train, rides it to the end of the line, and pays on the way out',
     }
     await expect(page.locator('#next-ja')).toHaveText(call);
   }
+  const after = await homes.allTextContents();
+  expect(after).not.toEqual(before);
+  const names = (rows: string[]): string[] => rows.map((row) => row.replace(/[\d.]+\s(k?m)$/, '$1'));
+  expect(names(after)).toEqual(names(before));
+  // as the list would have it, opened now
+  await page.locator('#phone-bar').click();
+  await phone.getByRole('button', { name: 'Homes' }).click();
+  expect((await homes.allTextContents()).sort()).toEqual(after.sort());
+  await page.keyboard.press('KeyP');
+  await expect(phone).toBeHidden();
+
   // which is the last: whoever is still aboard is walked off
   for (let i = 0; i < 40 && (await stats(page)).place === 'train'; i++) await step(page, 1);
   expect((await stats(page)).place).toBe('south_inner');
@@ -1071,6 +1089,26 @@ test('boards a train, rides it to the end of the line, and pays on the way out',
   const out = await walk(['ShiftLeft', 'KeyD'], (s) => s.place === 'street' && s.player.z < 652, 300);
   expect(out.purse).toBe(4845);
   await expect(page.locator('#toast')).toContainText('Paid ¥155, Test Upper to Test Lower');
+});
+
+test('shows the home that the keyboard comes to first, in a window as low as a phone held sideways', async ({ page }) => {
+  await page.setViewportSize({ width: 568, height: 320 });
+  await enter(page);
+  await page.keyboard.press('KeyP');
+  await page.keyboard.press('Enter');
+  const first = page.locator('#phone .free button').first();
+  await expect(first).toBeFocused();
+  /** From the title of the app down to the bar. */
+  const edges = await page.locator('#phone').evaluate((phone) => {
+    const rect = (selector: string): DOMRect => phone.querySelector(selector)!.getBoundingClientRect();
+    return [rect('.app > header').bottom, rect('.free button').top, rect('.free button').bottom, rect('#phone-bar').top];
+  });
+  expect(edges).toEqual([...edges].sort((a, b) => a - b));
+
+  // whoever points at things gets the list from its top
+  await page.locator('#phone-bar').click();
+  await page.locator('#phone').getByRole('button', { name: 'Homes' }).click();
+  expect(await page.locator('#phone .scroll').evaluate((list) => list.scrollTop)).toBe(0);
 });
 
 test.describe('on a touch screen', () => {
@@ -1128,6 +1166,27 @@ test.describe('on a touch screen', () => {
     await expect(page.locator('#use')).toContainText('See the apartment for rent');
     await expect(page.locator('#hint')).toBeHidden();
     await checkApart(page, ['#use', ...TOUCH_HUD], ['#purse', '#hint']);
+  });
+
+  test('opens the apps of the phone by their names too, however low the screen is', async ({ page }) => {
+    await page.goto('./');
+    await page.locator('#start').tap();
+    const phone = page.locator('#phone');
+    for (const [width, height] of [
+      [390, 844],
+      [568, 320],
+      [480, 320],
+      [667, 260],
+    ]) {
+      await page.setViewportSize({ width, height });
+      await page.locator('#btn-phone').tap();
+      await phone.getByText('Bag', { exact: true }).tap({ timeout: 3000 });
+      await expect(phone).toHaveAttribute('aria-label', 'Bag');
+      await page.locator('#phone-bar').tap();
+      await phone.getByText('Map', { exact: true }).tap({ timeout: 3000 });
+      await expect(phone).toBeHidden();
+      await page.locator('#places-close').tap();
+    }
   });
 
   test('tells the station and the ride on the line with nothing over anything', async ({ page }) => {

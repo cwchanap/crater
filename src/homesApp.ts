@@ -7,7 +7,7 @@ import type { Point } from './collision';
 import { make, pictogram } from './dom';
 import { floorPlan } from './floorPlan';
 import { ordinal, type Homes } from './homes';
-import { yen, type Words } from './notices';
+import { say, yen, type Words } from './notices';
 import { appPage, both, button, heading, ja, type Phone, type PhoneApp } from './phone';
 import { distanceText } from './wayfinding';
 
@@ -30,6 +30,8 @@ export class HomesApp implements PhoneApp {
   readonly names = ['住まい', 'Homes'] as const;
   readonly icon = 'house';
   readonly colour = '#4a7f0e';
+  /** The distances on the page that is shown, each to its apartment. */
+  private readonly distances = new Map<Text, Apartment>();
 
   /** `whereabouts` names the part of town, `visit` goes into one's own or to the door of another, and `movedOut` comes after. */
   constructor(
@@ -44,6 +46,7 @@ export class HomesApp implements PhoneApp {
   ) {}
 
   open(phone: Phone): void {
+    this.distances.clear();
     const near = [...this.homes.list].sort((a, b) => this.away(a) - this.away(b));
     const mine = near.filter((home) => this.homes.isRented(home));
     const free = near.filter((home) => !this.homes.isRented(home));
@@ -53,7 +56,7 @@ export class HomesApp implements PhoneApp {
     const rest = free.length
       ? [heading(['空室', 'For rent'], free.length), make('ul', { className: 'free' }, ...free.map((home) => this.row(phone, home)))]
       : [];
-    phone.show('Homes', appPage(this, heading(['あなたの部屋', 'Your homes'], mine.length), own, ...rest));
+    phone.show('Homes', appPage(this, heading(['あなたの部屋', 'Your homes'], mine.length), own, ...rest), this.refresh);
   }
 
   /** Whether the player is up in it. */
@@ -67,9 +70,21 @@ export class HomesApp implements PhoneApp {
   }
 
   /** How far it is, not to be broken over two lines. */
-  private distance(home: Apartment): string {
+  private farOff(home: Apartment): string {
     return distanceText(this.away(home)).replace(' ', '\u00a0');
   }
+
+  /** The same on the page, where it is kept up to date. */
+  private distance(home: Apartment): Text {
+    const node = document.createTextNode(this.farOff(home));
+    this.distances.set(node, home);
+    return node;
+  }
+
+  /** The order of the list stays, so that nothing moves away under a finger. */
+  private readonly refresh = (): void => {
+    for (const [node, home] of this.distances) say(node, this.farOff(home));
+  };
 
   private card(phone: Phone, home: Apartment): HTMLLIElement {
     const far = make('span', { className: 'far' }, this.inside(home) ? 'You are here' : this.distance(home));
@@ -85,8 +100,8 @@ export class HomesApp implements PhoneApp {
   }
 
   private row(phone: Phone, home: Apartment): HTMLLIElement {
-    const about = `${kind(home)} · ${this.on.whereabouts(home)} · ${this.distance(home)}`;
-    const words = make('span', { className: 'words' }, make('b', {}, yen(home.rent)), ...both([title(home), about]));
+    const about = make('small', {}, `${kind(home)} · ${this.on.whereabouts(home)} · `, this.distance(home));
+    const words = make('span', { className: 'words' }, make('b', {}, yen(home.rent)), ja(title(home)), about);
     return make(
       'li',
       {},
@@ -96,12 +111,13 @@ export class HomesApp implements PhoneApp {
 
   /** The page of one apartment. */
   private look(phone: Phone, home: Apartment): void {
+    this.distances.clear();
     const mine = this.homes.isRented(home);
     const layout = LAYOUTS[home.layout];
     const back = button('back', [], () => this.open(phone));
     back.innerHTML = pictogram('back');
     back.setAttribute('aria-label', 'All homes');
-    const fact = (label: string, value: string) => make('div', {}, make('span', {}, label), value);
+    const fact = (label: string, ...value: (Node | string)[]) => make('div', {}, make('span', {}, label), ...value);
     const page = make(
       'div',
       { className: 'app one' },
@@ -117,7 +133,7 @@ export class HomesApp implements PhoneApp {
           { className: 'facts' },
           fact('Layout', `${kind(home)}, ${layout.area}\u00a0m²`),
           fact('Floor', ordinal(home.storey)),
-          fact('Where', `${this.on.whereabouts(home)}, ${this.inside(home) ? 'you are here' : `${this.distance(home)} away`}`),
+          fact('Where', `${this.on.whereabouts(home)}, `, ...(this.inside(home) ? ['you are here'] : [this.distance(home), ' away'])),
           fact('View', home.view),
         ),
         make('div', { className: 'plan', innerHTML: floorPlan(layout) }),
@@ -135,7 +151,7 @@ export class HomesApp implements PhoneApp {
     });
     const how = make('p', {}, 'Rent it at its street door. You have ', make('b', {}, yen(this.shop.purse)));
     page.append(make('div', { className: 'bar' }, mine ? out : how, go));
-    phone.show(home.name, page);
+    phone.show(home.name, page, this.refresh);
   }
 
   /** Asks before moving out, over the page, which is out of reach until there is an answer. */

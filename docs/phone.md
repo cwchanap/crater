@@ -17,8 +17,9 @@ the character holding it.
 `phone.ts` is the phone, and knows nothing of what is in the apps. An app is one module with a `PhoneApp`: its names, its
 icon (a pictogram of `index.html`), its colour (dark enough for white text), and `open(phone)`, which
 
-- fills the screen with `phone.show(title, content)`, for each of its pages. `appPage`, `heading`, `button` and `both` make
-  the parts that look the same everywhere;
+- fills the screen with `phone.show(title, content, refresh)`, for each of its pages. `appPage`, `heading`, `button` and
+  `both` make the parts that look the same everywhere. `refresh` may be left out. It is called each frame while the page is
+  shown, for what changes meanwhile: aboard a train the distances do;
 - calls `phone.close()` before anything that happens in the city, such as a trip.
 
 Add it to the list given to `new Phone` in `main.ts`; that is also where it gets what it needs of the game, as callbacks.

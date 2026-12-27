@@ -6,6 +6,7 @@ import { BagApp } from '../src/bagApp';
 import { element } from '../src/dom';
 import { Homes } from '../src/homes';
 import { HomesApp } from '../src/homesApp';
+import type { Words } from '../src/notices';
 import { Phone, type PhoneApp } from '../src/phone';
 import { Shop } from '../src/shop';
 import type { TimeOfDay } from '../src/sky';
@@ -29,6 +30,8 @@ let shop: Shop;
 let homes: Homes;
 let phone: Phone;
 let time: TimeOfDay;
+let at: { x: number; z: number };
+let place: Words;
 let on: {
   opening: ReturnType<typeof vi.fn<() => void>>;
   closed: ReturnType<typeof vi.fn<() => void>>;
@@ -39,19 +42,21 @@ let on: {
 beforeEach(() => {
   document.body.innerHTML = pageBody();
   time = 'night';
+  // 300 m from the first apartment
+  at = { x: first.x + 300, z: first.z };
+  place = ['新宿', 'Shinjuku'];
   shop = new Shop(storage);
   homes = new Homes(APARTMENTS, shop, storage);
   on = { opening: vi.fn(), closed: vi.fn(), visit: vi.fn(), movedOut: vi.fn() };
   const bag = new BagApp(shop);
   const housing = new HomesApp(homes, shop, {
-    // 300 m from the first apartment
-    player: () => ({ x: first.x + 300, z: first.z }),
+    player: () => at,
     whereabouts: () => 'Kabukicho',
     visit: on.visit,
     movedOut: on.movedOut,
   });
   const away: PhoneApp = { names: ['地図', 'Map'], icon: 'pin', colour: '#000', open: (it) => it.close() };
-  phone = new Phone([housing, bag, away], bag, shop, { ...on, time: () => time, place: () => ['新宿', 'Shinjuku'] });
+  phone = new Phone([housing, bag, away], bag, shop, { ...on, time: () => time, place: () => place });
 });
 
 describe('the phone', () => {
@@ -65,6 +70,17 @@ describe('the phone', () => {
     time = 'day';
     phone.takeOut();
     expect([element('phone-time').textContent, dialog().dataset.time]).toEqual(['14:00', 'day']);
+  });
+
+  it('keeps up with the place while a train goes on', () => {
+    phone.takeOut();
+    place = ['渋谷', 'Shibuya'];
+    phone.update();
+    expect(text()).toContain('21:00渋谷Shibuyaお財布');
+    // an app without anything that changes is left alone
+    button('Bag').click();
+    phone.update();
+    expect(text()).toContain('Nothing in it yet.');
   });
 
   it('has a pictogram for each app and each shortcut', () => {
@@ -190,6 +206,22 @@ describe('homes', () => {
     expect([homes.isRented(first), homes.isRented(second), shop.purse]).toEqual([false, true, purse]);
     expect(on.movedOut).toHaveBeenCalledWith(first);
     expect(text()).toContain('Your homes1');
+  });
+
+  it('keeps the distances up to date, in the same order', () => {
+    rent(second);
+    open();
+    const rows = (): string[] => buttons().map((b) => b.textContent ?? '');
+    const names = (): string[] => rows().map((row) => row.replace(/[\d.]+\u00a0k?m/, ''));
+    const before = names();
+    at = { x: first.x + 2000, z: first.z };
+    phone.update();
+    expect(rows()[1]).toContain('Kabukicho · 2.0\u00a0km');
+    expect(names()).toEqual(before);
+    button(first.nameJa).click();
+    at = { x: first.x + 40, z: first.z };
+    phone.update();
+    expect(text()).toContain('Kabukicho, 40 m away');
   });
 
   it('knows the one the player is in', () => {

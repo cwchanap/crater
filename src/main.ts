@@ -657,6 +657,7 @@ async function boot(): Promise<CraterDebug> {
       const elsewhere = railway.prompt ?? homes.prompt(sky.time === 'night') ?? rental.prompt;
       notices.offer(panel.open || lease.open || handset.isOpen ? null : (panel.prompt ?? elsewhere));
     }
+    handset.update();
     sky.update(dt, player.position.x, player.position.z);
     props.update(player.position.x, player.position.z);
 
