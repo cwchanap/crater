@@ -88,6 +88,5 @@ const SHAPES: Record<PackShape, (a: string, b: string) => string> = {
     `<path d="M5 14h34v30H5z" fill="${b}"/><path d="M9 9h34v30H9z" fill="${a}"/><path d="M9 14h34M9 33h34M15 9v30M37 9v30" stroke="${b}" stroke-width="2"/>`,
 };
 
-export function packSvg({ pack, colors }: Pick<Good, 'pack' | 'colors'>): string {
-  return `<svg viewBox="0 0 48 48" aria-hidden="true">${SHAPES[pack](...colors)}</svg>`;
-}
+/** As SVG, in a 48 x 48 box. */
+export const packArt = ({ pack, colors }: Pick<Good, 'pack' | 'colors'>): string => SHAPES[pack](...colors);

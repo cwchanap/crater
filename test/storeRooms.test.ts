@@ -101,4 +101,15 @@ describe('what is within reach', () => {
     const [x, z] = toWorld(data.sites[1], 3, -1.5);
     expect(rooms.spot(1, x, z, null)?.id).toBe('till');
   });
+
+  it("is never one of the staff's own", () => {
+    const spots: StoreKind['spots'] = [
+      { id: 'pass', kind: 'crew', x: 0, z: -2, w: 0, d: 0 },
+      { id: 'staff', kind: 'crew', x: 0, z: -3, w: 0, d: 0 },
+      { id: 'machine', kind: 'ticket', x: 0, z: -3.8, w: 0, d: 0 },
+    ];
+    const diner = new StoreRooms({ ...data, kinds: { ...data.kinds, konbini: { ...konbini, spots } } });
+    expect(diner.spot(0, 0, -2, null)).toBeNull();
+    expect(diner.spot(0, 0, -3, null)?.id).toBe('machine');
+  });
 });

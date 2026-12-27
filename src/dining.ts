@@ -1,0 +1,158 @@
+/**
+ * Eating out: a ticket from the machine, a seat, the dish that comes for the ticket, and eating it. Which restaurant and
+ * what is within reach there is from stores.ts, the machine's screen from shopPanel.ts, and dishes.ts draws the dish.
+ */
+import { clamp } from './math';
+import type { Meal } from './meals';
+import type { Words } from './notices';
+import type { MoveIntent, Player } from './player';
+import type { Shop } from './shop';
+import { toWorld, type StoreRooms } from './storeRooms';
+import type { StoreSeat, StoreSpot } from './world';
+
+/** s the kitchen takes, and one bite, and how many of those a dish is. */
+const COOKING = 2.5;
+const BITE = 0.95;
+const BITES = 6;
+/** m from the front: a guest who has the door this near on their right has the ticket machine in the way there. */
+const BY_DOOR = 3;
+
+/** A dish on the table: where in the world, which way its near side is, and how much is still in it, 1 to 0. */
+export interface Dish {
+  meal: string;
+  at: [x: number, y: number, z: number];
+  yaw: number;
+  left: number;
+}
+
+/** From sitting down to an empty dish. */
+type Course = 'waiting' | 'served' | 'eating' | 'done';
+
+const STILL: MoveIntent = { x: 0, y: 0, run: false, jump: false };
+
+export class Dining {
+  /** The meal that is paid for, and the restaurant that owes it. */
+  private ticket: { store: number; meal: Meal } | null = null;
+  /** Where the player sits. */
+  private place: { store: number; stand: StoreSpot; seat: StoreSeat; yaw: number } | null = null;
+  private course: Course = 'waiting';
+  /** s since the course began. */
+  private time = 0;
+  /** The store the player is in and the seat within reach there. */
+  private inside: number | null = null;
+  private free: StoreSpot | null = null;
+
+  /** `sat` is told which way the player faces on the seat they have taken, and which hand to see them from, 1 for the right. */
+  constructor(
+    private readonly rooms: StoreRooms,
+    private readonly shop: Pick<Shop, 'spend'>,
+    private readonly player: Pick<Player, 'ground' | 'seated' | 'rest' | 'rise' | 'dine'>,
+    private readonly on: { tell(words: Words): void; sat(yaw: number, side: 1 | -1): void; served(): void },
+  ) {}
+
+  /** The meal the player has a ticket for in `store`. */
+  owed(store: number | null): Meal | null {
+    return this.ticket && this.ticket.store === store ? this.ticket.meal : null;
+  }
+
+  /** Buys a ticket at the machine of `store`. False, with nothing changed, if the purse is short. */
+  buy(store: number, meal: Meal): boolean {
+    if (!this.shop.spend(meal.price)) return false;
+    this.ticket = { store, meal };
+    return true;
+  }
+
+  /** What E does here, if it is for this. */
+  get prompt(): Words | null {
+    if (this.place) {
+      if (this.course === 'done') return ['ごちそうさま', 'Get up'];
+      return this.course === 'served' ? ['いただきます', `Eat the ${this.ticket!.meal.en.toLowerCase()}`] : null;
+    }
+    if (!this.free) return null;
+    return ['席にすわる', this.owed(this.inside) ? 'Take a seat with your ticket' : 'Take a seat'];
+  }
+
+  /** Does that. False if there is nothing to do. */
+  use(): boolean {
+    if (!this.prompt) return false;
+    if (!this.place) this.sit();
+    else if (this.course === 'served') this.go('eating');
+    else this.rise();
+    return true;
+  }
+
+  private sit(): void {
+    const [store, stand] = [this.inside!, this.free!];
+    const meal = this.owed(store);
+    if (!meal) return this.on.tell(['先に食券をお求めください', 'Buy a meal ticket at the machine by the door first.']);
+    const seat = stand.seat!;
+    this.place = { store, stand, seat, yaw: this.rooms.data.sites[store].yaw + (seat.yaw * Math.PI) / 180 };
+    this.settle();
+    this.go('waiting');
+    this.on.sat(this.place.yaw, seat.yaw < 0 && seat.z > -BY_DOOR ? -1 : 1);
+    this.on.tell(['少々お待ちください', `Your ${meal.en.toLowerCase()} will be right with you.`]);
+  }
+
+  /** Puts the player on their seat, hands in the lap. */
+  private settle(): void {
+    const { store, seat, yaw } = this.place!;
+    this.player.rest(...toWorld(this.rooms.data.sites[store], seat.x, seat.z), seat.y - this.player.ground, yaw);
+  }
+
+  private go(course: Course): void {
+    this.course = course;
+    this.time = 0;
+  }
+
+  /** Gets up. The ticket is still good if the meal has not been touched. */
+  private rise(): void {
+    const { store, stand } = this.place!;
+    this.player.rise(...toWorld(this.rooms.data.sites[store], stand.x, stand.z));
+    this.leave();
+  }
+
+  private leave(): void {
+    if (this.course === 'eating' || this.course === 'done') this.ticket = null;
+    this.place = null;
+  }
+
+  /** What the player does this frame, given what the keys say: to walk off is to get up, though not with a mouthful. */
+  steer(intent: MoveIntent): MoveIntent {
+    if (!this.place) return intent;
+    if (this.course !== 'eating' && (intent.jump || Math.hypot(intent.x, intent.y) > 0.3)) this.rise();
+    return STILL;
+  }
+
+  /** `inside` is the store the player is in, and `spot` what is within reach there. */
+  update(dt: number, inside: number | null, spot: StoreSpot | null): void {
+    this.inside = inside;
+    this.free = spot?.kind === 'seat' ? spot : null;
+    if (!this.place) return;
+    // taken elsewhere, as on a trip
+    if (!this.player.seated) return this.leave();
+    this.time += dt;
+    if (this.course === 'waiting' && this.time >= COOKING) {
+      this.go('served');
+      this.on.served();
+    } else if (this.course === 'eating') {
+      if (this.time >= BITE * BITES) {
+        this.go('done');
+        this.settle();
+      } else {
+        this.player.dine(this.place.seat.dish[1] - this.player.ground, Math.sin((this.time / BITE) * Math.PI) ** 2);
+      }
+    }
+  }
+
+  /** What stands before the player. */
+  get dish(): Dish | null {
+    if (!this.place || this.course === 'waiting') return null;
+    const { store, seat, yaw } = this.place;
+    const [x, y, z] = seat.dish;
+    const [wx, wz] = toWorld(this.rooms.data.sites[store], x, z);
+    // each bite is gone from the dish as the hand leaves it
+    const bites = this.time / BITE;
+    const eaten = this.course === 'eating' ? (Math.floor(bites) + clamp((bites % 1) * 4, 0, 1)) / BITES : 0;
+    return { meal: this.ticket!.meal.id, at: [wx, y, wz], yaw, left: this.course === 'done' ? 0 : 1 - eaten };
+  }
+}

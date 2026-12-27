@@ -101,12 +101,25 @@ export interface TrafficData {
 /** A place in a store to use: a shelf of goods.ts by its id, the till, the cash machine or the staff door (jobs.ts). */
 export interface StoreSpot {
   id: string;
-  kind: 'shelf' | 'till' | 'atm' | 'staff';
+  /** At `crew`, where a restaurant's dishes and its staff come out, there is nothing for a customer. */
+  kind: 'shelf' | 'till' | 'atm' | 'staff' | 'ticket' | 'seat' | 'crew';
   /** The middle of the strip of floor to use it from, in the store's own frame, and its size along x and z. */
   x: number;
   z: number;
   w: number;
   d: number;
+  /** How one sits there, if it is a seat. */
+  seat?: StoreSeat;
+}
+
+/** In the store's own frame, like the rest: the top of the seat, and where one's dish is put. */
+export interface StoreSeat {
+  x: number;
+  y: number;
+  z: number;
+  /** Degrees: the way one faces on it, 0 in from the street and -90 to the right. */
+  yaw: number;
+  dish: [x: number, y: number, z: number];
 }
 
 export interface StoreSite {

@@ -4,12 +4,14 @@ import { BagApp } from './bagApp';
 import { Bikes } from './bikes';
 import { BikesApp } from './bikesApp';
 import { createWordAtlas } from './boards';
-import { CameraRig, type Surroundings } from './camera';
+import { CameraRig, EYE_HEIGHT, type Surroundings } from './camera';
 import { CarCamera } from './carCamera';
 import { GlowWindow } from './cityMap';
 import { CollisionWorld, type Point } from './collision';
 import { Crowd } from './crowd';
 import { Customers } from './customers';
+import { Dining } from './dining';
+import { Dishes } from './dishes';
 import { element } from './dom';
 import { Entrances } from './entrances';
 import { doorstep, Homes } from './homes';
@@ -26,7 +28,7 @@ import { angleDelta, forwardFromYaw, rightFromYaw } from './math';
 import { Notices, type Words } from './notices';
 import { Phone, type PhoneApp } from './phone';
 import { Places, type Ground } from './places';
-import { Player, PLAYER_RADIUS, SHOP_LIGHT } from './player';
+import { DINER_LIGHT, Player, PLAYER_RADIUS, SHOP_LIGHT } from './player';
 import { Post } from './post';
 import { createBeacons, Props } from './props';
 import { AdaptiveResolution } from './quality';
@@ -124,6 +126,8 @@ function drawEverything(scene: Scene, draw: () => void): void {
 
 /** s the view takes to come round behind a bike. */
 const SETTLE = 0.8;
+/** rad: how the view of the player at a table is turned from the way they face, and how it looks down onto the dish. */
+const SEATED_VIEW = { behind: { yaw: 0.75, pitch: -0.36 }, own: { yaw: 0, pitch: -0.62 } };
 
 /** Where the walk starts: at the first landmark. */
 const startOf = (data: WorldData): [x: number, z: number, yaw: number] => data.landmarks[0]?.spawn ?? [0, 0, 0];
@@ -195,6 +199,7 @@ async function boot(): Promise<CraterDebug> {
   const stores = new Stores(world.stores, rooms, grid, anisotropy);
   const workplace = rooms.data.kinds[WORKPLACE];
   const customers = new Customers(world.props, workplace);
+  const dishes = new Dishes(world.stores);
   const underground = new Underground(world, places, uniforms, words, { people: phone ? 70 : 170, anisotropy });
   const sky = new Sky(scene, uniforms, phone ? 1024 : 2048);
   const player = new Player(world.character, uniforms);
@@ -263,6 +268,7 @@ async function boot(): Promise<CraterDebug> {
     signs.group,
     stores.group,
     customers.group,
+    dishes.group,
     bikes.group,
     ...kinds.map((kind) => kind.trains.group),
     passengers.group,
@@ -548,7 +554,17 @@ async function boot(): Promise<CraterDebug> {
     time: () => sky.time,
     place: () => whereabouts(player.position),
   });
-  const panel = new ShopPanel(shop, notices, {
+  const dining = new Dining(rooms, shop, player, {
+    tell: (words) => notices.tell(words),
+    // from beside them, over the shoulder that hides the least
+    sat: (yaw, side) => {
+      const view = SEATED_VIEW[rig.firstPerson ? 'own' : 'behind'];
+      rig.yaw = yaw + view.yaw * side;
+      rig.pitch = view.pitch;
+    },
+    served: () => sound.play('basket', 0.42),
+  });
+  const panel = new ShopPanel(shop, dining, notices, {
     ...takeOver,
     bag: () => onAction('bag'),
     sound: (cue) => sound.play(cue, cue === 'pay' ? 0.22 : 0.42),
@@ -600,7 +616,7 @@ async function boot(): Promise<CraterDebug> {
     if (trip.active || work.behind) return;
     if (action === 'use') {
       if (work.use() || panel.use()) return;
-      if (railway.use()) sound.click();
+      if (dining.use() || railway.use()) sound.click();
       else if (!useHome()) useBike();
       return;
     }
@@ -682,7 +698,7 @@ async function boot(): Promise<CraterDebug> {
     const follows = rig.turnsPlayer && settling === 0;
     if (ride && follows) rig.yaw += ride.steer(movement.x, dt);
     const headed = ride?.yaw ?? 0;
-    const steered = railway.steer({ ...movement, jump }, rig.yaw, ride ? follows : rig.turnsPlayer);
+    const steered = railway.steer(dining.steer({ ...movement, jump }), rig.yaw, ride ? follows : rig.turnsPlayer);
     player.update(dt, steered.intent, steered.heading, steered.locked, ground());
     railway.walked(steered.intent, steered.heading);
     if (ride && !follows) {
@@ -709,9 +725,11 @@ async function boot(): Promise<CraterDebug> {
     stores.relieved = work.shift !== null;
     stores.atDoor = work.duty?.atDoor ?? false;
     stores.update(dt, player.position, inStreet(), rig.camera.position);
+    dining.update(dt, stores.inside, stores.spot);
+    dishes.update(dining.dish);
     const { room } = homes;
     roomLight.lerpColors(DAYLIT, LAMPLIT, uniforms.uNight.value);
-    player.shopLight(dt, stores.inside !== null || room !== null, room ? roomLight : SHOP_LIGHT);
+    player.shopLight(dt, stores.inside !== null || room !== null, room ? roomLight : stores.serves ? DINER_LIGHT : SHOP_LIGHT);
     const { x, z } = player.position;
     const outside = inStreet() && stores.inside === null;
     rental.update(outside ? { x, z, yaw: player.yaw, speed: player.speed } : null);
@@ -738,7 +756,7 @@ async function boot(): Promise<CraterDebug> {
       const atSpot = work.minds ? null : stores.spot;
       panel.update(stores.inside, stores.kind, atSpot, rental.offer?.act === 'rent' || homes.offer === 'see');
       const elsewhere = railway.prompt ?? homes.prompt(sky.time === 'night') ?? rental.prompt;
-      notices.offer(dialogOpen() || work.behind ? null : (work.prompt ?? panel.prompt ?? elsewhere));
+      notices.offer(dialogOpen() || work.behind ? null : (work.prompt ?? panel.prompt ?? dining.prompt ?? elsewhere));
     }
     const seen = { lens: rig.camera.position, player: player.position, firstPerson: rig.firstPerson };
     customers.update(dt, work.duty, work.site, work.behind ? null : seen);
@@ -787,6 +805,7 @@ async function boot(): Promise<CraterDebug> {
       }
     }
     const seen = places.surroundings(player.sheet, player.position, player.ground);
+    if (player.seated) return { ...seen, pivot: seen.pivot - player.sunk, eye: EYE_HEIGHT - player.sunk };
     return places.onLine(player.sheet) ? railway.platformView(seen) : seen;
   };
 
@@ -939,6 +958,10 @@ async function boot(): Promise<CraterDebug> {
         carsRescued: traffic.rescued,
         store: stores.inside,
         spot: stores.spot?.id ?? null,
+        /** What the player has a ticket for here, and how much is left of the dish before them. */
+        ticket: dining.owed(stores.inside)?.id ?? null,
+        dish: dining.dish?.left ?? null,
+        seated: player.seated,
         purse: shop.purse,
         bank: shop.bank,
         shift: work.shift && { clock: work.shift.clock, served: work.shift.served, pay: work.shift.pay },

@@ -1,4 +1,5 @@
 /** What each kind of store sells: everyday things, no brands. Prices are yen with tax. */
+import { BEEF_BOWLS, RAMEN, type Meal } from './meals';
 
 /** Shapes the shop screens draw a product as, see packs.ts. */
 export type PackShape =
@@ -77,6 +78,8 @@ export interface Trade {
   shelves: readonly Shelf[];
   /** Has it a cash machine? */
   atm: boolean;
+  /** What a restaurant's ticket machine has. */
+  meals?: readonly Meal[];
 }
 
 const good = (id: string, ja: string, en: string, price: number, pack: PackShape, main: string, second: string): Good => ({
@@ -313,4 +316,6 @@ export const TRADES: Readonly<Record<string, Trade>> = {
   konbini: { en: 'Convenience store', colour: '#0f8f8c', pin: '#0f8f8c', shelves: KONBINI, atm: true },
   donki: { en: 'Discount store', colour: '#c81e25', pin: '#c81e25', shelves: DONKI, atm: true },
   yen100: { en: '100-yen shop', colour: '#d11f6e', pin: '#ff86c0', shelves: YEN100, atm: false },
+  ramen: { en: 'Ramen shop', colour: '#a8321f', pin: '#b98cff', shelves: [], atm: false, meals: RAMEN },
+  gyudon: { en: 'Beef bowl restaurant', colour: '#cf5f0a', pin: '#ff8a1f', shelves: [], atm: false, meals: BEEF_BOWLS },
 };

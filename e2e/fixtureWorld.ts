@@ -1,9 +1,10 @@
 /**
  * A tiny stand-in for public/world/ (the contract in docs/design.md), for machines that have not fetched the real
- * one, such as CI: two columns of flat ground with a few box buildings to walk into, a convenience store in
- * one, their skyline, a small station, six places, a street with cars and lights, and one of most other things.
+ * one, such as CI: two columns of flat ground with a few box buildings to walk into, a convenience store and a
+ * ramen shop in one, their skyline, a small station, six places, a street with cars and lights, and one of most other things.
  */
 import { mkdirSync, writeFileSync } from 'node:fs';
+import { RAMEN as RAMEN_MEALS } from '../src/meals';
 import { DEPTH, PITCH, SIGN } from '../src/rental';
 import { toWorld } from '../src/storeRooms';
 import { KINDS } from '../src/traffic';
@@ -21,7 +22,7 @@ const TILE = 500;
 /** The street that the lanes run on, from kerb to kerb. All the rest of the ground is pavement. */
 const STREET = { north: 53, south: 66 };
 type Building = [Rect, height: number];
-/** A long shop building north of the start, with the store in it. */
+/** A long shop building north of the start, with the stores in it. */
 const SHOPS: Building = [[-24, -24, 24, -12], 12];
 /** Footprints and heights, tile by tile: first the shops, a side block and a tower. */
 const BUILDINGS: Building[][] = [
@@ -33,8 +34,8 @@ const BUILDINGS: Building[][] = [
 /** What is tall enough to be in the skyline. */
 const SKYLINE = 18;
 
-/** The store cut into the shops, facing the street. */
-const KIND: StoreKind = {
+/** The stores cut into the shops, facing the street. */
+const KONBINI: StoreKind = {
   size: [7, 8, 2.9],
   door: [1, 2.6],
   spots: [
@@ -49,33 +50,60 @@ const KIND: StoreKind = {
   ],
   labels: [{ t: 'レジ', x: 2.2, y: 2.3, z: -3.2, yaw: -90, w: 0.9, h: 0.35, bg: '#0f6f6c', fg: '#ffffff' }],
 };
-const STORE: StoresData = {
-  kinds: { konbini: KIND },
-  sites: [{ kind: 'konbini', name: 'テストマート 試験店', x: -8, z: -12, yaw: 0 }],
+const STOOLS = [-2.5, -3.5];
+const RAMEN: StoreKind = {
+  size: [5, 6, 2.9],
+  door: [-2, -0.4],
+  spots: [
+    { id: 'machine', kind: 'ticket', x: -1.6, z: -1.1, w: 0, d: 0 },
+    ...STOOLS.map((z, n) => ({
+      ...{ id: `seat_${n + 1}`, kind: 'seat' as const, x: -1.3, z, w: 0, d: 0 },
+      seat: { x: -0.72, y: 0.68, z, yaw: -90, dish: [-0.13, 1.03, z] as Vec },
+    })),
+    { id: 'pass', kind: 'crew', x: 1.15, z: -4, w: 0, d: 0 },
+  ],
+  labels: [{ t: '食券', x: -2.02, y: 1.96, z: -1.1, yaw: 90, w: 0.6, h: 0.25, bg: '#ffd400', fg: '#1a1a1a' }],
 };
-/** Its footprints in its own frame: the front beside the door, as high as the building, and the fittings. */
-const FITTINGS: [Rect, height: number, colour: Vec][] = [
-  // shelves along the left wall and two down the middle
-  [[-3.5, -5.8, -3, -1.6], 1.35, [0.7, 0.7, 0.68]],
-  [[-1.9, -5.8, -1.4, -2], 1.35, [0.7, 0.7, 0.68]],
-  [[0.1, -5.8, 0.6, -2], 1.35, [0.7, 0.7, 0.68]],
-  // magazines in the window, fridges at the back, the counter and the cash machine
-  [[-1.5, -0.55, 0.6, -0.15], 1, [0.5, 0.5, 0.52]],
-  [[-3.5, -8, 3.5, -7.4], 2.1, [0.4, 0.55, 0.62]],
-  [[2.2, -4.6, 2.9, -2], 1, [0.02, 0.27, 0.26]],
-  [[-3.5, -1.2, -2.9, -0.6], 1.6, [0.3, 0.33, 0.38]],
+const STORES: StoresData = {
+  kinds: { konbini: KONBINI, ramen: RAMEN },
+  sites: [
+    { kind: 'konbini', name: 'テストマート 試験店', x: -8, z: -12, yaw: 0 },
+    { kind: 'ramen', name: 'テストラーメン', x: 14, z: -12, yaw: 0 },
+  ],
+};
+/** `drawn` is as high as it is drawn, where the goods on it do the rest. */
+type Fitting = [Rect, height: number, colour: Vec, drawn?: number];
+/** What stands in each, in its own frame. */
+const FITTINGS: Record<string, Fitting[]> = {
+  konbini: [
+    // shelves along the left wall and two down the middle
+    [[-3.5, -5.8, -3, -1.6], 1.35, [0.7, 0.7, 0.68], 0.15],
+    [[-1.9, -5.8, -1.4, -2], 1.35, [0.7, 0.7, 0.68], 0.15],
+    [[0.1, -5.8, 0.6, -2], 1.35, [0.7, 0.7, 0.68], 0.15],
+    // magazines in the window, fridges at the back, the counter and the cash machine
+    [[-1.5, -0.55, 0.6, -0.15], 1, [0.5, 0.5, 0.52]],
+    [[-3.5, -8, 3.5, -7.4], 2.1, [0.4, 0.55, 0.62]],
+    [[2.2, -4.6, 2.9, -2], 1, [0.02, 0.27, 0.26]],
+    [[-3.5, -1.2, -2.9, -0.6], 1.6, [0.3, 0.33, 0.38]],
+  ],
+  ramen: [
+    [[-0.32, -4.6, 0.5, -1.55], 1.03, [0.45, 0.03, 0.02]],
+    [[-2.5, -1.5, -2.04, -0.7], 1.8, [0.5, 0.05, 0.03]],
+    ...STOOLS.map((z): Fitting => [[-0.89, z - 0.17, -0.55, z + 0.17], 0.68, [0.4, 0.04, 0.03]]),
+  ],
+};
+/** Of the front, what is beside the door. */
+const front = ({ size: [width], door }: StoreKind): Rect[] => [
+  [-width / 2, -0.15, door[0], 0],
+  [door[1], -0.15, width / 2, 0],
 ];
-const FRONT: Rect[] = [
-  [-3.5, -0.15, KIND.door[0], 0],
-  [KIND.door[1], -0.15, 3.5, 0],
-];
-/** The shopfront is this high. */
+/** The shopfronts are this high. */
 const FRONT_HEIGHT = 3.1;
-/** The x of the store's side walls. */
-const storeSides = (): [left: number, right: number] => {
-  const [{ x }] = STORE.sites;
-  return [x - KIND.size[0] / 2, x + KIND.size[0] / 2];
-};
+/** The rooms, from west to east: the x of the side walls of each, and how deep it is. */
+const ROOMS = STORES.sites.map(({ kind, x }) => {
+  const [width, depth] = STORES.kinds[kind].size;
+  return { left: x - width / 2, right: x + width / 2, depth };
+});
 const PACKS: Vec[] = [
   [0.55, 0.06, 0.04],
   [0.8, 0.45, 0.02],
@@ -109,10 +137,11 @@ const buildings = (name: string, list: Building[]): Part =>
         ];
         quad(s, corners, [0, 0, 1], tint, [a - x0, from, b - x0, from, b - x0, height, a - x0, height], look);
       };
-      const [left, right] = storeSides();
-      piece(x0, left, 0);
-      piece(left, right, FRONT_HEIGHT);
-      piece(right, x1, 0);
+      ROOMS.forEach(({ left, right }, n) => {
+        piece(ROOMS[n - 1]?.right ?? x0, left, 0);
+        piece(left, right, FRONT_HEIGHT);
+      });
+      piece(ROOMS.at(-1)!.right, x1, 0);
     }
   });
 
@@ -252,55 +281,61 @@ function level(shape: Shape, [x0, z0, x1, z1]: Rect, y: number, color: Vec, down
   quad(shape, down ? corners.reverse() : corners, [0, down ? -1 : 1, 0], color);
 }
 
-/** stores.glb, with the nodes of docs/stores.md. */
-function stores(): Buffer {
-  const [width, depth, height] = KIND.size;
-  const [door0, door1] = KIND.door;
+/** What the convenience store has on show. */
+function goods(s: Shape): void {
+  FITTINGS.konbini.slice(0, 3).forEach(([[x0, z0, x1, z1], , colour], n) => {
+    // packs in three rows
+    const count = Math.floor((z1 - z0) / 0.3);
+    for (let row = 0; row < 3; row++) {
+      for (let i = 0; i < count; i++) {
+        const z = z0 + ((z1 - z0) * i) / count;
+        box(
+          s,
+          [x0 + 0.03, z + 0.03, x1 - 0.03, z + (z1 - z0) / count - 0.03],
+          0.15 + row * 0.42,
+          0.45 + row * 0.42,
+          PACKS[(i + row + n) % 6],
+        );
+        level(s, [x0, z, x1, z + (z1 - z0) / count], 0.14 + row * 0.42, colour);
+      }
+    }
+  });
+  // drinks in the fridges, the till, the back shelves and the cash machine's screen
+  for (let i = 0; i < 22; i++) {
+    for (let row = 0; row < 4; row++) {
+      const x = -3.35 + i * 0.31;
+      box(s, [x, -7.4, x + 0.18, -7.34], 0.3 + row * 0.45, 0.62 + row * 0.45, PACKS[(i + row) % 6]);
+    }
+  }
+  box(s, [2.3, -3.9, 2.65, -3.45], 1, 1.3, [0.04, 0.04, 0.05]);
+  level(s, [2.15, -4.65, 2.95, -1.95], 1.01, [0.7, 0.7, 0.68]);
+  box(s, [-2.9, -1.1, -2.87, -0.7], 1.05, 1.4, [0.02, 0.2, 0.5]);
+}
+
+/** The nodes of docs/stores.md for one kind of store, with `inside` besides its fittings. */
+function storeParts(id: string, colour: Vec, clerkAt: Vec, inside: (s: Shape) => void = () => {}): Part[] {
+  const { size, door } = STORES.kinds[id];
+  const [width, depth, height] = size;
+  const [door0, door1] = door;
   const half = width / 2;
-  const paint = part('konbini', 'paint', (s) => {
+  const dark = colour.map((v) => v * 0.6) as Vec;
+  const paint = part(id, 'paint', (s) => {
     level(s, [-half, -depth, half, 0], 0.04, [0.55, 0.57, 0.58]);
     level(s, [-half, -depth, half, 0], height, [0.6, 0.6, 0.6], true);
     const wall: Vec = [0.66, 0.64, 0.6];
     for (const side of [-half, half - 0.04]) box(s, [side, -depth, side + 0.04, 0], 0, height, wall);
     box(s, [-half, -depth, half, -depth + 0.04], 0, height, wall);
     // the band round the walls under the ceiling
-    for (const side of [-half + 0.04, half - 0.06]) box(s, [side, -depth, side + 0.02, -0.1], 2.4, 2.7, [0.01, 0.27, 0.26]);
-    FITTINGS.forEach(([[x0, z0, x1, z1], top, colour], n) => {
-      box(s, [x0, z0, x1, z1], 0, top < 1.3 || n > 2 ? top : 0.15, colour);
-      if (n > 2) return;
-      // packs in three rows
-      const count = Math.floor((z1 - z0) / 0.3);
-      for (let row = 0; row < 3; row++) {
-        for (let i = 0; i < count; i++) {
-          const z = z0 + ((z1 - z0) * i) / count;
-          box(
-            s,
-            [x0 + 0.03, z + 0.03, x1 - 0.03, z + (z1 - z0) / count - 0.03],
-            0.15 + row * 0.42,
-            0.45 + row * 0.42,
-            PACKS[(i + row + n) % 6],
-          );
-          level(s, [x0, z, x1, z + (z1 - z0) / count], 0.14 + row * 0.42, colour);
-        }
-      }
-    });
-    // drinks in the fridges, the till, the back shelves and the cash machine's screen
-    for (let i = 0; i < 22; i++) {
-      for (let row = 0; row < 4; row++) {
-        const x = -half + 0.15 + i * 0.31;
-        box(s, [x, -depth + 0.6, x + 0.18, -depth + 0.66], 0.3 + row * 0.45, 0.62 + row * 0.45, PACKS[(i + row) % 6]);
-      }
-    }
-    box(s, [2.3, -3.9, 2.65, -3.45], 1, 1.3, [0.04, 0.04, 0.05]);
-    level(s, [2.15, -4.65, 2.95, -1.95], 1.01, [0.7, 0.7, 0.68]);
-    box(s, [-2.9, -1.1, -2.87, -0.7], 1.05, 1.4, [0.02, 0.2, 0.5]);
+    for (const side of [-half + 0.04, half - 0.06]) box(s, [side, -depth, side + 0.02, -0.1], 2.4, 2.7, dark);
+    for (const [rect, top, shade, drawn = top] of FITTINGS[id]) box(s, rect, 0, drawn, shade);
+    inside(s);
   });
-  const lamps = part('konbini', 'glow_lamp', (s) => {
-    for (const x of [-2.4, -0.2, 2]) level(s, [x, -6.8, x + 0.4, -0.8], height - 0.02, [1, 1, 1], true);
+  const lamps = part(id, 'glow_lamp', (s) => {
+    for (const x of [-half + 1.1, half - 1.5]) level(s, [x, -depth + 1.2, x + 0.4, -0.8], height - 0.02, [1, 1, 1], true);
   });
-  const lightbox = part('konbini', 'glow_sign', (s) => {
+  const lightbox = part(id, 'glow_sign', (s) => {
     box(s, [-half, 0, half, 0.08], 2.65, FRONT_HEIGHT, [0.85, 0.85, 0.85]);
-    box(s, [-half, 0.08, half, 0.09], 2.72, 2.86, [0.0, 0.45, 0.42]);
+    box(s, [-half, 0.08, half, 0.09], 2.72, 2.86, colour);
   });
   const pane = (s: Shape, x0: number, x1: number, y0: number, y1: number): void =>
     quad(
@@ -314,7 +349,7 @@ function stores(): Buffer {
       [0, 0, 1],
       [0.6, 0.8, 0.85],
     );
-  const window = part('konbini_glass', 'konbini_glass', (s) => {
+  const window = part(`${id}_glass`, 'store_glass', (s) => {
     pane(s, -half, door0, 0.1, 2.65);
     pane(s, door1, half, 0.1, 2.65);
     pane(s, door0, door1, 2.4, 2.65);
@@ -324,10 +359,10 @@ function stores(): Buffer {
       for (const x of [x0, x1 - 0.06]) box(s, [x, -0.1, x + 0.06, -0.06], 0, 2.4, [0.25, 0.27, 0.3]);
       for (const y of [0.05, 2.34]) box(s, [x0, -0.1, x1, -0.06], y, y + 0.06, [0.25, 0.27, 0.3]);
     }),
-    part(name, 'konbini_glass', (s) => pane(s, x0, x1, 0.1, 2.4)),
+    part(name, 'store_glass', (s) => pane(s, x0, x1, 0.1, 2.4)),
   ];
   const clerk = part(
-    'konbini_clerk',
+    `${id}_clerk`,
     'paint',
     (s) => {
       box(s, [-0.15, -0.23, 0.15, 0.23], 0, 1.45, [0.02, 0.09, 0.16]);
@@ -335,53 +370,59 @@ function stores(): Buffer {
       // the face looks across the counter
       box(s, [-0.14, -0.05, -0.12, 0.05], 1.55, 1.6, [0.05, 0.02, 0.02]);
     },
-    [3.2, 0, -3.2],
+    clerkAt,
   );
   const far = [
-    part('konbini_far', 'paint', (s) => {
+    part(`${id}_far`, 'paint', (s) => {
       level(s, [-half, -depth, half, 0], 0.04, [0.55, 0.57, 0.58]);
       box(s, [-half, -depth, half, -depth + 0.04], 0, height, [0.66, 0.64, 0.6]);
-      for (const [rect, top] of FITTINGS) box(s, rect, 0, top, PACKS[1]);
+      for (const [rect, top] of FITTINGS[id]) box(s, rect, 0, top, PACKS[1]);
     }),
-    part('konbini_far', 'glow_sign', (s) => box(s, [-half, 0, half, 0.08], 2.65, FRONT_HEIGHT, [0.85, 0.85, 0.85])),
+    part(`${id}_far`, 'glow_sign', (s) => box(s, [-half, 0, half, 0.08], 2.65, FRONT_HEIGHT, [0.85, 0.85, 0.85])),
   ];
   const middle = (door0 + door1) / 2;
-  return glb([
-    paint,
-    lamps,
-    lightbox,
-    window,
-    ...leaf('konbini_door_l', door0, middle),
-    ...leaf('konbini_door_r', middle, door1),
-    clerk,
-    ...far,
-  ]);
+  return [paint, lamps, lightbox, window, ...leaf(`${id}_door_l`, door0, middle), ...leaf(`${id}_door_r`, middle, door1), clerk, ...far];
 }
 
-/** collision.json's share of the store: the front beside the door and the fittings, as footprints in the world. */
-function storeFootprints(): number[][] {
-  const [site] = STORE.sites;
-  return [...FRONT.map((rect) => [rect, SHOPS[1]] as const), ...FITTINGS].map(([[x0, z0, x1, z1], height]) => [
-    height,
-    ...[
-      [x0, z0],
-      [x1, z0],
-      [x1, z1],
-      [x0, z1],
-    ].flatMap(([x, z]) => toWorld(site, x, z)),
+/** The crockery and the food of every meal of the restaurants: one bowl for all. */
+const dishParts = (): Part[] =>
+  RAMEN_MEALS.flatMap(({ id }) => [
+    part(`dish_${id}`, 'paint', (s) => box(s, [-0.1, -0.1, 0.1, 0.1], 0, 0.07, [0.1, 0.15, 0.4])),
+    part(`dish_${id}_food`, 'paint', (s) => box(s, [-0.08, -0.08, 0.08, 0.08], 0.07, 0.09, [0.6, 0.35, 0.1])),
   ]);
-}
 
-/** The buildings' footprints, the shops with the store's room cut out of their south side. */
-function footprints(): number[][] {
-  const [left, right] = storeSides();
-  return BUILDINGS.flat().map((building) => {
+/** stores.glb. */
+const stores = (): Buffer =>
+  glb([
+    ...storeParts('konbini', [0, 0.45, 0.42], [3.2, 0, -3.2], goods),
+    ...storeParts('ramen', [0.4, 0.05, 0.03], [1.12, 0, -3]),
+    ...dishParts(),
+  ]);
+
+/** collision.json's share of the stores: the fronts beside the doors and the fittings, as footprints in the world. */
+const storeFootprints = (): number[][] =>
+  STORES.sites.flatMap((site) =>
+    [...front(STORES.kinds[site.kind]).map((rect) => [rect, SHOPS[1]] as const), ...FITTINGS[site.kind]].map(
+      ([[x0, z0, x1, z1], height]) => [
+        height,
+        ...[
+          [x0, z0],
+          [x1, z0],
+          [x1, z1],
+          [x0, z1],
+        ].flatMap(([x, z]) => toWorld(site, x, z)),
+      ],
+    ),
+  );
+
+/** The buildings' footprints, the shops with the stores' rooms cut out of their south side. */
+const footprints = (): number[][] =>
+  BUILDINGS.flat().map((building) => {
     const [[x0, z0, x1, z1], height] = building;
-    const back = z1 - KIND.size[1];
-    const room = building === SHOPS ? [right, z1, right, back, left, back, left, z1] : [];
-    return [height, x0, z0, x1, z0, x1, z1, ...room, x0, z1];
+    const rooms = building === SHOPS ? [...ROOMS].reverse() : [];
+    const cut = rooms.flatMap(({ left, right, depth }) => [right, z1, right, z1 - depth, left, z1 - depth, left, z1]);
+    return [height, x0, z0, x1, z0, x1, z1, ...cut, x0, z1];
   });
-}
 
 /** The unit tests' small station, moved north of the shops. */
 const STATION_Z = -50;
@@ -511,7 +552,7 @@ const world: WorldData = {
     // the third walk, from 13 m to 26 m along it, by the lights
     crossings: [2, STREET.north - 40, STREET.south - 40, 0],
   },
-  stores: STORE,
+  stores: STORES,
   bikes: BIKES,
   // up in the tower, over the street west of it
   apartments: [

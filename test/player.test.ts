@@ -1,4 +1,14 @@
-import { BoxGeometry, BufferAttribute, BufferGeometry, Group, Mesh, MeshStandardMaterial, Texture, type MeshLambertMaterial } from 'three';
+import {
+  BoxGeometry,
+  BufferAttribute,
+  BufferGeometry,
+  Group,
+  Mesh,
+  MeshStandardMaterial,
+  Texture,
+  Vector3,
+  type MeshLambertMaterial,
+} from 'three';
 import { describe, expect, it } from 'vitest';
 import { CollisionWorld } from '../src/collision';
 import { angleDelta } from '../src/math';
@@ -445,5 +455,52 @@ describe('on a bike', () => {
     player.mount(new Ride(1), town);
     player.update(0, { ...still, y: 1 }, 1, true, town);
     expect([player.speed, player.yaw]).toEqual([0, 1]);
+  });
+});
+
+describe('at a table', () => {
+  /** Where the hand of an arm is, over the floor and ahead of the player, who faces -z at the origin. */
+  const hand = (arm: Mesh, player: Player): [y: number, ahead: number] => {
+    const rest = new BoxGeometry(0.16, 0.55, 0.16, 1, 4, 1).getAttribute('position');
+    const ends = Array.from({ length: rest.count }, (_, i) => i).filter((i) => rest.getY(i) < -0.27);
+    player.object.updateMatrixWorld(true);
+    const middle = new Vector3();
+    for (const i of ends) middle.add(new Vector3().fromBufferAttribute(arm.geometry.getAttribute('position'), i));
+    middle.divideScalar(ends.length).applyMatrix4(arm.matrixWorld);
+    return [middle.y, -middle.z];
+  };
+
+  it('sits as high as the seat is, and gets up beside it', () => {
+    const { player, model, run } = walker();
+    expect(player.sunk).toBe(0);
+    player.rest(3, 4, 0.72, 0.5);
+    expect([player.seated, player.object.position.toArray(), player.yaw]).toEqual([true, [3, 0, 4], 0.5]);
+    const high = player.sunk;
+    player.rest(3, 4, 0.44, 0.5);
+    expect(player.sunk - high).toBeCloseTo(0.28);
+    expect(player.sunk).toBeLessThan(0.6);
+    player.rise(3, 5);
+    expect([player.seated, player.sunk, player.position.z]).toEqual([false, 0, 5]);
+    run(1, { y: 1 });
+    expect(player.position.z).toBeLessThan(3);
+    expect(model.parent!.position.y).toBeCloseTo(0, 1);
+  });
+
+  it('eats with one hand from the dish that the other holds', () => {
+    const { player, part } = walker();
+    player.rest(0, 0, 0.72, 0);
+    player.dine(1.05, 0);
+    const [held, spoon] = [hand(part('arm_l'), player), hand(part('arm_r'), player)];
+    for (const [y, ahead] of [held, spoon]) {
+      expect(y).toBeGreaterThan(1.05);
+      expect(y).toBeLessThan(1.3);
+      expect(ahead).toBeGreaterThan(0.3);
+    }
+    player.dine(1.05, 1);
+    const [y, ahead] = hand(part('arm_r'), player);
+    // up to the chin of a head that is as far down as the seat makes it
+    expect(y - spoon[0]).toBeGreaterThan(0.1);
+    expect(ahead).toBeLessThan(spoon[1] - 0.1);
+    expect(hand(part('arm_l'), player)).toEqual(held.map((n) => expect.closeTo(n)));
   });
 });

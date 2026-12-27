@@ -23,7 +23,7 @@ const CLEAR = 1.8;
 const LOWEST = 0.55;
 /** Along the line from the player to the camera, where it must clear the floor and ceiling. */
 const SAMPLES = [0.25, 0.5, 0.75, 1];
-const EYE_HEIGHT = 1.62;
+export const EYE_HEIGHT = 1.62;
 
 /** What is around the camera, as the place the player is in sees it (places.ts). */
 export interface Surroundings {

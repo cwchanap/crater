@@ -1,8 +1,20 @@
 /** The walking character: movement against collision, hopping, and code-driven animation. */
-import { Color, Group, Mesh, MeshLambertMaterial, Object3D, Vector3, type BufferGeometry } from 'three';
+import {
+  BoxGeometry,
+  BufferAttribute,
+  Color,
+  Group,
+  Mesh,
+  MeshLambertMaterial,
+  Object3D,
+  Vector3,
+  type BufferGeometry,
+  type Material,
+} from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { Point } from './collision';
 import { crate } from './crate';
-import { angleDelta, clamp, damp, forwardFromYaw, rightFromYaw, yawFromDirection } from './math';
+import { angleDelta, clamp, damp, forwardFromYaw, lerp, rightFromYaw, yawFromDirection } from './math';
 import type { Ground } from './places';
 import type { Ride } from './ride';
 import { patchMaterial, ROOM_GLSL, type SharedUniforms } from './shading';
@@ -13,8 +25,9 @@ const WALK_SPEED = 3.5;
 export const RUN_SPEED = 8;
 const HOP_SPEED = 3.9;
 const GRAVITY = 13;
-/** A shop's cool white, for its customers, and that of a car of the train. */
+/** A shop's cool white, for its customers, the warmer light of a restaurant, and that of a car of the train. */
 export const SHOP_LIGHT = new Color(0.9, 0.97, 1.06);
+export const DINER_LIGHT = new Color(1.04, 0.95, 0.83);
 const CAR_LIGHT = new Color(1, 0.98, 0.95);
 /** Knee and elbow, as heights below the hip and shoulder joints of character.glb. */
 const KNEE = -0.42;
@@ -44,9 +57,17 @@ const CRANK = [0.28, -0.06] as const;
 const PEDAL = 0.16;
 const LEAN = 0.36;
 
-/** m over the floor of a seat to where the hips rest on it, and from the feet to the top of the head standing. */
+/** m over the floor to where the hips rest on a seat of the train, and from the feet to the top of the head standing. */
 const SEAT = 0.55;
 const HEIGHT = 1.8;
+/** m from the top of a seat to the hips of whoever is on it. */
+const HIPS = 0.11;
+/** m: how far ahead of the body the hands are at a dish, and at the mouth, and how high over the hips that is. */
+const AT_DISH = 0.42;
+const MOUTH = [0.58, 0.27] as const;
+/** m: how long chopsticks are, and rad: which way they point from the hand, at the dish and at the mouth (0 straight down). */
+const STICKS = 0.2;
+const POINT = [-0.5, 1.75] as const;
 
 /**
  * What carries the player along, a train: walking is worked out in its own frame, whose yaw is `yaw` in the world, and
@@ -113,6 +134,17 @@ export function reach([upper, lower]: readonly [number, number], y: number, z: n
   return [Math.atan2(-z, -y) - bend * inner, bend * fold];
 }
 
+/** A pair of chopsticks held at the origin, pointing down. */
+function chopsticks(material: Material): Mesh {
+  const pair = mergeGeometries([-1, 1].map((side) => new BoxGeometry(0.009, STICKS, 0.009).translate(side * 0.009, -STICKS / 2, 0)));
+  const wood = new Color(0.32, 0.12, 0.05);
+  const { count } = pair.getAttribute('position');
+  pair.setAttribute('color', new BufferAttribute(new Float32Array(Array.from({ length: count }, () => wood.toArray()).flat()), 3));
+  const mesh = new Mesh(pair, material);
+  mesh.visible = false;
+  return mesh;
+}
+
 export class Player {
   readonly object = new Group();
   readonly position = new Vector3();
@@ -149,6 +181,8 @@ export class Player {
   private idle = 0;
   private readonly parts: Record<'body' | 'head' | 'arm_l' | 'arm_r' | 'leg_l' | 'leg_r', Object3D>;
   private readonly rig = new Group();
+  /** In the right hand, while eating. */
+  private readonly chopsticks: Mesh;
   private readonly folds: Record<'arm_l' | 'arm_r' | 'leg_l' | 'leg_r', (angle: number) => void>;
   /** Puts the shop's uniform on or off. */
   readonly dress: (uniform: boolean) => void;
@@ -198,6 +232,8 @@ export class Player {
       leg_l: fold('leg_l', KNEE),
       leg_r: fold('leg_r', KNEE),
     };
+    this.chopsticks = chopsticks(material);
+    this.parts.arm_r.add(this.chopsticks);
     // the legs swing along the way they are turned, and the body leans along it
     for (const turned of [this.parts.leg_l, this.parts.leg_r, this.rig]) turned.rotation.order = 'YXZ';
     this.dress = wardrobe(part('body') as Mesh, part('arm_l') as Mesh, part('arm_r') as Mesh);
@@ -280,8 +316,52 @@ export class Player {
     this.pose();
   }
 
+  /** Sits down on a seat somewhere in the city: its top is `y` over the floor at (x, z), facing `yaw`. */
+  rest(x: number, z: number, y: number, yaw: number): void {
+    this.chopsticks.visible = false;
+    this.position.set(x, this.ground, z);
+    this.yaw = yaw;
+    this.sit(yaw);
+    this.rig.position.y = y + HIPS - HIP;
+    this.sync();
+  }
+
+  /** Gets up from it, onto the floor at (x, z). */
+  rise(x: number, z: number): void {
+    this.stand();
+    this.position.set(x, this.ground, z);
+    this.sync();
+  }
+
+  /** m that the eyes of someone seated are lower than standing. */
+  get sunk(): number {
+    return this.seated ? -this.rig.position.y : 0;
+  }
+
+  /**
+   * Eats, seated, from a dish `table` over the floor: one hand holds it and the other goes from it, at `bite` 0, up to
+   * the mouth, at 1.
+   */
+  dine(table: number, bite: number): void {
+    const { head, arm_l, arm_r } = this.parts;
+    const shoulder = SHOULDER + this.rig.position.y;
+    const rim = table + 0.1 - shoulder;
+    const mouth = MOUTH[0] + HIP - SHOULDER;
+    const [left, leftElbow] = reach(ARM, rim, AT_DISH, -1);
+    const [right, rightElbow] = reach(ARM, lerp(rim + 0.12, mouth, bite), lerp(AT_DISH, MOUTH[1], bite), -1);
+    arm_l.rotation.set(left, 0, -0.28);
+    arm_r.rotation.set(right, 0, 0.2 + bite * 0.25);
+    this.folds.arm_l(leftElbow);
+    this.folds.arm_r(rightElbow);
+    head.rotation.x = 0.3 - bite * 0.16;
+    this.chopsticks.visible = true;
+    this.chopsticks.position.set(0, -ARM[0] - ARM[1] * Math.cos(rightElbow), -ARM[1] * Math.sin(rightElbow));
+    this.chopsticks.rotation.x = lerp(...POINT, bite) - right;
+  }
+
   stand(): void {
     if (!this.seated) return;
+    this.chopsticks.visible = false;
     this.seated = false;
     this.rig.position.set(0, 0, 0);
     this.rig.rotation.set(0, 0, 0);

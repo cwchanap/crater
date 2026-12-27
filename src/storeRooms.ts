@@ -4,7 +4,7 @@
  */
 import { CollisionWorld, type Bounds } from './collision';
 import { clamp } from './math';
-import type { StoreKind, StoreSite, StoresData, StoreSpot } from './world';
+import type { StoreKind, StoreLabel, StoreSite, StoresData, StoreSpot } from './world';
 
 /** m: a spot can be used from this near. */
 export const REACH = 1.1;
@@ -12,6 +12,8 @@ export const REACH = 1.1;
 const HOLD = 0.15;
 /** m past the walls someone has to be to count as out again, so that standing on the threshold does not flicker. */
 const LEAVE = 0.3;
+/** m behind the front that is still the doorway. */
+const DOORWAY = 0.15;
 /** m: a board is this thick for the camera, and its frame this much wider than what is lettered. */
 const THICK = 0.06;
 const FRAME = 0.04;
@@ -32,15 +34,32 @@ export function toWorld({ x, z, yaw }: Frame, lx: number, lz: number): [x: numbe
   return [x + lx * cos + lz * sin, z - lx * sin + lz * cos];
 }
 
+/** Does it hang in the doorway, like the letters of a noren? Everyone goes under those, and so does the camera. */
+const inDoorway = ({ x, z }: StoreLabel, { door }: StoreKind): boolean => z > -DOORWAY && x > door[0] && x < door[1];
+
+/** What hangs in the doorways of the stores, as the boards of world.json: x and z of its two ends, and its lower edge. */
+export function overDoors({ kinds, sites }: StoresData): number[][] {
+  return sites.flatMap((site) => {
+    const kind = kinds[site.kind];
+    const labels = kind.labels.filter((label) => inDoorway(label, kind));
+    if (!labels.length) return [];
+    const [left, right] = kind.door.map((x) => toWorld(site, x, 0));
+    return [[...left, ...right, Math.min(...labels.map(({ y, h }) => y - h / 2))]];
+  });
+}
+
 /**
- * The boards with words in the stores as thin walls from their lower edge to a bit over their upper. They are for the camera
+ * The other boards with words in the stores as thin walls from their lower edge to a bit over their upper. They are for the camera
  * alone, which is not to look at the player through one: nobody walks into them, for they hang or stand on something.
  */
 export function boardWalls({ kinds, sites }: StoresData, bounds: Bounds): CollisionWorld {
   const walls: number[][] = [];
   const levels: [number, number][] = [];
   for (const site of sites) {
-    for (const { x, y, z, yaw, w, h } of kinds[site.kind].labels) {
+    const kind = kinds[site.kind];
+    for (const label of kind.labels) {
+      if (inDoorway(label, kind)) continue;
+      const { x, y, z, yaw, w, h } = label;
       const board = { x, z, yaw: (yaw * Math.PI) / 180 };
       const [half, top] = [w / 2 + FRAME, y + h / 2 + FRAME];
       const corners = [
@@ -89,13 +108,15 @@ export class StoreRooms {
     return before !== null && this.holds(this.data.sites[before], x, z, LEAVE) ? before : this.at(x, z);
   }
 
-  /** The spot within reach of (x, z) in `store`, the nearest; `before` is the one that was, which is not let go lightly. */
+  /** The spot for a customer within reach of (x, z) in `store`, the nearest; `before` is the one that was, which is not let go lightly. */
   spot(store: number, x: number, z: number, before: StoreSpot | null): StoreSpot | null {
     const [lx, lz] = toLocal(this.data.sites[store], x, z);
     const away = ({ x, z, w, d }: StoreSpot): number =>
       Math.hypot(Math.max(Math.abs(x - lx) - w / 2, 0), Math.max(Math.abs(z - lz) - d / 2, 0));
     let best: StoreSpot | null = null;
-    for (const spot of this.kind(store).spots) if (away(spot) <= (best ? away(best) : REACH)) best = spot;
+    for (const spot of this.kind(store).spots) {
+      if (spot.kind !== 'crew' && away(spot) <= (best ? away(best) : REACH)) best = spot;
+    }
     if (before && away(before) <= REACH + HOLD && (!best || away(before) - away(best) < HOLD)) return before;
     return best;
   }

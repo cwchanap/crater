@@ -3,25 +3,10 @@
  * city is there, in full near the camera and as a stand-in further off, with sliding doors and a clerk who turns to the
  * customer. Also says which store the player is in and what is within reach there.
  */
-import {
-  Box3,
-  BufferAttribute,
-  BufferGeometry,
-  Color,
-  DoubleSide,
-  Group,
-  InstancedMesh,
-  Matrix4,
-  Mesh,
-  MeshBasicMaterial,
-  MeshStandardMaterial,
-  Object3D,
-  Vector3,
-} from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { beforeToneMapping } from './filmic';
+import { Box3, type BufferGeometry, Group, InstancedMesh, Matrix4, type MeshBasicMaterial, type Object3D, Vector3 } from 'three';
 import { angleDelta, clamp, damp } from './math';
 import { storeLabels } from './storeLabels';
+import { materials, split, type Surface } from './storeModel';
 import { toLocal, toWorld, type StoreRooms } from './storeRooms';
 import { tileAt, type TileGrid } from './tiles';
 import type { StoreKind, StoreSpot } from './world';
@@ -34,54 +19,8 @@ const NEAR = 45;
  */
 const OPENS = 3.1;
 const SWING = 0.3;
-/** rad: how far the clerk turns from the till to watch the customer. */
+/** rad: how far the clerk turns from the till or the counter to watch the customer. */
 const TURN = 1.2;
-/**
- * The shop is unlit, its light painted in, so it is as bright by night as by day. These are how bright painted white
- * comes out on the screen: the paint low enough for the bloom barely to touch it, what shines high enough for a soft
- * halo and not a white blob.
- */
-const BRIGHTNESS = { paint: 0.78, glow: 0.83, glass: 1 };
-
-type Surface = 'paint' | 'glow' | 'glass';
-
-function materials(): Record<Surface, MeshBasicMaterial> {
-  // the floor and the door mat lie a few cm over the pavement at the threshold, which is itself drawn nearer
-  const paint = new MeshBasicMaterial({ vertexColors: true, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -12 });
-  const glass = new MeshBasicMaterial({ color: 0xbfe4ee, transparent: true, opacity: 0.1, depthWrite: false, side: DoubleSide });
-  return { paint, glow: paint, glass };
-}
-
-/** What is under a node as one geometry per kind of surface, seen from `frame`, with its colours in the vertices. */
-function split(node: Object3D, frame: Matrix4): [Surface, BufferGeometry][] {
-  const parts = new Map<Surface, BufferGeometry[]>();
-  const from = frame.clone().invert();
-  const v = new Vector3();
-  node.traverse((child) => {
-    if (!(child instanceof Mesh)) return;
-    const material = child.material as MeshStandardMaterial;
-    const surface: Surface = material.name.includes('glass') ? 'glass' : material.name.startsWith('glow_') ? 'glow' : 'paint';
-    const source = child.geometry as BufferGeometry;
-    const position = source.getAttribute('position');
-    const painted = source.getAttribute('color');
-    const own = surface === 'glow' && material.emissive.getHex() !== 0 ? material.emissive : material.color;
-    const points = new Float32Array(position.count * 3);
-    const color = new Float32Array(position.count * 3);
-    const tone = new Color();
-    for (let i = 0; i < position.count; i++) {
-      v.fromBufferAttribute(position, i).toArray(points, i * 3);
-      tone.setRGB(own.r * (painted?.getX(i) ?? 1), own.g * (painted?.getY(i) ?? 1), own.b * (painted?.getZ(i) ?? 1));
-      beforeToneMapping(tone.multiplyScalar(BRIGHTNESS[surface])).toArray(color, i * 3);
-    }
-    const geometry = new BufferGeometry();
-    geometry.setAttribute('position', new BufferAttribute(points, 3));
-    geometry.setAttribute('color', new BufferAttribute(color, 3));
-    geometry.setIndex(source.index ? Array.from(source.index.array) : Array.from({ length: position.count }, (_, i) => i));
-    geometry.applyMatrix4(new Matrix4().multiplyMatrices(from, child.matrixWorld));
-    parts.set(surface, [...(parts.get(surface) ?? []), geometry]);
-  });
-  return [...parts].map(([surface, list]) => [surface, mergeGeometries(list)]);
-}
 
 function place(mesh: InstancedMesh, matrices: Matrix4[]): void {
   mesh.count = matrices.length;
@@ -167,8 +106,8 @@ class Chain {
   /** How far the clerk has to turn from the till to watch someone at (x, z) of their store. */
   watch(x: number, z: number): number {
     const till = this.kind.spots.find((spot) => spot.kind === 'till');
-    if (!till) return 0;
-    const ahead = Math.atan2(till.x - this.feet.x, till.z - this.feet.z);
+    // a cook faces the counter, which is to the left of them
+    const ahead = till ? Math.atan2(till.x - this.feet.x, till.z - this.feet.z) : -Math.PI / 2;
     return clamp(angleDelta(ahead, Math.atan2(x - this.feet.x, z - this.feet.z)), -TURN, TURN);
   }
 
@@ -234,6 +173,11 @@ export class Stores {
   /** Where the clerk of a kind of store stands, in the store's frame. */
   clerk(kind: string): Vector3 {
     return this.chains.get(kind)!.feet;
+  }
+
+  /** Is it one that serves meals? */
+  get serves(): boolean {
+    return this.inside !== null && this.rooms.kind(this.inside).spots.some((spot) => spot.kind === 'ticket');
   }
 
   /** Draws the stores of a tile, once the city there is up: the skyline that stood in for it has no shopfronts. */

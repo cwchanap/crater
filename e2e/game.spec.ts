@@ -30,6 +30,10 @@ interface Stats {
   /** The store the player is in, and the id of the spot within reach there */
   store: number | null;
   spot: string | null;
+  /** The meal they have a ticket for there, how much is left of the one before them, and whether they sit. */
+  ticket: string | null;
+  dish: number | null;
+  seated: boolean;
   /** The bike station the player is at, what E does with bikes there, and the bike they have out. */
   station: number | null;
   offer: string | null;
@@ -588,24 +592,25 @@ test('travels into the station, walks there, and takes a stair up to the street 
   expect((await stats(page)).calls).toBeGreaterThan(5);
 });
 
+/** Holds `key` until the player has got where `there` says. */
+async function walk(page: Page, key: string, there: (at: Stats['player']) => boolean): Promise<Stats> {
+  await page.keyboard.down(key);
+  let now = await stats(page);
+  for (let i = 0; i < 100 && !there(now.player); i++) {
+    await step(page, 0.1);
+    now = await stats(page);
+    // never from higher than the shop's ceiling, once inside it
+    if (now.store !== null) expect(now.camera[1]).toBeLessThan(2.51);
+  }
+  await page.keyboard.up(key);
+  expect(there(now.player)).toBe(true);
+  await step(page, 0.1);
+  return stats(page);
+}
+
 test('walks into a store from the street, shops at a shelf, pays at the till and walks out', async ({ page }) => {
   test.skip(!FIXTURE, "knows its way round the fixture's shop only");
   await enter(page);
-  /** Holds `key` until the player has got where `there` says. */
-  const walk = async (key: string, there: (at: Stats['player']) => boolean): Promise<Stats> => {
-    await page.keyboard.down(key);
-    let now = await stats(page);
-    for (let i = 0; i < 100 && !there(now.player); i++) {
-      await step(page, 0.1);
-      now = await stats(page);
-      // never from higher than the shop's ceiling, once inside it
-      if (now.store !== null) expect(now.camera[1]).toBeLessThan(2.51);
-    }
-    await page.keyboard.up(key);
-    expect(there(now.player)).toBe(true);
-    await step(page, 0.1);
-    return stats(page);
-  };
   // the fixture's shop faces +z at (-8, -12): its door is at x -6.2, the till at z -15.2, the drinks at the back left
   await page.evaluate(() => window.__crater.setPose(-6.2, -7, 0));
   await step(page, 0.1);
@@ -614,7 +619,7 @@ test('walks into a store from the street, shops at a shelf, pays at the till and
   const dialog = page.locator('#shop');
   await expect(use).toBeHidden();
 
-  expect(await walk('KeyW', (at) => at.z < -15.2)).toMatchObject({ store: 0, spot: 'till' });
+  expect(await walk(page, 'KeyW', (at) => at.z < -15.2)).toMatchObject({ store: 0, spot: 'till' });
   await expect(use).toContainText('Go to the till');
   await expect(page.locator('#street')).toContainText('テストマート 試験店');
   await expect(page.locator('#purse')).toContainText('¥5,000');
@@ -628,8 +633,8 @@ test('walks into a store from the street, shops at a shelf, pays at the till and
     await checkApart(page, ['#map-key', '#purse', '#use', '#plate', '#minimap-button', '#tools']);
   }
 
-  await walk('KeyW', (at) => at.z < -18.6);
-  expect(await walk('KeyA', (at) => at.x < -8.4)).toMatchObject({ spot: 'drinks' });
+  await walk(page, 'KeyW', (at) => at.z < -18.6);
+  expect(await walk(page, 'KeyA', (at) => at.x < -8.4)).toMatchObject({ spot: 'drinks' });
   await expect(use).toContainText('Look at the drinks');
   await page.keyboard.press('KeyE');
   await expect(dialog).toBeVisible();
@@ -646,8 +651,8 @@ test('walks into a store from the street, shops at a shelf, pays at the till and
   await back();
   await expect(page.locator('#purse-basket')).toHaveText('2');
 
-  await walk('KeyD', (at) => at.x > -6.4);
-  expect(await walk('KeyS', (at) => at.z > -15.4)).toMatchObject({ spot: 'till' });
+  await walk(page, 'KeyD', (at) => at.x > -6.4);
+  expect(await walk(page, 'KeyS', (at) => at.z > -15.4)).toMatchObject({ spot: 'till' });
   // opened with the mouse, the keys still close it
   await use.click();
   await expect(dialog).toBeVisible();
@@ -674,7 +679,7 @@ test('walks into a store from the street, shops at a shelf, pays at the till and
   await dialog.locator('.take').nth(0).click();
   await page.keyboard.press('Escape');
   await back();
-  expect(await walk('KeyS', (at) => at.z > -8)).toMatchObject({ store: null, spot: null, basket: 0, bag: 2, purse: 4643 });
+  expect(await walk(page, 'KeyS', (at) => at.z > -8)).toMatchObject({ store: null, spot: null, basket: 0, bag: 2, purse: 4643 });
   await expect(page.locator('#toast')).toContainText('Your basket went back on the shelves.');
   await expect(use).toBeHidden();
   await expect(page.locator('#purse')).toBeHidden();
@@ -807,6 +812,59 @@ test('works a shift in a store: fills a shelf, serves a customer, and is paid', 
   // at the door of the only store there is
   const { player } = await stats(page);
   expect(Math.hypot(player.x - site.x, player.z - site.z)).toBeLessThan(5);
+});
+
+test('buys a meal ticket, sits down, eats what it brings and walks out', async ({ page }) => {
+  test.skip(!FIXTURE, "knows its way round the fixture's restaurant only");
+  await enter(page);
+  // its front faces +z at (14, -12): the door is at x 12.8, the ticket machine on the left inside, the stools along the way
+  await page.evaluate(() => window.__crater.setPose(12.8, -8, 0));
+  const use = page.locator('#use');
+  const dialog = page.locator('#shop');
+  expect(await walk(page, 'KeyW', (at) => at.z < -12.9)).toMatchObject({ store: 1, spot: 'machine', ticket: null });
+  await expect(use).toContainText('Buy a meal ticket');
+
+  // not without a ticket
+  expect(await walk(page, 'KeyW', (at) => at.z < -14.4)).toMatchObject({ spot: 'seat_1' });
+  await page.keyboard.press('KeyE');
+  await expect(page.locator('#toast')).toContainText('Buy a meal ticket at the machine');
+  expect((await stats(page)).seated).toBe(false);
+
+  await walk(page, 'KeyS', (at) => at.z > -13.2);
+  await use.click();
+  await expect(dialog).toContainText('Miso ramen');
+  await dialog.locator('.machine button').nth(1).click();
+  await dialog.locator('#shop-go').click();
+  await expect(dialog).toBeHidden();
+  await step(page, 0.1);
+  expect(await stats(page)).toMatchObject({ ticket: 'miso', purse: 3920 });
+
+  await walk(page, 'KeyW', (at) => at.z < -14.4);
+  await expect(use).toContainText('Take a seat with your ticket');
+  await page.keyboard.press('KeyE');
+  await step(page, 0.1);
+  expect(await stats(page)).toMatchObject({ seated: true, dish: null });
+  await expect(use).toBeHidden();
+  await step(page, 3);
+  expect(await stats(page)).toMatchObject({ dish: 1 });
+  await expect(use).toContainText('Eat the miso ramen');
+  await page.keyboard.press('KeyE');
+  await step(page, 3);
+  const { dish, camera } = await stats(page);
+  expect(dish).toBeGreaterThan(0);
+  expect(dish).toBeLessThan(1);
+  expect(camera[1]).toBeLessThan(2.51);
+  await step(page, 3.5);
+  expect(await stats(page)).toMatchObject({ seated: true, dish: 0 });
+  await expect(use).toContainText('Get up');
+  await page.keyboard.press('KeyE');
+  await step(page, 0.1);
+  expect(await stats(page)).toMatchObject({ seated: false, dish: null, ticket: null, purse: 3920 });
+
+  // the view is still turned to the counter
+  await page.evaluate(() => window.__crater.setPose(12.7, -14.5, 0));
+  expect(await walk(page, 'KeyS', (at) => at.z > -8)).toMatchObject({ store: null, spot: null });
+  await expect(use).toBeHidden();
 });
 
 test('rents a bike at a station, rides it, leaves it, and returns it at another station', async ({ page }) => {
