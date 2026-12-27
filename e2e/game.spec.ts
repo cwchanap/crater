@@ -1731,20 +1731,23 @@ test('visits all eleven Yamanote gates of the east and rides between Ueno and Sh
   }
 });
 
-test('goes in at the Keikyu gates, down to the airport’s platforms, and rides to Haneda and back', async ({ page }) => {
-  test.slow(); // Simulate the ride in both directions at 60 Hz.
+test('goes in at the Keikyu gates, down to the airport’s platforms, and rides from Kamata to either end', async ({ page }) => {
+  test.slow(); // Simulate the rides at 60 Hz: test/haneda.test.ts checks the whole line.
   await enter(page);
   const stations = [
-    ['Shinagawa', /Old Tokaido/, 7.29],
-    ['Keikyu Kamata', /Kamata/, 7.29],
-    ['Haneda Airport Terminal 3', /Haneda Airport/, -7.29],
+    ['Shinagawa', /Old Tokaido/, 7.29, 'tokaido', 'kk01'],
+    ['Keikyu Kamata', /Kamata/, 7.29, 'kamata', 'kk11'],
+    ['Haneda Airport Terminal 3', /Haneda Airport/, -7.29, 'haneda', 'kk16'],
   ] as const;
-  for (const [name, tab, height] of stations) {
+  for (const [name, tab, height, part, id] of stations) {
     await page.keyboard.press('KeyM');
     await page.getByRole('tab', { name: tab }).click();
     const places = await page.locator(`${PLACES} .en`).allTextContents();
     await pick(page, places.indexOf(name));
     expect((await stats(page)).place).toBe('street');
+    // At Shinagawa, the start of a walk, one looks along the yellow line first: turn to the gates.
+    const { landmarks } = readWorld<Pick<WorldData, 'landmarks'>>(`${part}.json`, 'data/keikyu');
+    await page.evaluate((pose) => window.__crater.setPose(...pose), landmarks.find((l) => l.id === id)!.spawn);
     await page.keyboard.down('ShiftLeft');
     await page.keyboard.down('KeyW');
     await step(page, 7);
@@ -1758,20 +1761,17 @@ test('goes in at the Keikyu gates, down to the airport’s platforms, and rides 
 
   const names = stations.map(([name]) => name);
   for (const line of [4, 5]) {
-    const order = line === 4 ? names : [...names].reverse();
-    await page.evaluate((line) => window.__crater.ride(line, 0, 8, true), line);
+    const [, end] = (line === 4 ? names : [...names].reverse()).slice(1);
+    await page.evaluate((line) => window.__crater.ride(line, 1, 8, true), line);
     await settled(page);
     expect((await stats(page)).place).toBe('train');
     await expect(page.locator('#ride-line small')).toHaveCount(3);
-    for (const name of order.slice(1)) {
-      await step(page, 60);
-      for (let i = 0; i < 60 && (await page.locator('#next-en').textContent()) !== 'Now at ' + name; i++) await step(page, 5);
-      await expect(page.locator('#next-en')).toHaveText('Now at ' + name);
-      await settled(page);
-    }
+    for (let i = 0; i < 180 && (await page.locator('#next-en').textContent()) !== 'Now at ' + end; i++) await step(page, 5);
+    await expect(page.locator('#next-en')).toHaveText('Now at ' + end);
+    await settled(page);
     await step(page, 19);
     expect((await stats(page)).place).toMatch(/^keikyu_r/);
-    await expect(page.locator('#plate')).toContainText(order.at(-1)!);
+    await expect(page.locator('#plate')).toContainText(end);
     await expect(page.locator('#plate')).toContainText('arrivals only');
   }
 });
