@@ -11,6 +11,8 @@ export interface Call {
   fillStyle: string;
   font: string;
   alpha: number;
+  /** Of an image, the part that is drawn, if not all of it. */
+  from?: number[];
 }
 
 /** Where among its arguments each call has its x. */
@@ -101,8 +103,9 @@ export class FakeContext {
   strokeRect(x: number, y: number, w: number, h: number): void {
     this.record('strokeRect', x, y, w, h);
   }
-  drawImage(...args: unknown[]): void {
-    this.record('drawImage', ...args);
+  drawImage(image: unknown, ...numbers: number[]): void {
+    this.record('drawImage', image, ...numbers.slice(-4));
+    this.calls.at(-1)!.from = numbers.slice(0, -4);
   }
   fillText(text: string, x: number, y: number, maxWidth?: number): void {
     this.record('fillText', text, x, y, maxWidth);

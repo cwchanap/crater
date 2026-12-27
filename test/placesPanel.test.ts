@@ -56,7 +56,7 @@ const data: WorldData = {
   apartments: [],
 };
 const picture = { width: 1000, height: 2500 } as ImageBitmap;
-const map = new CityMap([{ bounds: data.bounds, image: picture }]);
+const map = new CityMap([{ bounds: data.bounds, image: picture, at: [0, 0, 1000, 2500] }]);
 
 const at = (x: number, z: number, facing = 0): Parameters<PlacesPanel['show']>[0] => ({ x, z, facing, bike: null });
 const dialog = (): HTMLDialogElement => element<HTMLDialogElement>('places');

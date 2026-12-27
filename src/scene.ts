@@ -2,6 +2,7 @@
 import {
   BufferAttribute,
   BufferGeometry,
+  Float32BufferAttribute,
   Group,
   Mesh,
   MeshDepthMaterial,
@@ -12,7 +13,6 @@ import {
   type Object3D,
   type Texture,
 } from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { CoverMask, type Bounds } from './collision';
 import { createBuildingMaterial, prepareBuildingGeometry } from './facade';
 import { createGroundMaterial, SURFACES } from './ground';
@@ -23,6 +23,8 @@ import type { WorldData } from './world';
 
 /** m: the height of the bare soil, just under the ground layers. */
 const SOIL = -0.08;
+/** m: the most between two corners of the earth: triangles of a kilometre lose too much depth precision near the camera. */
+const EARTH_CELL = 120;
 /** What stands high enough to throw a shadow, besides buildings. */
 const CASTS_SHADOW: readonly string[] = ['rail_deck', 'keikyu_deck', 'canopy', 'viaduct'];
 
@@ -55,17 +57,44 @@ function ground(x0: number, z0: number, x1: number, z1: number): BufferGeometry 
 }
 
 /**
- * A flat frame reaching `margin` beyond the bounds. Inside them the ground layers are complete, except where
- * stairwells go down, which nothing may cover, and under the stores, which have a floor of their own.
+ * Bare earth from what is built out to `margin` beyond all of it. Inside a built part the ground layers are complete,
+ * except where stairwells and railway cuttings go down, which nothing may cover, and under the stores, which have a floor
+ * of their own.
  */
-export function earthFrame(bounds: Bounds, margin: number): BufferGeometry {
-  const { minX, maxX, minZ, maxZ } = bounds;
-  return mergeGeometries([
-    ground(minX - margin, minZ - margin, maxX + margin, minZ),
-    ground(minX - margin, maxZ, maxX + margin, maxZ + margin),
-    ground(minX - margin, minZ, minX, maxZ),
-    ground(maxX, minZ, maxX + margin, maxZ),
-  ]);
+export function earthAround(built: readonly Bounds[], margin: number): BufferGeometry {
+  /** Lines along every edge, and between them where they are far apart. */
+  const lines = (edges: number[]): number[] => {
+    const sorted = [...new Set([Math.min(...edges) - margin, ...edges, Math.max(...edges) + margin])].sort((a, b) => a - b);
+    const between = sorted.slice(1).flatMap((to, i) => {
+      const n = Math.ceil((to - sorted[i]) / EARTH_CELL);
+      return Array.from({ length: n }, (_, k) => sorted[i] + ((to - sorted[i]) * (k + 1)) / n);
+    });
+    return [sorted[0], ...between];
+  };
+  const xs = lines(built.flatMap((b) => [b.minX, b.maxX]));
+  const zs = lines(built.flatMap((b) => [b.minZ, b.maxZ]));
+  const index: number[] = [];
+  for (let j = 0; j + 1 < zs.length; j++) {
+    const z = (zs[j] + zs[j + 1]) / 2;
+    const row = built.filter((b) => z > b.minZ && z < b.maxZ);
+    for (let i = 0; i + 1 < xs.length; i++) {
+      const x = (xs[i] + xs[i + 1]) / 2;
+      if (row.some((b) => x > b.minX && x < b.maxX)) continue;
+      const [near, far] = [j * xs.length + i, (j + 1) * xs.length + i];
+      index.push(near, far, near + 1, near + 1, far, far + 1);
+    }
+  }
+  const points = zs.flatMap((z) => xs.flatMap((x) => [x, 0, z]));
+  return new BufferGeometry()
+    .setAttribute('position', new Float32BufferAttribute(points, 3))
+    .setAttribute(
+      'normal',
+      new Float32BufferAttribute(
+        points.map((_, i) => (i % 3 === 1 ? 1 : 0)),
+        3,
+      ),
+    )
+    .setIndex(index);
 }
 
 /** The meshes of a model, each to be placed on its own where the model has it. */
@@ -109,17 +138,10 @@ export class City {
       this.group.add(mesh);
       return mesh;
     };
-    // bare earth out to the haze, so the edge of the data is never a cliff into the sky
-    lay(earthFrame(data.bounds, 2500));
     this.grid = tileGrid(data);
     const { names, strips } = this.grid;
-    if (strips) {
-      const east = Math.max(...Object.values(strips).map((b) => b.maxX));
-      const north = Math.min(data.bounds.minZ, ...Object.values(strips).map((b) => b.minZ));
-      const south = Math.max(data.bounds.maxZ, ...Object.values(strips).map((b) => b.maxZ));
-      lay(ground(data.bounds.maxX + 2500, north - 2500, east + 2500, south + 2500));
-      if (south > data.bounds.maxZ) lay(ground(data.bounds.minX - 2500, data.bounds.maxZ + 2500, data.bounds.maxX + 2500, south + 2500));
-    }
+    // bare earth out to the haze, so the edge of the data is never a cliff into the sky
+    lay(earthAround([data.bounds, ...Object.values(strips ?? {})], 2500));
     for (const name of names) {
       const { minX, minZ, maxX, maxZ } = tileBounds(this.grid, name);
       const bounds = strips?.[name] ?? data.bounds;

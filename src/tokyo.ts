@@ -39,7 +39,7 @@ import kojimachi from '../data/yotsuya/kojimachi.glb?url';
 import sakurada from '../data/yotsuya/sakurada.glb?url';
 import skyline from '../data/yotsuya/skyline.glb?url';
 import yotsuya from '../data/yotsuya/yotsuya.glb?url';
-import { CityMap } from './cityMap';
+import { CityMap, type Piece } from './cityMap';
 import type { Bounds } from './collision';
 import type { District, RailwayData, World, WorldData } from './world';
 
@@ -80,6 +80,9 @@ export interface TokyoTile extends Pick<WorldData, 'landmarks' | 'areas' | 'stre
   tree: number[];
   lamp: number[];
 }
+
+/** The boxes of a section's tiles by their names. */
+const boxesOf = ({ tiles, district }: TokyoTile): Record<string, District['box']> => tiles ?? { [district.id]: district.box };
 
 const boundsOf = ([minX, minZ, maxX, maxZ]: District['box']): Bounds => ({ minX, minZ, maxX, maxZ });
 
@@ -141,8 +144,7 @@ function addRailway(west: RailwayData, east: NonNullable<TokyoTile['railway']>) 
 export function addTokyo(data: WorldData, polygons: number[][], tiles: TokyoTile[], railway?: RailwayData) {
   const strips: Record<string, Bounds> = {};
   for (const tile of tiles) {
-    const { id, box } = tile.district;
-    for (const [name, extent] of Object.entries(tile.tiles ?? { [id]: box })) {
+    for (const [name, extent] of Object.entries(boxesOf(tile))) {
       strips[name] = boundsOf(extent);
       data.tiles.names.push(name);
     }
@@ -174,9 +176,11 @@ export function addTokyo(data: WorldData, polygons: number[][], tiles: TokyoTile
 
 /** The maps of all sections for the game to draw from, with the walking routes on the street map. */
 export function joinMaps(world: World, east: Awaited<ReturnType<typeof loadTokyo>>[number][]) {
-  const sources = [{ bounds: world.data.bounds, minimap: world.minimap, glow: world.glow }, ...east];
-  // The long southern image goes under the others. Its unused north-west corner lies under Sakurada.
-  sources.sort((a, b) => b.bounds.maxZ - a.bounds.maxZ);
+  const west = world.data.bounds;
+  const sources = [
+    { bounds: west, tiles: [west], minimap: world.minimap, glow: world.glow },
+    ...east.map((section) => ({ ...section, tiles: Object.values(boxesOf(section.tile)).map(boundsOf) })),
+  ];
   const routes = east.flatMap(({ tile }) => (tile.district.route ? [tile.district.route.points] : []));
   const withRoutes = ({ bounds, minimap }: (typeof sources)[number]) => {
     const canvas = document.createElement('canvas');
@@ -194,10 +198,20 @@ export function joinMaps(world: World, east: Awaited<ReturnType<typeof loadTokyo
       for (let i = 0; i < points.length; i += 2) ctx.lineTo(points[i], points[i + 1]);
       ctx.stroke();
     }
-    return { bounds, image: canvas };
+    return canvas;
+  };
+  /** Of a section's picture, its own tiles only: what is blank in it is another section's ground. */
+  const pieces = ({ bounds, tiles }: (typeof sources)[number], image: HTMLCanvasElement | ImageBitmap): Piece[] => {
+    const across = image.width / (bounds.maxX - bounds.minX);
+    const down = image.height / (bounds.maxZ - bounds.minZ);
+    return tiles.map((b) => ({
+      bounds: b,
+      image,
+      at: [(b.minX - bounds.minX) * across, (b.minZ - bounds.minZ) * down, (b.maxX - b.minX) * across, (b.maxZ - b.minZ) * down],
+    }));
   };
   return {
-    minimap: new CityMap(sources.map(withRoutes)),
-    glow: new CityMap(sources.map(({ bounds, glow }) => ({ bounds, image: glow }))),
+    minimap: new CityMap(sources.flatMap((source) => pieces(source, withRoutes(source)))),
+    glow: new CityMap(sources.flatMap((source) => pieces(source, source.glow))),
   };
 }

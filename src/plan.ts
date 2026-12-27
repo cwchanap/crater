@@ -1,4 +1,4 @@
-/** The station's plan for the minimap, drawn once per sheet: the player's sheet bright, the others dim. */
+/** The plan of what is under the street for the minimap, drawn once per sheet: the player's sheet bright, the others dim. */
 import type { SheetData } from './world';
 
 const PER_METRE = 3;
@@ -9,6 +9,8 @@ interface Drawn {
   minX: number;
   minZ: number;
 }
+
+const goesUnder = ({ points }: SheetData): boolean => points.some((v, i) => i % 3 === 1 && v < 0);
 
 function drawSheet({ points, triangles, walls }: SheetData): Drawn {
   const xs = points.filter((_, i) => i % 3 === 0);
@@ -46,10 +48,11 @@ function drawSheet({ points, triangles, walls }: SheetData): Drawn {
 
 export class StationPlan {
   /** Drawn up front: it takes a fraction of a second, which would show as a hitch on the way down. */
-  private readonly drawn: Drawn[];
+  private readonly drawn: (Drawn | null)[];
 
+  /** Takes all the sheets, as `draw` goes by their index, and leaves out those that stay over the street. */
   constructor(sheets: readonly SheetData[]) {
-    this.drawn = sheets.map(drawSheet);
+    this.drawn = sheets.map((sheet) => (goesUnder(sheet) ? drawSheet(sheet) : null));
   }
 
   /** Draws into a context whose origin is the player, at `scale` pixels per metre, north up. */
@@ -65,9 +68,10 @@ export class StationPlan {
     };
     ctx.save();
     ctx.globalAlpha = 0.3;
-    this.drawn.forEach((sheet, i) => i !== current && paint(sheet));
+    this.drawn.forEach((sheet, i) => sheet && i !== current && paint(sheet));
     ctx.globalAlpha = 1;
-    if (this.drawn[current]) paint(this.drawn[current]);
+    const own = this.drawn[current];
+    if (own) paint(own);
     ctx.restore();
   }
 }
