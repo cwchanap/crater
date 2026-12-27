@@ -31,6 +31,7 @@ let rental: Rental;
 let phone: Phone;
 let size: { width: number; height: number };
 let canvases: ReturnType<typeof fakeCanvas>;
+let at: { x: number; z: number };
 const goTo = vi.fn();
 const goToBike = vi.fn();
 const bike = (more: Partial<RentedBike>): RentedBike => ({ service: 'docomo', home: 0, x: 0, z: 0, yaw: 0, ridden: true, ...more });
@@ -61,11 +62,12 @@ beforeEach(() => {
       }
     },
   );
+  at = { x: 0, z: 0 };
   goTo.mockReset();
   goToBike.mockReset();
   const shop = new Shop(() => ({ getItem: () => null, setItem: () => {} }));
   rental = new Rental(stations, shop, () => {});
-  const app = new BikesApp(rental, map, bounds, { player: () => ({ x: 0, z: 0, facing: 0 }), goTo, goToBike });
+  const app = new BikesApp(rental, map, bounds, { player: () => ({ ...at, facing: 0 }), goTo, goToBike });
   phone = new Phone([app], app, shop, { opening: () => {}, closed: () => {}, time: () => 'day', place: () => ['新宿', 'Shinjuku'] });
 });
 
@@ -131,6 +133,24 @@ describe('the bikes app', () => {
     ]);
     expect(own()).toBe('乗車中Return it at any Docomo Bike Share station');
     expect(screen().querySelector('.do')!.textContent).toContain('Hand your bike in here');
+  });
+
+  it('keeps the distances and the map up to date aboard a train, in the order they were', () => {
+    rental.bike = bike({ x: 0, z: 30, ridden: false });
+    open();
+    const maps = (): number => canvases.of(canvas()).of('drawImage').length;
+    const before = maps();
+    at = { x: 0, z: -2 };
+    phone.update();
+    expect([own(), maps()]).toEqual(['あなたの自転車Left in the street, 32 m戻るGo to it', before]);
+    at = { x: 0, z: -400 };
+    phone.update();
+    phone.update();
+    expect(rows().map((row) => row.slice(0, 2) + row.split(/bikes?/)[1])).toEqual(['公園412 m', '役所600 m', '駅前0 m', '北口2.1 km']);
+    expect([own(), maps()]).toEqual(['あなたの自転車Left in the street, 430 m戻るGo to it', before + 1]);
+    // the chosen one still has its distance after the list is made again
+    button('駅前').click();
+    expect(rows()[2]).toContain('0 m');
   });
 
   it('leads back to a bike left in the street', () => {
