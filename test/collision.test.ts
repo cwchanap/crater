@@ -52,6 +52,21 @@ describe('circle movement', () => {
     expect(at.z).toBeLessThan(-13);
   });
 
+  it('walks over the corner where four tiles meet, but not where one of them is missing', () => {
+    const tiles = [-50, 0].flatMap((minX) => [-50, 0].map((minZ) => ({ minX, maxX: minX + 50, minZ, maxZ: minZ + 50 })));
+    const across = (strips: typeof tiles) => {
+      const city = new CollisionWorld([], { minX: -50, maxX: 50, minZ: -50, maxZ: 50, strips });
+      let at = { x: -2, z: -2 };
+      for (let i = 0; i < 100; i++) at = city.move(at, 0.04, 0.04, R);
+      return at;
+    };
+    // all the way, with no step lost at the corner
+    expect(across(tiles)).toEqual({ x: expect.closeTo(2), z: expect.closeTo(2) });
+    // without the tile ahead the player ends beside it
+    const { x, z } = across(tiles.slice(0, 3));
+    expect(Math.min(x, z)).toBeLessThanOrEqual(-R + 1e-6);
+  });
+
   it('stays inside the world bounds', () => {
     const at = world.move({ x: 99, z: 0 }, 50, 0, R);
     expect(at.x).toBeCloseTo(100 - R, 5);

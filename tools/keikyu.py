@@ -52,6 +52,8 @@ PASSED = [("新馬場", "Shimbamba", (3703, 8152)), ("青物横丁", "Aomono-yok
 SHINAGAWA, KAMATA, TERMINAL = (3391.0, 6888.0), (2196.0, 14176.0), (6004.0, 16078.0)
 # m from there to either end of a platform, and how wide those beside the tracks are
 HALF_PLATFORM, SIDE_PLATFORM = 77.0, 3.4
+# how far from the viaduct's height the rails may be and still count as on it
+FLAT = 0.015
 # m over the rails to the roof of the tunnel, and from its middle to its walls
 ROOF, WALL = 4.6, 4.45
 
@@ -288,8 +290,8 @@ def passed_monuments() -> list[Monument]:
 
 # m of the line in one model of them, so that each is in the tile it lies in, and m between the points of its curve
 PIECE, STEP = 48.0, 6.0
-# how far from the viaduct's height the rails may be and still count as on it, and m the walls are thick
-FLAT, THICK = 0.015, 0.3
+# m the walls are thick
+THICK = 0.3
 # below this the rails are in a tunnel, and from this up a ramp is a bridge, which streets can pass under
 COVERED, OPEN = -ROOF - 0.5, 3.4
 
@@ -359,8 +361,7 @@ def way_monuments() -> list[Monument]:
             continue
         i, j = run[0].index, piece.index + 2
         kinds = {p.index: p.kind for p in every}
-        mouths = [[k - i, 1] for k in range(i, j - 1)
-                  if {kinds.get(k - 1), kinds[k]} == {"wall", "tunnel"}]
+        mouths = [k - i for k in range(i, j - 1) if {kinds.get(k - 1), kinds[k]} == {"wall", "tunnel"}]
         spec = {"points": points[i:j].round(3).tolist(), "ahead": ahead[i:j].round(5).tolist(), "y": y[i:j].round(3).tolist(),
                 "walls": [p.half for p in run], "kind": [p.kind for p in run], "station": [p.station for p in run],
                 "roof": ROOF, "apart": APART, "mouths": mouths}
@@ -474,12 +475,11 @@ def record() -> dict:
     structures()
     data = {**turned()}
     below = {k for k, p in enumerate(rail.platforms) if p.station == UNDERGROUND}
+    named = [{**sheet, "id": "keikyu_" + sheet["id"]} for sheet in rail.data["sheets"]]
     data["sheets"] = [sheet if k not in below else
                       {**sheet, "points": [_down(v) if i % 3 == 1 else v for i, v in enumerate(sheet["points"])],
                        "wallFloors": [[_down(v) for v in floors] for floors in sheet["wallFloors"]]}
-                      for k, sheet in enumerate(rail.data["sheets"])]
-    for sheet in data["sheets"]:
-        sheet["id"] = "keikyu_" + sheet["id"]
+                      for k, sheet in enumerate(named)]
     data["feet"] = [[round(float(v), 2) for p in ring.exterior.coords[:-1] for v in p]
                     for ring in [*(f.feet for f in upward()), *(opening(f) for f in downward())]]
     out = []

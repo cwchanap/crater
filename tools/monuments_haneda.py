@@ -14,6 +14,7 @@ from common import bounds_box, overture, polygons, rings
 from handmade import Monument, Site
 from monuments_shinjuku import _sign
 from railway_flights import Flight
+from streets import DECK_UNDER
 
 # The terminal's own axes: `s` along its front from its north corner, `d` in from the street towards the aircraft.
 CORNER, ALONG, IN = np.array((6070.0, 16025.0)), np.array((0.5, 0.8660254)), np.array((0.8660254, -0.5))
@@ -65,8 +66,9 @@ def _gaps(doors: tuple) -> list[tuple[float, float]]:
 
 HALL = block(WALL, LENGTH - WALL, 0.0, HALL_DEPTH)
 STAIRS = [Flight("up", tuple(at(s, 54.0)), tuple(ALONG * k), 3.4, rise=UP, run=20.0, under=UNDER) for s, k in ((58.0, 1), (149.0, -1))]
+# under the lit ceilings: the hall below has its a little under the deck, as railway_mesh draws it
 ROOFS = [[round(y, 2), *np.round(np.asarray(ring.exterior.coords)[:-1], 2).ravel().tolist()]
-         for y, ring in ((UNDER, HALL), (4.76, keikyu.hall_below()))]
+         for y, ring in ((UNDER, HALL), (DECK_UNDER - 0.04, keikyu.hall_below()))]
 
 
 def shop_rows() -> list:

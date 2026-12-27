@@ -82,4 +82,20 @@ describe('the sky', () => {
     s.show(true);
     expect(dome.visible).toBe(true);
   });
+
+  it('gives way to the lamps in a tunnel by day, and comes back after it', () => {
+    const { sky: s, dome, hemi, sun } = sky();
+    s.set('day', true);
+    const lit = () => [dome.visible, hemi.color.getHex(), hemi.groundColor.getHex(), hemi.intensity, sun.intensity, sun.shadow.autoUpdate];
+    const outside = lit();
+    s.show(false, true);
+    // the same light from above and below, none from the sun, whose shadows are not drawn meanwhile
+    expect(lit()).toEqual([false, 0xe6e2d8, 0xe6e2d8, 2.2, 0, false]);
+    // night falling on the way changes nothing down there
+    s.set('night', true);
+    expect(lit()).toEqual([false, 0xe6e2d8, 0xe6e2d8, 2.2, 0, false]);
+    s.set('day', true);
+    s.show(true, false);
+    expect(lit()).toEqual(outside);
+  });
 });
