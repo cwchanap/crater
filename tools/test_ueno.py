@@ -1,8 +1,12 @@
-"""Tests of what the way to Ueno adds: the walking route's search and the fares of the longer line. Needs no downloads."""
+"""Tests of what the way to Ueno adds: the walking route's search, the seam with Tokyo Station and the fares of the
+longer line. Needs no downloads."""
+import json
 import unittest
 
+import numpy as np
 import shapely
 
+from area import ROOT
 from footpath import Footpath
 from shinagawa_rail import fare
 
@@ -27,6 +31,15 @@ class Way(unittest.TestCase):
         halves = [ring.intersection(shapely.box(-30, -30, 0, 30)), ring.intersection(shapely.box(0, -30, 30, 30))]
         with self.assertRaises(ValueError):
             Footpath([half.buffer(1) for half in halves], shapely.Polygon(), []).between((0, 0), (40, 0))
+
+
+class Seam(unittest.TestCase):
+    def test_no_building_stands_in_both_tiles(self):
+        def solids(path):
+            rings = json.loads((ROOT / "data" / path).read_bytes())["polygons"]
+            return shapely.union_all([shapely.Polygon(np.reshape(ring[1:], (-1, 2))).buffer(0) for ring in rings])
+
+        self.assertLess(solids("ueno/ueno.json").intersection(solids("tokyo/tile.json")).area, 1)
 
 
 class Fare(unittest.TestCase):

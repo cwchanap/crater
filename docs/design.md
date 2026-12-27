@@ -34,8 +34,8 @@ models made by hand (`monuments_ueno.py`, `landmarks_ueno.py`). It has no signal
 so it writes a guide like the other eastern sections (`data/ueno/ueno.json`) and 14 tiles of 500 m. This is the way to add
 the next mapped part of Tokyo.
 
-Phones get the joined minimap at 2.5 m per pixel instead of 2: older iPhones cannot paint a canvas of more than 16.8
-megapixels, and the city is now 8 by 10 km. The next extension needs it cut into pieces.
+The joined minimap and light map are at 2.25 m per pixel: older iPhones and iPads cannot paint a canvas of more than 16.8
+megapixels, and the city is now 8 by 10 km. The next extension needs them cut into pieces.
 
 The city is one map, and it only grows. Everything heavy (meshes, sign lettering, moving cars) is there only around
 the player, so the size of the map costs download space, not frame rate. To add a district:

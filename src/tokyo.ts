@@ -140,7 +140,10 @@ export function addTokyo(data: WorldData, polygons: number[][], tiles: TokyoTile
   };
 }
 
-/** Join each image once at startup. Phones get coarser ones: older iPhones cannot paint more than 16.8 megapixels at once. */
+/** Metres per pixel of the joined images. Older iPhones and iPads cannot paint more than 16.8 megapixels at once. */
+const PIXEL = 2.25;
+
+/** Join each image once at startup. Only the diffuse light map can afford coarser pixels on phones. */
 export async function stitchMaps(world: World, east: Awaited<ReturnType<typeof loadTokyo>>, bounds: Bounds, phone: boolean) {
   const sources = [{ bounds: world.data.bounds, minimap: world.minimap, glow: world.glow.image as ImageBitmap }, ...east];
   // Paint the long southern image first. Its unused north-west corner lies under Sakurada.
@@ -174,6 +177,6 @@ export async function stitchMaps(world: World, east: Awaited<ReturnType<typeof l
     }
     return createImageBitmap(canvas);
   };
-  world.glow.image = await atlas('glow', phone ? 4 : 2);
-  world.minimap = await atlas('minimap', phone ? 2.5 : 2);
+  world.glow.image = await atlas('glow', phone ? 4 : PIXEL);
+  world.minimap = await atlas('minimap', PIXEL);
 }
