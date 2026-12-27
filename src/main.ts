@@ -8,6 +8,7 @@ import { CameraRig, type Surroundings } from './camera';
 import { CarCamera } from './carCamera';
 import { CollisionWorld, type Point } from './collision';
 import { Crowd } from './crowd';
+import { Customers } from './customers';
 import { element } from './dom';
 import { Entrances } from './entrances';
 import { doorstep, Homes } from './homes';
@@ -16,6 +17,9 @@ import { Hud, type Pose } from './hud';
 import { Input, onPress, type Action } from './input';
 import { DAYLIT, Interior, LAMPLIT } from './interior';
 import { LeasePanel } from './leasePanel';
+import { JobPanel } from './jobPanel';
+import { withStaffDoor, WorkRecord } from './jobs';
+import { JobsApp } from './jobsApp';
 import { fillLine } from './line';
 import { angleDelta, forwardFromYaw, rightFromYaw } from './math';
 import { Notices, type Words } from './notices';
@@ -33,6 +37,7 @@ import { Ride } from './ride';
 import { City } from './scene';
 import { createSharedUniforms } from './shading';
 import { count, Shop } from './shop';
+import { ShiftHud } from './shiftHud';
 import { ShopPanel } from './shopPanel';
 import { Signs } from './signs';
 import { Sky, type TimeOfDay } from './sky';
@@ -49,7 +54,8 @@ import { arrivalPitch, FastTravel, travelBoard, type Trip } from './travel';
 import { Underground } from './underground';
 import { Vehicles } from './vehicles';
 import { districtAt, locate } from './wayfinding';
-import { loadWorld, type BikeStation, type Landmark, type Sign, type WorldData } from './world';
+import { loadWorld, type BikeStation, type Landmark, type Sign, type StoreSite, type WorldData } from './world';
+import { Work } from './work';
 
 declare global {
   interface Window {
@@ -179,10 +185,11 @@ async function boot(): Promise<CraterDebug> {
   const words = createWordAtlas(anisotropy);
   const grid = tileGrid(data);
   const city = new City(world.skyline, data, uniforms, words);
-  const rooms = new StoreRooms(data.stores);
+  const rooms = new StoreRooms(withStaffDoor(data.stores));
   const line = withRailway(world.station, world.railway);
   const places = new Places(collision, line.station, city.ceiling, rooms, data.boards, line.raised);
   const stores = new Stores(world.store, rooms, grid);
+  const customers = new Customers(world.props, rooms.data);
   const underground = new Underground(world, places, uniforms, words, { people: phone ? 70 : 170, anisotropy });
   const sky = new Sky(scene, uniforms, phone ? 1024 : 2048);
   const player = new Player(world.character, uniforms);
@@ -244,6 +251,7 @@ async function boot(): Promise<CraterDebug> {
     vehicles.group,
     signs.group,
     stores.group,
+    customers.group,
     bikes.group,
     trains.group,
     passengers.group,
@@ -417,6 +425,15 @@ async function boot(): Promise<CraterDebug> {
       rig.pitch = -0.25;
     });
   };
+  /** To the pavement before a store, facing its door. */
+  const goToStore = (site: StoreSite): void => {
+    const [x0, x1] = data.stores.door;
+    const [x, z] = toWorld(site, (x0 + x1) / 2, 1.6);
+    goTo(site, site.name, 'Convenience store', () => {
+      stand(x, z, site.yaw, 3.5);
+      rig.pitch = -0.06;
+    });
+  };
   /**
    * To the left of the bike they left somewhere, where one gets on. They are not to be moved off it for the camera's sake, so
    * with a wall behind they look another way.
@@ -478,6 +495,33 @@ async function boot(): Promise<CraterDebug> {
   });
   const bagApp = new BagApp(shop);
   const bikesApp = new BikesApp(rental, world.minimap, bounds, { player: pose, goTo: cycle, goToBike });
+  const record = new WorkRecord();
+  const jobPanel = new JobPanel({
+    ...takeOver,
+    sound: (cue) => (cue === 'scan' ? sound.play('gate', 0.12) : sound.play(cue === 'pay' ? 'pay' : 'click', 0.22)),
+  });
+  const work = new Work(rooms.data, stores.feet, shop, record, jobPanel, {
+    started: ({ time }) => {
+      setTime(time);
+      player.dress(true);
+      sound.play('stamp');
+    },
+    ended: (over) => {
+      // either shift, worked to its end, lets out into daylight
+      if (over) setTime('day');
+      player.dress(false);
+      sound.play('stamp');
+    },
+    tell: (words) => notices.tell(words),
+    sound: (cue) => sound.play('basket', cue === 'fill' ? 0.5 : 0.35, cue === 'fill' ? 1 : 0.8),
+  });
+  const shiftHud = new ShiftHud();
+  const jobsApp = new JobsApp(rooms.data.sites, shop, record, {
+    player: () => player.position,
+    whereabouts: (site) => whereabouts(site)[1],
+    shift: () => work.shift,
+    goTo: goToStore,
+  });
   const mapApp: PhoneApp = {
     names: ['地図', 'Map'],
     icon: 'pin',
@@ -487,7 +531,7 @@ async function boot(): Promise<CraterDebug> {
       hud.togglePlaces(pose());
     },
   };
-  const handset = new Phone([homesApp, bagApp, mapApp, bikesApp], bagApp, shop, {
+  const handset = new Phone([homesApp, bagApp, mapApp, bikesApp, jobsApp], bagApp, shop, {
     ...takeOver,
     time: () => sky.time,
     place: () => whereabouts(player.position),
@@ -498,7 +542,7 @@ async function boot(): Promise<CraterDebug> {
     sound: (cue) => sound.play(cue, cue === 'pay' ? 0.22 : 0.42),
   });
   const lease = new LeasePanel(homes, shop, { ...takeOver, paid: () => sound.play('stamp'), enter: goUp });
-  const dialogOpen = (): boolean => hud.placesOpen || panel.open || lease.open || handset.isOpen;
+  const dialogOpen = (): boolean => hud.placesOpen || panel.open || lease.open || jobPanel.open || handset.isOpen;
   /** Does what is on offer at an apartment. False if nothing is. */
   const useHome = (): boolean => {
     const { at, offer } = homes;
@@ -540,9 +584,10 @@ async function boot(): Promise<CraterDebug> {
   };
 
   const onAction = (action: Action): void => {
-    if (trip.active) return;
+    // for the moment until the next customer steps up there is nothing to do behind the counter
+    if (trip.active || work.behind) return;
     if (action === 'use') {
-      if (panel.use()) return;
+      if (work.use() || panel.use()) return;
       if (railway.use()) sound.click();
       else if (!useHome()) useBike();
       return;
@@ -573,7 +618,7 @@ async function boot(): Promise<CraterDebug> {
   const input = new Input(canvas, element('stick'), onAction, () => document.body.classList.add('touch'));
   /** Walking and looking are off on the title screen, under a dialog and on a trip. */
   const gateInput = (): void => {
-    input.enabled = started && !dialogOpen() && !trip.active;
+    input.enabled = started && !dialogOpen() && !trip.active && !work.behind;
   };
 
   // after a mouse or finger press the keyboard goes back to walking; keyboard users keep their focus
@@ -647,7 +692,10 @@ async function boot(): Promise<CraterDebug> {
       }
     }
     rig.update(dt, player.position, player.hop, inView());
-    player.object.visible = !rig.hidesPlayer;
+    if (work.behind) work.view(rig.camera);
+    player.object.visible = !rig.hidesPlayer && !work.behind;
+    stores.relieved = work.shift !== null;
+    stores.atDoor = work.duty?.atDoor ?? false;
     stores.update(dt, player.position, inStreet(), rig.camera.position);
     const { room } = homes;
     roomLight.lerpColors(DAYLIT, LAMPLIT, uniforms.uNight.value);
@@ -673,10 +721,15 @@ async function boot(): Promise<CraterDebug> {
       );
     // what they have to say would come and go unseen in the dark of a trip
     if (!trip.active) {
-      panel.update(stores.inside, stores.spot, rental.offer?.act === 'rent' || homes.offer === 'see');
+      work.update(dt, stores.inside, stores.spot, dialogOpen());
+      player.carrying = work.duty?.crate ?? false;
+      panel.update(stores.inside, work.minds ? null : stores.spot, rental.offer?.act === 'rent' || homes.offer === 'see');
       const elsewhere = railway.prompt ?? homes.prompt(sky.time === 'night') ?? rental.prompt;
-      notices.offer(panel.open || lease.open || handset.isOpen ? null : (panel.prompt ?? elsewhere));
+      notices.offer(dialogOpen() || work.behind ? null : (work.prompt ?? panel.prompt ?? elsewhere));
     }
+    const seen = { lens: rig.camera.position, player: player.position, firstPerson: rig.firstPerson };
+    customers.update(dt, work.duty, work.site, work.behind ? null : seen);
+    shiftHud.update(work.shift, work.marks, rig.camera);
     handset.update();
     sky.update(dt, player.position.x, player.position.z);
     props.update(player.position.x, player.position.z);
@@ -873,6 +926,12 @@ async function boot(): Promise<CraterDebug> {
         store: stores.inside,
         spot: stores.spot?.id ?? null,
         purse: shop.purse,
+        bank: shop.bank,
+        shift: work.shift && { clock: work.shift.clock, served: work.shift.served, pay: work.shift.pay },
+        short: work.duty?.short?.id ?? null,
+        crate: player.carrying,
+        queue: work.duty?.waiting ?? 0,
+        behind: work.behind,
         basket: count(shop.basket),
         bag: count(shop.bag),
         station: rental.station,

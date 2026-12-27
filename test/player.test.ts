@@ -94,6 +94,20 @@ describe('the character', () => {
     expect(player.object.rotation.y).toBeCloseTo(1 + Math.PI);
   });
 
+  it('carries a crate before them with both hands', () => {
+    const { player, run, part } = walker();
+    run(0.5);
+    const [idle] = [part('arm_l').rotation.x];
+    expect(player.carrying).toBe(false);
+    player.carrying = true;
+    run(0.5, { y: 1 });
+    expect([player.carrying, part('arm_l').rotation.x < idle - 0.2]).toEqual([true, true]);
+    expect(part('arm_l').rotation.x).toBeCloseTo(part('arm_r').rotation.x);
+    player.carrying = false;
+    run(1);
+    expect(part('arm_l').rotation.x).toBeCloseTo(idle, 1);
+  });
+
   it('walks where the keys point, seen from the camera, at walking or running pace', () => {
     const { player, run } = walker();
     run(2, { y: 1 });

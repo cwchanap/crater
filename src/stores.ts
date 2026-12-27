@@ -94,6 +94,11 @@ export class Stores {
   /** The store the player is in, and the spot there that is within reach. */
   inside: number | null = null;
   spot: StoreSpot | null = null;
+  /** On a shift the player has the clerk's place in the store they are in, and customers come through its door. */
+  relieved = false;
+  atDoor = false;
+  /** Where the clerk stands, in the store's frame. */
+  readonly feet = new Vector3();
   private readonly sites: Matrix4[];
   private readonly middles: [x: number, z: number][];
   /** The tile of the city each site is in. */
@@ -102,8 +107,6 @@ export class Stores {
   private readonly leaves: { side: number; meshes: InstancedMesh[] }[];
   private readonly clerk: InstancedMesh[];
   private readonly far: InstancedMesh[];
-  /** Where the clerk stands, in the store's frame. */
-  private readonly feet = new Vector3();
   /** The sites that are drawn, of these the ones in full, and how far open each site's door is, 0 to 1. */
   private there: number[] = [];
   private near: number[] = [];
@@ -194,7 +197,8 @@ export class Stores {
     const behind = this.rooms.at(lens.x, lens.z);
     this.near.forEach((site, slot) => {
       const between = (this.inside === site) !== (behind === site);
-      const wanted = street && (between || this.rooms.doorDistance(site, player.x, player.z) < OPENS);
+      const customer = this.atDoor && this.inside === site;
+      const wanted = street && (between || customer || this.rooms.doorDistance(site, player.x, player.z) < OPENS);
       const t = (this.open[site] = clamp(this.open[site] + (wanted ? dt : -dt) / SWING, 0, 1));
       // half the doorway each, starting and stopping gently
       const apart = t * t * (3 - 2 * t) * ((x1 - x0) / 2);
@@ -220,6 +224,7 @@ export class Stores {
     this.near.forEach((site, slot) => {
       this.matrix.makeRotationY(site === this.watching ? this.turn : 0).setPosition(this.feet);
       this.matrix.premultiply(this.sites[site]);
+      if (this.relieved && site === this.inside) this.matrix.makeScale(0, 0, 0);
       for (const mesh of this.clerk) mesh.setMatrixAt(slot, this.matrix);
     });
     for (const mesh of this.clerk) mesh.instanceMatrix.needsUpdate = true;

@@ -13,9 +13,10 @@ till. The street stays in view through the window, and the shop is lit up seen f
    and map, traffic and loading by distance would all need telling where the player "really" is.
 3. A shopping menu at the shopfront. Cheapest, but nobody enters anything.
 
-Simplifications: one interior for every store, one member of staff and no other customers. Real names are on the sign
+Simplifications: one interior for every store, one member of staff, and no other customers unless the player works there
+([jobs.md](jobs.md)). Real names are on the sign
 outside, as on the other signs; inside, products carry everyday words, no brands. Prices include tax. Buying fills a bag;
-nothing is eaten or used yet. Money never blocks: the store's cash machine hands out more, up to ¥300,000 at a time for rent (docs/apartments.md). Inside, the street quiets under the fridge hum. Basket changes rustle and successful payments and withdrawals beep.
+nothing is eaten or used yet. The player sets out with ¥5,000; the store's cash machine pays out their wages, and nothing else. Inside, the street quiets under the fridge hum. Basket changes rustle and successful payments and withdrawals beep.
 
 ## Contract
 

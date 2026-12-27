@@ -21,7 +21,7 @@ import type { RoadSurface } from './roadSurface';
 import { patchMaterial, ROOM_GLSL, type SharedUniforms } from './shading';
 import { Walkers, type Obstacles, type Road, type Viewer } from './walkers';
 
-const VARIANTS = ['person_a', 'person_b', 'person_c', 'person_d'];
+export const VARIANTS = ['person_a', 'person_b', 'person_c', 'person_d'];
 /** Coats and tops: mostly Tokyo's blacks, navies and beiges with the odd bright one. */
 const CLOTHES = [0x17181c, 0x20263a, 0x3a3d44, 0x8d8a85, 0xd9d4c8, 0x9c8566, 0x5b2a2e, 0x2f4a3c, 0xb5352d, 0xd7a02a, 0x4d6f9b, 0xc98a9a];
 const TROUSERS = [0x1b1d23, 0x262a36, 0x3a3d44, 0x2b2726, 0x44546f, 0x6a7690, 0x8a795c];

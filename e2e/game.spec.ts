@@ -39,6 +39,13 @@ interface Stats {
   entrance: string | null;
   homeOffer: string | null;
   purse: number;
+  bank: number;
+  /** The shift the player is on, the shelf that has run out, whether they hold the crate for it, and how many queue. */
+  shift: { clock: string; served: number; pay: number } | null;
+  short: string | null;
+  crate: boolean;
+  queue: number;
+  behind: boolean;
   basket: number;
   bag: number;
   /** The names of the tiles that are in. */
@@ -634,6 +641,121 @@ test('walks into a store from the street, shops at a shelf, pays at the till and
   await expect(page.locator('#purse')).toBeHidden();
 });
 
+test('works a shift in a store: fills a shelf, serves a customer, and is paid', async ({ page }) => {
+  test.skip(!FIXTURE, "knows its way round the fixture's shop only");
+  await enter(page);
+  const { stores } = readWorld<WorldData>('world.json');
+  const [site] = stores.sites;
+  const use = page.locator('#use');
+  const job = page.locator('#job');
+  /** Puts the player before a spot of the fixture's shop, which is not turned. */
+  const stand = async (x: number, z: number): Promise<void> => {
+    await page.evaluate(([px, pz]) => window.__crater.setPose(px, pz, 0), [site.x + x, site.z + z]);
+    await step(page, 0.1);
+  };
+  const till = stores.spots.find(({ kind }) => kind === 'till')!;
+  const staffDoor = (): Promise<void> => stand(till.x, 0.9 - stores.size[1]);
+  const until = async (there: (now: Stats) => boolean): Promise<void> => {
+    for (let i = 0; i < 80 && !there(await stats(page)); i++) await step(page, 0.5);
+    expect(there(await stats(page))).toBe(true);
+  };
+
+  await staffDoor();
+  await expect(use).toContainText('Work a shift here');
+  await page.keyboard.press('KeyE');
+  await expect(job).toContainText('¥10,400');
+  await job.getByRole('button', { name: 'Night' }).click();
+  await job.getByRole('button', { name: 'Start the shift' }).click();
+  // which the browser tells of a little after the sheet is gone
+  await expect.poll(async () => (await stats(page)).shift).not.toBeNull();
+  await step(page, 0.1);
+  expect(await stats(page)).toMatchObject({ time: 'night', shift: { served: 0 }, purse: 5000, bank: 0 });
+  await expect(page.locator('#shift')).toContainText('until 6:00');
+  await expect(page.locator('#purse')).toBeHidden();
+  for (const [width, height] of [
+    [1280, 720],
+    [800, 600],
+    [640, 360],
+    [360, 560],
+  ]) {
+    await page.setViewportSize({ width, height });
+    await checkApart(page, ['#shift', '#plate', '#minimap-button', '#tools'], ['#use']);
+  }
+  await page.setViewportSize({ width: 1280, height: 720 });
+
+  // a shelf runs out
+  await until((now) => now.short !== null);
+  await expect(page.locator('#marks')).toContainText('Crate: ');
+  await expect(use).toContainText('Take the crate');
+  await page.keyboard.press('KeyE');
+  await step(page, 0.1);
+  const { short, crate } = await stats(page);
+  expect(crate).toBe(true);
+  const shelf = stores.spots.find(({ id }) => id === short)!;
+  await stand(shelf.x, shelf.z);
+  await expect(use).toContainText('Fill the shelf');
+  await page.keyboard.press('KeyE');
+  await step(page, 0.1);
+  expect(await stats(page)).toMatchObject({ short: null, crate: false });
+
+  // someone comes to the till
+  await stand(till.x, till.z);
+  await until((now) => now.queue > 0);
+  for (let i = 0; i < 20 && !(await use.textContent())?.includes('Serve'); i++) await step(page, 0.5);
+  await expect(page.locator('#marks .urgent')).toContainText('Waiting at the till');
+  await page.keyboard.press('KeyE');
+  await expect(job).toContainText('On the counter');
+  await step(page, 0.1);
+  expect((await stats(page)).behind).toBe(true);
+  const go = job.locator('#job-go');
+  await expect(go).toBeDisabled();
+  for (const item of await job.locator('.scan .take').all()) await item.click();
+  const said = await job.locator('.say b').textContent();
+  for (const item of await job.locator('.counter .take').all()) {
+    if (said!.includes((await item.locator('b').textContent())!)) await item.click();
+  }
+  await expect(go).toBeEnabled();
+  await go.click();
+  // cash, unless they paid by card
+  if (await job.locator('.drawer').isVisible()) {
+    let due = Number((await job.locator('.sums .total span').last().textContent())!.replace(/\D/g, ''));
+    for (const coin of [5000, 1000, 500, 100, 50, 10, 5, 1]) {
+      for (; due >= coin; due -= coin) await job.getByRole('button', { name: `¥${coin.toLocaleString('en-US')}`, exact: true }).click();
+    }
+    await go.click();
+  }
+  await expect(job.locator('.drawer')).toBeHidden();
+  await until((now) => now.shift?.served === 1);
+
+  // out of the door, and paid for that long
+  await page.evaluate(() => window.__crater.setPose(-6.2, -7, 0));
+  await step(page, 0.3);
+  const after = await stats(page);
+  expect(after).toMatchObject({ shift: null, behind: false, purse: 5000 });
+  expect(after.bank).toBeGreaterThan(1000);
+  await expect(page.locator('#toast')).toContainText('paid into your bank account');
+  await expect(page.locator('#shift')).toBeHidden();
+
+  // the cash machine has it, and the phone knows
+  const atm = stores.spots.find(({ kind }) => kind === 'atm')!;
+  await stand(atm.x, atm.z);
+  await page.keyboard.press('KeyE');
+  await page.locator('#shop').getByRole('button', { name: 'All of it' }).click();
+  expect(await stats(page)).toMatchObject({ bank: 0, purse: 5000 + after.bank });
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#shop')).toBeHidden();
+  await step(page, 0.1);
+  await page.keyboard.press('KeyP');
+  await page.locator('#phone').getByRole('button', { name: 'Jobs' }).click();
+  await expect(page.locator('#phone')).toContainText('Shifts worked1');
+  await page.locator('#phone .hiring button').first().click();
+  await settled(page);
+  await step(page, 0.1);
+  // at the door of the only store there is
+  const { player } = await stats(page);
+  expect(Math.hypot(player.x - site.x, player.z - site.z)).toBeLessThan(5);
+});
+
 test('rents a bike at a station, rides it, leaves it, and returns it at another station', async ({ page }) => {
   await enter(page);
   const { bikes } = readWorld<WorldData>('world.json');
@@ -740,7 +862,7 @@ test('rents a bike at a station, rides it, leaves it, and returns it at another 
 test('rents an apartment at its door, sleeps up there, comes down again, and finds it in Places', async ({ page }) => {
   const { apartments = APARTMENTS } = readWorld<Partial<WorldData>>('world.json');
   const [home] = apartments;
-  await page.addInitScript(() => localStorage.setItem('crater.shop', JSON.stringify({ purse: 700_000, bag: {} })));
+  await page.addInitScript(() => localStorage.setItem('crater.shop', JSON.stringify({ purse: 700_000, bank: 0, bag: {} })));
   await enter(page);
   /** Holds a key until `there`, for 6 s of the game at most. */
   const walk = async (key: string, there: (s: Stats) => boolean): Promise<Stats> => {
@@ -1150,6 +1272,35 @@ test.describe('on a touch screen', () => {
     const sheet = await page.locator('#shop').boundingBox();
     expect(sheet?.width).toBe(430);
     expect(sheet && sheet.x + sheet.width).toBe(560);
+  });
+
+  test('works a shift, with the till clear of the hands on any phone', async ({ page }) => {
+    test.skip(!FIXTURE, "knows its way round the fixture's shop only");
+    await page.goto('./');
+    await page.locator('#start').tap();
+    await page.evaluate(() => window.__crater.stop());
+    await page.evaluate(() => window.__crater.setPose(-6.4, -19.1, 0));
+    await step(page, 0.5);
+    await page.locator('#use').tap();
+    await page.locator('#job-go').tap();
+    await expect.poll(async () => (await stats(page)).shift).not.toBeNull();
+    await page.evaluate(() => window.__crater.setPose(-6.4, -15.2, 0));
+    const use = page.locator('#use');
+    for (let i = 0; i < 80 && !(await use.textContent())?.includes('Serve'); i++) await step(page, 0.5);
+    const sizes = [
+      [390, 844],
+      [360, 560],
+      [480, 320],
+      [568, 320],
+    ];
+    for (const [width, height] of sizes) {
+      await page.setViewportSize({ width, height });
+      await checkApart(page, ['#shift', '#use', ...TOUCH_HUD]);
+    }
+    await use.tap();
+    // held sideways all of the till is there at once
+    for (const list of ['.scan', '.counter']) await expect(page.locator(`#job ${list} .take`).last()).toBeInViewport({ ratio: 1 });
+    await expect(page.locator('#job-go')).toBeInViewport({ ratio: 1 });
   });
 
   test('puts what can be done at an apartment in place of the instructions for whoever has not walked yet', async ({ page }) => {

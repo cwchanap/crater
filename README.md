@@ -71,6 +71,7 @@ Why the world is not in R2, and when it would have to move there, is in [docs/de
 | Day / night         | N                                    | Day / Night                    |
 | Places (fast travel)| M, Esc to close                      | Places, or tap the minimap     |
 | Shop (in a store)   | E at a shelf, till or ATM            | Tap the prompt                 |
+| Part-time job       | E at a store's staff door, by the end of the counter | Tap the prompt |
 | Phone               | P, Esc to put it away                | Phone                          |
 | Bag                 | B, or click the purse                | Phone, or tap the purse        |
 | Apartment           | E at its street door, front door or bed | Tap the prompt              |

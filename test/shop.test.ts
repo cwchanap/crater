@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { SHELVES } from '../src/goods';
-import { count, GOODS, Shop, START_MONEY, WITHDRAWALS, type Kept } from '../src/shop';
+import { count, GOODS, Shop, START_MONEY, type Kept } from '../src/shop';
 
 const TEA = 173;
 const COLA = 184;
@@ -64,7 +64,7 @@ describe('shopping', () => {
     expect(shop(storage).purse).toBe(100);
   });
 
-  it('does not pay for an empty basket, or with too little money until the cash machine has given more', () => {
+  it('does not pay for an empty basket, or with too little money until wages have come out of the cash machine', () => {
     const s = shop();
     expect(s.pay()).toBe(false);
     for (let i = 0; i < 5; i++) s.take('trains');
@@ -72,9 +72,18 @@ describe('shopping', () => {
     expect(s.purse).toBe(START_MONEY);
     expect(count(s.basket)).toBe(5);
     expect(s.bag.size).toBe(0);
-    s.withdraw();
-    expect(s.purse).toBe(START_MONEY + WITHDRAWALS[0]);
+    s.earn(10_400);
+    expect([s.pay(), s.withdraw(5000)]).toEqual([false, true]);
+    expect([s.purse, s.bank]).toEqual([START_MONEY + 5000, 5400]);
     expect(s.pay()).toBe(true);
+  });
+
+  it('gets no more from the cash machine than it has earned', () => {
+    const s = shop();
+    expect([s.withdraw(1), s.purse, s.bank]).toEqual([false, START_MONEY, 0]);
+    s.earn(800);
+    expect([s.withdraw(801), s.withdraw(800)]).toEqual([false, true]);
+    expect([s.purse, s.bank]).toEqual([START_MONEY + 800, 0]);
   });
 
   it('can put the whole basket back, and says whether there was anything in it', () => {
@@ -87,7 +96,7 @@ describe('shopping', () => {
 });
 
 describe('what is remembered', () => {
-  it('keeps the purse and the bag for next time, but not the basket', () => {
+  it('keeps the purse, the bank and the bag for next time, but not the basket', () => {
     const storage = memory();
     const s = shop(storage);
     s.take('green-tea');
@@ -97,8 +106,10 @@ describe('what is remembered', () => {
     expect(again.purse).toBe(START_MONEY - TEA);
     expect([...again.bag]).toEqual([['green-tea', 1]]);
     expect(again.basket.size).toBe(0);
-    again.withdraw();
-    expect(shop(storage).purse).toBe(START_MONEY - TEA + WITHDRAWALS[0]);
+    again.earn(9000);
+    again.withdraw(2000);
+    const later = shop(storage);
+    expect([later.purse, later.bank]).toEqual([START_MONEY - TEA + 2000, 7000]);
   });
 
   it.each([
@@ -106,13 +117,15 @@ describe('what is remembered', () => {
     'null',
     '7',
     '{}',
-    '{"purse":"100","bag":{}}',
-    '{"purse":-1,"bag":{}}',
-    '{"purse":1.5,"bag":{}}',
-    '{"purse":100,"bag":null}',
-    '{"purse":100,"bag":{"caviar":1}}',
-    '{"purse":100,"bag":{"cola":0}}',
-    '{"purse":100,"bag":{"cola":"2"}}',
+    '{"purse":"100","bank":0,"bag":{}}',
+    '{"purse":-1,"bank":0,"bag":{}}',
+    '{"purse":1.5,"bank":0,"bag":{}}',
+    '{"purse":100,"bag":{}}',
+    '{"purse":100,"bank":-5,"bag":{}}',
+    '{"purse":100,"bank":0,"bag":null}',
+    '{"purse":100,"bank":0,"bag":{"caviar":1}}',
+    '{"purse":100,"bank":0,"bag":{"cola":0}}',
+    '{"purse":100,"bank":0,"bag":{"cola":"2"}}',
   ])('starts afresh on rubbish: %s', (stored) => {
     const s = shop(memory(stored));
     expect(s.purse).toBe(START_MONEY);

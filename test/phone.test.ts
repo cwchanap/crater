@@ -144,6 +144,7 @@ describe('homes', () => {
     button('Homes').click();
   };
   const rent = (home: Apartment): void => {
+    shop.earn(home.rent);
     shop.withdraw(home.rent);
     homes.rent(home);
   };

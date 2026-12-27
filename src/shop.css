@@ -439,7 +439,12 @@ body.touch #use {
   font-variant-numeric: tabular-nums;
 }
 
-.shop .amounts button:hover {
+.shop .amounts button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.shop .amounts button:hover:enabled {
   background: #fff3a8;
 }
 

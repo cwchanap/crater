@@ -183,8 +183,8 @@ export class Rental {
     const { fare } = SERVICES[service];
     if (!this.shop.spend(fare)) {
       this.tell([
-        'お金が足りません。コンビニのATMでおろせます。',
-        `A ride is ${yen(fare)}. Take money out at the cash machine in a store.`,
+        'お金が足りません。コンビニで働くか、ATMでおろせます。',
+        `A ride is ${yen(fare)}. Work a shift in a store, or take your wages out at its cash machine.`,
       ]);
       return;
     }

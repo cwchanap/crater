@@ -10,6 +10,7 @@ and the apps:
 - **Map** the Places panel.
 - **Bikes** the rental bike stations round the player, with the bikes left at each, and the player's own ride
   ([bikes.md](bikes.md)).
+- **Jobs** what is at the bank, what the player has worked, and the nearest stores to work in ([jobs.md](jobs.md)).
 
 The hour is 14:00 by day and 21:00 by night, as the game has only the two. Not there: bills, paying rent from the phone, and
 the character holding it.

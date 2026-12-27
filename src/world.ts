@@ -98,10 +98,10 @@ export interface TrafficData {
   crossings: number[];
 }
 
-/** A place in a store to use: a shelf of goods.ts by its id, the till or the cash machine. */
+/** A place in a store to use: a shelf of goods.ts by its id, the till, the cash machine or the staff door (jobs.ts). */
 export interface StoreSpot {
   id: string;
-  kind: 'shelf' | 'till' | 'atm';
+  kind: 'shelf' | 'till' | 'atm' | 'staff';
   /** The middle of the strip of floor to use it from, in the store's own frame, and its size along x and z. */
   x: number;
   z: number;

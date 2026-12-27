@@ -204,6 +204,26 @@ describe('the doors', () => {
 });
 
 describe('the clerk', () => {
+  it('is off while the player has their place, in that shop only', () => {
+    const stores = make();
+    stores.relieved = true;
+    run(stores, TILL);
+    const size = (slot: number): number => new Vector3().setFromMatrixScale(matrix(stores, 'store_clerk', slot)).x;
+    expect([size(0), size(1)]).toEqual([0, expect.closeTo(1)]);
+    stores.relieved = false;
+    run(stores, TILL);
+    expect(size(0)).toBeCloseTo(1);
+  });
+
+  it('is not the only one the door opens for: customers of a shift come through it too', () => {
+    const back = new Vector3(-3, 0, -5.4);
+    const stores = run(make(), back);
+    const shut = x(stores, 'store_door_l');
+    stores.atDoor = true;
+    run(stores, back);
+    expect(x(stores, 'store_door_l')).not.toBeCloseTo(shut);
+  });
+
   it('stands behind the till and turns to the customer, no further than is comfortable', () => {
     const stores = run(make(), STREET);
     expect(new Vector3().setFromMatrixPosition(matrix(stores, 'store_clerk')).distanceTo(FEET)).toBeCloseTo(0);

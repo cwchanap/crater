@@ -1,12 +1,11 @@
 /**
- * The shopping itself: what is in the purse, the basket and the bag, as plain data. The purse and the bag are kept in
- * localStorage where that is allowed; the basket goes back on the shelves when the player leaves.
+ * The shopping itself: what is in the purse, at the bank, in the basket and in the bag, as plain data. Wages go to the bank
+ * (docs/jobs.md), and the cash machine pays them out. All but the basket is kept in localStorage where that is allowed; the
+ * basket goes back on the shelves when the player leaves.
  */
 import { SHELVES, type Good } from './goods';
 
 export const START_MONEY = 5000;
-/** What the cash machine gives at a time: enough for the shopping, and enough for rent. */
-export const WITHDRAWALS = [5000, 50_000, 300_000] as const;
 const KEY = 'crater.shop';
 
 export const GOODS: ReadonlyMap<string, Good> = new Map(SHELVES.flatMap((shelf) => shelf.goods).map((good) => [good.id, good]));
@@ -28,6 +27,8 @@ const whole = (n: unknown): n is number => Number.isSafeInteger(n) && (n as numb
 
 export class Shop {
   purse = START_MONEY;
+  /** What the player has earned and not taken out yet. */
+  bank = 0;
   readonly basket: Items = new Map();
   readonly bag: Items = new Map();
 
@@ -75,20 +76,30 @@ export class Shop {
     return true;
   }
 
-  /** What the cash machine does. */
-  withdraw(amount: number = WITHDRAWALS[0]): void {
+  /** Wages, paid into the bank. */
+  earn(amount: number): void {
+    this.bank += amount;
+    this.save();
+  }
+
+  /** What the cash machine does. False, with nothing changed, if there is not that much at the bank. */
+  withdraw(amount: number): boolean {
+    if (amount > this.bank) return false;
+    this.bank -= amount;
     this.purse += amount;
     this.save();
+    return true;
   }
 
   private load(): void {
     try {
-      const kept = JSON.parse(this.storage().getItem(KEY) ?? 'null') as { purse?: unknown; bag?: unknown } | null;
-      // anything that is not what was saved means starting afresh, with both
-      if (!whole(kept?.purse) || typeof kept.bag !== 'object' || !kept.bag) return;
+      const kept = JSON.parse(this.storage().getItem(KEY) ?? 'null') as { purse?: unknown; bank?: unknown; bag?: unknown } | null;
+      // anything that is not what was saved means starting afresh, with all of it
+      if (!whole(kept?.purse) || !whole(kept.bank) || typeof kept.bag !== 'object' || !kept.bag) return;
       const bag = Object.entries(kept.bag);
       if (!bag.every(([id, n]) => GOODS.has(id) && whole(n) && n > 0)) return;
       this.purse = kept.purse;
+      this.bank = kept.bank;
       for (const [id, n] of bag) this.bag.set(id, n as number);
     } catch {
       /* no storage, or not JSON: start afresh */
@@ -97,7 +108,7 @@ export class Shop {
 
   private save(): void {
     try {
-      this.storage().setItem(KEY, JSON.stringify({ purse: this.purse, bag: Object.fromEntries(this.bag) }));
+      this.storage().setItem(KEY, JSON.stringify({ purse: this.purse, bank: this.bank, bag: Object.fromEntries(this.bag) }));
     } catch {
       /* private window or sandbox: the shopping lasts as long as the page */
     }
