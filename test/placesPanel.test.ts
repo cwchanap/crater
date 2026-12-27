@@ -383,6 +383,16 @@ describe('the bike stations', () => {
     const fills = canvases.of(canvas()).of('fill');
     expect(['#d3202b', '#f4c400'].map((colour) => fills.filter((c) => c.fillStyle === colour).length)).toEqual([1, 1]);
   });
+
+  it('widen the map of a district to hold them', () => {
+    tabs()[2].click();
+    const images = canvases.of(canvas()).of('drawImage');
+    const [, , top, , height] = images[images.length - 1].args as number[];
+    // where 北口, far north of the landmarks, is on the canvas
+    const y = top + ((900 - data.bounds.minZ) / (data.bounds.maxZ - data.bounds.minZ)) * height;
+    expect(y).toBeGreaterThan(0);
+    expect(y).toBeLessThan(size.height);
+  });
 });
 
 describe('the map of a district', () => {
