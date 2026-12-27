@@ -155,29 +155,6 @@ describe('loading the world', () => {
     });
     await expect(load()).rejects.toThrow('glow.png: offline');
   });
-
-  it('reads the models packed as base64 text in the Claude build, the tiles too', async () => {
-    const packedFiles = new Map(files);
-    for (const [name, data] of files) {
-      if (!name.endsWith('.glb')) continue;
-      packedFiles.delete(name);
-      packedFiles.set(`${name}.json`, new TextEncoder().encode(JSON.stringify([Buffer.from(data).toString('base64')])));
-    }
-    vi.stubEnv('MODE', 'claude');
-    vi.resetModules();
-    const claude = await import('../src/world');
-    serve(packedFiles);
-    const world = await claude.loadWorld(
-      BASE,
-      () => {},
-      () => ['0_0'],
-    );
-    expect(world.skyline.getObjectByName('skyline_0_0')).toBeDefined();
-    expect(world.props.getObjectByName('person_a')).toBeDefined();
-    expect((await world.loadTile('0_0')).getObjectByName('road')).toBeDefined();
-    expect((await world.loadTile('0_1')).getObjectByName('buildings_0_1')).toBeDefined();
-    expect(world.data.landmarks).toHaveLength(6);
-  });
 });
 
 describe('the tiles of the city', () => {

@@ -373,18 +373,6 @@ async function download(url: string, onFraction: (f: number) => void): Promise<A
   return new Blob(chunks).arrayBuffer();
 }
 
-// the Claude build stores each model as base64 in a one-item JSON array, see scripts/pack-claude.mjs
-const PACKED = import.meta.env.MODE === 'claude';
-
-function unpack(buffer: ArrayBuffer): ArrayBuffer {
-  const [text] = JSON.parse(new TextDecoder().decode(buffer)) as [string];
-  const binary = atob(text);
-  // a plain loop: Uint8Array.from with a callback takes several times as long on megabytes
-  const bytes = new Uint8Array(binary.length);
-  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
-  return bytes.buffer;
-}
-
 /**
  * MeshoptDecoder, but one buffer view at a time with the event loop running in between, so that reading a model does
  * not hold up a frame for all of it. Its workers are no help: the page may run where blob: workers are forbidden.
@@ -430,9 +418,7 @@ export async function loadWorld(
 
   const get = async <T>(name: FileName, parse: (buffer: ArrayBuffer) => Promise<T> | T, url = base + name): Promise<T> => {
     try {
-      const packed = PACKED && name.endsWith('.glb');
-      const file = await download(url + (packed ? '.json' : ''), (f) => report(name, f));
-      return await parse(packed ? unpack(file) : file);
+      return await parse(await download(url, (f) => report(name, f)));
     } catch (error) {
       throw new LoadError(name, error);
     }
