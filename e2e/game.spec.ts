@@ -703,6 +703,7 @@ test('works a shift in a store: fills a shelf, serves a customer, and is paid', 
   expect(await stats(page)).toMatchObject({ time: 'night', shift: { served: 0 }, purse: 5000, bank: 0 });
   await expect(page.locator('#shift')).toContainText('until 6:00');
   await expect(page.locator('#purse')).toBeHidden();
+  await expect(page.locator('#map-key')).toBeHidden();
   for (const [width, height] of [
     [1280, 720],
     [800, 600],
