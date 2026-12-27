@@ -198,7 +198,8 @@ export class StoreDuty {
   }
 
   private leave(customer: Visitor): void {
-    customer.steps = [{ x: this.door, z: LANE }, { x: this.door, z: STREET }, this.street];
+    // straight out of the aisle first, rather than through the shelves
+    customer.steps = [{ x: customer.x, z: LANE }, { x: this.door, z: LANE }, { x: this.door, z: STREET }, this.street];
   }
 
   /** On to the next thing they have in mind. */
