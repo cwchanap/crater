@@ -319,11 +319,10 @@ def build_ground(parts: Parts, city: dict) -> None:
         parts.at(*np.mean(quad, axis=0), "marking").face([(x, MARKING_Y, z) for x, z in on_grid(quad)])
 
 
-def build_slab(parts: Parts, name: str, slab: dict, under: float, top: float, parapet: float, shafts=(),
-               wells=()) -> None:
+def build_slab(parts: Parts, name: str, slab: dict, under: float, top: float, parapet: float, wells=()) -> None:
     """A slab in the air from `under` to `top`, cut along the tiles' edges into the meshes `name`. It has a parapet up
-    to `parapet` where its outline, slab["r"], is plain enough for one: slab["i"] is the parapet's inner edge. Its
-    underside is open over the `shafts`, rings that stairs climb into, and it is open right through over the `wells`.
+    to `parapet` where its outline, slab["r"], is plain enough for one: slab["i"] is the parapet's inner edge. It is
+    open right through over the `wells`, the rings that stairs climb through.
     No parapet stands along the edge of the map, where the railway's trains go on."""
 
     def walls(ring: list, y0: float, y1: float) -> None:
@@ -335,7 +334,7 @@ def build_slab(parts: Parts, name: str, slab: dict, under: float, top: float, pa
 
     def flat(outline: list, y: float, down: bool = False) -> None:
         shape = shapely.Polygon(outline[0], outline[1:])
-        holes = [*wells, *shafts] if down else wells if y == top else ()
+        holes = wells if down or y == top else ()
         if holes:
             shape = shape.difference(shapely.union_all([shapely.Polygon(ring) for ring in holes]))
         for part in polygons(shape, 0.01):
@@ -359,7 +358,7 @@ def build_slab(parts: Parts, name: str, slab: dict, under: float, top: float, pa
 
 def build_rail(parts: Parts, city: dict) -> None:
     for slab in city["deck"]:
-        build_slab(parts, "rail_deck", slab, DECK_UNDER, DECK_TOP, DECK_TOP + 1.1, city["shafts"], city["wells"])
+        build_slab(parts, "rail_deck", slab, DECK_UNDER, DECK_TOP, DECK_TOP + 1.1, city["wells"])
     for x, z in city["columns"]:
         deck = parts.at(x, z, "rail_deck")
         deck.box((x, 0.0, z), (0.8, DECK_UNDER - 0.35, 0.8))

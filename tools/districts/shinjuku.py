@@ -120,7 +120,7 @@ BAR_ALLEYS = [
 PASSAGE = shapely.box(-140.0, -151.0, 90.0, -131.0)
 PASSAGE_HEADROOM = 5.0
 # Station area whose floor under the rail deck is a concourse.
-CONCOURSE = (-130.0, -270.0, 90.0, 230.0)
+CONCOURSE = (-130.0, -270.0, 110.0, 230.0)
 
 # ---- JR's concourses under the tracks (monuments_shinjuku.py)
 
@@ -136,13 +136,14 @@ JR_PASSAGES = [
     ([(-55, -43), (-50, -24)], 8.0),
     ([(30, -121), (33, -83), (40, -76), (38, -20), (43, 5)], 9.0),  # the east side, north to south
     # the passage under platforms 7/8 on the way to 5/6; the real one has no way up to the south concourse
-    ([(22, -45), (18, -25), (22, 10), (25, 52)], 7.0),
-    ([(-33, 66), (-18, 63), (47, 46), (68, 42)], 11.0),  # south concourse, from the Odakyu gate to Southeast Gate
+    ([(22, -45), (18, -25), (21, 10)], 7.0), ([(21, 10), (24.3, 52)], 10.0),
+    ([(-33, 66), (-18, 63), (47, 46), (68, 42), (77, 40.3)], 11.0),  # south concourse, from the Odakyu gate to Southeast Gate
     # south of Koshu-kaido: the passage along it, the way down to New South Gate, and out to the west past it
-    ([(-11, 143.2), (27, 140), (84, 130)], 9.0),
+    ([(-11, 143.2), (27, 140), (84, 130), (98, 127.6)], 9.0),
     ([(28, 140), (31, 174), (36, 212)], 8.0),
     ([(31, 162), (57, 157)], 7.0),  # to platforms 5 and 6
-    ([(36, 206), (-6, 210)], 8.0),
+    ([(36, 206), (-18, 211.1)], 8.0),
+    ([(-50.7, 26), (-36.4, 94.5)], 6.0),  # the lane from Central West Gate down to Koshu-kaido, beside the Odakyu building
     ([(-60, -266.2), (0, -267.6), (12, -263), (24, -256)], 6.0),  # the public underpass, Tsunohazu Chikado
 ]
 # Where it widens, for a gate or a stair: boxes.
@@ -152,7 +153,10 @@ JR_HALLS = [
     (38.0, -80.2, 58.0, -72.3),  # Central East Gate, beside Lumine Est
     (-32.0, 62.0, -3.0, 92.0),  # before South Gate, open to Koshu-kaido
     (21.0, 111.0, 29.0, 140.0),  # Koshu-kaido Gate, from the pavement
-    (43.0, -70.5, 50.5, -60.5),  # the stair to platforms 1 and 2
+    (43.0, -70.5, 50.5, -57.3),  # the stair to platforms 1 and 2
+    (71.6, 29.0, 78.0, 45.0),  # outside Southeast Gate, to the street
+    # round the stairs that come up from the gates below ground: JR_LINKS
+    (28.0, -127.0, 37.6, -113.0), (36.0, -84.0, 43.4, -74.0),
 ]
 # Rows of ticket gates: (name, English name, one end, the other, the way (x, z) into the ticketed side).
 JR_GATES = [
@@ -162,40 +166,34 @@ JR_GATES = [
     ("中央西改札", "Central W. Gate", (-58.3, -27.4), (-55.6, -18.0), (1, -0.29)),
     ("南改札", "South Gate", (-3.0, 64.4), (-28.0, 70.2), (0.23, -1)),
     ("小田急線のりかえ口", "Odakyu Transfer", (-30.6, 60.2), (-28.7, 68.4), (1, -0.23)),
-    ("東南改札", "Southeast Gate", (62.8, 37.5), (64.7, 48.1), (-1, 0.19)),
+    ("東南改札", "Southeast Gate", (69.4, 36.3), (71.4, 46.8), (-1, 0.19)),
     ("甲州街道改札", "Koshu-kaido Gate", (21.0, 127.0), (29.0, 127.0), (0, 1)),
-    ("ミライナタワー改札", "Miraina Tower", (78.2, 126.5), (79.8, 135.6), (-1, 0.17)),
+    ("ミライナタワー改札", "Miraina Tower", (90.6, 124.4), (92.2, 133.0), (-1, 0.17)),
     ("新南改札", "New South Gate", (26.8, 171.2), (34.8, 170.8), (0, -1)),
 ]
 # Stairs up to the platforms, from the mapped flights that start at a passage: (the two platforms, the foot (x, z), the
-# way (x, z) up, width). The platforms run north and south, from 15/16 in the west to 1/2 in the east. South of
-# Koshu-kaido and off the south concourse some stand up to 10 m beside the real ones, where the deck ends or a wall is.
-# Those to platforms 13 to 16, where the Yamanote Line's trains stop, are open and go all the way up: JR_OPEN_STAIRS.
-# The others are shut at their feet.
-JR_OPEN_STAIRS = [
-    ((15, 16), (-52.8, -108.5), (0, 1), 3.2), ((13, 14), (-37.0, -109.8), (0, 1), 3.2),
-    ((15, 16), (-52.0, -49.0), (0, -1), 3.2), ((13, 14), (-34.0, -56.3), (0, -1), 3.2),
-    ((15, 16), (-48.5, -20.4), (0, 1), 3.2), ((13, 14), (-31.0, -26.8), (0, 1), 3.2),
-    ((13, 14), (-23.0, 58.2), (0, -1), 3.2),
-]
+# way (x, z) up, width). The platforms run north and south, from 15/16 in the west to 1/2 in the east, and a flight comes
+# up in the middle between the tracks on either side.
 JR_STAIRS = [
     # off the north concourse
-    ((11, 12), (-22.0, -110.9), (0, 1), 3.2), ((9, 10), (-6.0, -112.2), (0, 1), 3.2),
-    ((7, 8), (11.0, -113.5), (0, 1), 5.0),
+    ((15, 16), (-52.8, -108.5), (0, 1), 3.2), ((13, 14), (-37.0, -109.8), (0, 1), 3.2),
+    ((11, 12), (-21.5, -110.9), (0.06, 1), 3.2), ((9, 10), (-6.2, -112.2), (0.08, 1), 3.2),
+    ((7, 8), (9.7, -113.5), (0.12, 1), 4.4),
     # off the two arms of the central passage
-    ((7, 8), (14.0, -72.4), (0, -1), 3.2), ((1, 2), (47.0, -60.9), (0, 1), 3.2),
-    ((11, 12), (-15.5, -32.5), (0, 1), 3.2),
-    ((9, 10), (1.0, -38.5), (0, 1), 3.2),
-    ((3, 4), (43.5, 4.0), (0, 1), 4.0),  # at the end of the east side
+    ((15, 16), (-52.0, -49.0), (0, -1), 3.2), ((13, 14), (-34.0, -56.3), (0, -1), 3.2),
+    ((7, 8), (14.2, -72.4), (-0.1, -1), 3.2), ((1, 2), (46.6, -57.4), (0.19, 1), 3.2),
+    ((15, 16), (-48.5, -20.4), (0, 1), 3.2), ((13, 14), (-31.0, -26.8), (0, 1), 3.2),
+    ((11, 12), (-15.6, -32.5), (0.07, 1), 3.2), ((9, 10), (0.0, -38.5), (0.08, 1), 3.2),
+    ((3, 4), (43.0, 4.0), (0.14, 1), 3.2),  # at the end of the east side
     # off the south concourse
-    ((11, 12), (-8.5, 55.1), (0, -1), 3.2), ((9, 10), (6.0, 51.4), (0, -1), 3.2),
-    ((7, 8), (31.0, 44.8), (0, -1), 3.2), ((3, 4), (52.5, 50.3), (0, 1), 3.2),
-    ((1, 2), (60.0, 48.8), (0, 1), 3.2),
+    ((13, 14), (-23.0, 58.2), (0, -1), 3.2), ((11, 12), (-8.0, 55.1), (-0.11, -1), 3.2),
+    ((9, 10), (6.7, 51.4), (-0.08, -1), 3.2), ((7, 8), (24.1, 44.8), (-0.08, -1), 3.2),
+    ((3, 4), (51.0, 50.3), (0.2, 1), 3.2), ((1, 2), (66.4, 47.7), (0.2, 1), 3.0),
     # south of Koshu-kaido
-    ((11, 12), (5.0, 137.4), (0, -1), 3.2), ((9, 10), (16.5, 136.4), (0, -1), 3.2),
-    ((7, 8), (34.5, 134.9), (0, -1), 3.2),
-    ((5, 6), (52.0, 161.3), (0, 1), 3.2), ((3, 4), (66.0, 137.3), (0, 1), 3.2),
-    ((1, 2), (73.0, 136.3), (0, 1), 3.2),
+    ((11, 12), (6.6, 137.4), (-0.21, -1), 2.6), ((9, 10), (18.9, 136.4), (-0.2, -1), 2.8),
+    ((7, 8), (34.3, 134.9), (-0.16, -1), 3.0),
+    ((5, 6), (55.0, 161.3), (0.19, 1), 3.2), ((3, 4), (68.7, 137.3), (0.2, 1), 3.2),
+    ((1, 2), (85.7, 134.4), (0.2, 1), 3.0),
 ]
 # Platform: (line and direction, the same in English, the line's colour).
 CHUO, SAIKYO, SHONAN, YAMANOTE, SOBU, EXPRESS = (
@@ -240,15 +238,15 @@ JR_WALKS = [
     [(-50.0, -119.5), (-10.0, -122.5), (26.0, -125.5)],
     [(-33.0, -148.0), (-31.0, -122.0), (-42.0, -116.0), (-44.0, -86.0), (-43.0, -52.0), (-30.0, -53.0), (2.0, -66.0),
      (38.0, -71.5)],
-    [(31.0, -147.0), (29.0, -122.0), (32.0, -83.0), (40.0, -72.0), (37.5, -20.0), (41.0, -1.0)],
-    [(56.0, -76.2), (40.0, -76.2), (32.5, -92.0), (30.5, -118.0)],
+    [(31.0, -147.0), (29.0, -122.0), (32.0, -83.0), (36.0, -76.0), (38.0, -60.0), (37.5, -20.0), (40.0, -1.0)],
+    [(56.0, -76.2), (41.0, -75.5), (36.0, -78.0), (32.0, -92.0), (30.0, -118.0)],
     [(-61.0, -21.5), (-50.0, -24.7), (-25.0, -34.0), (0.0, -43.5), (34.0, -52.0)],
-    [(34.0, -50.0), (21.0, -44.0), (17.5, -25.0), (21.0, 10.0), (22.5, 46.0), (33.0, 49.5), (55.0, 44.0),
-     (69.0, 42.0)],
-    [(-22.0, 83.0), (-17.0, 63.0), (-5.0, 60.0), (10.0, 55.5), (44.0, 47.0), (58.0, 43.5), (68.0, 42.0)],
+    [(34.0, -50.0), (21.0, -44.0), (17.5, -25.0), (18.5, 10.0), (20.0, 30.0), (21.0, 47.0), (33.0, 49.5), (55.0, 44.0),
+     (74.5, 40.0), (74.8, 36.0)],
+    [(-22.0, 83.0), (-17.0, 63.0), (-5.0, 60.0), (10.0, 55.5), (44.0, 47.0), (58.0, 43.5), (74.0, 41.0), (75.4, 36.0)],
     [(-9.0, 82.0), (-10.0, 63.0), (-20.0, 64.5), (-33.0, 66.0)],
-    [(25.0, 111.0), (25.0, 134.0), (30.0, 139.5), (74.0, 131.5), (83.0, 130.0)],
-    [(-6.0, 142.8), (24.0, 141.0), (29.5, 152.0), (31.0, 174.0), (35.0, 201.0), (30.0, 206.5), (-4.0, 210.0)],
+    [(25.0, 111.0), (25.0, 134.0), (30.0, 139.5), (74.0, 131.5), (96.0, 127.9)],
+    [(-6.0, 142.8), (24.0, 141.0), (29.5, 152.0), (31.0, 174.0), (35.0, 201.0), (30.0, 206.5), (-16.0, 210.9)],
     [(28.5, 146.0), (31.5, 161.5), (55.0, 157.4)],
     [(-57.0, -266.3), (0.0, -267.6), (12.0, -262.7), (22.0, -256.8)],
 ]
@@ -259,9 +257,17 @@ JR_WALKS = [
 # each track, the number of the platform it stops at and the ref of that outline in the map. Where the station has no
 # concourse of its own yet, "hall" is one under the deck: the ground behind the gates, its first side the row of gates,
 # and the flights up from it as (track, foot (x, z), way (x, z) up, width).
+# The next stations of the lines that stop beside it, to the north and to the south.
+SAIKYO_WAY = {"north": "池袋 Ikebukuro", "south": "渋谷 Shibuya"}
+CHUO_BOARD = {"code": "JC05", "color": "#f15a22", "north": "中野 Nakano", "south": "四ツ谷 Yotsuya"}
 RAIL_STATIONS = [
     {"id": "shinjuku", "code": "JY17", "name": "Shinjuku", "nameJa": "新宿", "z": -15.0,
-     "platforms": {"inner": ("14", "13;14"), "outer": ("15", "15;16")}},
+     "platforms": {"inner": ("14", "13;14"), "outer": ("15", "15;16")},
+     # the platforms of JR's other lines: the ref, a point on it, and what its name boards say
+     "others": [("1;2", (80.0, 110.0), {"code": "JS20", "color": "#e21f26", **SAIKYO_WAY}),
+                ("3;4", (60.0, 110.0), {"code": "JA11", "color": "#00ac9a", **SAIKYO_WAY}),
+                ("5;6", (80.0, 260.0), {"code": "JS20", "color": "#e21f26", **SAIKYO_WAY}),
+                ("7;8", (22.0, 0.0), CHUO_BOARD), ("9;10", (5.0, 0.0), CHUO_BOARD), ("11;12", (-10.0, 0.0), CHUO_BOARD)]},
     {"id": "yoyogi", "code": "JY18", "name": "Yoyogi", "nameJa": "代々木", "z": 670.0,
      "platforms": {"inner": ("2", "2;3"), "outer": ("1", "1")},
      "hall": {
@@ -306,17 +312,41 @@ STATION_CLOSED = [
 # Thin walls the survey draws across the foot of two Subnade stairs, shutters as far as one can tell: left out, so
 # that the stairs are open.
 STATION_OPEN = [(72.75, -383.4), (81.95, -380.9)]
-# The one made-up piece, a stair out of the west end of the free passage (the real way leads to the west exit plaza,
-# which the survey does not have): foot, heading (x, z) up the stair, width, and the name over the entrance.
-WEST_STAIR = {"foot": (-81.5, -146.2), "heading": (-0.99, 0.14), "width": 6.0,
-              "name": ("新宿駅 西口", "Shinjuku Station West Exit")}
-# Ground floors cut through, like PASSAGE, for the ways out of Lumine Est.
-STATION_CUTS = [shapely.box(50.0, -157.5, 63.0, -150.5), shapely.box(62.0, -118.5, 80.0, -111.0)]
-# Openings that are rows of ticket gates, where the passage meets JR's ticketed area; all others are shutters.
-STATION_GATES = [shapely.box(-58.0, -145.0, -18.0, -126.0), shapely.box(22.0, -145.0, 46.0, -134.0),
-                 shapely.box(40.0, -95.0, 52.0, -70.0)]
+# What is made up where the survey ends. A stair up to the street, by its foot, the way (x, z) up, its width and the name
+# over the entrance; "floor" is the plan of the floor laid between it and the surveyed one, if any, "sign" the board over the foot.
+UP_TO_JR = ("のりば 1〜16番線", "Platforms 1–16", "jr")
+STATION_STAIRS = [
+    # out of the west end of the free passage: the real way leads to the west exit plaza
+    {"foot": (-81.5, -146.2), "heading": (-0.99, 0.14), "width": 6.0,
+     "name": ("新宿駅 西口", "Shinjuku Station West Exit")},
+    # from behind JR's gates below ground up to its concourses, which the game has at street level
+    {"foot": (-55.4, -125.7), "heading": (0, 1), "width": 4.0, "sign": UP_TO_JR,
+     "floor": [(-49.2, -133.0), (-21.3, -136.5), (-21.3, -125.7), (-57.4, -125.7), (-57.4, -130.6), (-49.2, -130.6)],
+     "name": ("西口・地下鉄 B1", "West Exit & Subways")},
+    {"foot": (34.8, -127.6), "heading": (0, 1), "width": 4.0, "sign": UP_TO_JR,
+     "floor": [(23.8, -138.1), (35.3, -139.6), (36.8, -139.0), (36.8, -127.6), (23.8, -127.6)],
+     "name": ("東口・地下鉄 B1", "East Exit & Subways")},
+    {"foot": (40.3, -88.0), "heading": (0, 1), "width": 4.0, "sign": UP_TO_JR,
+     "floor": [(38.3, -94.6), (44.3, -94.6), (46.2, -77.7), (42.3, -77.7), (42.3, -88.0), (38.3, -88.0)],
+     "name": ("中央東口 B1", "Central East Exit")},
+]
+# Ground floors cut through, like PASSAGE, for the ways out of Lumine Est and of Southeast Gate.
+STATION_CUTS = [shapely.box(50.0, -157.5, 63.0, -150.5), shapely.box(62.0, -118.5, 80.0, -111.0),
+                shapely.box(71.8, 30.0, 78.0, 45.0)]
+# Openings with a row of ticket gates, where the passage meets JR's ticketed area: (name, English name, the way (x, z)
+# into it, the ends of each opening between the pillars). All other openings are shutters.
+STATION_GATES = [
+    ("西改札", "West Gate", (0.12, 0.99),
+     [((-49.2, -133.0), (-43.5, -133.8)), ((-43.4, -133.8), (-40.7, -134.1)), ((-39.9, -134.2), (-34.5, -134.9)),
+      ((-33.3, -135.0), (-26.6, -135.9)), ((-25.8, -136.0), (-21.3, -136.5))]),
+    ("東改札", "East Gate", (0.12, 0.99), [((23.8, -138.1), (35.3, -139.6))]),
+    ("中央東改札", "Central E. Gate", (-0.99, 0.11), [((44.3, -94.5), (45.2, -86.7)), ((45.6, -83.4), (46.2, -77.7))]),
+]
 # the place plate: (English, Japanese, level, plan box); the first that holds a point names it
 STATION_AREAS = [
+    ("JR West Gate", "JR 西改札", "B1", (-58.0, -133.0, -21.0, -112.0)),
+    ("JR East Gate", "JR 東改札", "B1", (23.0, -138.0, 37.0, -117.0)),
+    ("JR Central East Gate", "JR 中央東改札", "B1", (38.0, -95.0, 44.5, -77.0)),
     ("East-West Free Passage", "東西自由通路", "B1", (-98.0, -183.0, 40.0, -126.0)),
     ("Shinjuku Station East Exit", "新宿駅 東口", "B1", (40.0, -183.0, 115.0, -126.0)),
     ("Central East Passage", "中央東口", "B1", (25.0, -126.0, 115.0, -75.0)),
@@ -333,6 +363,7 @@ STATION_PLACES = {
     "west": ("西口", "West Exit", "exit", [(-82.0, -146.3)]),
     "passage": ("東西自由通路", "East-West Passage", "jr", [(-20.0, -148.0), (15.0, -153.0)]),
     "jr": ("JR線", "JR Lines", "jr", [(-38.0, -143.0), (34.0, -139.5), (48.0, -87.0)]),
+    "platforms": ("のりば 1〜16番線", "Platforms 1–16", "jr", [(-55.4, -124.0), (34.8, -126.0), (40.3, -86.5)]),
     "odakyu": ("小田急線", "Odakyu Line", "jr", [(-82.0, -146.3)]),
     "marunouchi": ("丸ノ内線", "Marunouchi Line", "metro", [(-40.0, -243.0), (20.0, -249.0)]),
     "oedo": ("大江戸線", "Oedo Line", "metro", [(-111.0, -362.0), (-116.0, -385.0)]),
@@ -348,6 +379,9 @@ STATION_SIGNS = [
     ((-30.0, -151.0), (1.0, -0.17), ["jr", "west", "east", "marunouchi"]),
     ((3.0, -154.0), (1.0, -0.17), ["east", "west", "central_east", "marunouchi"]),
     ((28.0, -157.0), (1.0, -0.17), ["east", "central_east", "jr", "west"]),
+    # behind JR's gates
+    ((-35.0, -130.5), (1.0, 0.0), ["platforms", "passage"]),
+    ((30.0, -133.0), (0.0, 1.0), ["platforms", "passage", "east"]),
     # the east concourse
     ((49.0, -169.0), (0.1, 1.0), ["east", "central_east", "marunouchi", "west"]),
     ((50.0, -141.0), (0.1, 1.0), ["central_east", "west", "jr", "marunouchi"]),
@@ -393,6 +427,10 @@ STATION_WALKS = [
     [(-20.0, -520.0), (-5.0, -470.0), (3.0, -425.0), (-23.0, -436.6)],
     [(-200.0, -200.0), (-181.0, -203.5), (-167.0, -205.0), (-168.0, -246.0)],
     [(55.0, -197.0), (78.0, -198.0), (95.0, -212.0), (100.0, -248.0)],
+    # through JR's gates
+    [(-45.0, -148.0), (-37.0, -137.0), (-40.0, -129.0), (-55.4, -127.5), (-55.4, -116.0)],
+    [(20.0, -152.0), (29.0, -141.5), (31.0, -133.0), (34.8, -129.0), (34.8, -120.0)],
+    [(53.0, -96.0), (42.0, -91.5), (40.3, -89.5), (40.3, -80.5)],
 ]
 
 # ---- shop signs

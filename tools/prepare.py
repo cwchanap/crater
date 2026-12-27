@@ -319,7 +319,6 @@ def main() -> None:
         "shrine": shrine,
         "gyoen_gate": gyoen_gate,
         "monuments": [m.record for m in made],
-        "shafts": [rings(m.shaft)[0] for m in made if m.shaft is not None],
         "wells": [rings(well)[0] for well in line.wells],
         "canopy": [rings(w) for w in wood],
     })

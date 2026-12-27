@@ -35,6 +35,13 @@ describe('the plate on the line', () => {
     expect(street()).toEqual(['3番線 降車専用', 'Platform 3 · arrivals only']);
   });
 
+  it('names the platform of another line, with where its trains go', () => {
+    const plate = new RidePlate(railway);
+    const head = plate.show({ at: 'other', station: 1, platform: '5', name: 'for the Sea', nameJa: '別線 海方面' });
+    expect(head).toEqual({ nameJa: '試験下', name: 'Test Lower', code: 'JY', number: '18' });
+    expect(street()).toEqual(['5番線 別線 海方面', 'Platform 5 · for the Sea']);
+  });
+
   it('names a gate', () => {
     const head = new RidePlate(railway).show({ at: 'gate', station: 1, ja: '試験改札', en: 'Test Gate' });
     expect(head?.number).toBe('18');

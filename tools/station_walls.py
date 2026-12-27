@@ -59,7 +59,7 @@ class Piece:
     out: np.ndarray  # unit normal, away from the floor
     y: float  # floor height at the middle
     rise: float = 0.0  # how much higher the floor is at b than at a
-    kind: str = "open"  # or wall, shut, gate, mouth
+    kind: str = "open"  # or wall, shut, mouth
 
     def ends(self) -> tuple:
         """Both ends as (x, y, z)."""
@@ -86,7 +86,7 @@ def outline(sheet: Sheet) -> list[Piece]:
 
 
 def classify(pieces: list[Piece], sheets: list[Sheet], partitions: Faces, closures: Faces, removed: list[Floor],
-             exits: list, gates: list) -> None:
+             exits: list) -> None:
     """Set the kind of every piece: can one walk across it, and if not, what closes it. `exits` have `at` and
     `uphill`: a way out to the street faces up its stair."""
     gone = shapely.STRtree([f.shape for f in removed])
@@ -110,9 +110,7 @@ def classify(pieces: list[Piece], sheets: list[Sheet], partitions: Faces, closur
         beyond = shapely.Point(middle + piece.out * 0.3)
         shut = shut or any(abs(removed[i].y(beyond.coords)[0] - piece.y) < 1.0
                            for i in gone.query(beyond, predicate="dwithin", distance=0.2))
-        piece.kind = "wall"
-        if shut:
-            piece.kind = "gate" if any(box.contains(shapely.Point(middle)) for box in gates) else "shut"
+        piece.kind = "shut" if shut else "wall"
 
 
 def stand(segments: list, sheet: Sheet) -> list:
@@ -123,6 +121,8 @@ def stand(segments: list, sheet: Sheet) -> list:
         found = [sheet.height(*p) for p in at]
         # an end may be a hair off the floor: it takes the height of the nearest point that is on it
         on = [i for i, y in enumerate(found) if y is not None]
+        if not on:  # the outer side of a machine that stands against a wall
+            continue
         heights = np.interp(range(len(at)), on, [found[i] for i in on])
         points = np.column_stack((at[:, 0], heights, at[:, 1]))
         out += zip(points[:-1], points[1:])

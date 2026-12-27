@@ -7,9 +7,9 @@ import numpy as np
 import shapely
 
 from common import PARAPET_HEIGHT, polygons
-from districts.shinjuku import WEST_STAIR
-from station_exits import OPEN_ABOVE, STAIR_SLOPE, frame
+from station_exits import OPEN_ABOVE, frame
 from station_floor import STEP, Sheet, plane_of, triangulate
+from station_gates import LENGTH, WIDTH
 from station_survey import Street, normal
 from station_walls import Faces
 
@@ -35,7 +35,7 @@ FLAT, LEVEL, NARROW = 0.02, 0.03, 0.1
 SEEN = 1.5
 RISER = 0.45
 # linear colours of the ticket gates; the strongly coloured parts glow in the game
-CABINET, DARK, READER, LAMP, FLAP = (0.45, 0.47, 0.5), (0.05, 0.06, 0.07), (0.02, 0.25, 0.9), (0.02, 0.8, 0.25), (0.85, 0.12, 0.02)
+CABINET, DARK, READER, LAMP = (0.45, 0.47, 0.5), (0.05, 0.06, 0.07), (0.02, 0.25, 0.9), (0.02, 0.8, 0.25)
 
 
 def facing(face: list, towards) -> list:
@@ -157,9 +157,8 @@ class Floors:
         return self.near.intersects(shapely.LineString(ring[[*range(len(ring)), 0]][:, [0, 2]]))
 
 
-def steps_and_floor(station, floors: Floors, out: dict) -> shapely.Polygon:
-    """The sheets as floor, except where the survey (or the made-up stair) has real steps. Returns the plan of the
-    made-up stair with a little room round it."""
+def steps_and_floor(station, floors: Floors, out: dict) -> None:
+    """The sheets as floor, except where the survey or a made-up stair has real steps."""
     treads, heights = [], []
     for ring in station.survey["IntBuildingInstallation"]:
         n, area = normal(ring)
@@ -180,7 +179,9 @@ def steps_and_floor(station, floors: Floors, out: dict) -> shapely.Polygon:
                 # no more than is drawn: the part above the street is left to the floor
                 treads.append(shapely.make_valid(shapely.Polygon([(p[0], p[2]) for p in face])))
                 heights.append(float(y))
-    made_up = west_steps(station, floors, out)
+    invented = [e for e in station.exits if e.step]
+    for exit_ in invented:
+        made_up_steps(exit_, out)
     tree = shapely.STRtree(treads)
     for sheet in station.sheets:
         for corners in sheet.corners:
@@ -192,7 +193,8 @@ def steps_and_floor(station, floors: Floors, out: dict) -> shapely.Polygon:
             # a ramp is left out only where steps stand in for it: one triangle may run from a stair out onto a floor
             plane = plane_of(corners)
             shape = shapely.Polygon(corners[:, [0, 2]])
-            under = [made_up]
+            middle = shapely.Point(corners[:, [0, 2]].mean(axis=0))
+            under = [e.plan for e in invented if e.plan.contains(middle)]
             for i in tree.query(shape, predicate="intersects"):
                 x, z = treads[i].representative_point().coords[0]
                 if abs(plane[0] + plane[1] * x + plane[2] * z - heights[i]) < 0.4:
@@ -201,28 +203,21 @@ def steps_and_floor(station, floors: Floors, out: dict) -> shapely.Polygon:
             steps = shapely.union_all(under, grid_size=0.01).buffer(0.02, join_style="mitre")
             left = shape.difference(steps.buffer(-0.02, join_style="mitre"))
             out["floor"] += flat_faces(left, lambda x, z: plane[0] + plane[1] * x + plane[2] * z, up=True, least=1e-4)
-    return made_up.buffer(0.05)
 
 
-def west_steps(station, floors: Floors, out: dict) -> shapely.Polygon:
-    """Treads and risers of the made-up stair, the walkable ramp running through the middle of each step."""
-    foot = np.asarray(WEST_STAIR["foot"], float)
-    u = station.exits[-1].uphill
-    across = np.array((-u[1], u[0])) * WEST_STAIR["width"] / 2
-    low = min(floors.heights(*(foot - u * 0.5)))
-    run = -low / np.tan(STAIR_SLOPE)
+def made_up_steps(exit_, out: dict) -> None:
+    """Treads and risers of a made-up stair, the walkable ramp running through the middle of each step."""
+    (left, right), u, low = exit_.step, exit_.uphill, exit_.low
     count = int(np.ceil(-low / 0.17))
-    rise, going = -low / count, run / count
+    rise, going = -low / count, exit_.run / count
     levels = [low, *(low + (i + 0.5) * rise for i in range(count)), 0.0]
     for i in range(count + 1):
-        at = foot + u * (i * going)
-        out["steps"].append(quad(at - across, at + across, levels[i], levels[i + 1], -u))
+        a, b = left + u * (i * going), right + u * (i * going)
+        out["steps"].append(quad(a, b, levels[i], levels[i + 1], -u))
         if i < count:
-            end = at + u * going
             y = levels[i + 1]
-            tread = [(p[0], y, p[1]) for p in (at - across, at + across, end + across, end - across)]
+            tread = [(p[0], y, p[1]) for p in (a, b, b + u * going, a + u * going)]
             out["steps"].append(facing(tread, (0, 1, 0)))
-    return shapely.Polygon([foot - across, foot + across, foot + u * run + across, foot + u * run - across])
 
 
 def walls(station, floors: Floors, out: dict) -> list[np.ndarray]:
@@ -316,7 +311,7 @@ class Ceiling:
     CLEARANCE over the floor, or else the sheet's headroom over it; never above CEILING_MAX, nor through a floor that
     lies over this one. Where the stair climbs out of the ground there is none."""
 
-    def __init__(self, station, k: int, surveyed: tuple, climbed: shapely.Polygon):
+    def __init__(self, station, k: int, surveyed: tuple):
         sheet = station.sheets[k]
         self.sheet = sheet
         self.headroom = max(station.headroom[k], CLEARANCE)
@@ -330,8 +325,8 @@ class Ceiling:
         self.floor = patches(sheet)
         self.floor_tree = shapely.STRtree([shape for shape, _, _ in self.floor])
         room = shapely.union_all([sheet.shape, *small], grid_size=0.01).difference(self.well)
-        # the made-up stair goes up through whatever was there
-        climbed = climbed if k == station.exits[-1].sheet else shapely.Polygon()
+        # a made-up stair goes up through whatever was there
+        climbed = shapely.union_all([e.plan.buffer(0.05) for e in station.exits if e.step and e.sheet == k])
 
         # (plan shape, surveyed plane or None, floor patch or None, the planes it may not rise through)
         parts = [(shape, plane, patch, []) for plane, region in self._surveyed(room, surveyed, climbed)
@@ -469,10 +464,10 @@ def surveyed_ceilings(rings: list[np.ndarray], street: Street) -> tuple:
     return shapes, planes, shapely.STRtree(shapes)
 
 
-def ceilings(station, climbed: shapely.Polygon, out: dict) -> list[Ceiling]:
-    """A ceiling over every sheet; `climbed` is the plan of the made-up stair."""
+def ceilings(station, out: dict) -> list[Ceiling]:
+    """A ceiling over every sheet."""
     surveyed = surveyed_ceilings(station.survey["CeilingSurface"], station.street)
-    found = [Ceiling(station, k, surveyed, climbed) for k in range(len(station.sheets))]
+    found = [Ceiling(station, k, surveyed) for k in range(len(station.sheets))]
     for ceiling in found:
         for part in ceiling.parts:
             out["ceiling"] += flat_faces(part[0], lambda x, z: ceiling.under(part, x, z), up=False, least=0.002)
@@ -678,28 +673,17 @@ def box(at, along, size, low: float, colour) -> list:
 
 
 def gates(station, out: dict) -> None:
-    """Waist-high ticket gates about 0.9 m apart: cabinets with card readers, the flaps between them shut."""
+    """Waist-high ticket gates that stand open: cabinets with card readers."""
     for sheet, rows in zip(station.sheets, station.gates):
-        for a, b in rows:
-            length = float(np.linalg.norm(b - a))
-            along = (b - a) / length
+        for machine in rows:
+            at, along = machine.at, machine.along
             across = np.array((-along[1], along[0]))
-            count = max(int(length // 0.9), 1)
-            pitch = length / count
-            for i in range(count + 1):
-                at = a + along * np.clip(i * pitch, 0.12, length - 0.12)
-                y = sheet.height(*at)
-                if y is None:
-                    continue
-                out["gate"] += box(at, along, (0.22, 1.4, 0.96), y, CABINET)
-                out["gate"] += box(at, along, (0.24, 1.42, 0.05), y + 0.96, DARK)
-                for end in (-1, 1):
-                    out["gate"] += box(at + across * end * 0.55, along, (0.16, 0.2, 0.05), y + 1.01, READER)
-                    out["gate"] += box(at + across * end * 0.712, along, (0.12, 0.02, 0.06), y + 0.74, LAMP)
-                if i < count:
-                    for side in (0.11, pitch - 0.11):
-                        flap = a + along * (i * pitch + side + (0.11 if side < pitch / 2 else -0.11))
-                        out["gate"] += box(flap, along, (0.24, 0.05, 0.3), y + 0.55, FLAP)
+            y = sheet.height(*at)
+            out["gate"] += box(at, along, (WIDTH, LENGTH, 0.96), y, CABINET)
+            out["gate"] += box(at, along, (WIDTH + 0.02, LENGTH + 0.02, 0.05), y + 0.96, DARK)
+            for end in (-1, 1):
+                out["gate"] += box(at + across * end * 0.55, along, (0.16, 0.2, 0.05), y + 1.01, READER)
+                out["gate"] += box(at + across * end * (LENGTH / 2 + 0.012), along, (0.12, 0.02, 0.06), y + 0.74, LAMP)
 
 
 def stairwells(station, out: dict) -> None:
@@ -724,8 +708,8 @@ def collect(station) -> dict[str, list]:
     out: dict = {name: [] for name in
                  ("floor", "steps", "ceiling", "wall", "pillar", "shopfront", "shutter", "gate", "stairwell")}
     floors = Floors(station.sheets)
-    climbed = steps_and_floor(station, floors, out)
-    found = ceilings(station, climbed, out)
+    steps_and_floor(station, floors, out)
+    found = ceilings(station, out)
     bulkheads(floors, out)
     drawn = walls(station, floors, out)
     fill_walls(station, drawn, found, out)

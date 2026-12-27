@@ -24,8 +24,6 @@ CONCRETE, PLINTH, DARK, STEEL = (158, 154, 146), (96, 94, 90), (36, 38, 44), (18
 YELLOW, WHITE, WARM, COOL = (250, 200, 20), (244, 244, 240), (255, 214, 160), (196, 228, 255)
 GROUNDS = [(206, 30, 40), (236, 130, 20), (244, 196, 30), (24, 140, 90), (20, 130, 190), (40, 60, 160),
            (220, 50, 120), (232, 228, 214)]
-# steps of a flight
-STEPS = 16
 
 
 def _frame(mesh: Mesh, a, u, key: str) -> Frame:
@@ -314,80 +312,6 @@ def number(f: Frame, text: str, s: float, y: float, height: float, t: float, rgb
             glow(f, x + x0, x + x1, y - h / 2 + y0, y - h / 2 + y1, t, rgb, 0.9)
 
 
-def jr_stair(mesh: Mesh, spec: dict) -> None:
-    """A flight up to a platform: steps between tiled walls, a lit shaft where it goes through the deck, a shut gate at
-    its foot and the board that says where it leads. `s` runs across it, to the right of someone at its foot, and `t`
-    down the flight towards them."""
-    foot, u = np.array(spec["foot"]), np.array(spec["u"])
-    half, run = spec["width"] / 2, spec["run"]
-    f = _frame(mesh, foot, (-u[1], u[0]), "jr-stair")
-    opens, top = run * spec["from"] / DECK_TOP, spec["top"]
-    ceiling = top - 0.4
-    rise, tread = DECK_TOP / STEPS, run / STEPS
-    for i in range(STEPS):
-        near, far, y = -i * tread, -(i + 1) * tread, (i + 1) * rise
-        panel(f, -half, half, y - rise, y - 0.07, near, (178, 178, 174))
-        panel(f, -half, half, y - 0.07, y, near, YELLOW)
-        f.face([(-half, y, near), (half, y, near), (half, y, far), (-half, y, far)], (132, 134, 138))
-    for side in (-1.0, 1.0):
-        s = side * half
-
-        def wall(t0: float, t1: float, y0: float, y1: float, rgb, strength: float = 0.0) -> None:
-            """Faces the middle of the flight."""
-            pts = [(s, y0, t0), (s, y0, t1), (s, y1, t1), (s, y1, t0)]
-            f.face(pts if side < 0 else pts[::-1], rgb, gain=strength)
-
-        # seen from the flight, +t is to the right on the left wall and to the left on the right one
-        wall(0.0, -run, 0.0, DECK_UNDER, TILE)
-        wall(-opens, -run, DECK_UNDER, ceiling, WHITE, 0.9)
-        inner = s - side * 0.1
-        rail = [(inner, 1.0, -0.2), (inner, 1.0 + DECK_TOP, -run), (inner, 1.08 + DECK_TOP, -run), (inner, 1.08, -0.2)]
-        f.both(rail, STEEL)
-    # the shaft's two ends: over the near edge of the hole, and behind the head of the flight with the way out
-    f.face([(-half, DECK_UNDER, -opens), (half, DECK_UNDER, -opens), (half, ceiling, -opens),
-            (-half, ceiling, -opens)][::-1], WHITE, gain=0.9)
-    f.face([(-half, DECK_TOP, -run + FLAT), (half, DECK_TOP, -run + FLAT), (half, ceiling, -run + FLAT),
-            (-half, ceiling, -run + FLAT)], (214, 236, 255), gain=2.0)
-    f.face([(-half, ceiling, -run), (half, ceiling, -run), (half, ceiling, -opens), (-half, ceiling, -opens)], WHITE,
-           gain=3.0)
-    # the stair's roof over the deck, from outside
-    outer = half + 0.1
-    f.face([(-outer, DECK_TOP, -opens + 0.1), (outer, DECK_TOP, -opens + 0.1), (outer, top, -opens + 0.1),
-            (-outer, top, -opens + 0.1)], CONCRETE)
-    f.face([(outer, DECK_TOP, -run - 0.1), (-outer, DECK_TOP, -run - 0.1), (-outer, top, -run - 0.1),
-            (outer, top, -run - 0.1)], CONCRETE)
-    for side in (-1.0, 1.0):
-        pts = [(side * outer, DECK_TOP, -opens + 0.1), (side * outer, DECK_TOP, -run - 0.1),
-               (side * outer, top, -run - 0.1), (side * outer, top, -opens + 0.1)]
-        f.face(pts if side > 0 else pts[::-1], CONCRETE)
-    f.face([(-outer, top, -opens + 0.1), (outer, top, -opens + 0.1), (outer, top, -run - 0.1),
-            (-outer, top, -run - 0.1)], (120, 122, 128), matte=True)
-
-    # a jamb on either side: the wall it stands in may run askew, a little before or behind the foot. It stands back
-    # behind the ends of the board, which only a narrow stair's reach
-    beside = 0.26 if half > 1.85 else -0.05
-    for s0 in (-half - 0.12, half):
-        for y0, y1, front in ((0.0, 2.8, 0.26), (2.8, 3.76, beside), (3.76, DECK_UNDER, 0.26)):
-            f.box(s0, s0 + 0.12, y0, y1, -0.42, front, PIER)
-    # the fascia over the opening, level with the walls' band
-    panel(f, -half, half, BAY_TOP, DECK_UNDER, 0.0, BAND)
-    panel(f, -half, half, BAY_TOP + 0.02, BAY_TOP + 0.12, FLAT, GREEN)
-
-    # the shut gate
-    for s in np.linspace(-half + 0.1, half - 0.1, int(spec["width"] / 0.5) + 1):
-        f.box(s - 0.025, s + 0.025, 0.0, 1.05, -0.18, -0.12, STEEL)
-    for y in (0.3, 1.02):
-        f.box(-half, half, y, y + 0.06, -0.18, -0.12, STEEL)
-    panel(f, -0.55, 0.55, 0.55, 0.9, -0.1, YELLOW)
-    panel(f, -0.45, 0.45, 0.68, 0.77, -0.1 + FLAT, (200, 30, 30))
-
-    # the board: a square in the line's colour with its number, for each platform
-    f.box(-1.75, 1.85, 2.82, 3.74, -0.04, 0.06, (28, 30, 36))
-    for (platform, colour), y in zip(spec["platforms"], (3.52, 3.04)):
-        glow(f, -1.66, -1.08, y - 0.21, y + 0.21, 0.06 + FLAT, tuple(colour), 0.7)
-        number(f, str(platform), -1.37, y, 0.3, 0.06 + 2 * FLAT, WHITE)
-
-
 def jr_way(mesh: Mesh, spec: dict) -> None:
     """What the two boards across a passage hang on."""
     u = np.array(spec["u"])
@@ -405,5 +329,5 @@ def jr_departures(mesh: Mesh, spec: dict) -> None:
         f.box(s - 0.03, s + 0.03, 4.34, DECK_UNDER, -0.03, 0.03, DARK)
 
 
-BUILDERS: dict = {"jr_walls": jr_walls, "jr_gate": jr_gate, "jr_stair": jr_stair, "jr_way": jr_way,
+BUILDERS: dict = {"jr_walls": jr_walls, "jr_gate": jr_gate, "jr_way": jr_way,
                   "jr_departures": jr_departures}

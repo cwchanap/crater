@@ -1,6 +1,6 @@
 import { Texture } from 'three';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { FLIGHT, foot, INNER, NORTH, OUTER, SOUTH } from '../e2e/fixtureRailway';
+import { FLIGHT, foot, INNER, NORTH, OTHER, OUTER, SOUTH } from '../e2e/fixtureRailway';
 import { CEILING } from '../src/aboard';
 import { CollisionWorld } from '../src/collision';
 import type { Words } from '../src/notices';
@@ -25,7 +25,7 @@ beforeAll(async () => {
 });
 
 /** A player on the line, run frame by frame as main.ts does it. */
-function walk(purse = 1000) {
+function walk(purse = 1000, data = world.railway) {
   const player = new Player(world.character.clone(), createSharedUniforms(new Texture(), world.data.bounds));
   const told: Words[] = [];
   const paid: number[] = [];
@@ -38,7 +38,7 @@ function walk(purse = 1000) {
     tell: (words: Words) => told.push(words),
   };
   const base = world.station.sheets.length;
-  const railway = new Railway(world.railway, places, base, player, says);
+  const railway = new Railway(data, places, base, player, says);
   let elapsed = 0;
   let heading = 0;
   const run = (seconds: number, intent: MoveIntent = still, yaw?: number): void => {
@@ -71,6 +71,35 @@ describe('the platforms', () => {
     run(3, forward, yaw);
     expect(player.sheet).not.toBeNull();
     expect(player.position.x).toBeGreaterThan(INNER + 1.5);
+  });
+});
+
+describe('the place', () => {
+  it('is the side of the platform whose track is the nearer, another line’s too', () => {
+    const { player, railway, run, base } = walk();
+    const stand = (x: number): unknown => {
+      player.teleport(x, SOUTH, 0, places, base + 1);
+      run(DT);
+      return railway.place();
+    };
+    expect(stand(INNER - 2.4)).toEqual({ at: 'platform', line: 0, station: 1, platform: '3' });
+    expect(stand(OTHER + 2.4)).toEqual({ at: 'other', station: 1, platform: '5', name: 'for the Sea', nameJa: '別線 海方面' });
+  });
+
+  it('is a gate only on the level it is on', () => {
+    const below = { ...world.railway.gates[0], en: 'Below', below: true };
+    const railway = { ...world.railway, gates: [below] };
+    const { player, railway: line, run } = walk(1000, railway);
+    const [x0, z0, x1] = below.line;
+    player.teleport((x0 + x1) / 2, z0 - 3, 0, places);
+    run(DT);
+    expect(line.place()).toBeNull();
+    // nor is anything paid there by who walks out over it
+    line.ticket.board(1);
+    player.teleport((x0 + x1) / 2, z0 + 0.5, 0, places);
+    run(1, forward, 0);
+    expect(player.position.z).toBeLessThan(z0);
+    expect(line.ticket.from).toBe(1);
   });
 });
 

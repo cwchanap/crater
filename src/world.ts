@@ -254,6 +254,18 @@ export interface TrainSpec {
   seats: [number, number, number][];
 }
 
+/** A platform of a line that has no trains here: only its floor, signs and track. */
+export interface OtherPlatform {
+  station: number;
+  platform: string;
+  sheet: number;
+  /** Where its trains go: "for Tokyo". */
+  name: string;
+  nameJa: string;
+  /** x, z, ... of its track, as far as the platform reaches. */
+  points: number[];
+}
+
 export interface RailSign {
   kind: 'name' | 'departures' | 'platform' | 'gate' | 'way';
   station: number;
@@ -268,6 +280,11 @@ export interface RailSign {
   w: number;
   h: number;
   arrow?: 'left' | 'right' | 'up';
+  /** On another line's platform: its colour, and on a name board the station's number and the next stations. */
+  color?: string;
+  code?: string;
+  left?: string;
+  right?: string;
 }
 
 export interface Gate {
@@ -278,6 +295,8 @@ export interface Gate {
   line: [number, number, number, number];
   /** x, z of the way out. */
   out: [number, number];
+  /** One of the underground station, below the street. */
+  below?: boolean;
 }
 
 export interface RailwayData {
@@ -290,6 +309,7 @@ export interface RailwayData {
   rail: number;
   train: TrainSpec;
   tracks: RailTrack[];
+  others: OtherPlatform[];
   sheets: SheetData[];
   walks: StationData['walks'];
   /** Where a flight takes the street's place: x, z, x, z, ... */

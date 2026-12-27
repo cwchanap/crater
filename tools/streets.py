@@ -61,12 +61,15 @@ def at_grade(row: dict) -> list:
     rail = row["subtype"] == "rail"
     short = SHORT_RAIL_TUNNEL if rail else SHORT_ROAD_TUNNEL if row["class"] in MAJOR else 0.0
     cuts, open_air = [], []
-    for flag in (row.get("road_flags") or []) + (row.get("rail_flags") or []):
+    flags = (row.get("road_flags") or []) + (row.get("rail_flags") or [])
+    # tracks with a building over them are on the deck all the same, whether or not one entry says both
+    covered = [tuple(f["between"] or (0.0, 1.0)) for f in flags if rail and "is_covered" in f["values"]]
+    for flag in flags:
         values = flag["values"]
         span = tuple(flag["between"] or (0.0, 1.0))
         if "is_indoor" in values:
             cuts.append(span)
-        elif "is_tunnel" in values and not (rail and "is_covered" in values):
+        elif "is_tunnel" in values and not any(a <= span[0] + 1e-6 and span[1] <= b + 1e-6 for a, b in covered):
             # a whole segment in a tunnel is a piece of a longer one
             passing_under = flag["between"] and (span[1] - span[0]) * geom.length < short
             (open_air if passing_under else cuts).append(span)

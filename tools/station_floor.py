@@ -32,10 +32,11 @@ class Floor:
         return self.plane[0] + xz @ self.plane[1:]
 
 
-def plane_of(points: np.ndarray) -> np.ndarray:
-    """Least squares plane y = a + bx + cz through (n, 3) points of x, y, z."""
+def plane_of(points: np.ndarray, least: float = 1e-6) -> np.ndarray:
+    """Least squares plane y = a + bx + cz through (n, 3) points of x, y, z. It is level the way they spread less than
+    `least` times as far as the other way."""
     centre = points.mean(axis=0)
-    slope = np.linalg.lstsq(points[:, [0, 2]] - centre[[0, 2]], points[:, 1] - centre[1], rcond=1e-6)[0]
+    slope = np.linalg.lstsq(points[:, [0, 2]] - centre[[0, 2]], points[:, 1] - centre[1], rcond=least)[0]
     return np.array((centre[1] - slope @ centre[[0, 2]], *slope))
 
 

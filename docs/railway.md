@@ -49,18 +49,22 @@ Both western tracks and all western platforms are OpenStreetMap's (`segment` and
 | JY19 Harajuku | 1, doors right | 2 | 1474 m |
 | JY20 Shibuya | 2, doors right | 1, doors right | |
 
+The platforms of JR's other lines in Shinjuku are there too, without trains: 1 to 12, 13 and 16. Each is the map's outline,
+built out to the mapped track along either side of it, and has the signs of its line.
+
 The other doors open on the left. Trains keep left. An outline is cut back from the track to leave the train its room,
 so that the gap at the doors is about 10 cm, more round a curve. The train is modelled after the E235: 11 cars, 220 m,
 2.95 m wide, four doors a side, seats along the sides. Fares are JR East's for an IC card: ¥199 between Shinjuku and
 Shibuya, ¥155 between any other two.
 
 What stands on the rail deck over a track or platform (station halls, platform roofs) is lifted so that nothing comes
-under 10.9 m, 3.6 m over a platform, or cut away where too little of it would be left (`tools/railway_clear.py`). What is
-lifted far from the rest of its building stands on columns. A building in the street beside the line that reached up
-through it ends under the deck. The expressway that crosses the line is raised to 12.2 m for the same reason.
+under 10.9 m, 3.6 m over a platform, or cut away where too little of it would be left (`tools/railway_clear.py`); of a
+low one that stands almost wholly over them, a platform's roof in the data, nothing stays. What is lifted far from the
+rest of its building stands on columns. A building in the street beside the line that reached up through it ends under
+the deck. The expressway that crosses the line is raised to 12.2 m for the same reason.
 
-Shinjuku's platforms 13 to 16 are reached by the stairs of JR's concourses, opened and lengthened up to the platform
-(`JR_OPEN_STAIRS`); those of the other lines there stay shut, and three that would have stood on a track are gone.
+Shinjuku's platforms are reached by the stairs of JR's concourses (`JR_STAIRS`), each in the middle between the tracks on
+either side of its island. The tracks of all lines there are kept free of buildings, as ours are.
 Yoyogi, Harajuku and Shibuya have one entrance with gates each, under the deck; Shibuya's is the Hachiko Gate, facing the
 Scramble Crossing. Where the trains stop, the platforms and their entrances are in the `RAIL_STATIONS` tables of
 `tools/districts/`. The rail deck is open over each flight, and has no parapet at the edges of the map, where the trains
@@ -123,11 +127,15 @@ The timetable, route display and neighbouring station signs follow each track's 
                    "stops": [{ "station": index, "platform": "14", "sheet": index,
                                "s": m,                                         // along the track, where the train's middle stops
                                "doors": -1|1 }] }],                            // the side that opens: -1 left, 1 right
+      "others": [{ "station": index, "platform": "7", "sheet": index,           // a side of a platform without trains
+                   "name": "for Tokyo", "nameJa", "points": [x, z, ...] }],    // its track, as far as the platform reaches
       "sheets": [ ... ], "walks": [ ... ],                                      // as in station.json; "sheet" counts within this file
       "feet": [[x, z, ...], ...],                                              // where a flight takes the street's place
-      "gates": [{ "station": index, "ja", "en", "line": [x, z, x, z], "out": [nx, nz] }],
+      "gates": [{ "station": index, "ja", "en", "line": [x, z, x, z], "out": [nx, nz],
+                  "below"?: true }],                                           // in the underground station, not in the street
       "signs": [{ "kind": "name"|"departures"|"platform"|"gate"|"way", "station": index, "platform"?,
-                  "ja"?, "en"?, "x","y","z", "nx","nz", "w","h", "arrow"? }] }
+                  "ja"?, "en"?, "x","y","z", "nx","nz", "w","h", "arrow"?,
+                  "color"?, "code"?, "left"?, "right"? }] }                    // of another line
 
 The car's frame: origin on the rails' top in the middle of the car, +Z the way the train goes, +X to its left. Car 0 leads.
 Inside a sheet y rises from 0 at the foot of a flight to the platform (`rail` + `floor`). A `feet` ring covers the lower part
@@ -141,7 +149,9 @@ with it); `departures`: over the head of a flight, lettered by the game from its
 platform, one for each side of an island, as with `departures`; `gate`: the name on the board over an entrance's gates. A
 sign read from both sides is listed twice; a `way` is read only from the side it faces. At the platform where a track ends
 the game letters `降車専用`, arrivals only, in place of where its trains go. JR's gates in Shinjuku have boards of their own
-in the city and so no `gate` sign.
+in the city and so no `gate` sign. On another line's platform a sign has that line's `color`, a `name` also the station's
+`code` there and the next stations to the `left` and `right`, and over the head of a flight a `platform` sign hangs where ours
+has `departures`.
 
 Platforms, stairs, gates and roofs are part of the tiles. What hangs over a way is also in the `boards` of `world.json`,
 and so is the end of the rail deck over each flight: the camera ducks under them, and `railway.json` does not repeat them.

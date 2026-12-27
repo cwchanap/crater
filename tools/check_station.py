@@ -231,7 +231,7 @@ def check_signs(check, station: dict, sheets: list[Sheet], ceiling: Ceiling) -> 
     signs = station["signs"]
     walls = [shapely.union_all([shapely.LineString(np.reshape(w, (-1, 2))) for w in s["walls"]])
              for s in station["sheets"]]
-    check(60 <= len(signs) <= 130, f"{len(signs)} signs underground and at the entrances")
+    check(60 <= len(signs) <= 150, f"{len(signs)} signs underground and at the entrances")
     check(all(s["ja"] and s["en"] and s["style"] in STYLES and s.get("arrow") in (None, "left", "right", "up")
               and 2.2 <= s["w"] <= 7.0 and 0.45 <= s["h"] <= 0.6
               and abs(math.hypot(s["nx"], s["nz"]) - 1) < 0.01 for s in signs), "station sign fields")

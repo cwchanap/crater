@@ -4,7 +4,7 @@ import numpy as np
 import shapely
 
 from sheetgrid import SheetGrid
-from districts.shinjuku import STATION_PLACES, STATION_SIGNS, STATION_WALKS
+from districts.shinjuku import STATION_GATES, STATION_PLACES, STATION_SIGNS, STATION_WALKS
 
 # a board's height, its width bounds, its bottom above the floor, and the room it takes from the floor to its top
 HEIGHT, NARROWEST, WIDEST, BOTTOM = 0.45, 2.2, 4.0, 2.06
@@ -194,7 +194,7 @@ def hanging(net: Network, fields: dict, at, axis, keys: list) -> list[dict]:
 
 
 def stair_foot(net: Network, before: list, exit_) -> dict | None:
-    """The 出口 board where the way up to an exit begins."""
+    """The board where the way up to an exit begins, 出口 on most."""
     grid = net.grid
     path = grid.follow(before, net.node(*(exit_.at - exit_.uphill * 0.8)))
     points = grid.at[path]
@@ -218,7 +218,8 @@ def stair_foot(net: Network, before: list, exit_) -> dict | None:
         # where the stair passes over the hall, the highest floor is the stair itself: not the foot
         if found and found[2] - heights[i] < 1.0:
             point, _, floor, left, right = found
-            return board([("出口", "Exit")], "exit", None, point, floor + BOTTOM + HEIGHT / 2, away, NARROWEST)
+            ja, en, style = exit_.sign
+            return board([(ja, en)], style, None, point, floor + BOTTOM + HEIGHT / 2, away, NARROWEST)
     return None
 
 
@@ -229,11 +230,28 @@ def entrance(exit_) -> dict:
     return board([exit_.name], "entrance", None, (a + b) / 2 + out * 0.08, 2.7, out, width)
 
 
+def gate_names(net: Network) -> list[dict]:
+    """The name of each row of ticket gates by its widest opening, clear of the machines, on both faces of the
+    board."""
+    out = []
+    for ja, en, into, openings in STATION_GATES:
+        a, b = max(openings, key=lambda o: np.hypot(*np.subtract(o[1], o[0])))
+        axis = np.asarray(into, float) / np.linalg.norm(into)
+        found = net.spot((np.asarray(a) + b) / 2, axis, WIDEST, shifts=(1.2, -1.2, 2, -2))
+        if found is None:
+            raise ValueError(f"no room for the name of {en}")
+        point, _, floor, *_ = found
+        out += [board([(ja, en)], "jr", None, point + axis * k * 0.05, floor + BOTTOM + HEIGHT / 2, axis * k, WIDEST)
+                for k in (1, -1)]
+    return out
+
+
 def signs(net: Network, exits: list) -> list[dict]:
     fields = {}
     for key, (*_, spots) in STATION_PLACES.items():
         fields[key] = net.grid.search([net.node(*at) for at in spots])
     out = [s for at, axis, keys in STATION_SIGNS for s in hanging(net, fields, at, axis, keys)]
+    out += gate_names(net)
     hub = net.grid.search([net.node(*STATION_PLACES["passage"][3][0])])[1]
     for exit_ in exits:
         foot = stair_foot(net, hub, exit_)

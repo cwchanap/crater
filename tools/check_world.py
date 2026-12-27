@@ -27,7 +27,7 @@ from area import BOUNDS, CHUNK, OUT, ROOT, TILE, WORK
 from common import PLAIN, lines as line_parts, write_json
 from crosswalks import StopLines
 from districts import DISTRICTS, OPEN_LINES, STATION_BOARDS, WALKABLE, district_of
-from districts.shinjuku import CONCOURSE, JR_GATES, JR_OPEN_STAIRS, PASSAGE
+from districts.shinjuku import CONCOURSE, JR_GATES, JR_STAIRS, PASSAGE
 from monuments_shinjuku import PAVEMENT, halls
 from grid import PLAYER_RADIUS, WalkGrid
 from kerbs import KEEP, Area, inside
@@ -51,7 +51,7 @@ PROP_TRIANGLES = {"tree_a": 700, "tree_a_far": 120, "tree_b": 700, "tree_b_far":
 PROP_NODES = sorted([*PROP_TRIANGLES, "person_a", "person_b", "person_c", "person_d"])
 CHARACTER_NODES = ["body", "head", "arm_l", "arm_r", "leg_l", "leg_r"]
 MAX_PERSON_TRIANGLES, MAX_CHARACTER_TRIANGLES = 900, 3000
-MAX_TILE_BYTES, MAX_TILE_TRIANGLES = 1_300_000, 220_000
+MAX_TILE_BYTES, MAX_TILE_TRIANGLES = 1_400_000, 220_000
 MAX_SKYLINE_BYTES, MAX_TOTAL_BYTES = 2_200_000, 45_000_000
 MAX_MINIMAP_BYTES = 1_500_000
 PROP_COUNTS = {"tree": (7000, 11000), "lamp": (5000, 9000), "vending": (500, 900)}
@@ -393,7 +393,7 @@ def check_concourse() -> None:
     deck = deck_area(rail_lines())
     solids = read_collision()[1]
     rows = [shapely.LineString([a, b]) for _, _, a, b, _ in JR_GATES]
-    stairs = [Flight("", foot, way, width).footprint for _, foot, way, width in JR_OPEN_STAIRS]
+    stairs = [Flight("", foot, way, width).footprint for _, foot, way, width in JR_STAIRS]
     ways = shapely.union_all([halls(), PASSAGE, road_area(vehicle_roads()).buffer(PAVEMENT), *stairs]).buffer(0.5)
     bare = deck.intersection(shapely.box(*CONCOURSE)).difference(shapely.union(ways, shapely.union_all(solids))).area
     check(bare < 30.0, f"{bare:.0f} m2 under the station deck are neither solid nor a passage or street")

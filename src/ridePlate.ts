@@ -43,6 +43,10 @@ export class RidePlate {
       this.street(place.ja, place.en);
       return { nameJa: station.nameJa, name: station.name, code, number };
     }
+    if (place.at === 'other') {
+      this.street(`${place.platform}番線 ${place.nameJa}`, `Platform ${place.platform} · ${place.name}`);
+      return { nameJa: station.nameJa, name: station.name, code, number };
+    }
     const track = this.data.tracks[place.line];
     // the far end of the way is left out on a narrow screen
     const [near, ...far] = track.name.split(' & ');

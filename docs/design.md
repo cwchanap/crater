@@ -135,7 +135,7 @@ stairwell (its parapets are in `collision.json`), and a landmark below ground ca
   the deck. The depth buffer cannot tell such layers apart far away, so the game also gives them fixed polygon offsets.
   The layers are cut from one drawing on a 1/16 m grid, so neighbours share their edges, across tiles too, and every
   point inside the bounds has ground under it, but for the stairwells and the stores, whose floor is in `store.glb`.
-  Budget for a tile: 1.3 MB and 220,000 triangles.
+  Budget for a tile: 1.4 MB and 220,000 triangles.
 - `skyline.glb` — what stands in for the tiles that are not loaded, always there: one node `skyline_<i>_<j>` per tile
   with material `building` and the same attributes. Every building from about 18 m up as a plain prism with the walls,
   tint, style, seed and floors it has in its tile, so that the windows stay where they are when one takes over from the
