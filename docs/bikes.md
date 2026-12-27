@@ -20,7 +20,10 @@ gives up a few of its places before it moves away. Three in five are within 5 m 
 
 - **Pay once, no clock.** A ride costs the real price of the first half hour out of the purse of the stores. A meter
   would punish looking around, which is what the game is for.
-- **No screen of its own.** The one prompt (E, or a tap) rents, returns, gets off and gets on again.
+- **One prompt at the racks** (E, or a tap) rents, returns, gets off and gets on again.
+- **An app on the phone finds them.** Bikes has the stations by distance, on a map and in a list, with how many bikes each
+  has just now, and leads to the one chosen. On a bike it has only those that take it back, with their free places. A bike
+  left in the street is on it too, to go back to. Renting and paying stay at the racks.
 - **Easy to find.** The nearest station is held at the rim of the minimap within 1 km. Places has them all on its map, and
   the nearest first in its list, which leads to its bikes.
 - **A bike may be left anywhere.** It stays there, with a ring on the minimap. Renting another sends it home, so nobody is
@@ -63,6 +66,7 @@ colour and 0 on what the game tints for the service. A bike faces +Z, its origin
 - `bikes.ts` draws the stations within 260 m, in full within 45 m, and the bike under the player.
 - `player.ts` moves whoever is on a `Ride` and sits them on it, hands on the bar and feet on the pedals.
 - `notices.ts` the prompt and the line about what has just happened, for the stores and the bikes.
+- `bikesApp.ts` the phone's app ([phone.md](phone.md)).
 - `hud.ts` has a diamond on the minimap for each station. On a bike, the nearest one that takes it back is held at the rim.
 
 Going into a store or down into the station gets the player off, and the bike waits outside.

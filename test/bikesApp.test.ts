@@ -1,0 +1,146 @@
+// @vitest-environment happy-dom
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { BikesApp } from '../src/bikesApp';
+import { element } from '../src/dom';
+import { Phone } from '../src/phone';
+import { Rental, type RentedBike } from '../src/rental';
+import { Shop } from '../src/shop';
+import type { BikeStation } from '../src/world';
+import { fakeCanvas, pageBody } from './canvas.fixture';
+
+const stations: BikeStation[] = [
+  { service: 'docomo', name: '駅前', x: 0, z: -400, yaw: 0, docks: 4, bikes: 3 },
+  { service: 'hello', name: '公園', x: 100, z: 0, yaw: 0, docks: 3, bikes: 1 },
+  { service: 'docomo', name: '役所', x: 0, z: 200, yaw: 0, docks: 5, bikes: 2 },
+  { service: 'docomo', name: '北口', x: 0, z: -2500, yaw: 0, docks: 4, bikes: 2 },
+];
+const bounds = { minX: -3000, maxX: 3000, minZ: -3000, maxZ: 3000 };
+const map = { width: 512, height: 512 } as ImageBitmap;
+
+const screen = (): HTMLElement => element('phone-screen');
+const rows = (): string[] => [...screen().querySelectorAll('.stations .row')].map((row) => row.textContent!.replace(/\u00a0/g, ' '));
+const chosen = (): string => screen().querySelector('.stations .on .words span')!.textContent!;
+const own = (): string | undefined =>
+  screen()
+    .querySelector('.own')
+    ?.textContent?.replace(/\u00a0/g, ' ');
+const canvas = (): HTMLCanvasElement => screen().querySelector('canvas')!;
+const button = (words: string): HTMLButtonElement => [...screen().querySelectorAll('button')].find((b) => b.textContent!.includes(words))!;
+
+let rental: Rental;
+let phone: Phone;
+let size: { width: number; height: number };
+let canvases: ReturnType<typeof fakeCanvas>;
+const goTo = vi.fn();
+const goToBike = vi.fn();
+const bike = (more: Partial<RentedBike>): RentedBike => ({ service: 'docomo', home: 0, x: 0, z: 0, yaw: 0, ridden: true, ...more });
+
+const open = (): void => {
+  phone.takeOut();
+  button('Bikes').click();
+};
+/** The numbers on the pins as last drawn, and where their heads are. */
+const pins = (): { number: string; at: [number, number] }[] => {
+  const all = canvases.of(canvas()).calls;
+  const last = all.map((c) => c.op).lastIndexOf('drawImage');
+  return all.slice(last).flatMap(({ op, args, at }) => (op === 'fillText' ? [{ number: String(args[0]), at }] : []));
+};
+
+beforeEach(() => {
+  document.body.innerHTML = pageBody();
+  canvases = fakeCanvas();
+  size = { width: 324, height: 238 };
+  vi.spyOn(HTMLCanvasElement.prototype, 'clientWidth', 'get').mockImplementation(() => size.width);
+  vi.spyOn(HTMLCanvasElement.prototype, 'clientHeight', 'get').mockImplementation(() => size.height);
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      constructor(private readonly report: () => void) {}
+      observe(): void {
+        this.report();
+      }
+    },
+  );
+  goTo.mockReset();
+  goToBike.mockReset();
+  const shop = new Shop(() => ({ getItem: () => null, setItem: () => {} }));
+  rental = new Rental(stations, shop, () => {});
+  const app = new BikesApp(rental, map, bounds, { player: () => ({ x: 0, z: 0, facing: 0 }), goTo, goToBike });
+  phone = new Phone([app], app, shop, { opening: () => {}, closed: () => {}, time: () => 'day', place: () => ['新宿', 'Shinjuku'] });
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
+
+describe('the bikes app', () => {
+  it('lists the stations by distance with the bikes they have, the nearest open', () => {
+    open();
+    expect(rows()).toEqual([
+      '公園HELLO CYCLING · 1 bike100 m',
+      '役所Docomo Bike Share · 2 bikes200 m',
+      '駅前Docomo Bike Share · 3 bikes400 m',
+      '北口Docomo Bike Share · 2 bikes2.5 km',
+    ]);
+    expect(chosen()).toBe('公園');
+    expect(screen().querySelector('.do')!.textContent).toContain('¥160a ride, paid at the rack');
+    expect(own()).toBeUndefined();
+  });
+
+  it('leads to the station chosen in the list', () => {
+    open();
+    button('駅前').click();
+    expect(chosen()).toBe('駅前');
+    expect(document.activeElement!.textContent).toContain('駅前');
+    expect(document.activeElement!.getAttribute('aria-expanded')).toBe('true');
+    button('Go there').click();
+    expect([phone.isOpen, goTo.mock.calls]).toEqual([false, [[stations[0]]]]);
+  });
+
+  it('has a pin for each with its bikes, the chosen one last and larger, to be pressed', () => {
+    open();
+    expect(pins().map((p) => p.number)).toEqual(['2', '3', '2', '1']);
+    const [, station] = pins();
+    canvas().dispatchEvent(new MouseEvent('click', { clientX: 1, clientY: 1 }));
+    expect(chosen()).toBe('公園');
+    const press = new MouseEvent('click');
+    Object.defineProperties(press, { offsetX: { value: station.at[0] + 5 }, offsetY: { value: station.at[1] } });
+    canvas().dispatchEvent(press);
+    expect(chosen()).toBe('駅前');
+    expect(pins().at(-1)!.number).toBe('3');
+  });
+
+  it('is drawn closer where the map is low', () => {
+    open();
+    const wide = canvases.of(canvas()).of('drawImage').at(-1)!.args[3] as number;
+    size.height = 104;
+    open();
+    expect(canvases.of(canvas()).of('drawImage').at(-1)!.args[3]).toBeCloseTo((6000 * 80) / 240);
+    expect(wide).toBeLessThan(6000 * 0.4);
+  });
+
+  it('has the stations that take the bike back for whoever rides, with their free places', () => {
+    rental.bike = bike({});
+    rental.docks[0].fill(true);
+    open();
+    expect(rows()).toEqual([
+      '役所Docomo Bike Share · 3 free200 m',
+      '駅前Docomo Bike Share · takes yours too400 m',
+      '北口Docomo Bike Share · 2 free2.5 km',
+    ]);
+    expect(own()).toBe('乗車中Return it at any Docomo Bike Share station');
+    expect(screen().querySelector('.do')!.textContent).toContain('Hand your bike in here');
+  });
+
+  it('leads back to a bike left in the street', () => {
+    rental.bike = bike({ service: 'hello', x: 30, z: 40, ridden: false });
+    open();
+    expect(own()).toBe('あなたの自転車Left in the street, 50 m戻るGo to it');
+    // as a ring on the map
+    expect(canvases.of(canvas()).of('arc').at(-1)!.args[2]).toBe(7);
+    expect(rows()).toHaveLength(4);
+    button('Go to it').click();
+    expect([phone.isOpen, goToBike.mock.calls]).toEqual([false, [[rental.bike]]]);
+  });
+});

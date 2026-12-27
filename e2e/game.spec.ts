@@ -1469,3 +1469,50 @@ test('visits all seven Yamanote gates and rides between Tokyo and Shinagawa in b
     await expect(page.locator('#plate')).toContainText('arrivals only');
   }
 });
+
+test('finds bikes, a place to return one and the one left behind on the phone', async ({ page }) => {
+  await enter(page);
+  const { bikes } = readWorld<WorldData>('world.json');
+  const phone = page.locator('#phone');
+  const openApp = async (): Promise<void> => {
+    await page.keyboard.press('KeyP');
+    await phone.getByRole('button', { name: 'Bikes' }).click();
+  };
+  const go = async (name: string): Promise<Stats> => {
+    await phone.getByRole('button', { name }).click();
+    await expect(phone).toBeHidden();
+    await settled(page);
+    await step(page, 0.1);
+    return stats(page);
+  };
+  await openApp();
+  await expect(phone.locator('.stations li')).toHaveCount(bikes.length);
+  const docomo = phone.locator('.stations .row', { hasText: 'Docomo Bike Share' });
+  await docomo.first().click();
+  const name = await phone.locator('.stations .on .words span').textContent();
+  const first = bikes.findIndex((station) => station.name === name);
+  expect(await go('Go there')).toMatchObject({ station: first, offer: 'rent' });
+
+  // on the bike only those of its service are left, and it comes along
+  await page.keyboard.press('KeyE');
+  await openApp();
+  await expect(phone.locator('.own')).toContainText('Return it at any Docomo Bike Share station');
+  await expect(phone.locator('.stations li')).toHaveCount(bikes.filter((station) => station.service === 'docomo').length);
+  await docomo.nth(1).click();
+  const there = await go('Go there');
+  expect(there).toMatchObject({ offer: 'return', bike: { ridden: true } });
+  expect(there.station).not.toBe(first);
+
+  // handed in, and another taken and left there, which is found again
+  for (const offer of ['rent', 'leave', 'ride']) {
+    await page.keyboard.press('KeyE');
+    await step(page, 0.1);
+    expect((await stats(page)).offer).toBe(offer);
+  }
+  await openApp();
+  await docomo.nth(1).click();
+  await go('Go there');
+  await openApp();
+  await expect(phone.locator('.own')).toContainText('Left in the street');
+  expect(await go('Go to it')).toMatchObject({ offer: 'ride', bike: { ridden: false } });
+});
