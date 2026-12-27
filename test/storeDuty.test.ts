@@ -125,6 +125,24 @@ describe('the customers', () => {
 });
 
 describe('the shelves', () => {
+  it('are walked round, by those who leave with nothing too', () => {
+    // the two that stand in the middle of the floor, from tools/stores.py
+    const aisles = [
+      [-2.525, -1.675],
+      [-0.325, 0.525],
+    ];
+    let left = 0;
+    for (let seed = 1; seed < 12; seed++) {
+      const { duty, lost } = shop(seed);
+      for (let t = 0; t < 150; t += DT) {
+        duty.update(DT, 0);
+        for (const { x, z } of duty.customers) if (z > -5.3 && z < -1.9) expect(aisles.some(([x0, x1]) => x > x0 && x < x1)).toBe(false);
+      }
+      left += lost.mock.calls.length;
+    }
+    expect(left).toBeGreaterThan(5);
+  });
+
   it('run out now and then, one at a time, until they are filled', () => {
     const { duty, run } = shop();
     run(13);
