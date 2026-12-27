@@ -417,11 +417,20 @@ async function boot(): Promise<CraterDebug> {
       rig.pitch = -0.25;
     });
   };
-  /** To the left of the bike they left somewhere, where one gets on. */
+  /**
+   * To the left of the bike they left somewhere, where one gets on. They are not to be moved off it for the camera's sake, so
+   * with a wall behind they look another way.
+   */
   const goToBike = (bike: RentedBike): void => {
     const [rx, rz] = rightFromYaw(bike.yaw);
     goTo(bike, 'あなたの自転車', 'Your bike', () => {
-      stand(bike.x - rx * 0.8, bike.z - rz * 0.8, bike.yaw, 3.5);
+      const at = places.findFree(bike.x - rx * 0.8, bike.z - rz * 0.8, null, PLAYER_RADIUS);
+      const hasRoom = (yaw: number): boolean => {
+        const { x, z } = places.withRoomBehind(at, yaw, 3.5, PLAYER_RADIUS);
+        return x === at.x && z === at.z;
+      };
+      const ways = [0, Math.PI / 2, -Math.PI / 2, Math.PI].map((turn) => bike.yaw + turn);
+      teleport(at.x, at.z, ways.find(hasRoom) ?? bike.yaw);
       rig.pitch = -0.25;
     });
   };
