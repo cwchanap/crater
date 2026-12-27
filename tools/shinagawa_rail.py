@@ -151,7 +151,7 @@ def plan(axis, rows, paths, mapped):
     stations = [station(axis, key, row, mapped[key]) for key, row in zip(STOPS, rows)]
     line = np.asarray(axis.coords)
     km = [s[-1] for s in STOPS.values()]
-    fares = [[0 if a == b else 155 if abs(a - b) <= 3 else 199 if abs(a - b) <= 6 else 242 for a in km] for b in km]
+    fares = [[0 if a == b else 155 if abs(a - b) <= 3 else 199 if abs(a - b) <= 6 else 209 for a in km] for b in km]
     rail = railway.section(stations, paths, [], BOUND, fares)
     deck = sh.union_all(
         [rail.deck, *(scenic_line(track).buffer(5) for track in paths.values()), scenic_line(line).buffer(4)]

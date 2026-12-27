@@ -98,7 +98,9 @@ Shinagawa the walk passes through the mapped entrance to a nearby modelled row. 
 gate widths, stopping marks and common deck height are approximations. The sources do not establish
 survey accuracy or a complete JR East entrance inventory. Other rail lines are scenery.
 
-Game fares use ¥155 through 3 km, ¥199 through 6 km and ¥242 beyond, using operating distances.
+The [JR East IC fares from March 2026](https://www.jreast.co.jp/2026unchin-kaitei/assets/pdf/kansen.pdf)
+are ¥155 for 1–3 km, ¥199 for 4–6 km and ¥209 for 7–10 km. Tokyo to Shinagawa rounds up from
+6.8 km to 7 km, so the fare is ¥209 in either direction.
 
 The section in `data/shinagawa/south.json` shares the western train and rail height. At startup
 `src/tokyo.ts` appends its stations, platforms, signs, fares and both tracks, adjusting indices.
