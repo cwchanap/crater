@@ -51,15 +51,15 @@ x 860 and joins the station square at x 5520. The station covers x 5520..6520, z
 
 Simplifications: the ground is flat (y = 0), so Shibuya's valley and slopes do not show. The west exit's two-level
 streets are out of scope; the station halls under Shinjuku are in, see [station.md](station.md). JR/Odakyu/Keio tracks
-become one elevated deck (top y = 6, underside 4.8) that the player walks beneath, also through Harajuku, where the
-real line runs in a cutting; this keeps east and west connected everywhere and matches how the real concourses sit
-under the tracks. Round Shinjuku Station its ground is solid but for the streets and JR's concourses, see
+become one elevated deck (top y = 6, underside 4.8) that the player walks beneath, also through Harajuku, where the real
+line runs in a cutting; this keeps east and west connected everywhere and matches how the real concourses sit under the
+tracks. Round Shinjuku Station its ground is solid but for the streets and JR's concourses, see
 [station.md](station.md). Koshu-kaido passes under it too. With no cutting there is no bridge over one: a railway tunnel
-of up to 30 m, or one of a main road of up to 60 m, stays open. A line that shows for a few hundred metres only has no
+of up to 40 m, or one of a main road of up to 60 m, stays open. A line that shows for a few hundred metres only has no
 deck (`NO_RAIL`, the Inokashira Line). The expressways are viaducts higher up, without their ramps. The Yamanote Line
-between Shinjuku and Shibuya has its platforms and trains one can ride, see [railway.md](railway.md); no other platforms
-or trains are modelled. The inside of the Meiji Shrine forest is closed to visitors, as it is in reality: a solid
-canopy, with single trees along its paths and edges.
+between Shinjuku and Shibuya has its platforms and trains one can ride, see [railway.md](railway.md); Shinjuku's other
+platforms can be walked too, but have no trains. The inside of the Meiji Shrine forest is closed to visitors, as it is
+in reality: a solid canopy, with single trees along its paths and edges.
 
 ## Data
 

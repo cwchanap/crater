@@ -267,8 +267,9 @@ def _train() -> dict:
 
 
 def _yard(platforms: list, rails: list):
-    """The tracks of the other lines beside the platforms, and what is between them, as one opening."""
-    near = shapely.union_all([p.plan.buffer(12.0) for p in platforms if any(f.track is None for f in p.faces)])
+    """The tracks of the other lines at their platforms and between them, and what is between the tracks, as one opening."""
+    plans = [p.plan for p in platforms if any(f.track is None for f in p.faces)]
+    near = shapely.box(*shapely.union_all(plans).bounds).buffer(12.0) if plans else shapely.Polygon()
     beside = [rail.intersection(near).buffer(YARD, cap_style="flat") for rail in rails]
     return shapely.union_all(beside).buffer(BETWEEN, join_style="mitre").buffer(-BETWEEN, join_style="mitre")
 

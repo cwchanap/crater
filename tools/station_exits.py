@@ -57,8 +57,8 @@ def laid_floor(ring: list, floors: list[Floor]) -> list[Floor]:
 
 
 def made_up(spec: dict, floors: list[Floor]) -> tuple[list[Floor], Exit]:
-    """Adds a straight stair up to the street, and the floor before its foot where that is laid too. Returns the floors and the exit at its
-    top."""
+    """Adds a straight stair up to the street, and the floor before its foot where that is laid too. Returns the floors
+    and the exit at its top."""
     foot = np.asarray(spec["foot"], float)
     u = np.asarray(spec["heading"], float) / np.linalg.norm(spec["heading"])
     across = np.array((-u[1], u[0])) * spec["width"] / 2

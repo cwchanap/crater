@@ -123,7 +123,7 @@ def check_others(check, data: dict) -> None:
 
 def check_clear(check, data: dict) -> None:
     """Nothing of the city reaches into what the trains sweep, from just over the rails to CLEARANCE over them."""
-    lines = [np.reshape(t["points"], (-1, 2)) for t in data["tracks"]]
+    lines = [np.reshape(t["points"], (-1, 2)) for t in [*data["tracks"], *data["others"]]]
     boxes = []
     for line in lines:
         for k in range(0, len(line) - 1, 20):

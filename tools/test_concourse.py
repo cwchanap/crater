@@ -119,6 +119,16 @@ class Stairs(unittest.TestCase):
 
 
 class StairBoards(unittest.TestCase):
+    def test_the_lettering_keeps_clear_of_the_numbers_on_a_narrow_flight_too(self):
+        for width in (2.6, 3.2, 4.4):
+            flight = Flight("", (0.0, 0.0), (0, -1), width)
+            for sign in jr._line_boards(flight, (11, 12)):
+                left, right = sign["x"] - sign["w"] / 2, sign["x"] + sign["w"] / 2
+                # the number's square ends 0.67 m into the board
+                self.assertGreater(left, -flight.board + 0.67)
+                # and past the jamb nobody sees it
+                self.assertLess(right, min(flight.board, width / 2))
+
     def test_the_boards_say_where_the_yamanote_line_takes_passengers_and_where_it_ends(self):
         said = {platforms: [sign["t"] for sign in jr._stair(platforms, Flight("", foot, way, width)).signs]
                 for platforms, foot, way, width in JR_STAIRS}

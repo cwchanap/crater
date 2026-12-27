@@ -253,13 +253,14 @@ JR_WALKS = [
 
 # ---- the Yamanote Line (railway.py)
 
+# On the name boards of Shinjuku's other platforms: the next stations of their lines to the north and to the south.
+SAIKYO_WAY = {"north": "池袋 Ikebukuro", "south": "渋谷 Shibuya"}
+CHUO_BOARD = {"code": "JC05", "color": "#f15a22", "north": "中野 Nakano", "south": "四ツ谷 Yotsuya"}
+
 # The stations its trains stop at, north to south. A train's middle stops where its track passes "z". "platforms": for
 # each track, the number of the platform it stops at and the ref of that outline in the map. Where the station has no
 # concourse of its own yet, "hall" is one under the deck: the ground behind the gates, its first side the row of gates,
 # and the flights up from it as (track, foot (x, z), way (x, z) up, width).
-# The next stations of the lines that stop beside it, to the north and to the south.
-SAIKYO_WAY = {"north": "池袋 Ikebukuro", "south": "渋谷 Shibuya"}
-CHUO_BOARD = {"code": "JC05", "color": "#f15a22", "north": "中野 Nakano", "south": "四ツ谷 Yotsuya"}
 RAIL_STATIONS = [
     {"id": "shinjuku", "code": "JY17", "name": "Shinjuku", "nameJa": "新宿", "z": -15.0,
      "platforms": {"inner": ("14", "13;14"), "outer": ("15", "15;16")},

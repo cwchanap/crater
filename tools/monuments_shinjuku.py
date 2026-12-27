@@ -291,16 +291,19 @@ def gate(name: str, english: str, a: tuple, b: tuple, into: tuple, named: bool =
                     boards=[_board(a, u, 0.0, length, BOARD_LOW)])
 
 
-def _line_boards(foot: np.ndarray, u: np.ndarray, platforms: tuple) -> list:
-    """The lines and directions on the board over the foot of a flight."""
-    n = -u  # towards whoever stands at the foot
-    right = _left(u)  # theirs
+def _line_boards(flight: Flight, platforms: tuple) -> list:
+    """The lines and directions on the board over the foot of a flight, right of the numbers (railway_mesh.py): smaller
+    where a narrow flight has a narrow board, whose end is behind the jamb."""
+    n = -flight.u  # towards whoever stands at the foot
+    right = _left(flight.u)  # theirs
     signs = []
-    board = foot + n * 0.08
+    start, end = -flight.board + 0.74, min(flight.board - 0.02, flight.width / 2 - 0.04)
+    line_width, english_width = (end - start - 0.04) * 0.65, (end - start - 0.04) * 0.35
+    board = np.asarray(flight.foot, float) + n * 0.08
     for platform, y in zip(platforms, (3.52, 3.04)):
         line, english, _ = JR_PLATFORMS[platform]
-        signs.append(_sign(line, board + right * -0.12, n, y, 1.75, 0.42, 7))
-        signs.append(_sign(english, board + right * 1.27, n, y, 0.95, 0.42, 7))
+        signs.append(_sign(line, board + right * (start + line_width / 2), n, y, line_width, 0.42, 7))
+        signs.append(_sign(english, board + right * (end - english_width / 2), n, y, english_width, 0.42, 7))
     return signs
 
 
@@ -308,8 +311,8 @@ def _stair(platforms: tuple, flight: Flight) -> Monument:
     spec = {**flight.record(), "platforms": [[p, list(JR_PLATFORMS[p][2])] for p in platforms]}
     x, z = flight.footprint.centroid.coords[0]
     return Monument("rail_flight", float(x), float(z), spec, solids=flight.solids(),
-                    signs=_line_boards(np.asarray(flight.foot, float), flight.u, platforms),
-                    boards=[_board(flight.foot, _left(flight.u), -1.75, 1.85, BOARD_LOW), flight.lip])
+                    signs=_line_boards(flight, platforms),
+                    boards=[_board(flight.foot, _left(flight.u), -flight.board, flight.board, BOARD_LOW), flight.lip])
 
 
 def _way(at: tuple, way: tuple, ahead: tuple, back: tuple) -> Monument:
