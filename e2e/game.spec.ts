@@ -69,9 +69,12 @@ const stats = (page: Page): Promise<Stats> => page.evaluate(() => window.__crate
 const step = (page: Page, seconds: number): Promise<void> => page.evaluate((s) => window.__crater.step(s), seconds);
 const settled = (page: Page): Promise<void> => page.evaluate(() => window.__crater.settled());
 
+/** The landmarks and apartments in the open places panel, without the bike station before them. */
+const PLACES = '#place-list li:not(.bikes) button';
+
 /** Picks a place from the list the open places panel shows, and waits to have arrived. */
 async function pick(page: Page, index: number): Promise<void> {
-  await page.locator('#place-list button').nth(index).click();
+  await page.locator(PLACES).nth(index).click();
   await settled(page);
 }
 
@@ -85,7 +88,7 @@ const landmarksOf = (district: string): WorldData['landmarks'] =>
 async function listed(page: Page, { id, district }: WorldData['landmarks'][number]): Promise<Locator> {
   // a city of one district shows no tabs
   if (readWorld<WorldData>('world.json').districts.length > 1) await page.getByRole('tab').nth(tabOf(district)).click();
-  return page.locator('#place-list button').nth(landmarksOf(district).findIndex((l) => l.id === id));
+  return page.locator(PLACES).nth(landmarksOf(district).findIndex((l) => l.id === id));
 }
 
 /** The place in the street that is furthest from where the walk starts. */
@@ -373,7 +376,7 @@ test('opens Places on the district the player is in, and travels from another ta
   const start = tabOf(landmarks[0].district);
   const next = (start + 1) % districts.length;
   const tabs = page.getByRole('tab');
-  const items = page.locator('#place-list button');
+  const items = page.locator(PLACES);
   /** That this tab is chosen, and its district's places are the ones listed. */
   const expectTab = async (index: number): Promise<void> => {
     await expect(tabs.nth(index)).toBeFocused();
@@ -396,8 +399,7 @@ test('opens Places on the district the player is in, and travels from another ta
   await expectTab(start);
 
   await page.keyboard.press('ArrowRight');
-  await page.keyboard.press('Tab');
-  await expect(items.first()).toBeFocused();
+  await items.first().focus();
   await page.keyboard.press('Enter');
   await settled(page);
   const [landmark] = landmarksOf(districts[next].id);
@@ -1264,7 +1266,7 @@ test('walks across the Shinjuku and Gyoko-dori joins without opening Places', as
   }
   await page.keyboard.press('KeyM');
   await page.getByRole('tab', { name: /Yotsuya/ }).click();
-  const stops = page.locator('#place-list button');
+  const stops = page.locator(PLACES);
   await expect(stops.first()).toContainText('Shinjuku Station East Exit');
   await expect(stops.last()).toContainText('Tokyo Station · Marunouchi');
   await page.getByRole('button', { name: /Yotsuya Station/ }).click();
@@ -1284,4 +1286,23 @@ test('walks across the Shinjuku and Gyoko-dori joins without opening Places', as
   await step(page, 3);
   await page.keyboard.up('KeyW');
   expect((await stats(page)).player.x).toBeGreaterThan(start.x + 4);
+});
+
+test('leads to the nearest bike station from Places', async ({ page }) => {
+  const { bikes, landmarks } = readWorld<WorldData>('world.json');
+  await enter(page);
+  await page.keyboard.press('KeyM');
+  await expect(page.locator('#place-list .bikes')).toHaveCount(1);
+  // the first thing the keyboard comes to in the list
+  await page.keyboard.press('Tab');
+  await expect(page.locator('#place-list .bikes button')).toBeFocused();
+  await page.keyboard.press('Enter');
+  await settled(page);
+  await step(page, 0.1);
+  const { player, station, offer } = await stats(page);
+  const [x, z] = landmarks[0].spawn;
+  const away = (at: { x: number; z: number }): number => Math.hypot(at.x - x, at.z - z);
+  const nearest = bikes.reduce((a, b) => (away(b) < away(a) ? b : a));
+  expect(Math.hypot(player.x - nearest.x, player.z - nearest.z)).toBeLessThan(3);
+  expect([station, offer]).toEqual([bikes.indexOf(nearest), 'rent']);
 });

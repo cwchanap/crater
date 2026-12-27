@@ -1,4 +1,4 @@
-/** The Places panel: a tab for each district, with that part of the map, its landmarks and its apartments to travel to. */
+/** The Places panel: a tab for each district, with that part of the map, its bike stations, landmarks and apartments to travel to. */
 import type { Apartment } from './apartments';
 import { element, make } from './dom';
 import type { Homes } from './homes';
@@ -6,8 +6,9 @@ import type { Pose } from './hud';
 import { buildLine } from './line';
 import { yawFromDirection } from './math';
 import { yen } from './notices';
-import { distanceText, districtAt, drawArrow, drawHouse, locate, mapView } from './wayfinding';
-import type { Landmark, World, WorldData } from './world';
+import { SERVICES } from './rental';
+import { distanceText, districtAt, drawArrow, drawDiamond, drawHouse, locate, mapView } from './wayfinding';
+import type { BikeStation, Landmark, World, WorldData } from './world';
 
 interface Pixel {
   x: number;
@@ -16,6 +17,8 @@ interface Pixel {
 
 const BADGE_RADIUS = 8.5;
 const HOUSE = '<svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path d="M10 2 1.5 9.5H4V18h4.5v-5h3v5H16V9.5h2.5Z"/></svg>';
+const BICYCLE =
+  '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5.5" cy="16" r="4"/><circle cx="18.5" cy="16" r="4"/><path d="M5.5 16 9 9h6.5l3 7M9 9l3.5 7 3-7M7.5 7h3M15.5 9l-.8-3H18"/></svg>';
 
 /** How far (CSS pixels) the middle of a number stays from that of the player's arrow, and of a house. */
 const OFF_PLAYER = 23;
@@ -64,7 +67,7 @@ export class PlacesPanel {
     private readonly data: WorldData,
     private readonly map: World['minimap'],
     private readonly homes: Pick<Homes, 'isRented'>,
-    private readonly go: { travel(landmark: Landmark): void; visit(home: Apartment): void },
+    private readonly go: { travel(landmark: Landmark): void; visit(home: Apartment): void; cycle(station: BikeStation): void },
   ) {
     const line = element('districts');
     this.tabs = buildLine(line, data.districts, 'button');
@@ -151,6 +154,18 @@ export class PlacesPanel {
     return apartments.filter(({ x, z }) => districtAt(districts, x, z) === districts[this.chosen]);
   }
 
+  private stations(): BikeStation[] {
+    const { bikes, districts } = this.data;
+    return bikes.filter(({ x, z }) => districtAt(districts, x, z) === districts[this.chosen]);
+  }
+
+  /** The bike station nearest to the player, or in another district to its first landmark. */
+  private station(): BikeStation | null {
+    const from = this.chosen === this.here ? this.at : this.stops()[0].place;
+    const away = ({ x, z }: BikeStation): number => Math.hypot(x - from.x, z - from.z);
+    return this.stations().reduce<BikeStation | null>((a, b) => (a && away(a) <= away(b) ? a : b), null);
+  }
+
   private choose(index: number): void {
     this.chosen = index;
     this.tabs.forEach((tab, i) => {
@@ -159,7 +174,9 @@ export class PlacesPanel {
       tab.tabIndex = i === index ? 0 : -1;
     });
     element('district-panel').setAttribute('aria-labelledby', this.tabs[index].id);
+    const station = this.station();
     this.list.replaceChildren(
+      ...(station ? [this.bikes(station)] : []),
       ...this.stops().map(({ place, label, distance }) => {
         const mark = make('b', { className: 'number', textContent: label });
         return this.item(mark, place.nameJa, place.name, distance, () => this.go.travel(place));
@@ -172,6 +189,15 @@ export class PlacesPanel {
     const { name, route } = this.data.districts[index];
     this.canvas.setAttribute('aria-label', route ? `${route.name}. ${route.caption}` : `Map of ${name}`);
     this.drawMap();
+  }
+
+  private bikes(station: BikeStation): HTMLLIElement {
+    const { en, colour, ink } = SERVICES[station.service];
+    const mark = make('b', { className: 'number', innerHTML: BICYCLE });
+    Object.assign(mark.style, { background: colour, color: ink });
+    const item = this.item(mark, station.name, `Rental bikes · ${en}`, this.away(station), () => this.go.cycle(station));
+    item.className = 'bikes';
+    return item;
   }
 
   /** One for rent, which leads to its door, or the player's own, which leads inside. */
@@ -255,6 +281,7 @@ export class PlacesPanel {
       ctx.lineTo(x, y);
     });
     ctx.stroke();
+    for (const { x, z, service } of this.stations()) drawDiamond(ctx, px(x), pz(z), 4.5, SERVICES[service].colour, 1);
     for (const home of apartments) drawHouse(ctx, px(home.x), pz(home.z), 8, this.homes.isRented(home));
     ctx.lineWidth = 1;
     ctx.font = '700 11px system-ui, sans-serif';

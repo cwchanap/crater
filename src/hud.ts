@@ -10,8 +10,8 @@ import type { RailPlace } from './railway';
 import { RidePlate } from './ridePlate';
 import { SERVICES, type RentedBike } from './rental';
 import type { TimeOfDay } from './sky';
-import { drawArrow, drawHouse, locate } from './wayfinding';
-import type { Landmark, RailwayData, StationData, World, WorldData } from './world';
+import { drawArrow, drawDiamond, drawHouse, locate } from './wayfinding';
+import type { BikeStation, Landmark, RailwayData, StationData, World, WorldData } from './world';
 
 const MAP_METRES = 120;
 /** Halls are small beside streets, so the plan below ground is drawn closer. */
@@ -57,12 +57,13 @@ export class Hud {
     railway: RailwayData,
     private readonly homes: Pick<Homes, 'isRented'>,
     visit: (home: Apartment) => void,
+    cycle: (station: BikeStation) => void,
   ) {
     this.line = new RidePlate(railway);
     // on a small screen the purse stands under the plate, however tall that is with what it carries
     const plate = element('plate');
     new ResizeObserver(() => element('hud').style.setProperty('--plate', `${plate.offsetHeight}px`)).observe(plate);
-    this.panel = new PlacesPanel(data, map, homes, { travel, visit });
+    this.panel = new PlacesPanel(data, map, homes, { travel, visit, cycle });
     this.plan = new StationPlan(station.sheets);
   }
 
@@ -171,8 +172,8 @@ export class Hud {
   }
 
   /**
-   * Bike stations as diamonds in the colour of their service. On a bike the nearest one that takes it back is held at
-   * the rim; off it, so is the bike where it was left, as a ring.
+   * Bike stations as diamonds in the colour of their service. The nearest is held at the rim, on a bike the nearest that
+   * takes it back; with a bike left somewhere it is that bike instead, as a ring.
    */
   private drawBikes(ctx: CanvasRenderingContext2D, pose: Pose, radius: number, perMetre: number): void {
     const cos = Math.cos(pose.heading);
@@ -188,24 +189,20 @@ export class Hud {
       const dz = (at.z - pose.z) * perMetre * k;
       return [radius + dx * cos - dz * sin, radius + dx * sin + dz * cos];
     };
-    const wanted = bike?.ridden
-      ? this.data.bikes.filter((s) => s.service === bike.service).reduce((a, b) => (away(b) < away(a) ? b : a))
-      : null;
-    ctx.strokeStyle = '#f6f4ee';
+    let wanted: BikeStation | null = null;
+    if (!bike || bike.ridden) {
+      for (const station of this.data.bikes) {
+        if (bike && station.service !== bike.service) continue;
+        // on foot one from the far end of the city is of no use
+        if (!bike && away(station) > RIM_METRES) continue;
+        if (!wanted || away(station) < away(wanted)) wanted = station;
+      }
+    }
     for (const station of this.data.bikes) {
       const at = place(station, station === wanted);
       if (!at) continue;
-      const size = station === wanted ? 7 : 5;
-      ctx.lineWidth = station === wanted ? 2 : 1;
-      ctx.fillStyle = SERVICES[station.service].colour;
-      ctx.beginPath();
-      ctx.moveTo(at[0], at[1] - size);
-      ctx.lineTo(at[0] + size, at[1]);
-      ctx.lineTo(at[0], at[1] + size);
-      ctx.lineTo(at[0] - size, at[1]);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
+      const { colour } = SERVICES[station.service];
+      drawDiamond(ctx, at[0], at[1], station === wanted ? 7 : 5, colour, station === wanted ? 2 : 1);
     }
     if (!bike || bike.ridden) return;
     const [x, y] = place(bike, true)!;

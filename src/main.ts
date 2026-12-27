@@ -24,7 +24,7 @@ import { AdaptiveResolution } from './quality';
 import { Passengers } from './passengers';
 import { RailSigns } from './railSigns';
 import { Railway, withRailway } from './railway';
-import { Rental } from './rental';
+import { Rental, SERVICES } from './rental';
 import { Ride } from './ride';
 import { City } from './scene';
 import { createSharedUniforms } from './shading';
@@ -33,7 +33,7 @@ import { ShopPanel } from './shopPanel';
 import { Signs } from './signs';
 import { Sky, type TimeOfDay } from './sky';
 import { Sound } from './sound';
-import { StoreRooms } from './storeRooms';
+import { StoreRooms, toWorld } from './storeRooms';
 import { Stores } from './stores';
 import { nextTask } from './task';
 import { TILE_RANGE, tileAt, tileGrid, Tiles, tilesWithin } from './tiles';
@@ -45,7 +45,7 @@ import { arrivalPitch, FastTravel, travelBoard, type Trip } from './travel';
 import { Underground } from './underground';
 import { Vehicles } from './vehicles';
 import { districtAt } from './wayfinding';
-import { loadWorld, type Landmark, type Sign, type WorldData } from './world';
+import { loadWorld, type BikeStation, type Landmark, type Sign, type WorldData } from './world';
 
 declare global {
   interface Window {
@@ -396,7 +396,19 @@ async function boot(): Promise<CraterDebug> {
     gateInput();
   };
   const visit = (home: Apartment): void => (homes.isRented(home) ? goUp(home) : goDown(home, false));
-  const hud = new Hud({ ...data, bounds }, world.minimap, travel, world.station, places, world.railway, homes, visit);
+  /** To the front of a bike station, facing the bikes, where E rents one. */
+  const cycle = (station: BikeStation): void => {
+    const { x, z, yaw, name: nameJa, service } = station;
+    const { id: district } = districtAt(data.districts, x, z);
+    const [atX, atZ] = toWorld(station, 0, 1.2);
+    input.release();
+    trip.start(
+      { nameJa, name: `Rental bikes · ${SERVICES[service].en}`, district },
+      { move: () => stand(atX, atZ, yaw, 3.5), ready: () => around(250, 120) },
+    );
+    gateInput();
+  };
+  const hud = new Hud({ ...data, bounds }, world.minimap, travel, world.station, places, world.railway, homes, visit, cycle);
 
   const setTime = (time: TimeOfDay, instant = false): void => {
     sky.set(time, instant);

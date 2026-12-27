@@ -21,6 +21,8 @@ gives up a few of its places before it moves away. Three in five are within 5 m 
 - **Pay once, no clock.** A ride costs the real price of the first half hour out of the purse of the stores. A meter
   would punish looking around, which is what the game is for.
 - **No screen of its own.** The one prompt (E, or a tap) rents, returns, gets off and gets on again.
+- **Easy to find.** The nearest station is held at the rim of the minimap within 1 km. Places has them all on its map, and
+  the nearest first in its list, which leads to its bikes.
 - **A bike may be left anywhere.** It stays there, with a ring on the minimap. Renting another sends it home, so nobody is
   ever stuck, and only one bike is out at a time.
 - **A station always has a bike to rent.** If its last one is returned elsewhere, another takes its place on the rack.

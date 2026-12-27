@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { APARTMENTS, type Apartment } from '../src/apartments';
 import { element } from '../src/dom';
 import { PlacesPanel } from '../src/placesPanel';
-import type { District, Landmark, WorldData } from '../src/world';
+import type { BikeStation, District, Landmark, WorldData } from '../src/world';
 import { fakeCanvas, pageBody } from './canvas.fixture';
 
 const district = (id: string, code: string, name: string, nameJa: string, north: number, south: number): District => ({
@@ -76,6 +76,7 @@ function press(code: string, more: KeyboardEventInit = {}): KeyboardEvent {
 let canvases: ReturnType<typeof fakeCanvas>;
 let travel: ReturnType<typeof vi.fn<(landmark: Landmark) => void>>;
 let visit: ReturnType<typeof vi.fn<(home: Apartment) => void>>;
+let cycle: ReturnType<typeof vi.fn<(station: BikeStation) => void>>;
 let panel: PlacesPanel;
 /** The size the map's canvas has on screen, and a change of it as the browser reports one. */
 let size: { width: number; height: number };
@@ -101,7 +102,8 @@ beforeEach(() => {
   );
   travel = vi.fn();
   visit = vi.fn();
-  panel = new PlacesPanel(data, map, { isRented: () => false }, { travel, visit });
+  cycle = vi.fn();
+  panel = new PlacesPanel(data, map, { isRented: () => false }, { travel, visit, cycle });
 });
 
 afterEach(() => {
@@ -186,7 +188,7 @@ describe('the list of places', () => {
         { id: 'Crossing', label: 'SB', metres: 2434 },
       ],
     };
-    const walk = new PlacesPanel(guide, map, { isRented: () => false }, { travel, visit });
+    const walk = new PlacesPanel(guide, map, { isRented: () => false }, { travel, visit, cycle });
     walk.show(at(-200, 100));
     expect(listed()).toEqual([
       ['SJ', '門', 'Gate', '0 m'],
@@ -278,7 +280,7 @@ describe('the apartments', () => {
   ];
   beforeEach(() => {
     element('districts').replaceChildren();
-    panel = new PlacesPanel({ ...data, apartments: [free, mine] }, map, { isRented: (home) => home === mine }, { travel, visit });
+    panel = new PlacesPanel({ ...data, apartments: [free, mine] }, map, { isRented: (home) => home === mine }, { travel, visit, cycle });
     panel.show(at(0, 1500));
   });
 
@@ -296,7 +298,12 @@ describe('the apartments', () => {
     size = { width: 322, height: 185 };
     element('districts').replaceChildren();
     // on the very spot of the first landmark
-    panel = new PlacesPanel({ ...data, apartments: [{ ...free, x: 0, z: 1500 }] }, map, { isRented: () => false }, { travel, visit });
+    panel = new PlacesPanel(
+      { ...data, apartments: [{ ...free, x: 0, z: 1500 }] },
+      map,
+      { isRented: () => false },
+      { travel, visit, cycle },
+    );
     panel.show(at(0, z));
     canvases.of(canvas()).calls.length = 0;
     tabs()[2].click();
@@ -317,6 +324,44 @@ describe('the apartments', () => {
     expect(panel.open).toBe(false);
     expect(visit.mock.calls).toEqual([[mine]]);
     expect(travel).not.toHaveBeenCalled();
+  });
+});
+
+describe('the bike stations', () => {
+  const bikes: BikeStation[] = [
+    { service: 'docomo', name: '役所', x: 0, z: -1000, yaw: 0, docks: 4, bikes: 2 },
+    { service: 'hello', name: '公園', x: 300, z: -900, yaw: 0, docks: 4, bikes: 2 },
+    { service: 'docomo', name: '駅前', x: 0, z: 1600, yaw: 0, docks: 4, bikes: 2 },
+    { service: 'docomo', name: '北口', x: 0, z: 900, yaw: 0, docks: 4, bikes: 2 },
+  ];
+  beforeEach(() => {
+    element('districts').replaceChildren();
+    panel = new PlacesPanel({ ...data, bikes }, map, { isRented: () => false }, { travel, visit, cycle });
+    panel.show(at(200, -900));
+  });
+
+  it('are led by the nearest, before the landmarks', () => {
+    expect(listed()[0].slice(1)).toEqual(['公園', 'Rental bikes · HELLO CYCLING', '100 m']);
+    expect(names().slice(1)).toEqual(['Gate', 'Tower']);
+    rows()[0].click();
+    expect(panel.open).toBe(false);
+    expect(cycle.mock.calls).toEqual([[bikes[1]]]);
+  });
+
+  it('are led by the one nearest the first landmark in a district the player is not in', () => {
+    tabs()[2].click();
+    // not 北口, which is nearer to the player
+    expect(listed()[0].slice(1)).toEqual(['駅前', 'Rental bikes · Docomo Bike Share', '2.5 km']);
+  });
+
+  it('are not in the list of a district without any', () => {
+    tabs()[1].click();
+    expect(names()).toEqual(['Shrine']);
+  });
+
+  it('are all on the map, in the colours of their services', () => {
+    const fills = canvases.of(canvas()).of('fill');
+    expect(['#d3202b', '#f4c400'].map((colour) => fills.filter((c) => c.fillStyle === colour).length)).toEqual([1, 1]);
   });
 });
 
