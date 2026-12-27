@@ -542,6 +542,7 @@ async function boot(): Promise<CraterDebug> {
     rig.look(dyaw, dpitch);
     rig.zoom(input.takeZoom());
     // the trains go on, and the view turns with the one the player is aboard
+    const previousClock = railway.clock;
     rig.yaw += railway.update(dt, elapsed);
 
     const movement = input.movement();
@@ -616,7 +617,7 @@ async function boot(): Promise<CraterDebug> {
     const raised = player.carrier !== null || (player.sheet !== null && places.sheets[player.sheet].raised);
     const visible = underground.show(scene, sky, outdoors, player.sheet, player.ground, camera.position);
     const running = visible ? railway.trains() : [];
-    if (started) sound.trains(railway, room || stores.inside !== null ? [] : running, player.position, dt);
+    if (started) sound.trains(railway, room || stores.inside !== null ? [] : running, player.position, previousClock);
     if (visible) {
       // whoever was left standing when the city went out of sight may be far behind by now
       if (!wasShown) {
