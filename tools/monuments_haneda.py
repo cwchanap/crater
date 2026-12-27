@@ -33,7 +33,6 @@ SHOP_WIDTH = 5.3
 SHOPS = ["江戸そば", "寿司", "天ぷら", "和菓子", "扇子", "手ぬぐい", "団子", "うなぎ", "お茶", "風鈴", "人形焼", "浮世絵", "酒処",
          "おでん", "漬物", "箸", "羊羹", "せんべい", "雑貨", "提灯"]
 PILLARS = [(s, d) for s in (6.0, 46.0, 90.0, 118.0, 160.0, 201.0) for d in (6.0, 48.0)]
-COLOURS = (0, 2, 4, 5)
 # the stands past the piers: how far in the aircraft's noses are, where along, and their colours: tail and stripe
 NOSE = 206.0
 STANDS = [(31.0, (196, 30, 44), (236, 236, 236)), (118.0, (20, 78, 158), (70, 160, 220)),

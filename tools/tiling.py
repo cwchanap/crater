@@ -61,11 +61,8 @@ def tile_box(tile: tuple[int, int]):
 
 def cut(geom) -> list:
     """(tile, polygon) for every piece of `geom` between the tiles' edges."""
-    x0, z0, x1, z1 = geom.bounds
-    (i0, j0), (i1, j1) = tile_of(x0, z0), tile_of(x1, z1)
-    built = set(tiles())
-    return [((i, j), piece) for j in range(j0, j1 + 1) for i in range(i0, i1 + 1) if (i, j) in built
-            for piece in polygons(geom.intersection(tile_box((i, j))), 0.01)]
+    return [(tile, piece) for tile in tiles() if (box := tile_box(tile)).intersects(geom)
+            for piece in polygons(geom.intersection(box), 0.01)]
 
 
 def crossed(ring: list) -> list:

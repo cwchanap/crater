@@ -45,6 +45,11 @@ REPAINT = [
     ((5019.0, 15733.0), 5.0, 12000, OFFICE, (206, 196, 180)),
 ]
 
+# ---- ground
+
+# What the map calls these is empty lots, which grass has grown over.
+WASTE_GROUND = ("construction", "brownfield")
+
 # ---- shop signs
 
 PLACE_WORDS = "羽田|大鳥居|穴守稲荷|天空橋|羽田空港|東糀谷|萩中|大田|糀谷"

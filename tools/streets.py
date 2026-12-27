@@ -10,7 +10,7 @@ from shapely.ops import substring
 import railway_track
 from area import BOUNDS
 from common import bounds_box, lines, near, overture, polygons, primary_name
-from districts import NARROW_STREETS, NO_LAWN, NO_RAIL, PATH_WIDTHS
+from districts import NARROW_STREETS, NO_LAWN, NO_RAIL, PATH_WIDTHS, WASTE_GROUND
 from districts.shinjuku import CONCOURSE
 from scramble import painted
 
@@ -153,7 +153,8 @@ def deck_area(rails: list):
 
 def park_area():
     """The mapped green, whole: the paths, ponds and roads through it are not cut out."""
-    green = [r["geom"] for r in overture("land_use") if r["class"] in ("park", "garden", "grass", "playground", "flowerbed")]
+    grown = ("park", "garden", "grass", "playground", "flowerbed", *WASTE_GROUND)
+    green = [r["geom"] for r in overture("land_use") if r["class"] in grown]
     green += [r["geom"] for r in overture("land") if r["class"] in ("forest", "scrub", "shrubbery")]
     green = shapely.union_all([g for g in shapely.make_valid(np.array(green, dtype=object)) if g.area > 1])
     return green.difference(shapely.union_all([shapely.box(*area) for area in NO_LAWN])).intersection(bounds_box())
