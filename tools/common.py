@@ -13,7 +13,7 @@ import numpy as np
 import pyarrow.parquet as pq
 import shapely
 
-from area import BBOX, BOUNDS, ORIGIN, OVERTURE, PLATEAU_WARDS, RAW
+from area import BBOX, BOUNDS, ORIGIN, OVERTURE, PLATEAU_WARDS, RAW, ROWS, TILE
 
 # facade styles, as written into TEXCOORD_1 (see docs/design.md)
 # LIT is "lit trim": it glows in its own colour at night, TEXCOORD_0.x saying how strongly.
@@ -36,8 +36,12 @@ def to_local(geom):
     return shapely.transform(shapely.force_2d(geom), project)
 
 
+@lru_cache(maxsize=None)
 def bounds_box(margin: float = 0.0):
-    """The play bounds as a polygon, optionally grown by `margin` metres."""
+    """The play bounds as a polygon, optionally grown by `margin` metres. Of a strip (area.py), only what is built."""
+    if ROWS:
+        strip = shapely.union_all([shapely.box(x0, z0, x1, z0 + TILE) for z0, (x0, x1) in ROWS.items()])
+        return strip.buffer(margin, join_style="mitre") if margin else strip
     x0, z0, x1, z1 = BOUNDS
     return shapely.box(x0 - margin, z0 - margin, x1 + margin, z1 + margin)
 

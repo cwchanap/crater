@@ -9,19 +9,24 @@ import { angleDelta, clamp, smooth } from './math';
 import { wallWorld } from './places';
 import type { TrainSpec } from './world';
 
-/** m from the middle of a car to each bogie, which are on the track. */
+/** m from the middle of a car to each bogie, which are on the track, unless its train says otherwise. */
 const BOGIE = 7;
 /** m either side of where two cars meet over which what is in the frame passes from the one to the other. */
 const BLEND = 0.8;
 /** m that the frame reaches past the sides of a car: the step between the doorway and the platform. */
 const PORCH = 1.5;
 
-/** A car on the track: the world x, z of its middle and the unit vector of the way it goes. */
+/**
+ * A car on the track: the world x, z of its middle and the unit vector of the way it goes, the height of the rails under
+ * its middle and how far they climb per metre ahead.
+ */
 export interface CarPose {
   x: number;
   z: number;
   fx: number;
   fz: number;
+  y: number;
+  climb: number;
 }
 
 export class Track {
@@ -29,15 +34,20 @@ export class Track {
   private readonly along: number[] = [0];
   readonly length: number;
 
-  constructor(private readonly points: readonly number[]) {
+  constructor(
+    private readonly points: readonly number[],
+    /** y of the rails, all along or at each of the points. */
+    private readonly rails: number | readonly number[] = 0,
+    private readonly bogie = BOGIE,
+  ) {
     for (let i = 2; i < points.length; i += 2) {
       this.along.push(this.along[this.along.length - 1] + Math.hypot(points[i] - points[i - 2], points[i + 1] - points[i - 1]));
     }
     this.length = this.along[this.along.length - 1];
   }
 
-  /** The point `s` metres along; straight on beyond the ends. */
-  at(s: number): [x: number, z: number] {
+  /** The points on either side of `s` metres along, and how far from the first to the second it is. */
+  private between(s: number): [point: number, part: number] {
     let low = 0;
     let high = this.along.length - 2;
     while (low < high) {
@@ -45,9 +55,21 @@ export class Track {
       if (this.along[middle] <= s) low = middle;
       else high = middle - 1;
     }
-    const t = (s - this.along[low]) / (this.along[low + 1] - this.along[low]);
+    return [low, (s - this.along[low]) / (this.along[low + 1] - this.along[low])];
+  }
+
+  /** The point `s` metres along; straight on beyond the ends. */
+  at(s: number): [x: number, z: number] {
+    const [low, t] = this.between(s);
     const [ax, az, bx, bz] = [this.points[low * 2], this.points[low * 2 + 1], this.points[low * 2 + 2], this.points[low * 2 + 3]];
     return [ax + (bx - ax) * t, az + (bz - az) * t];
+  }
+
+  /** y of the rails `s` metres along; level beyond the ends. */
+  height(s: number): number {
+    if (typeof this.rails === 'number') return this.rails;
+    const [low, t] = this.between(s);
+    return this.rails[low] + (this.rails[low + 1] - this.rails[low]) * clamp(t, 0, 1);
   }
 
   /** Metres along at the point nearest to (x, z). */
@@ -66,10 +88,19 @@ export class Track {
 
   /** A car whose middle is `s` metres along: it lies on the chord between its two bogies. */
   car(s: number): CarPose {
-    const [bx, bz] = this.at(s - BOGIE);
-    const [ax, az] = this.at(s + BOGIE);
+    const { bogie } = this;
+    const [bx, bz] = this.at(s - bogie);
+    const [ax, az] = this.at(s + bogie);
     const way = Math.hypot(ax - bx, az - bz);
-    return { x: (ax + bx) / 2, z: (az + bz) / 2, fx: (ax - bx) / way, fz: (az - bz) / way };
+    const [behind, ahead] = [this.height(s - bogie), this.height(s + bogie)];
+    return {
+      x: (ax + bx) / 2,
+      z: (az + bz) / 2,
+      fx: (ax - bx) / way,
+      fz: (az - bz) / way,
+      y: (ahead + behind) / 2,
+      climb: (ahead - behind) / way,
+    };
   }
 }
 
@@ -84,6 +115,9 @@ export function toCar(pose: CarPose, middle: number, x: number, z: number): [x: 
   const [dx, dz] = [x - pose.x, z - pose.z];
   return [pose.fx * dz - pose.fz * dx, -(middle + pose.fx * dx + pose.fz * dz)];
 }
+
+/** y of the rails under (.., z) of the frame, as that car has it. */
+export const railsAt = (pose: CarPose, middle: number, z: number): number => pose.y - pose.climb * (z + middle);
 
 /** The game yaw of the way a car goes: what yaw 0 of the frame is in the world. */
 export const carYaw = ({ fx, fz }: CarPose): number => Math.atan2(-fx, -fz);
@@ -177,15 +211,15 @@ export class Consist {
   }
 
   /**
-   * Where (x, z) of the frame is in the world for a train whose middle is `s` along the track, and the yaw of the frame
-   * there. Each car is straight: between two, one passes from the line of the first to that of the next.
+   * Where (x, z) of the frame is in the world for a train whose middle is `s` along the track, with the height of the
+   * rails and the yaw of the frame there. Each car is straight: between two, one passes from the line of the first to that of the next.
    */
-  place(track: Track, s: number, x: number, z: number): { x: number; z: number; yaw: number } {
-    const at = (car: number): { x: number; z: number; yaw: number } => {
+  place(track: Track, s: number, x: number, z: number): { x: number; z: number; y: number; yaw: number } {
+    const at = (car: number): { x: number; z: number; y: number; yaw: number } => {
       const middle = this.middle(car);
       const pose = track.car(s + middle);
       const [wx, wz] = fromCar(pose, middle, x, z);
-      return { x: wx, z: wz, yaw: carYaw(pose) };
+      return { x: wx, z: wz, y: railsAt(pose, middle, z), yaw: carYaw(pose) };
     };
     const car = this.carAt(z);
     const here = at(car);
@@ -198,6 +232,7 @@ export class Consist {
     return {
       x: there.x + (here.x - there.x) * part,
       z: there.z + (here.z - there.z) * part,
+      y: there.y + (here.y - there.y) * part,
       yaw: there.yaw + angleDelta(there.yaw, here.yaw) * part,
     };
   }

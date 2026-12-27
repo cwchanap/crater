@@ -18,8 +18,11 @@ const DT = 1 / 60;
 
 let world: World;
 let places: Places;
+/** The floor of a car. */
+let floor: number;
 beforeAll(async () => {
   world = await fixtureWorld();
+  floor = world.railway.rail + world.railway.train.floor;
   const line = withRailway(world.station, world.railway);
   places = new Places(new CollisionWorld(world.polygons, world.data.bounds), line.station, undefined, undefined, [], line.raised);
 });
@@ -113,7 +116,7 @@ describe('getting on', () => {
     expect(player.sheet).toBeNull();
     expect(railway.ticket.from).toBe(0);
     expect(railway.place()).toMatchObject({ at: 'aboard', line: 0, station: 0, state: 'now', side: -1, done: 0 });
-    expect(player.position.y).toBeCloseTo(railway.floor, 1);
+    expect(player.position.y).toBeCloseTo(floor, 1);
   });
 
   it('is not for one who walks along past the door, or away from it', () => {
@@ -163,7 +166,7 @@ describe('getting on', () => {
       // a step in, and no more
       for (let i = 0; i < 60 && !railway.aboard; i++) run(DT, forward, yaw);
       run(8);
-      if (railway.aboard) expect(Math.abs(railway.aboard.at.x)).toBeLessThan(railway.consist.side);
+      if (railway.aboard) expect(Math.abs(railway.aboard.at.x)).toBeLessThan(railway.lines[0].consist.side);
       else expect(player.position.x).toBeGreaterThan(INNER + 1.5);
     }
   });
@@ -198,7 +201,7 @@ describe('a ride', () => {
   it('puts one down even who sat down and would not get up', () => {
     const { railway, run, enter, base, player } = walk();
     enter();
-    const seat = railway.consist.seats.findIndex((s) => s.car === railway.aboard!.car);
+    const seat = railway.lines[0].consist.seats.findIndex((s) => s.car === railway.aboard!.car);
     player.sit(railway.aboard!.sit(seat).yaw);
     run(100);
     expect(railway.aboard).toBeNull();
@@ -217,7 +220,7 @@ describe('a ride', () => {
     expect(player.sheet).toBe(base + 1);
     expect(player.position.x).toBeLessThan(INNER - 1.5);
     run(DT);
-    expect(player.position.y).toBeCloseTo(railway.floor, 1);
+    expect(player.position.y).toBeCloseTo(floor, 1);
   });
 
   it('puts one down on the platform when the clock has run on past the end of the ride', () => {
@@ -233,7 +236,7 @@ describe('a ride', () => {
       expect(player.position.x).toBeLessThan(INNER - 1.5);
       expect(Math.abs(player.position.z - SOUTH)).toBeLessThan(110);
       run(DT);
-      expect(player.position.y).toBeCloseTo(railway.floor, 1);
+      expect(player.position.y).toBeCloseTo(floor, 1);
     }
   });
 
@@ -294,7 +297,7 @@ describe('a seat', () => {
     expect(railway.use()).toBe(false);
     // beside each seat of this car in turn until a free one is offered
     let offered: number | null = null;
-    for (const seat of railway.consist.seats.filter((s) => s.car === aboard.car)) {
+    for (const seat of railway.lines[0].consist.seats.filter((s) => s.car === aboard.car)) {
       aboard.at.x = seat.x * 0.4;
       aboard.at.z = seat.z;
       offered = aboard.seatInReach();
@@ -306,7 +309,7 @@ describe('a seat', () => {
     run(1);
     expect(player.seated).toBe(true);
     expect(aboard.shifting).toBe(false);
-    expect(Math.abs(aboard.at.x)).toBeCloseTo(Math.abs(railway.consist.seats[offered!].x));
+    expect(Math.abs(aboard.at.x)).toBeCloseTo(Math.abs(railway.lines[0].consist.seats[offered!].x));
     expect(railway.prompt).toEqual(['立つ', 'Stand up']);
     expect(railway.use()).toBe(true);
     run(1);
@@ -327,12 +330,12 @@ describe('inside a car', () => {
     const { railway, run, enter } = walk();
     enter(0, 0);
     const aboard = railway.aboard!;
-    const door = railway.consist.doors.filter((d) => d.car === aboard.car)[0];
-    aboard.at.x = -railway.consist.side;
+    const door = railway.lines[0].consist.doors.filter((d) => d.car === aboard.car)[0];
+    aboard.at.x = -railway.lines[0].consist.side;
     aboard.at.z = door.z;
     // the doors shut some 17 s after they opened
     run(20);
-    expect(Math.abs(aboard.at.x)).toBeLessThanOrEqual(railway.consist.side - 0.25);
+    expect(Math.abs(aboard.at.x)).toBeLessThanOrEqual(railway.lines[0].consist.side - 0.25);
     expect(aboard.headroom).toBe(CEILING);
     expect(aboard.open).toBe(0);
   });
@@ -351,7 +354,7 @@ describe('seeing', () => {
   it('is not through a train', () => {
     const { railway, wait } = walk();
     wait(0, 0, 5);
-    const y = railway.floor + 1.5;
+    const y = floor + 1.5;
     expect(railway.raycast(INNER - 5, y, NORTH, INNER + 5, y, NORTH)).toBeCloseTo((5 - 1.475) / 10, 2);
     expect(railway.raycast(INNER - 5, 20, NORTH, INNER + 5, 20, NORTH)).toBe(1);
     expect(railway.raycast(OUTER + 5, y, NORTH, OUTER + 8, y, NORTH)).toBe(1);

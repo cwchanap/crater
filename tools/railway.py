@@ -18,9 +18,9 @@ import railway_track as rt
 import train_spec as train
 from common import lines, polygons, rings
 from districts import RAIL_STATIONS
-from districts.shinjuku import JR_GATES, JR_STAIRS, STATION_GATES, YAMANOTE
+from districts.shinjuku import JR_GATES, JR_STAIRS, STATION_GATES
 from handmade import Monument, Site
-from railway_flights import PLATFORM, RUN, Flight
+from railway_flights import PLATFORM, Flight
 from streets import RAIL_TOP, road_area, segments
 
 LINE = {"code": "JY", "name": "Yamanote Line", "nameJa": "山手線", "color": "#9acd32"}
@@ -196,7 +196,7 @@ def _walk(platform: Platform) -> list:
     return [[round(float(v), 2) for p in r for v in p] for r in runs if len(r) > 3]
 
 
-def _signs(platforms: list, stations: list) -> list:
+def _signs(platforms: list, stations: list, line: dict) -> list:
     out = []
     for index, station in enumerate(stations):
         for hall in station.get("halls", ()):
@@ -220,14 +220,14 @@ def _signs(platforms: list, stations: list) -> list:
                 way /= np.linalg.norm(way)
                 at = rt.at(face.line, s) + rt.left(way) * face.side * (railway_platforms.EDGE + 1.3)
                 if free(at):
-                    out += railway_signs.number(platform.station, face, LINE["nameJa"], at, way)
+                    out += railway_signs.number(platform.station, face, line["nameJa"], at, way)
         for flight in platform.flights:
             # both sides of an island, though its flight is listed under one of them
             across = flight.at(0, 1) - flight.at(0, 0)
-            top = shapely.Point(flight.at(RUN))
+            top = shapely.Point(flight.at(flight.run))
             served = sorted(platform.faces, key=lambda f: rt.at(f.line, rt.along(f.line, top.coords[0])) @ across)
             boards = railway_signs.departures(platform.station, served, flight)
-            if platform.plan.contains(shapely.Point(flight.at(RUN + railway_signs.BOARD_OFFSET))):
+            if platform.plan.contains(shapely.Point(flight.at(flight.run + railway_signs.BOARD_OFFSET))):
                 out.extend(boards)
                 out.append(railway_signs.way_out(platform.station, flight, len(boards)))
             else:
@@ -236,7 +236,7 @@ def _signs(platforms: list, stations: list) -> list:
                 out += railway_signs.way_up(platform.station, served, flight)
             for hall in station.get("halls", ()):
                 # one that stands in the hall shows it its side
-                halfway = shapely.Point(flight.at(RUN / 2))
+                halfway = shapely.Point(flight.at(flight.run / 2))
                 if shapely.Polygon(hall["ring"]).contains(halfway):
                     rows = [row[2:] for row in railway_halls.gate_rows(hall)]
                     nearest = min(rows, key=lambda row: shapely.LineString(row[:2]).distance(halfway))
@@ -269,9 +269,9 @@ def _gates(stations: list) -> list:
 
 
 def _train() -> dict:
-    return {"cars": train.CARS, "length": train.CAR_LENGTH, "width": train.WIDTH, "height": train.HEIGHT,
+    return {"cars": train.CARS, "bogie": train.BOGIE, "length": train.CAR_LENGTH, "width": train.WIDTH, "height": train.HEIGHT,
             "floor": train.FLOOR, "doors": list(train.DOORS), "doorWidth": train.DOOR_WIDTH, "cab": train.CAB,
-            "walls": train.walls(), "seats": train.seats()}
+            "walls": train.walls(), "seats": train.seats(), "top": train.TOP}
 
 
 def _yard(platforms: list, rails: list):
@@ -291,15 +291,15 @@ def plan() -> Rail:
     return section(RAIL_STATIONS, tracks, rails, BOUND, fares)
 
 
-def section(stations: list, tracks: dict, rails: list, bound: dict, fares: list) -> Rail:
+def section(stations: list, tracks: dict, rails: list, bound: dict, fares: list, line: dict = LINE) -> Rail:
     """The railway along one pair of tracks; `rails`: the tracks of the other lines beside it."""
     platforms = _platforms(tracks, rails, stations, bound)
     made = []
     for index, station in enumerate(stations):
-        numbers = {flight.track: sorted((face.number, _rgb(face.color)) for face in platform.faces)
+        numbers = {flight.track: sorted((face.number, rgb(face.color or line["color"])) for face in platform.faces)
                    for platform in platforms if platform.station == index for flight in platform.flights}
         for hall in station.get("halls", ()):
-            made += railway_halls.monuments(station["nameJa"], hall, numbers)
+            made += railway_halls.monuments(hall.get("name", f"JR {station['nameJa']}駅"), hall, numbers)
 
     # the written tracks, and where on them each stop is
     points = {track: np.round(line, 2) for track, line in tracks.items()}
@@ -319,7 +319,7 @@ def section(stations: list, tracks: dict, rails: list, bound: dict, fares: list)
                                "points": np.round(face.line, 2).ravel().tolist()})
     flights = [f for p in platforms for f in p.flights]
     data = {
-        "line": LINE,
+        "line": line,
         "stations": [{key: s[key] for key in ("id", "code", "name", "nameJa")} for s in stations],
         "fares": fares,
         "rail": round(RAIL_TOP, 2),
@@ -332,7 +332,7 @@ def section(stations: list, tracks: dict, rails: list, bound: dict, fares: list)
         "walks": walks,
         "feet": [[round(float(v), 2) for p in f.feet.exterior.coords[:-1] for v in p] for f in flights],
         "gates": _gates(stations),
-        "signs": _signs(platforms, stations),
+        "signs": _signs(platforms, stations, line),
     }
 
     plans = [p.plan for p in platforms]
@@ -343,14 +343,13 @@ def section(stations: list, tracks: dict, rails: list, bound: dict, fares: list)
     rooms, ways = railway_halls.rooms(stations)
     deck = shapely.union_all([rooms.buffer(0.3, join_style="mitre"),
                               *(p.buffer(0.3, join_style="mitre") for p in plans)])
-    up = [f.rect(-0.6, RUN) for station in stations for f in railway_halls.flights_of(station)]
+    up = [f.rect(-0.6, f.run) for station in stations for f in railway_halls.flights_of(station)]
     return Rail(tracks, platforms, made, data, deck, envelope, [f.well for f in flights],
                 shapely.union_all([rooms, ways, *up]), stations)
 
 
-def _rgb(color: str | None) -> tuple:
-    """The colour of a line: another's, or ours."""
-    return tuple(bytes.fromhex(color[1:])) if color else YAMANOTE
+def rgb(color: str) -> tuple:
+    return tuple(bytes.fromhex(color[1:]))
 
 
 def solid_ground(rail: Rail, site: Site) -> list[Monument]:

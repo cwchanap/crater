@@ -60,7 +60,7 @@ describe('the plate on the line', () => {
   it('shows aboard the line, how far it is, what comes and which doors', () => {
     const plate = new RidePlate(railway);
     const head = plate.show({ at: 'aboard', line: 0, station: 1, state: 'next', done: 0.4, side: 1 });
-    expect(head).toEqual({ nameJa: '試験線', name: 'for Lower', lead: 'Test Line · ', code: 'JY', number: '山' });
+    expect(head).toEqual({ nameJa: '試験線', name: 'for Lower', lead: 'Test Line · ', code: 'JY', number: '試' });
     expect(element('ride').hidden).toBe(false);
     expect(element('next').hidden).toBe(false);
     expect(element('street').hidden).toBe(true);

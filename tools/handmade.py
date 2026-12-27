@@ -40,11 +40,13 @@ class Monument:
     boards: list = field(default_factory=list)  # what hangs over a way: [x, z, x, z, lower edge], for the camera to duck
     walks: list = field(default_factory=list)  # lines people follow there, flat [x, z, x, z, ...]
     signs: list = field(default_factory=list)  # lettering on it, as in world.json
+    node: str = ""  # the name of a mesh of its own, for one much larger than the chunks of the city are
 
     @property
     def record(self) -> dict:
         """What Blender needs of it."""
-        return {"model": self.model, "x": round(self.x, 2), "z": round(self.z, 2), "spec": self.spec}
+        return {"model": self.model, "x": round(self.x, 2), "z": round(self.z, 2), "spec": self.spec,
+                "node": self.node}
 
 
 def between_walls(walls, at, way, most: float) -> tuple[np.ndarray, list]:

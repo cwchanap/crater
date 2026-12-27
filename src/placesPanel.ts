@@ -1,5 +1,6 @@
 /** The Places panel: a tab for each district, with that part of the map, its bike stations, landmarks and apartments to travel to. */
 import type { Apartment } from './apartments';
+import type { CityMap } from './cityMap';
 import { element, make, pictogram } from './dom';
 import type { Homes } from './homes';
 import type { Pose } from './hud';
@@ -8,7 +9,7 @@ import { yawFromDirection } from './math';
 import { yen } from './notices';
 import { SERVICES } from './rental';
 import { distanceText, districtAt, drawArrow, drawDiamond, drawHouse, locate, mapView } from './wayfinding';
-import type { BikeStation, Landmark, World, WorldData } from './world';
+import type { BikeStation, Landmark, WorldData } from './world';
 
 type Whereabouts = Pick<Pose, 'x' | 'z' | 'facing' | 'bike'>;
 
@@ -65,7 +66,7 @@ export class PlacesPanel {
 
   constructor(
     private readonly data: WorldData,
-    private readonly map: World['minimap'],
+    private readonly map: CityMap,
     private readonly homes: Pick<Homes, 'isRented'>,
     private readonly go: { travel(landmark: Landmark): void; visit(home: Apartment): void; cycle(station: BikeStation): void },
   ) {
@@ -260,8 +261,7 @@ export class PlacesPanel {
     const view = mapView(here ? [...shown, this.at] : shown, route ? width - 24 : width, mapHeight, this.data.bounds);
     const px = (x: number): number => width / 2 + (x - view.x) * view.scale;
     const pz = (z: number): number => mapHeight / 2 + (z - view.z) * view.scale;
-    const { minX, maxX, minZ, maxZ } = this.data.bounds;
-    ctx.drawImage(this.map, px(minX), pz(minZ), (maxX - minX) * view.scale, (maxZ - minZ) * view.scale);
+    this.map.draw(ctx, view.x - width / 2 / view.scale, view.z - mapHeight / 2 / view.scale, view.scale);
 
     // At the scale of a whole route the line baked into the minimap is less than one pixel wide.
     if (route) {

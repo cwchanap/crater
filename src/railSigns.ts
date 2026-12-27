@@ -4,8 +4,7 @@
  * that is drawn again only when what it says changes.
  */
 import { BufferAttribute, BufferGeometry, CanvasTexture, Group, Mesh, MeshBasicMaterial, SRGBColorSpace } from 'three';
-import { Track } from './consist';
-import { ARRIVING, type Line } from './railway';
+import { ARRIVING, trackOf, type Line } from './railway';
 import { FONT } from './signs';
 import { shelve } from './stationSigns';
 import type { RailSign, RailwayData } from './world';
@@ -47,7 +46,7 @@ function told(data: RailwayData, sign: RailSign): RailSign {
 
 /** Where each station is: at the first stop there is at it. */
 function placesOf(data: RailwayData): [x: number, z: number][] {
-  const tracks = data.tracks.map((t) => ({ track: new Track(t.points), stops: t.stops }));
+  const tracks = data.tracks.map((t) => ({ track: trackOf(data, t), stops: t.stops }));
   return data.stations.map((_, station) => {
     for (const { track, stops } of tracks) {
       const stop = stops.find((s) => s.station === station);
@@ -134,8 +133,8 @@ function arrow(ctx: CanvasRenderingContext2D, way: 'up' | 'left' | 'right', x: n
 
 /** The face of a standing sign, drawn over (0, 0) .. (w, h). */
 function face(ctx: CanvasRenderingContext2D, data: RailwayData, sign: RailSign, w: number, h: number): void {
-  const { name, nameJa, ...station } = data.stations[sign.station];
-  const { code = station.code, color = data.line.color } = sign;
+  const { name, nameJa, line = data.line, ...station } = data.stations[sign.station];
+  const { code = station.code, color = line.color } = sign;
   const fill = (colour: string, x = 0, y = 0, width = w, height = h): void => {
     ctx.fillStyle = colour;
     ctx.fillRect(x, y, width, height);
@@ -332,7 +331,7 @@ export class RailSigns {
     const { width: w, height: h } = ctx.canvas;
     ctx.fillStyle = '#05070a';
     ctx.fillRect(0, 0, w, h);
-    ctx.fillStyle = this.data.line.color;
+    ctx.fillStyle = (track.line ?? this.data.line).color;
     ctx.fillRect(0, 0, w, h * 0.06);
     const [ja, en] = last ? ARRIVALS_ONLY : [track.nameJa, track.name];
     write(ctx, `${track.stops[stop].platform}番線 ${ja}`, h * 0.12, h * 0.23, h * 0.2, '#ffffff', w * 0.55, 'left');

@@ -2,7 +2,8 @@
 
 A walkable Tokyo in the browser. Explore the underground halls of Shinjuku Station, ride the Yamanote Line
 through Harajuku to Shibuya, or walk east via Yotsuya to Tokyo Station, Marunouchi and Yaesu. From Tokyo Station, walk or ride south to Shinagawa,
-or north through Akihabara to Ueno.
+or north through Akihabara to Ueno. From Shinagawa the old Tokaido and the red trains of the Keikyu Line lead on through
+Kamata to Haneda Airport.
 The game uses TypeScript, Three.js and Vite.
 Blender's Python module builds the world from open data.
 
@@ -143,9 +144,28 @@ These are the mapped streets, pavements and buildings with the real names of the
 Shibuya. The advertisements on the big screens and posters of Electric Town are made up. There is no traffic, and the
 ground is flat: Ueno's hill does not show.
 
+## Shinagawa to Haneda Airport
+
+**By train:** go in at the Takanawa Gate of the Keikyu Line (**M → Old Tokaido → 1 Shinagawa**), up to platform 1, and
+ride over the roofs to Keikyu Kamata and through the tunnel to Haneda Airport Terminal 3. It is a line of its own, with
+its own fare: go out through one line's gates and in through the other's to change.
+
+**On foot** the yellow line has three parts, each with its tab, 15.9 km in all:
+
+- **Old Tokaido**, 5.2 km: over Yatsuyama Bridge and down the old highway through Shinagawa-juku, by Shinagawa Shrine, the
+  red bridge of Ebara Shrine, the great Jizo of Honsenji and the statue of Sakamoto Ryoma, to Suzugamori.
+- **Kamata**, 5.9 km: along Mihara-dori, through the shopping street of Umeyashiki and the Asuto arcade to Keikyu Kamata,
+  and on to Kojiya.
+- **Haneda Airport**, 4.8 km: by the rows of torii of Anamori Inari, the great torii by the river and Haneda Innovation
+  City to Terminal 3. Its hall with the check-in counters, the lane of old Edo upstairs and the deck before the aircraft
+  can be walked through.
+
+These too are mapped streets with real shop names. There is no traffic, the ground is flat, and the trains stop at three
+stations only. The aircraft and their airlines are made up and stand still. Terminals 1 and 2 are scenery over the runways.
+
 ## Rebuild the eastern districts
 
-The extensions in `data/yotsuya/`, `data/tokyo/`, `data/shinagawa/` and `data/ueno/` ship in Git alongside the existing DVC snapshot.
+The extensions in `data/yotsuya/`, `data/tokyo/`, `data/shinagawa/`, `data/ueno/` and `data/keikyu/` ship in Git alongside the existing DVC snapshot.
 The street models stream as you approach. The maps, guides and distant skyline load at startup.
 Rebuild them with Python 3.13, the packages in `tools/requirements.txt` and Bun.
 
@@ -154,6 +174,8 @@ Rebuild them with Python 3.13, the packages in `tools/requirements.txt` and Bun.
     python tools/shinagawa.py   # also builds Tokyo Station, and plans the railway as far as Ueno
     CRATER_AREA=ueno python tools/fetch_plateau.py
     CRATER_AREA=ueno python tools/ueno.py
+    CRATER_AREA=tokaido python tools/fetch_plateau.py   # and so for kamata and haneda
+    CRATER_AREA=tokaido python tools/haneda.py
     bun tools/east-skyline.mjs
 
 Rebuild the shared skyline after changing any set of models. It keeps the tall facades of each section in one mesh.
@@ -169,6 +191,10 @@ run `python tools/shinagawa_osm.py` before building the line.
 Ueno comes out of the western city's own pipeline (below), told by `CRATER_AREA=ueno` to work on the second area of
 `tools/area.py`. Its extract of Overture Maps is checked in under `data/ueno/overture/`, since Overture takes old releases
 down; `tools/fetch_overture.py` makes it anew. The build takes about a minute and a half.
+
+The way to Haneda is built the same way in three areas, `tokaido`, `kamata` and `haneda`, which share the extract in
+`data/keikyu/overture/`. They can be built at the same time, each takes about a minute. The last also makes the railway's
+data and its train.
 
 For Tokyo Station the Shinagawa generator downloads a pinned 2.4 MB extract to `data/work/marunouchi.json`. The generator projects
 the footprints into the same coordinates as the western walk and uses upper roof faces to separate towers
@@ -230,6 +256,9 @@ stop.
   [OpenStreetMap contributors](https://www.openstreetmap.org/copyright)
   ([ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/)) and shop names
   ([CDLA-Permissive 2.0](https://cdla.dev/permissive-2-0/)) via [Overture Maps](https://overturemaps.org/).
+- Shinagawa to Haneda: buildings adapted from MLIT Project PLATEAU 2023 via Pacific Spatial Solutions (CC BY 4.0);
+  streets, parks, the Keikyu Line's tracks and platforms and the airport's runways © OpenStreetMap contributors (ODbL 1.0)
+  and shop names (CDLA-Permissive 2.0) via Overture Maps.
 - Ueno–Shinagawa station names, order, locations and line geometry adapted from
   [Mini Tokyo 3D](https://github.com/nagix/mini-tokyo-3d/tree/51eb1f61f54046dd63eb25ab6903079ef09c7a7e/data),
   © 2019–2026 Akihiko Kusanagi ([MIT](data/shinagawa/LICENSE.txt)), using Public Transportation Open Data Center data.

@@ -227,13 +227,15 @@ def draw(window, rail, deck, columns):
     # The last tile also carries the scenery outside the walkable map.
     west, north, east, south = window.bounds
     if window.contains(sh.Point(rail.data["gates"][-1]["line"][:2])):
-        south = deck.bounds[3]
+        west, _, _, south = deck.intersection(sh.box(*deck.bounds[:1], north, *deck.bounds[2:])).bounds
     window = sh.box(west, north, east, south)
     slab = Mesh()
     draw_slab(slab, deck.intersection(window))
     for p, h in columns:
         if window.contains(p.centroid):
             slab.prism(rings(p)[0], 0, h)
+    if slab.empty:
+        return
     slab.object("rail_deck", material("rail_deck"))
     steel = Mesh()
     lines = [scenic_line(line).intersection(window) for line in rail.tracks.values()]

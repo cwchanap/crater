@@ -8,7 +8,7 @@ import numpy as np
 from common import LIT, PLAIN, ROOF, rng
 from drawing import Frame
 from landmarks import uv1
-from landmarks_shinjuku import BAND, BAY_TOP, FLAT, GREEN, PIER, STEEL, TILE, WHITE, framed, glow, number, panel
+from landmarks_shinjuku import BAND, BAY_TOP, FLAT, PIER, STEEL, STRIPE, TILE, WHITE, framed, glow, number, panel
 from meshes import Mesh, linear
 from railway_flights import BALUSTRADE, board_rows
 from streets import DECK_TOP, DECK_UNDER
@@ -132,7 +132,7 @@ def rail_flight(mesh: Mesh, spec: dict) -> None:
             f.box(s0, s1, rise, rise + 1.1, -d - 0.03, -d + 0.03, STEEL)
     # over the mouth: the fascia, and a square in the line's colour with its number for each platform
     panel(f, -half, half, BAY_TOP, DECK_UNDER, 0.0, BAND)
-    panel(f, -half, half, BAY_TOP + 0.02, BAY_TOP + 0.12, FLAT, GREEN)
+    panel(f, -half, half, BAY_TOP + 0.02, BAY_TOP + 0.12, FLAT, STRIPE)
     if not spec["platforms"]:
         return
     wide, front = spec["board"], 0.04 - spec["board_at"]
@@ -152,7 +152,7 @@ def rail_hall(mesh: Mesh, spec: dict) -> None:
             f = _frame(mesh, a, u, "rail-hall")
             panel(f, -WALL, length + WALL, 0.0, DECK_UNDER, WALL, TILE, scale=4.0)
             panel(f, -WALL, length + WALL, 0.0, 0.3, WALL + FLAT / 2, DARK)
-            panel(f, -WALL, length + WALL, BAY_TOP + 0.02, BAY_TOP + 0.12, WALL + FLAT / 2, GREEN)
+            panel(f, -WALL, length + WALL, BAY_TOP + 0.02, BAY_TOP + 0.12, WALL + FLAT / 2, STRIPE)
             for s in np.arange(2.5, length - 2.5, 5.0):
                 framed(f, s - 0.6, s + 0.6, 1.0, 2.7, g)
             # the wall's end
@@ -173,7 +173,7 @@ def rail_elevator(mesh: Mesh, spec: dict) -> None:
         panel(f, -0.62, 0.62, y0, y0 + 2.2, front, DARK)
         for s0, s1 in ((-0.54, -0.02), (0.02, 0.54)):
             panel(f, s0, s1, y0 + 0.03, y0 + 2.12, front + FLAT, WHITE)
-        panel(f, -half, half, y0 + 2.28, y0 + 2.56, front, GREEN)
+        panel(f, -half, half, y0 + 2.28, y0 + 2.56, front, STRIPE)
 
 
 BUILDERS: dict = {"rail_platform": rail_platform, "rail_columns": rail_columns, "rail_flight": rail_flight,

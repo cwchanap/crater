@@ -1,4 +1,7 @@
-/** Join the western grid, Shinjuku-dori, the walk to Shinagawa and the streets up to Ueno in the same metre coordinates. */
+/**
+ * Join the western grid, Shinjuku-dori, the walk to Shinagawa, the streets up to Ueno and those along the Keikyu Line to
+ * Haneda Airport in the same metre coordinates.
+ */
 import forum from '../data/shinagawa/forum.glb?url';
 import yurakucho from '../data/shinagawa/yurakucho.glb?url';
 import shimbashi from '../data/shinagawa/shimbashi.glb?url';
@@ -6,6 +9,7 @@ import hamamatsucho from '../data/shinagawa/hamamatsucho.glb?url';
 import tamachi from '../data/shinagawa/tamachi.glb?url';
 import takanawa from '../data/shinagawa/takanawa.glb?url';
 import shinagawa from '../data/shinagawa/shinagawa.glb?url';
+import konan from '../data/shinagawa/konan.glb?url';
 import southGlow from '../data/shinagawa/south-glow.png';
 import southMap from '../data/shinagawa/south-map.png';
 import southData from '../data/shinagawa/south.json?url';
@@ -16,6 +20,16 @@ import tokyo from '../data/tokyo/tokyo.glb?url';
 import uenoGlow from '../data/ueno/ueno-glow.png';
 import uenoMap from '../data/ueno/ueno-map.png';
 import uenoData from '../data/ueno/ueno.json?url';
+import tokaidoGlow from '../data/keikyu/tokaido-glow.png';
+import tokaidoMap from '../data/keikyu/tokaido-map.png';
+import tokaidoData from '../data/keikyu/tokaido.json?url';
+import kamataGlow from '../data/keikyu/kamata-glow.png';
+import kamataMap from '../data/keikyu/kamata-map.png';
+import kamataData from '../data/keikyu/kamata.json?url';
+import hanedaGlow from '../data/keikyu/haneda-glow.png';
+import hanedaMap from '../data/keikyu/haneda-map.png';
+import hanedaData from '../data/keikyu/haneda.json?url';
+import keikyuTrain from '../data/keikyu/train.glb?url';
 import avenueGlow from '../data/yotsuya/avenue-glow.png';
 import avenueMap from '../data/yotsuya/avenue-map.png';
 import avenueData from '../data/yotsuya/avenue.json?url';
@@ -25,12 +39,17 @@ import kojimachi from '../data/yotsuya/kojimachi.glb?url';
 import sakurada from '../data/yotsuya/sakurada.glb?url';
 import skyline from '../data/yotsuya/skyline.glb?url';
 import yotsuya from '../data/yotsuya/yotsuya.glb?url';
+import { CityMap } from './cityMap';
 import type { Bounds } from './collision';
 import type { District, RailwayData, World, WorldData } from './world';
 
 export { skyline };
-/** Ueno's models are the squares of a grid, so they are found by their names: ueno_0_0.glb and so on. */
-const ueno = Object.entries(import.meta.glob<string>('../data/ueno/*.glb', { query: '?url', import: 'default', eager: true }));
+/** The trains of the lines that are not the west's, by the letters of their stations' numbers. */
+export const trains: Record<string, string> = { KK: keikyuTrain };
+/** Models that are the squares of a grid are found by their names: ueno_0_0.glb, kamata_3_4.glb and so on. */
+const squares = Object.entries(
+  import.meta.glob<string>(['../data/ueno/*.glb', '../data/keikyu/*_*.glb'], { query: '?url', import: 'default', eager: true }),
+);
 export const models: Record<string, string> = {
   gyoen,
   yotsuya,
@@ -45,14 +64,17 @@ export const models: Record<string, string> = {
   tamachi,
   takanawa,
   shinagawa,
-  ...Object.fromEntries(ueno.map(([path, url]) => [path.replace(/^.*\/|\.glb$/g, ''), url])),
+  konan,
+  ...Object.fromEntries(squares.map(([path, url]) => [path.replace(/^.*\/|\.glb$/g, ''), url])),
 };
 
 export interface TokyoTile extends Pick<WorldData, 'landmarks' | 'areas' | 'streets' | 'signs' | 'walks'> {
   district: District;
   attribution: string;
-  railway?: Omit<RailwayData, 'train' | 'line' | 'rail'>;
+  /** Its stations and tracks, with the line and the train where they are not the west's. */
+  railway?: Omit<RailwayData, 'train' | 'line' | 'rail'> & Partial<Pick<RailwayData, 'train' | 'line'>>;
   boards?: number[][];
+  roofs?: number[][];
   tiles?: Record<string, District['box']>;
   polygons: number[][];
   tree: number[];
@@ -82,6 +104,9 @@ export async function loadTokyo() {
     load(tokyoData, tokyoMap, tokyoGlow),
     load(southData, southMap, southGlow),
     load(uenoData, uenoMap, uenoGlow),
+    load(tokaidoData, tokaidoMap, tokaidoGlow),
+    load(kamataData, kamataMap, kamataGlow),
+    load(hanedaData, hanedaMap, hanedaGlow),
   ]);
 }
 
@@ -89,10 +114,16 @@ export async function loadTokyo() {
 function addRailway(west: RailwayData, east: NonNullable<TokyoTile['railway']>) {
   const stations = west.stations.length;
   const sheets = west.sheets.length;
+  const { line, train } = east;
   for (const track of east.tracks) {
-    west.tracks.push({ ...track, stops: track.stops.map((s) => ({ ...s, station: s.station + stations, sheet: s.sheet + sheets })) });
+    west.tracks.push({
+      ...track,
+      line,
+      train,
+      stops: track.stops.map((s) => ({ ...s, station: s.station + stations, sheet: s.sheet + sheets })),
+    });
   }
-  west.stations.push(...east.stations);
+  west.stations.push(...east.stations.map((station) => ({ ...station, line })));
   west.sheets.push(...east.sheets);
   west.feet.push(...east.feet);
   west.walks.push(...east.walks.map((w) => ({ ...w, sheet: w.sheet + sheets })));
@@ -117,8 +148,9 @@ export function addTokyo(data: WorldData, polygons: number[][], tiles: TokyoTile
     }
     if (railway && tile.railway) addRailway(railway, tile.railway);
     if (tile.boards) data.boards.push(...tile.boards);
+    if (tile.roofs) data.roofs = [...(data.roofs ?? []), ...tile.roofs];
     data.districts.push(tile.district);
-    data.attribution.push(tile.attribution);
+    if (!data.attribution.includes(tile.attribution)) data.attribution.push(tile.attribution);
     data.landmarks.push(...tile.landmarks);
     data.signs.push(...tile.signs);
     data.streets.push(...tile.streets);
@@ -140,43 +172,32 @@ export function addTokyo(data: WorldData, polygons: number[][], tiles: TokyoTile
   };
 }
 
-/** Metres per pixel of the joined images. Older iPhones and iPads cannot paint more than 16.8 megapixels at once. */
-const PIXEL = 2.25;
-
-/** Join each image once at startup. Only the diffuse light map can afford coarser pixels on phones. */
-export async function stitchMaps(world: World, east: Awaited<ReturnType<typeof loadTokyo>>, bounds: Bounds, phone: boolean) {
-  const sources = [{ bounds: world.data.bounds, minimap: world.minimap, glow: world.glow.image as ImageBitmap }, ...east];
-  // Paint the long southern image first. Its unused north-west corner lies under Sakurada.
+/** The maps of all sections for the game to draw from, with the walking routes on the street map. */
+export function joinMaps(world: World, east: Awaited<ReturnType<typeof loadTokyo>>[number][]) {
+  const sources = [{ bounds: world.data.bounds, minimap: world.minimap, glow: world.glow }, ...east];
+  // The long southern image goes under the others. Its unused north-west corner lies under Sakurada.
   sources.sort((a, b) => b.bounds.maxZ - a.bounds.maxZ);
-  const atlas = (key: 'minimap' | 'glow', metres: number) => {
+  const routes = east.flatMap(({ tile }) => (tile.district.route ? [tile.district.route.points] : []));
+  const withRoutes = ({ bounds, minimap }: (typeof sources)[number]) => {
     const canvas = document.createElement('canvas');
-    canvas.width = Math.ceil((bounds.maxX - bounds.minX) / metres);
-    canvas.height = Math.ceil((bounds.maxZ - bounds.minZ) / metres);
+    canvas.width = minimap.width;
+    canvas.height = minimap.height;
     const ctx = canvas.getContext('2d')!;
-    ctx.fillStyle = key === 'glow' ? '#000' : '#10141d';
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
     ctx.scale(canvas.width / (bounds.maxX - bounds.minX), canvas.height / (bounds.maxZ - bounds.minZ));
     ctx.translate(-bounds.minX, -bounds.minZ);
-    for (const {
-      bounds: { minX, minZ, maxX, maxZ },
-      [key]: image,
-    } of sources) {
-      ctx.drawImage(image, minX, minZ, maxX - minX, maxZ - minZ);
-      image.close();
+    ctx.drawImage(minimap, bounds.minX, bounds.minZ, bounds.maxX - bounds.minX, bounds.maxZ - bounds.minZ);
+    minimap.close();
+    ctx.strokeStyle = '#ffd400';
+    ctx.lineWidth = 6;
+    for (const points of routes) {
+      ctx.beginPath();
+      for (let i = 0; i < points.length; i += 2) ctx.lineTo(points[i], points[i + 1]);
+      ctx.stroke();
     }
-    if (key === 'minimap') {
-      ctx.strokeStyle = '#ffd400';
-      ctx.lineWidth = 6;
-      for (const { tile } of east) {
-        const points = tile.district.route?.points;
-        if (!points) continue;
-        ctx.beginPath();
-        for (let i = 0; i < points.length; i += 2) ctx.lineTo(points[i], points[i + 1]);
-        ctx.stroke();
-      }
-    }
-    return createImageBitmap(canvas);
+    return { bounds, image: canvas };
   };
-  world.glow.image = await atlas('glow', phone ? 4 : PIXEL);
-  world.minimap = await atlas('minimap', PIXEL);
+  return {
+    minimap: new CityMap(sources.map(withRoutes)),
+    glow: new CityMap(sources.map(({ bounds, glow }) => ({ bounds, image: glow }))),
+  };
 }

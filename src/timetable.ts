@@ -9,7 +9,7 @@
 export const HEADWAY = 120;
 /** s a train stands at a platform. */
 export const DWELL = 20;
-/** m/s and m/s², both ways. */
+/** m/s, unless the train says otherwise, and m/s², both ways. */
 const TOP = 25;
 const PULL = 0.85;
 /** m before and past the ends of its track that a train is followed: the whole of it is off the map there. */
@@ -58,6 +58,8 @@ export class Timetable {
     stops: readonly number[],
     /** s on the clock at which run 0 sets out. */
     private readonly offset = 0,
+    /** The most it does, m/s. */
+    top = TOP,
   ) {
     let t = 0;
     let s = -BEYOND;
@@ -70,11 +72,11 @@ export class Timetable {
       s += v * lasts + (a * lasts * lasts) / 2;
       v += a * lasts;
     };
-    const braking = (TOP * TOP) / (2 * PULL);
+    const braking = (top * top) / (2 * PULL);
     // it comes in at speed, or if the first stop is that near, already slowing
     const lead = stops[0] - s;
-    v = Math.min(TOP, Math.sqrt(2 * PULL * lead));
-    leg(0, (lead - braking) / TOP);
+    v = Math.min(top, Math.sqrt(2 * PULL * lead));
+    leg(0, (lead - braking) / top);
     leg(-PULL, v / PULL);
     for (let i = 0; i < stops.length; i++) {
       this.arrives.push(t);
@@ -83,14 +85,14 @@ export class Timetable {
       leg(0, DWELL);
       if (i + 1 < stops.length) {
         const way = stops[i + 1] - s;
-        const peak = Math.min(TOP, Math.sqrt(PULL * way));
+        const peak = Math.min(top, Math.sqrt(PULL * way));
         leg(PULL, peak / PULL);
         leg(0, (way - (peak * peak) / PULL) / peak);
         leg(-PULL, peak / PULL);
       }
     }
-    leg(PULL, TOP / PULL);
-    leg(0, (length + BEYOND - s) / TOP);
+    leg(PULL, top / PULL);
+    leg(0, (length + BEYOND - s) / top);
     this.duration = t;
   }
 

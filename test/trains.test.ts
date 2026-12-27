@@ -2,14 +2,13 @@
 import { BoxGeometry, Group, Matrix4, Mesh, MeshStandardMaterial, Texture, Vector3, type InstancedMesh } from 'three';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { INNER, NORTH } from '../e2e/fixtureRailway';
-import { Consist, Track } from '../src/consist';
 import { createSharedUniforms } from '../src/shading';
 import type { Train } from '../src/railway';
 import type { Viewer } from '../src/walkers';
 import { panelsOf, Trains, trianglesOf } from '../src/trains';
 import type { World } from '../src/world';
 import { fakeCanvas } from './canvas.fixture';
-import { fixtureWorld } from './world.fixture';
+import { fixtureWorld, linesOf } from './world.fixture';
 
 let world: World;
 beforeAll(async () => {
@@ -20,13 +19,13 @@ afterEach(() => vi.restoreAllMocks());
 
 function line() {
   const { railway } = world;
-  const consist = new Consist(railway.train);
-  const tracks = railway.tracks.map((t) => new Track(t.points));
-  const trains = new Trains(world.train, railway, consist, tracks, createSharedUniforms(new Texture(), world.data.bounds), 1);
+  const lines = linesOf(railway);
+  const [{ consist, track }] = lines;
+  const trains = new Trains(world.train, railway, lines, consist, createSharedUniforms(new Texture(), world.data.bounds), 1);
   /** A train of the inner line standing with its middle at the northern station. */
   const standing = (doors = 0, eta = 0): Train => ({
     line: 0,
-    run: { n: 0, s: tracks[0].nearest(INNER, NORTH), v: 0, doors, at: eta ? null : 0, next: 0, eta, leaves: 10 },
+    run: { n: 0, s: track.nearest(INNER, NORTH), v: 0, doors, at: eta ? null : 0, next: 0, eta, leaves: 10 },
     stop: 0,
     side: -1,
   });
@@ -40,7 +39,7 @@ function line() {
         return matrix;
       }),
     );
-  return { consist, tracks, trains, standing, meshes, placed };
+  return { consist, lines, trains, standing, meshes, placed };
 }
 
 /** Looking north, or south, from beside the middle of the train. */
@@ -99,11 +98,11 @@ describe('the trains drawn', () => {
   });
 
   it('need every node of the model', () => {
-    const { consist, tracks } = line();
+    const { consist, lines } = line();
     const model = world.train.clone();
     model.getObjectByName('door')!.removeFromParent();
-    expect(() => new Trains(model, world.railway, consist, tracks, createSharedUniforms(new Texture(), world.data.bounds), 1)).toThrow(
-      'train.glb has no node "door"',
+    expect(() => new Trains(model, world.railway, lines, consist, createSharedUniforms(new Texture(), world.data.bounds), 1)).toThrow(
+      'model has no node "door"',
     );
   });
 });
@@ -121,11 +120,11 @@ describe('the model', () => {
   });
 
   it('draws what is called cabin with the paint, lit by the car’s own lamps', () => {
-    const { consist, tracks } = line();
+    const { consist, lines } = line();
     const model = world.train.clone();
     const cabin = new Mesh(new BoxGeometry(1, 1, 1), new MeshStandardMaterial({ name: 'cabin' }));
     model.getObjectByName('car')!.add(cabin);
-    const trains = new Trains(model, world.railway, consist, tracks, createSharedUniforms(new Texture(), world.data.bounds), 1);
+    const trains = new Trains(model, world.railway, lines, consist, createSharedUniforms(new Texture(), world.data.bounds), 1);
     const inside = (trains.group.children as InstancedMesh[]).flatMap((mesh) => {
       const mark = mesh.geometry.getAttribute('aInside');
       return mark ? [Math.max(...(mark.array as Float32Array))] : [];

@@ -6,6 +6,7 @@ before it on their right and towards them.
 """
 import numpy as np
 
+from area import KEIKYU
 from common import PLAIN, SCREEN, SHOP, rng
 from drawing import Frame
 from landmarks import snap, uv1
@@ -19,7 +20,9 @@ RECESS = 0.3
 # how far what lies flat on a wall stands off it: less and the tiles' quantised positions could not tell them apart
 FLAT = 0.06
 
-TILE, PIER, BAND, GREEN = (226, 228, 224), (188, 192, 196), (214, 214, 208), (0, 148, 76)
+TILE, PIER, BAND = (226, 228, 224), (188, 192, 196), (214, 214, 208)
+# the stripe along the walls of a station: JR East's green, Keikyu's red
+STRIPE = (206, 30, 46) if KEIKYU else (0, 148, 76)
 CONCRETE, PLINTH, DARK, STEEL = (158, 154, 146), (96, 94, 90), (36, 38, 44), (184, 188, 196)
 YELLOW, WHITE, WARM, COOL = (250, 200, 20), (244, 244, 240), (255, 214, 160), (196, 228, 255)
 GROUNDS = [(206, 30, 40), (236, 130, 20), (244, 196, 30), (24, 140, 90), (20, 130, 190), (40, 60, 160),
@@ -220,7 +223,7 @@ def jr_walls(mesh: Mesh, spec: dict) -> None:
         cuts = sorted({0.0, length, *(s for bay in wall["bays"] for s in bay[:2])})
         for s0, s1 in zip(cuts, cuts[1:]):
             panel(f, s0, s1, BAY_TOP, DECK_UNDER, 0.0, BAND)
-            panel(f, s0, s1, BAY_TOP + 0.02, BAY_TOP + 0.12, FLAT, GREEN)
+            panel(f, s0, s1, BAY_TOP + 0.02, BAY_TOP + 0.12, FLAT, STRIPE)
         last = 0.0
         for s0, s1, kind, seed in wall["bays"]:
             panel(f, last, s0, 0.0, BAY_TOP, 0.0, PIER)
@@ -280,7 +283,7 @@ def jr_gate(mesh: Mesh, spec: dict) -> None:
         arrow(front, s * k, 3.6, FLAT, 0.34)
     s0, s1 = spec["office"]
     box(s0, s1, 0.0, 2.6, -1.0, 1.0, (232, 232, 228))
-    box(s0 - 0.08, s1 + 0.08, 2.6, 2.7, -1.08, 1.08, GREEN)
+    box(s0 - 0.08, s1 + 0.08, 2.6, 2.7, -1.08, 1.08, STRIPE)
     box(s0, s1, 1.0, 1.06, -1.08, -1.0, DARK)
     for turn in (-1.0, 1.0):
         front, k = facing_out(turn * (1.0 + FLAT), turn)

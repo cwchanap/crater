@@ -29,6 +29,8 @@ export class Aboard implements Carrier {
   readonly at: Point;
   readonly headroom = CEILING;
   yaw = 0;
+  /** y of the floor under the player. */
+  floor = 0;
   /** The seat taken, an index into the consist's. */
   seat: number | null = null;
   /** The side whose doors are open enough to pass: -1 left, 1 right, 0 neither. */
@@ -42,11 +44,9 @@ export class Aboard implements Carrier {
   constructor(
     private readonly consist: Consist,
     private readonly track: Track,
-    /** Which of the two tracks, and which run of it. */
+    /** Which of the tracks, and which run of it. */
     readonly line: number,
     readonly run: number,
-    /** y of the floor. */
-    readonly floor: number,
     at: Point,
   ) {
     this.at = { x: at.x, z: at.z };
@@ -59,7 +59,9 @@ export class Aboard implements Carrier {
   follow(dt: number, s: number, side: -1 | 1, doors: number): number {
     const before = this.yaw;
     this.s = s;
-    this.yaw = this.consist.place(this.track, s, this.at.x, this.at.z).yaw;
+    const { yaw, y } = this.consist.place(this.track, s, this.at.x, this.at.z);
+    this.yaw = yaw;
+    this.floor = y + this.consist.spec.floor;
     const passable = doors >= PASSABLE;
     this.open = passable ? side : 0;
     // nobody is shut into a doorway: in from it, or out if most of the way there

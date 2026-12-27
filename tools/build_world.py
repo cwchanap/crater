@@ -7,6 +7,7 @@ import shutil
 import subprocess
 import sys
 import time
+from functools import lru_cache
 
 import numpy as np
 import shapely
@@ -14,11 +15,12 @@ import shapely
 import canopy
 import expressway
 import forest
+import keikyu_mesh
 import landmarks
 import railway_mesh
 import relief
 import tiling
-from area import BOUNDS, OUT, ROOT, WORK
+from area import KEIKYU, OUT, ROOT, WORK
 from bicycles import build_bikes
 from common import PLAIN, ROOF, bounds_box, polygons, rings, rng
 from landmarks import snap, uv1
@@ -43,8 +45,10 @@ ROOFS = [(96, 98, 102), (118, 116, 112), (84, 90, 88), (134, 128, 120), (104, 10
 # them their colours by material name, as it does the paint, deck and rails.
 GROUND = {"road": 0.0, "sidewalk": 0.02, "path": 0.02, "gravel": 0.02, "park": 0.02, "water": 0.02, "concourse": 0.02}
 MARKING_Y = 0.015
+# the railway's deck: the band along its side has the colour of the line
+DECK = "keikyu_deck" if KEIKYU else "rail_deck"
 # The models that monuments_*.py place, by name.
-BUILDERS = {name: build for module in [*district_modules("landmarks"), railway_mesh]
+BUILDERS = {name: build for module in [*district_modules("landmarks"), railway_mesh, keikyu_mesh]
             for name, build in module.BUILDERS.items()}
 # Buildings and hand-made models from this height (m) stand in for a tile that is not loaded; the outlines of the
 # buildings are simplified by this much.
@@ -67,8 +71,10 @@ class Parts:
         return self.tiles[tile].setdefault(name, Mesh(uvs=painted or name == "viaduct",
                                                       colors=painted or name == "canopy"))
 
-    def chunk(self, x: float, z: float) -> Mesh:
-        """The building chunk at (x, z)."""
+    def chunk(self, x: float, z: float, name: str = "") -> Mesh:
+        """The building chunk at (x, z), or the mesh of a model that has one of its own."""
+        if name:
+            return self.at(x, z, f"buildings_{name}")
         a, b = tiling.chunk_of(x, z)
         return self.at(x, z, f"buildings_{a}_{b}")
 
@@ -241,7 +247,7 @@ def monuments(chunk, city: dict, lowest: float = 0.0) -> None:
         model = Mesh(uvs=True, colors=True)
         BUILDERS[m["model"]](model, m["spec"])
         if model.top >= lowest:
-            chunk(m["x"], m["z"]).add(model)
+            chunk(m["x"], m["z"], m["node"]).add(model)
 
 
 def build_chunks(parts: Parts, city: dict) -> None:
@@ -262,7 +268,7 @@ def build_chunks(parts: Parts, city: dict) -> None:
 def build_skyline(city: dict) -> None:
     """The high buildings of every tile as plain prisms, with the walls they have in full."""
     meshes = {tile: Mesh(uvs=True, colors=True) for tile in tiling.tiles()}
-    chunk = lambda x, z: meshes[tiling.tile_of(x, z)]
+    chunk = lambda x, z, _='': meshes[tiling.tile_of(x, z)]
     for rec in city["buildings"]:
         top = snap(rec["y1"] + PARAPET_HEIGHT * bool(rec["i"]))
         if top < SKYLINE_FROM:
@@ -289,10 +295,17 @@ def on_grid(ring) -> list:
     return (np.round(np.asarray(ring) * 16) / 16).tolist()
 
 
+@lru_cache(maxsize=None)
+def _edge(within: float):
+    """The strip along the edge of what is built."""
+    edge = bounds_box().boundary.buffer(within, cap_style="square", join_style="mitre")
+    shapely.prepare(edge)
+    return edge
+
+
 def on_border(a, b, within: float = 0.1) -> bool:
     """True for edges that lie along the play bounds, or inside them no further than `within`."""
-    x0, z0, x1, z1 = BOUNDS
-    return any(abs(a[k] - v) < within and abs(b[k] - v) < within for k, v in ((0, x0), (0, x1), (1, z0), (1, z1)))
+    return _edge(within).contains(shapely.LineString([a, b]))
 
 
 def crosses_border(ring: list) -> bool:
@@ -358,9 +371,9 @@ def build_slab(parts: Parts, name: str, slab: dict, under: float, top: float, pa
 
 def build_rail(parts: Parts, city: dict) -> None:
     for slab in city["deck"]:
-        build_slab(parts, "rail_deck", slab, DECK_UNDER, DECK_TOP, DECK_TOP + 1.1, city["wells"])
+        build_slab(parts, DECK, slab, DECK_UNDER, DECK_TOP, DECK_TOP + 1.1, city["wells"])
     for x, z in city["columns"]:
-        deck = parts.at(x, z, "rail_deck")
+        deck = parts.at(x, z, DECK)
         deck.box((x, 0.0, z), (0.8, DECK_UNDER - 0.35, 0.8))
         deck.box((x, DECK_UNDER - 0.35, z), (1.3, 0.35, 1.3), bottom=True)
     build_tracks(city["tracks"], lambda x, z: parts.at(x, z, "rail_track"))

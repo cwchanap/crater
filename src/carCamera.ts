@@ -5,7 +5,7 @@
 import { BufferGeometry, Object3D, Vector3 } from 'three';
 import { CEILING, PAST_DOOR, type Aboard } from './aboard';
 import type { Surroundings } from './camera';
-import { fromCar, toCar, type Consist, type Track } from './consist';
+import { fromCar, railsAt, toCar, type Consist, type Track } from './consist';
 import { smooth } from './math';
 import { trianglesOf } from './trains';
 
@@ -109,7 +109,7 @@ export class CarCamera {
    * The camera's limits around someone aboard a train whose middle is `s` along the track, seated or not. `entering` is 1
    * as they come through a door, down to 0 once the view has had time to follow them in.
    */
-  surroundings(consist: Consist, track: Track, s: number, rail: number, aboard: Aboard, seated: boolean, entering: number): Surroundings {
+  surroundings(consist: Consist, track: Track, s: number, aboard: Aboard, seated: boolean, entering: number): Surroundings {
     const floor = aboard.floor;
     const top = floor + CEILING - OFF_CEILING;
     const pose = (car: number) => track.car(s + consist.middle(car));
@@ -157,7 +157,13 @@ export class CarCamera {
         // the model's x is to the left; the last car is turned round
         const turn = car === consist.cars - 1 ? -1 : 1;
         const solids = car === 0 || car === consist.cars - 1 ? this.cab : this.car;
-        free = Math.min(free, solids.raycast(-x0 * turn, ay - rail, from * turn, -x1 * turn, by - rail, to * turn));
+        free = Math.min(
+          free,
+          solids.raycast(
+            ...[-x0 * turn, ay - railsAt(here, middle, z0), from * turn],
+            ...[-x1 * turn, by - railsAt(here, middle, z1), to * turn],
+          ),
+        );
       }
       return free;
     };

@@ -1,25 +1,31 @@
-"""The sizes of the train (an E235, docs/railway.md), for the plan of the platforms, the model in Blender, the checks and
+"""The sizes of the train (docs/railway.md): the Yamanote Line's E235, or beside the Keikyu Line (area.py) its red
+1000 series, of shorter and narrower cars with three doors a side. For the plan of the platforms, the model in Blender, the checks and
 what the game is told of its inside.
 
 A car's frame: origin on the rails' top in the middle of the car, +Z the way the train goes, +X to its left. All in m.
 """
 import math
 
-CARS, CAR_LENGTH, WIDTH, HEIGHT = 11, 20.0, 2.95, 3.62
+from area import KEIKYU
+
+CARS, CAR_LENGTH, WIDTH, HEIGHT = (8, 18.0, 2.83, 3.62) if KEIKYU else (11, 20.0, 2.95, 3.62)
 # a car's body is shorter than the car: the gangways fill the rest
-BODY = 19.5
+BODY = CAR_LENGTH - 0.5
 # the floor over the rails, and the middles of the four doorways, the same on both sides
-FLOOR, DOORS, DOOR_WIDTH, DOOR_HEIGHT = 1.13, (-7.41, -2.47, 2.47, 7.41), 1.3, 1.95
+DOORS = (-5.9, 0.0, 5.9) if KEIKYU else (-7.41, -2.47, 2.47, 7.41)
+FLOOR, DOOR_WIDTH, DOOR_HEIGHT = 1.13, 1.3, 1.95
 # the bogies this far before and behind the middle are on the track
-BOGIE = 7.0
+BOGIE = 6.0 if KEIKYU else 7.0
+# m/s at which it runs between its stations: the Keikyu Line's are far apart
+TOP = 33 if KEIKYU else 25
 # m over the floor to the ceiling inside
 CEILING = 2.3
 # the gap between car and platform at a straight track
 GAP = 0.1
 
 # inside: the lining of the sides, the front of the seats, half the width of a gangway, and the driver's partition
-INNER, SEAT_FRONT, GANGWAY = 1.38, 0.88, 0.45
-CAB = 8.15
+INNER, SEAT_FRONT, GANGWAY = round(WIDTH / 2 - 0.095, 3), round(WIDTH / 2 - 0.595, 3), 0.45
+CAB = BODY / 2 - 1.6
 # m from one seat to the next along a bench, and from the lining to where one sits
 SEAT, SEAT_DEPTH = 0.46, 0.26
 # from the side of a doorway to the panel at the end of the bench beside it

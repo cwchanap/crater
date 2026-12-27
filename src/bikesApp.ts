@@ -2,13 +2,14 @@
  * The phone's app for rental bikes: the stations round the player with the bikes left at each, and the bike the player has
  * out. On a bike it has the stations that take it back. Renting, paying and returning stay at the racks (rental.ts).
  */
+import type { CityMap } from './cityMap';
 import { make, pictogram } from './dom';
 import type { Pose } from './hud';
 import { say, yen } from './notices';
 import { appPage, both, button, heading, ja, type Phone, type PhoneApp } from './phone';
 import { SERVICES, type Rental, type RentedBike } from './rental';
 import { distanceText, drawArrow, drawPin, drawRing, mapView } from './wayfinding';
-import type { BikeStation, World, WorldData } from './world';
+import type { BikeStation, WorldData } from './world';
 
 interface Row {
   station: BikeStation;
@@ -50,7 +51,7 @@ export class BikesApp implements PhoneApp {
   /** `goTo` leads to a station, and `goToBike` to the bike the player left in the street. */
   constructor(
     private readonly rental: Pick<Rental, 'stations' | 'docks' | 'bike' | 'takesBack'>,
-    private readonly map: World['minimap'],
+    private readonly map: CityMap,
     private readonly bounds: WorldData['bounds'],
     private readonly on: {
       player(): Pick<Pose, 'x' | 'z' | 'facing'>;
@@ -191,8 +192,7 @@ export class BikesApp implements PhoneApp {
     const view = mapView(shown, width, height - HEADROOM, bounds, across);
     const px = (x: number): number => width / 2 + (x - view.x) * view.scale;
     const pz = (z: number): number => (height + HEADROOM) / 2 + (z - view.z) * view.scale;
-    const { minX, maxX, minZ, maxZ } = bounds;
-    ctx.drawImage(this.map, px(minX), pz(minZ), (maxX - minX) * view.scale, (maxZ - minZ) * view.scale);
+    this.map.draw(ctx, view.x - width / 2 / view.scale, view.z - (height + HEADROOM) / 2 / view.scale, view.scale);
 
     const pins: Pin[] = [];
     // the nearer over the further, and the chosen one over all

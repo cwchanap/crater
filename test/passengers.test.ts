@@ -3,7 +3,7 @@ import { InstancedMesh, Texture, Vector3 } from 'three';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { INNER, NORTH } from '../e2e/fixtureRailway';
 import { CollisionWorld } from '../src/collision';
-import { Consist, fromCar, Track } from '../src/consist';
+import { fromCar, Track } from '../src/consist';
 import { Passengers, seenInCar } from '../src/passengers';
 import { Places } from '../src/places';
 import type { Train } from '../src/railway';
@@ -12,7 +12,7 @@ import { riders } from '../src/riders';
 import { createSharedUniforms } from '../src/shading';
 import type { Viewer } from '../src/walkers';
 import type { World } from '../src/world';
-import { fixtureWorld } from './world.fixture';
+import { fixtureWorld, linesOf } from './world.fixture';
 
 let world: World;
 let places: Places;
@@ -24,13 +24,12 @@ beforeAll(async () => {
 
 function people() {
   const { railway } = world;
-  const consist = new Consist(railway.train);
-  const tracks = railway.tracks.map((t) => new Track(t.points));
+  const lines = linesOf(railway);
+  const [{ consist, track }] = lines;
   const passengers = new Passengers(
     world.props,
     railway,
-    consist,
-    tracks,
+    lines,
     places,
     world.station.sheets.length,
     createSharedUniforms(new Texture(), world.data.bounds),
@@ -38,7 +37,7 @@ function people() {
   );
   const train: Train = {
     line: 0,
-    run: { n: 3, s: tracks[0].nearest(INNER, NORTH), v: 0, doors: 0, at: 0, next: 0, eta: 0, leaves: 10 },
+    run: { n: 3, s: track.nearest(INNER, NORTH), v: 0, doors: 0, at: 0, next: 0, eta: 0, leaves: 10 },
     stop: 0,
     side: -1,
   };

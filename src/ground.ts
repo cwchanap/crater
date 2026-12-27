@@ -11,6 +11,7 @@ export const SURFACES = [
   'park',
   'water',
   'rail_deck',
+  'keikyu_deck',
   'rail_track',
   'concourse',
   'viaduct',
@@ -28,6 +29,7 @@ const COLORS: Record<Surface, number> = {
   park: 0x3d5a34,
   water: 0x1c3340,
   rail_deck: 0x6f6b66,
+  keikyu_deck: 0x74706a,
   rail_track: 0x463c35,
   concourse: 0xa8a296,
   viaduct: 0x8a877f,
@@ -86,6 +88,32 @@ vec3 wetStreaks(vec2 p, float footprint) {
 }
 `;
 
+/** A railway's deck, with the band in its line's colour along the side. */
+const deck = (colour: string): string => /* glsl */ `
+    vec3 facing = normalize(cross(dFdx(vWorld), dFdy(vWorld)));
+    // derivatives are only defined outside the branches
+    float along = p.x + p.y;
+    float alongFw = fwidth(along);
+    float yFw = fwidth(vWorld.y);
+    if (facing.y < -0.5) {
+      // the ceiling of the underpass: fluorescent battens between concrete beams
+      vec2 cellSize = vec2(4.5, 6.0);
+      float batten = train(p.x, cellSize.x, 1.6, 2.9, fw.x) * train(p.y, cellSize.y, 2.8, 3.1, fw.y);
+      float beam = train(p.y, cellSize.y, 0.0, 0.7, fw.y);
+      diffuseColor.rgb *= 0.8 - 0.35 * beam;
+      surfaceEmit += vec3(1.0, 0.95, 0.84) * (batten * mix(1.2, 3.2, uNight) + 0.05 * (1.0 - beam));
+    } else if (facing.y < 0.5) {
+      diffuseColor.rgb *= 0.85 + 0.25 * grain(vec2(along, vWorld.y), 0.5, foot) - 0.3 * span(vWorld.y, 4.8, 5.05, yFw);
+      diffuseColor.rgb *= 1.0 - 0.25 * train(along, 3.0, 0.0, 0.06, alongFw);
+      // the line colour band along the girder
+      float band = span(vWorld.y, 5.35, 5.55, yFw);
+      diffuseColor.rgb = mix(diffuseColor.rgb, ${colour}, band);
+      surfaceEmit += diffuseColor.rgb * 0.25 * uNight;
+    } else {
+      diffuseColor.rgb *= 0.75 + 0.4 * grain(p, 1.3, foot) + 0.2 * grain(p, 0.1, foot);
+    }
+`;
+
 /** Each snippet may change diffuseColor.rgb and add to surfaceEmit. `p` is world xz in metres. */
 const DETAIL: Record<Surface, string> = {
   road: /* glsl */ `
@@ -136,30 +164,8 @@ const DETAIL: Record<Surface, string> = {
     surfaceEmit += mix(uSkyHorizon, uSkyZenith, smoothstep(0.0, 0.6, mirrored.y)) * fresnel;
     surfaceEmit += wetStreaks(p + bump * 3.0, foot) * 2.0 * uNight;
   `,
-  rail_deck: /* glsl */ `
-    vec3 facing = normalize(cross(dFdx(vWorld), dFdy(vWorld)));
-    // derivatives are only defined outside the branches
-    float along = p.x + p.y;
-    float alongFw = fwidth(along);
-    float yFw = fwidth(vWorld.y);
-    if (facing.y < -0.5) {
-      // the ceiling of the underpass: fluorescent battens between concrete beams
-      vec2 cellSize = vec2(4.5, 6.0);
-      float batten = train(p.x, cellSize.x, 1.6, 2.9, fw.x) * train(p.y, cellSize.y, 2.8, 3.1, fw.y);
-      float beam = train(p.y, cellSize.y, 0.0, 0.7, fw.y);
-      diffuseColor.rgb *= 0.8 - 0.35 * beam;
-      surfaceEmit += vec3(1.0, 0.95, 0.84) * (batten * mix(1.2, 3.2, uNight) + 0.05 * (1.0 - beam));
-    } else if (facing.y < 0.5) {
-      diffuseColor.rgb *= 0.85 + 0.25 * grain(vec2(along, vWorld.y), 0.5, foot) - 0.3 * span(vWorld.y, 4.8, 5.05, yFw);
-      diffuseColor.rgb *= 1.0 - 0.25 * train(along, 3.0, 0.0, 0.06, alongFw);
-      // the line colour band along the girder
-      float band = span(vWorld.y, 5.35, 5.55, yFw);
-      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.25, 0.42, 0.05), band);
-      surfaceEmit += diffuseColor.rgb * 0.25 * uNight;
-    } else {
-      diffuseColor.rgb *= 0.75 + 0.4 * grain(p, 1.3, foot) + 0.2 * grain(p, 0.1, foot);
-    }
-  `,
+  rail_deck: deck('vec3(0.25, 0.42, 0.05)'),
+  keikyu_deck: deck('vec3(0.45, 0.02, 0.03)'),
   rail_track: /* glsl */ `
     diffuseColor.rgb *= 0.45 + 0.8 * grain(p, 0.09, foot) + 0.3 * grain(p, 1.1, foot);
   `,

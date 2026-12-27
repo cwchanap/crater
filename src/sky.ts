@@ -41,6 +41,9 @@ const PALETTE = {
   },
 };
 
+/** The light in a tunnel, from all sides. */
+const LAMPS = new Color(0xe6e2d8);
+
 const SUN_DIRECTION = new Vector3(0.42, 0.72, 0.55).normalize();
 const SHADOW_HALF = 70;
 
@@ -52,6 +55,7 @@ export class Sky {
   private readonly fog = new FogExp2(0, 0.001);
   private target = 1;
   private blend = 1;
+  private lamps = false;
   private readonly glow = { value: new Color() };
   private readonly sunDirection = { value: SUN_DIRECTION };
 
@@ -127,9 +131,15 @@ export class Sky {
     return this.target > 0.5 ? 'night' : 'day';
   }
 
-  /** The dome goes where no sky can be seen: down in the station, away from every stairwell. The lights stay. */
-  show(dome: boolean): void {
+  /**
+   * The dome goes where no sky can be seen: down in the station, away from every stairwell. The lights stay, but in a
+   * tunnel its `lamps` take their place.
+   */
+  show(dome: boolean, lamps = false): void {
     this.dome.visible = dome;
+    if (lamps === this.lamps) return;
+    this.lamps = lamps;
+    this.apply();
   }
 
   /** `instant` skips the transition. */
@@ -157,7 +167,12 @@ export class Sky {
     this.sun.intensity = day.sunPower + (night.sunPower - day.sunPower) * t;
     // moon shadows would be invisible: keep the shader variant but stop paying for the map
     this.sun.shadow.intensity = 1 - t;
-    this.sun.shadow.autoUpdate = t < 0.98;
+    this.sun.shadow.autoUpdate = t < 0.98 && !this.lamps;
+    if (!this.lamps) return;
+    this.hemi.color.copy(LAMPS);
+    this.hemi.groundColor.copy(LAMPS);
+    this.hemi.intensity = 2.2;
+    this.sun.intensity = 0;
   }
 
   update(dt: number, x: number, z: number): void {

@@ -24,7 +24,7 @@ import type { WorldData } from './world';
 /** m: the height of the bare soil, just under the ground layers. */
 const SOIL = -0.08;
 /** What stands high enough to throw a shadow, besides buildings. */
-const CASTS_SHADOW: readonly string[] = ['rail_deck', 'canopy', 'viaduct'];
+const CASTS_SHADOW: readonly string[] = ['rail_deck', 'keikyu_deck', 'canopy', 'viaduct'];
 
 /** Marks the ground under whatever hangs low over it: the rail deck, and building bases above passages. */
 export function addCover(mask: CoverMask, mesh: Mesh): void {
@@ -148,7 +148,7 @@ export class City {
       if (kind === 'concourse') this.concourses.set(name, RoadSurface.of(mesh, kind));
       this.place(mesh, kind, `tiles/${name}.glb`);
       // the mask keeps what it was told: once is enough, however often a tile comes back
-      if (!this.covered.has(name) && (kind === 'building' || kind === 'rail_deck')) addCover(this.ceiling, mesh);
+      if (!this.covered.has(name) && (kind === 'building' || kind.endsWith('_deck'))) addCover(this.ceiling, mesh);
       drawOnce(mesh);
       shown.push(mesh);
     }

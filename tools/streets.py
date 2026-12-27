@@ -10,7 +10,7 @@ from shapely.ops import substring
 import railway_track
 from area import BOUNDS
 from common import bounds_box, lines, near, overture, polygons, primary_name
-from districts import NO_LAWN, NO_RAIL, PATH_WIDTHS
+from districts import NARROW_STREETS, NO_LAWN, NO_RAIL, PATH_WIDTHS
 from districts.shinjuku import CONCOURSE
 from scramble import painted
 
@@ -116,12 +116,13 @@ def vehicle_roads() -> list[Road]:
     for row, line in segments("road", HALF_WIDTH):
         oneway = any(a["access_type"] == "denied" and (a["when"] or {}).get("heading") == "backward"
                      and not (a["when"] or {}).get("mode") for a in row["access_restrictions"] or [])
-        half = HALF_WIDTH[row["class"]][0 if oneway else 1]
+        cls = NARROW_STREETS.get(primary_name(row), row["class"])
+        half = HALF_WIDTH[cls][0 if oneway else 1]
         if row["subclass"] == "link":
             half = 3.0
         if row["subclass"] == "alley":
             half = 1.5
-        roads.append(Road(line, row["class"], half, oneway, *street_name(row),
+        roads.append(Road(line, cls, half, oneway, *street_name(row),
                           [c["connector_id"] for c in row["connectors"] or []]))
     return roads
 
@@ -158,7 +159,7 @@ def park_area():
     return green.difference(shapely.union_all([shapely.box(*area) for area in NO_LAWN])).intersection(bounds_box())
 
 
-def _water_area():
+def water_area():
     wet = [r["geom"] for r in overture("water") if r["class"] in ("pond", "water", "river", "swimming_pool")]
     return shapely.union_all(polygons(shapely.union_all(shapely.make_valid(np.array(wet, dtype=object))), 4))
 
@@ -175,7 +176,7 @@ def ground_layers(road, deck, buildings, passage, paved, gravelled) -> dict:
     is laid out as a path besides the mapped ones; within `gravelled` paths are of gravel."""
     box = bounds_box()
     park = park_area()
-    water = _water_area().intersection(box)
+    water = water_area().intersection(box)
     road = road.difference(near(buildings, road, 1.0).buffer(0.15, join_style="mitre"))
     walkways = [line.buffer(PATH_HALF[row["class"]], quad_segs=2) for row, line in segments("road", PATH_HALF)]
     walkways += [line.buffer(1.3, quad_segs=2) for row, line in segments("road", ("footway", "steps"))
@@ -468,6 +469,8 @@ def markings(roads: list[Road], road_poly, scrambles: list) -> list:
 
 def columns(deck, road, buildings, keep_clear) -> list:
     """(x, z) of the pillars under the deck, away from streets, footways, buildings and `keep_clear`."""
+    if deck.is_empty:
+        return []
     feet = shapely.union_all([line for _, line in segments("road", ("footway", "pedestrian", "path", "steps"))])
     x0, z0, x1, z1 = deck.bounds
     xs, zs = np.meshgrid(np.arange(x0 + 2, x1, 11.0), np.arange(z0 + 2, z1, 11.0))

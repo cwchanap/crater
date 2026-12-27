@@ -171,14 +171,14 @@ export class Sound {
     let inside = 0;
     let passing = 0;
     for (const { line, run, stop } of running) {
-      const { track, timetable, data } = rail.lines[line];
+      const { track, timetable, data, consist } = rail.lines[line];
       const aboard = rail.aboard?.line === line && rail.aboard.run === run.n;
       let level = 1;
       if (!aboard) {
         // Measure to the nearest car, including the ends of a long train on a bend.
         let distance = 80;
-        for (let i = 0; i < rail.consist.cars; i++) {
-          const [x, z] = track.at(run.s + rail.consist.middle(i));
+        for (let i = 0; i < consist.cars; i++) {
+          const [x, z] = track.at(run.s + consist.middle(i));
           distance = Math.min(distance, Math.hypot(x - listener.x, z - listener.z));
         }
         level = 1 - smooth(10, 80, distance);

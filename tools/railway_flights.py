@@ -33,13 +33,17 @@ def board_rows(count: int) -> tuple:
 @dataclass(frozen=True)
 class Flight:
     """`track`: the one whose platform it reaches. `way`: the unit vector up the flight. `escalators`: how many of them
-    it is, side by side; none for a stair. They do not move, and are walked as a stair is."""
+    it is, side by side; none for a stair. They do not move, and are walked as a stair is. `under`: the underside of the
+    floor it comes up through."""
 
     track: str
     foot: tuple[float, float]
     way: tuple[float, float]
     width: float
     escalators: int = 0
+    rise: float = PLATFORM
+    run: float = RUN
+    under: float = DECK_UNDER
 
     @property
     def u(self) -> np.ndarray:
@@ -57,22 +61,22 @@ class Flight:
     @property
     def headroom_from(self) -> float:
         """`s` beyond which one can stand under it."""
-        return RUN * HEAD / PLATFORM
+        return self.run * HEAD / self.rise
 
     @property
     def opens(self) -> float:
         """`s` beyond which someone on it reaches up into the rail deck, which is cut away from there."""
-        return RUN * (DECK_UNDER - HEAD) / PLATFORM
+        return self.run * (self.under - HEAD) / self.rise
 
     @property
     def lip(self) -> list:
         """The end of the rail deck, under which one comes up out of the stairwell: a board of world.json."""
         ends = (self.at(self.opens, t) for t in (-self.width / 2, self.width / 2))
-        return [*(round(float(v), 2) for end in ends for v in end), DECK_UNDER]
+        return [*(round(float(v), 2) for end in ends for v in end), self.under]
 
     @property
     def footprint(self):
-        return self.rect(0.0, RUN)
+        return self.rect(0.0, self.run)
 
     @property
     def feet(self):
@@ -82,33 +86,33 @@ class Flight:
     @property
     def well(self):
         """What it takes out of the rail deck."""
-        return self.rect(self.opens, RUN)
+        return self.rect(self.opens, self.run)
 
     @property
     def top_edge(self):
         """Where it lands on the platform."""
         half = self.width / 2 + 0.03
-        return shapely.LineString([self.at(RUN, -half), self.at(RUN, half)])
+        return shapely.LineString([self.at(self.run, -half), self.at(self.run, half)])
 
     def triangles(self) -> list:
         """The floor walked on: two triangles of (x, y, z)."""
         half = self.width / 2
-        ends = ((0, -half), (0, half), (RUN, half), (RUN, -half))
-        a, b, c, d = ((*self.at(s, t), PLATFORM * s / RUN) for s, t in ends)
+        ends = ((0, -half), (0, half), (self.run, half), (self.run, -half))
+        a, b, c, d = ((*self.at(s, t), self.rise * s / self.run) for s, t in ends)
         return [[(p[0], p[2], p[1]) for p in tri] for tri in ((a, b, c), (a, c, d))]
 
     def side_walls(self) -> list:
         """(the line [x, z, x, z], the floor at either end) of the walls on both its sides, on the floor walked on, and
         of those between two escalators."""
         between = (-BALUSTRADE / 2, BALUSTRADE / 2) if self.escalators == 2 else ()
-        return [([*self.at(0, t), *self.at(RUN, t)], [0.0, PLATFORM])
+        return [([*self.at(0, t), *self.at(self.run, t)], [0.0, self.rise])
                 for t in (-self.width / 2, *between, self.width / 2)]
 
     def solids(self) -> list:
         """(polygon, height) of what stops people in the street: the walls beside it and what is under it."""
         half = self.width / 2
-        sides = [(self.rect(0.0, RUN, *sorted((k * half, k * (half + THICK)))), DECK_UNDER) for k in (-1, 1)]
-        return [*sides, (self.rect(self.headroom_from, RUN), HEAD)]
+        sides = [(self.rect(0.0, self.run, *sorted((k * half, k * (half + THICK)))), self.under) for k in (-1, 1)]
+        return [*sides, (self.rect(self.headroom_from, self.run), HEAD)]
 
     @property
     def board(self) -> float:
@@ -123,7 +127,7 @@ class Flight:
     def record(self) -> dict:
         """What Blender needs of it."""
         return {"foot": [round(float(v), 2) for v in self.foot], "u": [round(float(v), 4) for v in self.u],
-                "width": self.width, "board": self.board, "board_at": self.board_at, "run": RUN, "rise": PLATFORM,
+                "width": self.width, "board": self.board, "board_at": self.board_at, "run": self.run, "rise": self.rise,
                 "opens": round(self.opens, 2), "escalators": self.escalators}
 
 

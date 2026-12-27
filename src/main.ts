@@ -6,6 +6,7 @@ import { BikesApp } from './bikesApp';
 import { createWordAtlas } from './boards';
 import { CameraRig, type Surroundings } from './camera';
 import { CarCamera } from './carCamera';
+import { GlowWindow } from './cityMap';
 import { CollisionWorld, type Point } from './collision';
 import { Crowd } from './crowd';
 import { Customers } from './customers';
@@ -46,7 +47,7 @@ import { StoreRooms, toWorld } from './storeRooms';
 import { Stores } from './stores';
 import { nextTask } from './task';
 import { TILE_RANGE, tileAt, tileGrid, Tiles, tilesWithin } from './tiles';
-import { addTokyo, loadTokyo, models, skyline, stitchMaps } from './tokyo';
+import { addTokyo, joinMaps, loadTokyo, models, skyline, trains as trainFiles } from './tokyo';
 import { Traffic } from './traffic';
 import { Trains } from './trains';
 import { HEADWAY } from './timetable';
@@ -159,7 +160,7 @@ async function boot(): Promise<CraterDebug> {
     const [x, z] = startOf(data);
     return tilesWithin(tileGrid(data), x, z, range.near);
   };
-  const { world, bounds } = await Promise.all([loadWorld('./world/', showProgress, firstTiles), loadTokyo()])
+  const { world, bounds, maps, trainModels } = await Promise.all([loadWorld('./world/', showProgress, firstTiles), loadTokyo()])
     .then(async ([world, east]) => {
       status.textContent = 'Building the streets…';
       const bounds = addTokyo(
@@ -168,9 +169,10 @@ async function boot(): Promise<CraterDebug> {
         east.map((e) => e.tile),
         world.railway,
       );
-      const [distant] = await Promise.all([world.loadTile('east-skyline', skyline), stitchMaps(world, east, bounds, phone)]);
-      world.skyline.add(distant);
-      return { world, bounds };
+      world.skyline.add(await world.loadTile('east-skyline', skyline));
+      const load = async ([code, url]: [string, string]) => [code, await world.loadTile(`train-${code}`, url)] as const;
+      const trainModels = Object.fromEntries(await Promise.all(Object.entries(trainFiles).map(load)));
+      return { world, bounds, maps: joinMaps(world, east), trainModels };
     })
     .catch((error: unknown) => {
       fail(`The city could not be loaded.\n${error instanceof Error ? error.message : String(error)}`, true);
@@ -178,7 +180,9 @@ async function boot(): Promise<CraterDebug> {
     });
 
   const { data } = world;
-  const uniforms = createSharedUniforms(world.glow, bounds);
+  const glow = new GlowWindow(maps.glow, phone ? 4 : 2);
+  const uniforms = createSharedUniforms(glow.texture, bounds);
+  glow.follow(startOf(data)[0], startOf(data)[1], uniforms.uGlowRect.value);
   const scene = new Scene();
   const collision = new CollisionWorld(world.polygons, bounds);
   const anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
@@ -187,7 +191,7 @@ async function boot(): Promise<CraterDebug> {
   const city = new City(world.skyline, data, uniforms, words);
   const rooms = new StoreRooms(withStaffDoor(data.stores));
   const line = withRailway(world.station, world.railway);
-  const places = new Places(collision, line.station, city.ceiling, rooms, data.boards, line.raised);
+  const places = new Places(collision, line.station, city.ceiling, rooms, data.boards, line.raised, data.roofs);
   const stores = new Stores(world.stores, rooms, grid, anisotropy);
   const workplace = rooms.data.kinds[WORKPLACE];
   const customers = new Customers(world.props, workplace);
@@ -208,7 +212,6 @@ async function boot(): Promise<CraterDebug> {
   const notices = new Notices(() => onAction('use'));
   const rental = new Rental(data.bikes, shop, (words) => notices.tell(words));
   const bikes = new Bikes(world.props, rental, uniforms);
-  const carCamera = new CarCamera(world.train, world.railway.train.length);
   const railway = new Railway(
     world.railway,
     places,
@@ -218,10 +221,17 @@ async function boot(): Promise<CraterDebug> {
     // the line has been running all day: a walk starts at any moment of it
     Math.random() * HEADWAY * 10,
   );
-  const tracks = railway.lines.map((l) => l.track);
-  const trains = new Trains(world.train, world.railway, railway.consist, tracks, uniforms, anisotropy);
+  // every kind of train that runs: how it is drawn, and what the camera meets inside it
+  const kinds = [...new Map(railway.lines.map(({ consist, data }) => [consist, data.line?.code])).entries()].map(([consist, code]) => {
+    const model = code === undefined ? world.train : trainModels[code];
+    return {
+      consist,
+      trains: new Trains(model, world.railway, railway.lines, consist, uniforms, anisotropy),
+      camera: new CarCamera(model, consist.spec.length),
+    };
+  });
   const platforms = world.station.sheets.length;
-  const passengers = new Passengers(world.props, world.railway, railway.consist, tracks, places, platforms, uniforms, phone ? 30 : 70);
+  const passengers = new Passengers(world.props, world.railway, railway.lines, places, platforms, uniforms, phone ? 30 : 70);
   const homes = new Homes(data.apartments, shop);
   const entrances = new Entrances(homes, uniforms);
   const interior = new Interior(uniforms);
@@ -254,7 +264,7 @@ async function boot(): Promise<CraterDebug> {
     stores.group,
     customers.group,
     bikes.group,
-    trains.group,
+    ...kinds.map((kind) => kind.trains.group),
     passengers.group,
     railSigns.group,
     entrances.group,
@@ -452,7 +462,7 @@ async function boot(): Promise<CraterDebug> {
       rig.pitch = -0.25;
     });
   };
-  const hud = new Hud({ ...data, bounds }, world.minimap, travel, world.station, places, world.railway, homes, visit, cycle);
+  const hud = new Hud({ ...data, bounds }, maps.minimap, travel, world.station, places, world.railway, homes, visit, cycle);
 
   const setTime = (time: TimeOfDay, instant = false): void => {
     sky.set(time, instant);
@@ -495,7 +505,7 @@ async function boot(): Promise<CraterDebug> {
     },
   });
   const bagApp = new BagApp(shop);
-  const bikesApp = new BikesApp(rental, world.minimap, bounds, { player: pose, goTo: cycle, goToBike });
+  const bikesApp = new BikesApp(rental, maps.minimap, bounds, { player: pose, goTo: cycle, goToBike });
   const record = new WorkRecord();
   const jobPanel = new JobPanel({
     ...takeOver,
@@ -734,6 +744,7 @@ async function boot(): Promise<CraterDebug> {
     customers.update(dt, work.duty, work.site, work.behind ? null : seen);
     shiftHud.update(work.shift, work.marks, rig.camera);
     handset.update();
+    glow.follow(player.position.x, player.position.z, uniforms.uGlowRect.value);
     sky.update(dt, player.position.x, player.position.z);
     props.update(player.position.x, player.position.z);
 
@@ -742,8 +753,8 @@ async function boot(): Promise<CraterDebug> {
     const halfFov = Math.atan(Math.tan((camera.fov * Math.PI) / 360) * camera.aspect);
     const view = { x: camera.position.x, z: camera.position.z, fx, fz, cosHalf: Math.cos(halfFov + 0.25) };
     const wasShown = outdoors.visible;
-    /** The floor of the street or of the station, where their crowds draw the player's shadow: not up on the line. */
-    const raised = player.carrier !== null || (player.sheet !== null && places.sheets[player.sheet].raised);
+    /** The floor of the street or of the station, where their crowds draw the player's shadow: not on the line. */
+    const onLine = player.carrier !== null || places.onLine(player.sheet);
     const visible = underground.show(scene, sky, outdoors, player.sheet, player.ground, camera.position);
     const running = visible ? railway.trains() : [];
     if (started) sound.trains(railway, room || stores.inside !== null ? [] : running, player.position, previousClock);
@@ -755,12 +766,12 @@ async function boot(): Promise<CraterDebug> {
       }
       crowd.update(dt, view, player.position, rig.firstPerson, inStreet() ? player.ground : null);
       vehicles.update(view, camera.position, player.position, rig.firstPerson);
-      trains.update(running, view, camera.position);
+      for (const kind of kinds) kind.trains.update(running, view, camera.position);
       railSigns.update(railway.lines, railway.clock);
-      const onPlatform = player.carrier === null && raised ? player.ground : null;
+      const onPlatform = player.carrier === null && onLine ? player.ground : null;
       passengers.update(dt, running, view, camera.position, player.position, rig.firstPerson, railway.aboard, onPlatform);
     }
-    underground.update(dt, view, player.position, rig.firstPerson, player.sheet === null || raised ? null : player.ground);
+    underground.update(dt, view, player.position, rig.firstPerson, player.sheet === null || onLine ? null : player.ground);
   };
 
   /** What the camera has to deal with where the player is. */
@@ -768,15 +779,15 @@ async function boot(): Promise<CraterDebug> {
     if (homes.room) return homes.room.surroundings();
     const { aboard } = railway;
     if (aboard) {
-      const { track, timetable } = railway.lines[aboard.line];
+      const { track, timetable, consist } = railway.lines[aboard.line];
       const run = timetable.run(aboard.run, railway.clock);
       if (run) {
-        const { consist, doorway } = railway;
-        return carCamera.surroundings(consist, track, run.s, world.railway.rail, aboard, player.seated, doorway);
+        const { camera } = kinds.find((kind) => kind.consist === consist)!;
+        return camera.surroundings(consist, track, run.s, aboard, player.seated, railway.doorway);
       }
     }
     const seen = places.surroundings(player.sheet, player.position, player.ground);
-    return player.sheet !== null && places.sheets[player.sheet].raised ? railway.platformView(seen) : seen;
+    return places.onLine(player.sheet) ? railway.platformView(seen) : seen;
   };
 
   const render = (): void => {
@@ -919,7 +930,7 @@ async function boot(): Promise<CraterDebug> {
         locked: rig.locked,
         place: player.carrier ? 'train' : player.sheet === null ? 'street' : places.sheets[player.sheet].id,
         rail: railway.stats(),
-        trainsDrawn: trains.drawn,
+        trainsDrawn: [0, 1].map((i) => kinds.reduce((sum, kind) => sum + kind.trains.drawn[i], 0)),
         riders: passengers.drawn,
         waiting: passengers.waiting,
         cars: traffic.cars.length,

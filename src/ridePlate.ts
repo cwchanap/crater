@@ -1,5 +1,5 @@
 /**
- * What the name plate says on the Yamanote Line: at a gate and on a platform the station with its number on the line,
+ * What the name plate says on the railway: at a gate and on a platform the station with its number on the line,
  * and aboard the line, its stations with how far the train has come, the next one and the side its doors open on.
  */
 import { element, make } from './dom';
@@ -38,10 +38,11 @@ export class RidePlate {
     const aboard = place?.at === 'aboard';
     this.ride.hidden = this.next.hidden = !aboard;
     // in the colour of the line whose platform it is, as the name boards there; else in that of the walk
-    if (place?.at === 'other') this.plate.style.setProperty('--line', place.color);
+    const station = place && this.data.stations[place.station];
+    const colour = place?.at === 'other' ? place.color : station?.line?.color;
+    if (colour) this.plate.style.setProperty('--line', colour);
     else this.plate.style.removeProperty('--line');
-    if (!place) return null;
-    const station = this.data.stations[place.station];
+    if (!place || !station) return null;
     const [code, number] = badge(station.code);
     if (place.at === 'gate') {
       this.street(place.ja, place.en);
@@ -67,8 +68,9 @@ export class RidePlate {
       place,
       track.stops.map((stop) => stop.station),
     );
-    const lead = `${this.data.line.name} · `;
-    return { nameJa: this.data.line.nameJa, name: near, lead, code: this.data.line.code, number: '山' };
+    const line = track.line ?? this.data.line;
+    const lead = `${line.name} · `;
+    return { nameJa: line.nameJa, name: near, lead, code: line.code, number: line.nameJa[0] };
   }
 
   private street(ja: string, en: string, far: string[] = []): void {
