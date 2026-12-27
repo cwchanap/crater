@@ -9,7 +9,7 @@ const DENSITY = 170;
 const WIDTH = 1024;
 const GAP = 4;
 /** How bright white comes out: lit like the paint round it. */
-const BRIGHTNESS = 0.85;
+const BRIGHTNESS = 0.72;
 
 interface Art {
   label: StoreLabel;
