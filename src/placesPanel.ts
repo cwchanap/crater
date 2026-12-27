@@ -253,7 +253,8 @@ export class PlacesPanel {
     // The route passes through both station districts. Leave room for the player at either end.
     const here = this.chosen === this.here || (route && landmarks.some((l) => l.district === this.data.districts[this.here].id));
     const apartments = this.apartments();
-    const shown = [...landmarks, ...apartments];
+    const stations = this.stations();
+    const shown = [...landmarks, ...apartments, ...stations];
     const view = mapView(here ? [...shown, this.at] : shown, route ? width - 24 : width, height, this.data.bounds);
     const px = (x: number): number => width / 2 + (x - view.x) * view.scale;
     const pz = (z: number): number => height / 2 + (z - view.z) * view.scale;
@@ -294,7 +295,7 @@ export class PlacesPanel {
     ctx.stroke();
     // the one in the list stands out
     const listed = this.station();
-    for (const station of this.stations()) {
+    for (const station of stations) {
       const size = station === listed ? 7 : 4.5;
       drawDiamond(ctx, px(station.x), pz(station.z), size, SERVICES[station.service].colour, station === listed ? 2 : 1);
     }
