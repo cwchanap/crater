@@ -1,5 +1,5 @@
-"""The flights of stairs between the street and the platforms: where each climbs, what it cuts out of the platform and of
-the rail deck, the floor walked on and what is solid round it (docs/railway.md).
+"""The flights of stairs and escalators between the street and the platforms: where each climbs, what it cuts out of the
+platform and of the rail deck, the floor walked on and what is solid round it (docs/railway.md). And the elevators.
 
 A flight is measured by `s` up it from its foot and `t` to the right of someone going up.
 """
@@ -19,6 +19,10 @@ RUN = 12.2
 HEAD = 2.2
 # m: the walls beside a flight as the street meets them
 THICK = 0.15
+# m of the balustrade between two escalators side by side
+BALUSTRADE = 0.3
+# m of an elevator's shaft, square, and of its glass over the platform
+SHAFT, SHAFT_TOP = 1.8, 2.7
 
 
 def board_rows(count: int) -> tuple:
@@ -28,12 +32,14 @@ def board_rows(count: int) -> tuple:
 
 @dataclass(frozen=True)
 class Flight:
-    """`track`: the one whose platform it reaches. `way`: the unit vector up the flight."""
+    """`track`: the one whose platform it reaches. `way`: the unit vector up the flight. `escalators`: how many of them
+    it is, side by side; none for a stair. They do not move, and are walked as a stair is."""
 
     track: str
     foot: tuple[float, float]
     way: tuple[float, float]
     width: float
+    escalators: int = 0
 
     @property
     def u(self) -> np.ndarray:
@@ -92,8 +98,11 @@ class Flight:
         return [[(p[0], p[2], p[1]) for p in tri] for tri in ((a, b, c), (a, c, d))]
 
     def side_walls(self) -> list:
-        """(the line [x, z, x, z], the floor at either end) of the walls on both its sides, on the floor walked on."""
-        return [([*self.at(0, t), *self.at(RUN, t)], [0.0, PLATFORM]) for t in (-self.width / 2, self.width / 2)]
+        """(the line [x, z, x, z], the floor at either end) of the walls on both its sides, on the floor walked on, and
+        of those between two escalators."""
+        between = (-BALUSTRADE / 2, BALUSTRADE / 2) if self.escalators == 2 else ()
+        return [([*self.at(0, t), *self.at(RUN, t)], [0.0, PLATFORM])
+                for t in (-self.width / 2, *between, self.width / 2)]
 
     def solids(self) -> list:
         """(polygon, height) of what stops people in the street: the walls beside it and what is under it."""
@@ -103,10 +112,34 @@ class Flight:
 
     @property
     def board(self) -> float:
-        """Half the width of the board over its foot."""
-        return min(self.width / 2 + 0.15, 1.85)
+        """Half the width of the board over its foot: no narrower than its lettering needs."""
+        return max(1.35, min(self.width / 2 + 0.15, 1.85))
 
     def record(self) -> dict:
         """What Blender needs of it."""
         return {"foot": [round(float(v), 2) for v in self.foot], "u": [round(float(v), 4) for v in self.u],
-                "width": self.width, "board": self.board, "run": RUN, "rise": PLATFORM, "opens": round(self.opens, 2)}
+                "width": self.width, "board": self.board, "run": RUN, "rise": PLATFORM, "opens": round(self.opens, 2),
+                "escalators": self.escalators}
+
+
+@dataclass(frozen=True)
+class Elevator:
+    """One that is out of use: a shaft from the street through a platform. `track` as a flight's; `door` and `door_up`:
+    the ways (x, z) its doors face below and on the platform."""
+
+    track: str
+    at: tuple[float, float]
+    door: tuple[float, float]
+    door_up: tuple[float, float]
+
+    @property
+    def footprint(self):
+        """Square to its door."""
+        u = np.asarray(self.door, float) / np.linalg.norm(self.door) * SHAFT / 2
+        v = np.array((-u[1], u[0]))
+        return shapely.Polygon([self.at + a * u + b * v for a, b in ((1, 1), (1, -1), (-1, -1), (-1, 1))])
+
+    def record(self) -> dict:
+        """What Blender needs of it."""
+        return {"x": self.at[0], "z": self.at[1], "size": SHAFT, "under": DECK_UNDER, "floor": PLATFORM,
+                "top": SHAFT_TOP, "door": list(self.door), "door_up": list(self.door_up)}

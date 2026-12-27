@@ -60,11 +60,11 @@ def halls():
     return shapely.union_all([*passages, *(shapely.box(*b) for b in JR_HALLS)])
 
 
-def solid_ground(deck, open_ground, buildings, wells) -> list:
-    """The solid polygons under the deck round the station: all of it that is neither open nor built on, the stair wells
-    with it, without pieces too thin to be walls. A hole in the deck is filled as if it were part of it."""
+def solid_ground(deck, open_ground, buildings, wells, within=shapely.box(*CONCOURSE)) -> list:
+    """The solid polygons under the deck round the station: all of it `within` that is neither open nor built on, the
+    stair wells with it, without pieces too thin to be walls. A hole in the deck is filled as if it were part of it."""
     whole = shapely.union_all([shapely.Polygon(p.exterior) for p in polygons(deck)])
-    under = whole.intersection(shapely.box(*CONCOURSE))
+    under = whole.intersection(within)
     free = open_ground.difference(wells)
     ground = under.difference(shapely.union(free, buildings))
     ground = ground.intersection(ground.buffer(-THIN / 2, join_style="mitre").buffer(THIN / 2, join_style="mitre"))
@@ -233,6 +233,24 @@ def mouth(flight: Flight):
     return flight.rect(-0.6, RUN, -flight.width / 2 + 0.02, flight.width / 2 - 0.02)
 
 
+def in_cells(pieces: list[dict]) -> list[Monument]:
+    """The walls of solid ground, a monument for each square of the city that has any."""
+    cells: dict = {}
+    for piece in pieces:
+        x, z = np.add(piece["a"], piece["b"]) / 2
+        cells.setdefault((int(x // CELL), int(z // CELL)), []).append(piece)
+    return [Monument("jr_walls", (i + 0.5) * CELL, (j + 0.5) * CELL, {"walls": walls})
+            for (i, j), walls in sorted(cells.items())]
+
+
+def stops(solids: list, flights: list) -> list:
+    """(polygon, height) of solid ground: a flight's own walls stop people, not its footprint, nor may a wall that runs
+    askew to a foot stand before it, where none is drawn."""
+    ways_in = shapely.union_all([f.rect(-0.6, RUN) for f in flights])
+    left = shapely.union_all(solids).difference(ways_in.buffer(0.01, join_style="mitre"))
+    return [(part, DECK_UNDER) for part in polygons(left, 0.5)]
+
+
 def _walls(deck, buildings, road, keep_open, flights: list) -> list[Monument]:
     """`flights`: up to the platforms; their footprints stop nobody, their own walls do."""
     hall = halls()
@@ -241,18 +259,9 @@ def _walls(deck, buildings, road, keep_open, flights: list) -> list[Monument]:
     solids = solid_ground(deck, open_ground, buildings, taken)
     pieces = wall_pieces(solids, shapely.union(hall, PASSAGE), shapely.union_all([mouth(f) for f in flights]), buildings)
     signs = furnish(pieces, taken)
-    cells: dict = {}
-    for piece in pieces:
-        x, z = np.add(piece["a"], piece["b"]) / 2
-        cells.setdefault((int(x // CELL), int(z // CELL)), []).append(piece)
-    out = []
-    for (i, j), walls in sorted(cells.items()):
-        out.append(Monument("jr_walls", (i + 0.5) * CELL, (j + 0.5) * CELL, {"walls": walls}))
+    out = in_cells(pieces)
     out[0].signs = signs
-    # nor may a wall that runs askew to a foot stand before it, where none is drawn
-    ways_in = shapely.union_all([taken, *(f.rect(-0.6, 0.0) for f in flights)])
-    stops = shapely.union_all(solids).difference(ways_in.buffer(0.01, join_style="mitre"))
-    out[0].solids = [(part, DECK_UNDER) for part in polygons(stops, 0.5)]
+    out[0].solids = stops(solids, flights)
     out[0].clear = shapely.union(hall, taken)
     out[0].floor = hall.intersection(deck)
     out[0].walks = [through_gates(line, JR_GATES) for line in JR_WALKS]

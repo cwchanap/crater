@@ -49,8 +49,9 @@ Both western tracks and all western platforms are OpenStreetMap's (`segment` and
 | JY19 Harajuku | 1, doors right | 2 | 1474 m |
 | JY20 Shibuya | 2, doors right | 1, doors right | |
 
-The platforms of JR's other lines in Shinjuku are there too, without trains: 1 to 12, 13 and 16. Each is the map's outline,
-built out to the mapped track along either side of it, and has the signs of its line.
+The platforms of JR's other lines in Shinjuku and Yoyogi are there too, without trains: 1 to 12, 13 and 16, and Yoyogi's 3
+and 4 of the Chuo-Sobu Line. Each is the map's outline, built out to the mapped track along either side of it, and has the
+signs of its line. Shinjuku counts its platforms from the east, Yoyogi from the west.
 
 The other doors open on the left. Trains keep left. An outline is cut back from the track to leave the train its room,
 so that the gap at the doors is about 10 cm, more round a curve. The train is modelled after the E235: 11 cars, 220 m,
@@ -65,10 +66,24 @@ the deck. The expressway that crosses the line is raised to 12.2 m for the same 
 
 Shinjuku's platforms are reached by the stairs of JR's concourses (`JR_STAIRS`), each in the middle between the tracks on
 either side of its island. The tracks of all lines there are kept free of buildings, as ours are.
-Yoyogi, Harajuku and Shibuya have one entrance with gates each, under the deck; Shibuya's is the Hachiko Gate, facing the
+Harajuku and Shibuya have one entrance with gates each, under the deck; Shibuya's is the Hachiko Gate, facing the
 Scramble Crossing. Where the trains stop, the platforms and their entrances are in the `RAIL_STATIONS` tables of
 `tools/districts/`. The rail deck is open over each flight, and has no parapet at the edges of the map, where the trains
 go on.
+
+Yoyogi has its three real gates and two passages, after JR East's floor map, and OpenStreetMap for the stairs of the south
+side. Along the tracks the map is good to about 10 m.
+
+- **North Gate**, in the ground floor of the building west of the tracks: a passage under all platforms, at z 650. Four
+  stairs, the four escalators.
+- **West Gate**, the main one, under the station's building at the square, and **East Gate**, whose passage runs out under the
+  other lines: one hall between them, with four stairs and the three elevators.
+- The escalators do not move and are walked as stairs are; the elevators are shut.
+- The real station stands on an embankment, so the ground under the tracks is solid from z 515 to 808, but for the entrances
+  and the street through it (`tools/railway_halls.py`). `check_railway.py` measures what is left open.
+- Not as in reality: all flights climb the same 7.3 m in 12.2 m, the south passage is wider than the real one for its
+  elevator, platform 2's trains stop some 25 m too far north, and the fronts of the gates and the platforms' roofs are the
+  game's own.
 
 ### Ueno to Shinagawa
 

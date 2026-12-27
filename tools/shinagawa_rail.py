@@ -158,7 +158,7 @@ def station(axis, key, row, mapped):
         "nameJa": row["title"]["ja"],
         "platforms": refs,
         "outlines": outlines,
-        "hall": {"gate": GATES[key], "ring": ring, "flights": flights},
+        "halls": [{"gates": {0: GATES[key]}, "ring": ring, "flights": flights}],
     }
 
 

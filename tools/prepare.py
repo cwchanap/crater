@@ -117,7 +117,8 @@ def main() -> None:
     log(f"station: {len(under.sheets)} sheets, {len(under.exits)} ways out")
     holes = shapely.union_all(under.holes)
     aprons = shapely.union_all(under.aprons)
-    cut = shapely.union_all([PASSAGE, *STATION_CUTS])
+    line = railway.plan()
+    cut = shapely.union_all([PASSAGE, *STATION_CUTS, line.halls])
     solids, hand = buildings.load_solids()
     roads = streets.vehicle_roads()
     road = streets.road_area(roads)
@@ -129,7 +130,6 @@ def main() -> None:
     corridors += [(line, 2.5) for _, line in streets.segments("road", ("pedestrian",))]
     solids = buildings.carve_streets(solids, corridors)
     rails = streets.rail_lines()
-    line = railway.plan()
     # the rail deck carries the platforms and entrances of the Yamanote Line too
     deck = shapely.union(streets.deck_area(rails), line.deck)
     solids = buildings.place_on_deck(solids, deck)
@@ -142,7 +142,7 @@ def main() -> None:
     log(f"{len(solids)} solids after streets, deck and passage, {len(lifted)} lifted over the railway")
     site = handmade.Site(solids, roads, deck, shapely.union_all([cut, aprons, holes]))
     made = [m for module in district_modules("monuments") for m in module.plan(site)]
-    made += line.monuments + railway.structures(line, lifted, deck)
+    made += line.monuments + railway.solid_ground(line, site) + railway.structures(line, lifted, deck)
     write_json(OUT / "railway.json", line.data)
     solids = handmade.make_way(solids, made)
     made_solids = [solid for m in made for solid in m.solids]
@@ -157,8 +157,8 @@ def main() -> None:
     paved = shapely.union_all([m.paved for m in made if m.paved is not None])
     forests = forest.closed_forests()
     grounds = forest.shrine_grounds(forests)
-    # the ground behind the gates of the railway's entrances is lit at night, as the concourses are
-    layers = streets.ground_layers(road, deck, footprint, shapely.union(cut, line.halls), paved, grounds)
+    # the ground of the railway's entrances is lit at night, as the concourses are
+    layers = streets.ground_layers(road, deck, footprint, cut, paved, grounds)
     paint = streets.markings(roads, layers["road"], scrambles) + scramble.zebras(scrambles, layers["road"])
     gate = guide.ichibangai_gate(footprint)
     gate_blocks = monuments.gate_posts(gate, 1.0)
@@ -225,6 +225,7 @@ def main() -> None:
     in_the_way += [(g, 0.0, h) for g, h in collision[len(ground_solids):] if h > WATER_HEIGHT]
     in_the_way += [(hole, 0.0, FRAME_HEIGHT) for hole in under.holes]
     in_the_way += [(part, streets.RAIL_TOP, railway_clear.CLEAR) for part in polygons(line.envelope)]
+    in_the_way += [(part, 0.0, streets.DECK_UNDER) for part in polygons(line.halls)]
     in_the_way += [(slab, streets.DECK_UNDER, streets.DECK_TOP + 1.1) for slab in polygons(deck)]
     in_the_way += [(part, expressway.UNDER - 0.5, expressway.TOP + expressway.PARAPET) for part in polygons(flyover)]
     # the gate's sign panel spans from post to post

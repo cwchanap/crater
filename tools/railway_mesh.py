@@ -24,6 +24,9 @@ LAMPLIT = 0.3
 STEPS = 42
 # half the thickness of a wall round an entrance, and of a flight's walls
 WALL, SIDE = 0.12, 0.15
+# an escalator: its grooved steps, the belts of its handrails and the balustrade between two (m wide)
+GROOVED, RUBBER, BETWEEN = (74, 78, 84), (22, 22, 24), 0.3
+GLASS = (150, 176, 188)
 
 
 def _frame(mesh: Mesh, a, u, key: str) -> Frame:
@@ -74,17 +77,25 @@ def rail_columns(mesh: Mesh, spec: dict) -> None:
 
 
 def rail_flight(mesh: Mesh, spec: dict) -> None:
-    """Steps between tiled walls from the street up to a platform, the board that says where they lead, and on the
-    platform the end of the stairwell with a railing round the rest. `d` runs up the flight."""
+    """Steps between tiled walls from the street up to a platform, or escalators, the board that says where they lead,
+    and on the platform the end of the stairwell with a railing round the rest. `d` runs up the flight."""
     foot, u = np.array(spec["foot"]), np.array(spec["u"])
     half, run, rise, opens = spec["width"] / 2, spec["run"], spec["rise"], spec["opens"]
     f = _frame(mesh, foot, (-u[1], u[0]), "rail-flight")
     step, tread = rise / STEPS, run / STEPS
+    front, top = (DARK, GROOVED) if spec["escalators"] else ((178, 178, 174), TREAD)
     for i in range(STEPS):
         near, y = -i * tread, (i + 1) * step
-        panel(f, -half, half, y - step, y - 0.06, near, (178, 178, 174))
+        panel(f, -half, half, y - step, y - 0.06, near, front)
         panel(f, -half, half, y - 0.06, y, near, YELLOW)
-        f.face([(-half, y, near), (half, y, near), (half, y, near - tread), (-half, y, near - tread)], TREAD, matte=True)
+        f.face([(-half, y, near), (half, y, near), (half, y, near - tread), (-half, y, near - tread)], top, matte=True)
+    if spec["escalators"]:
+        belts = [-half + 0.06, half - 0.06]
+        if spec["escalators"] == 2:
+            f.beam([(0.0, 0.0, -0.1), (0.0, rise, -run)], BETWEEN, 0.95, STEEL)
+            belts += [-BETWEEN / 2, BETWEEN / 2]
+        for s in belts:
+            f.beam([(s, 0.95, -0.1), (s, 0.95 + rise, -run)], 0.1, 0.1, RUBBER, matte=True)
 
     def upright(s: float, d0: float, d1: float, y0: float, y1: float, rgb, faces: float, gain: float = 0.0) -> None:
         """A wall along the flight that looks towards -s (faces -1) or +s."""
@@ -98,6 +109,8 @@ def rail_flight(mesh: Mesh, spec: dict) -> None:
         upright(outer, 0.0, run, 0.0, DECK_UNDER, TILE, side)
         upright(outer + side * FLAT / 2, 0.0, run, 0.0, 0.3, DARK, side)
         panel(f, *sorted((inner, outer)), 0.0, DECK_UNDER, 0.0, PIER)
+        if spec["escalators"]:
+            continue
         # the handrail
         rail = [(inner - side * 0.08, 0.95, -0.1), (inner - side * 0.08, 0.95 + rise, -run),
                 (inner - side * 0.08, 1.02 + rise, -run), (inner - side * 0.08, 1.02, -0.1)]
@@ -148,5 +161,20 @@ def rail_hall(mesh: Mesh, spec: dict) -> None:
         _flat(mesh, rings, DECK_UNDER - 0.04, SOFFIT, PLAIN, down=True)
 
 
+def rail_elevator(mesh: Mesh, spec: dict) -> None:
+    """A shaft through a platform with a shut door at either level: steel in the entrance, glass over the platform."""
+    half = spec["size"] / 2
+    for (dx, dz), y0, y1, rgb in ((spec["door"], 0.0, spec["under"], STEEL),
+                                  (spec["door_up"], spec["floor"], spec["floor"] + spec["top"], GLASS)):
+        # t comes out of the door
+        f = _frame(mesh, (spec["x"], spec["z"]), (dz, -dx), "rail-elevator")
+        f.box(-half, half, y0, y1, -half, half, rgb)
+        front = half + FLAT
+        panel(f, -0.62, 0.62, y0, y0 + 2.2, front, DARK)
+        for s0, s1 in ((-0.54, -0.02), (0.02, 0.54)):
+            panel(f, s0, s1, y0 + 0.03, y0 + 2.12, front + FLAT, WHITE)
+        panel(f, -half, half, y0 + 2.28, y0 + 2.56, front, GREEN)
+
+
 BUILDERS: dict = {"rail_platform": rail_platform, "rail_columns": rail_columns, "rail_flight": rail_flight,
-                  "rail_hall": rail_hall}
+                  "rail_hall": rail_hall, "rail_elevator": rail_elevator}

@@ -7,13 +7,15 @@ import shapely
 
 import railway
 import railway_clear
+import railway_halls
 import railway_platforms
 import railway_sheets
 import railway_signs
 import railway_track as rt
 import train_spec as train
 from districts.shinjuku import JR_BOARDS
-from railway_flights import PLATFORM, RUN, Flight
+from railway_flights import PLATFORM, RUN, Elevator, Flight
+from streets import DECK_UNDER
 
 # going south (z grows), so its left is east; and a curve of the sharpness of the line's sharpest
 SOUTH = np.array([(0.0, -200.0), (0.0, 200.0)])
@@ -159,9 +161,70 @@ class Flights(unittest.TestCase):
         self.assertLess(walls.distance(shapely.Point(3.0, 6.0)), 0.05)
         self.assertEqual([len(w) / 2 for w in sheet["walls"]], [len(f) for f in sheet["wallFloors"]])
 
+    def test_two_escalators_have_a_balustrade_between_them(self):
+        pair = Flight("inner", (4.0, 0.0), (0.0, 1.0), 2.6, 2)
+        across = sorted({x for (x, *_), _ in pair.side_walls()})
+        np.testing.assert_allclose(across, (2.7, 3.85, 4.15, 5.3))
+        self.assertEqual(len(Flight("inner", (4.0, 0.0), (0.0, 1.0), 1.4, 1).side_walls()), 2)
+
+    def test_the_shaft_of_an_elevator_is_no_floor(self):
+        shaft = Elevator("inner", (4.0, 20.0), (0.0, 1.0), (0.0, -1.0))
+        ground = railway_sheets.floor(shapely.box(0.0, -20.0, 8.0, 30.0), [self.flight], [shaft])
+        self.assertFalse(ground.intersects(shapely.Point(4.0, 20.0)))
+        self.assertTrue(ground.contains(shapely.Point(2.5, 20.0)))
+        sheet = railway_sheets.sheet("r0", shapely.box(0.0, -20.0, 8.0, 30.0), [self.flight], [], [shaft])
+        walls = shapely.union_all([shapely.LineString(np.reshape(w, (-1, 2))) for w in sheet["walls"]])
+        self.assertLess(walls.distance(shapely.Point(4.0, 20.9)), 0.05)
+
     def test_a_flight_across_the_whole_platform_is_told(self):
         with self.assertRaisesRegex(ValueError, "2 pieces"):
             railway_sheets.floor(shapely.box(3.0, -20.0, 5.0, 30.0), [self.flight])
+
+
+class Entrances(unittest.TestCase):
+    """A hall with a gate at its west and its east side, a stair off its north side, and a way from it to the west."""
+    hall = {
+        "ring": [(0.0, 0.0), (0.0, 10.0), (20.0, 10.0), (20.0, 0.0)],
+        "gates": {0: ("西口", "West Gate"), 2: ("東口", "East Gate")},
+        "flights": [("inner", (10.0, 0.0), (0.0, -1.0), 2.4)],
+        "elevators": [("inner", (10.0, 7.0), (0.0, -1.0), (0.0, 1.0))],
+        "ways": [{"ring": [(0.0, 0.0), (-8.0, 0.0), (-8.0, 10.0), (0.0, 10.0)], "open": (1, 3), "front": 1, "name": "西口"}],
+    }
+
+    def test_each_row_of_gates_leads_out_of_the_ring(self):
+        rows = railway_halls.gate_rows(self.hall)
+        self.assertEqual([(en, *out) for _, en, _, _, out in rows], [("West Gate", -1.0, 0.0), ("East Gate", 1.0, 0.0)])
+
+    def test_walls_are_open_at_the_gates_and_at_the_foot_of_a_flight(self):
+        made = railway_halls.monuments("代々木", self.hall, {"inner": [("2", (1, 2, 3)), ("3", (4, 5, 6))]})
+        self.assertEqual([m.model for m in made],
+                         ["rail_hall", "rail_hall", "jr_gate", "jr_gate", "rail_flight", "rail_elevator"])
+        solid = shapely.union_all([geom for m in made[:2] for geom, _ in m.solids])
+        for x, z, stands in ((3.0, 0.0, True), (10.0, 0.0, False), (15.0, 10.0, True), (0.0, 5.0, False),
+                             (20.0, 5.0, False), (-4.0, 0.0, True), (-8.0, 5.0, False)):
+            self.assertEqual(solid.intersects(shapely.Point(x, z)), stands, (x, z))
+        self.assertEqual(made[4].spec["platforms"], [[2, [1, 2, 3]], [3, [4, 5, 6]]])
+
+    def test_the_name_stands_where_one_comes_in_from_the_street(self):
+        platforms = {"inner": []}
+        with_way, without = (railway_halls.monuments("代々木", hall, platforms)
+                             for hall in (self.hall, {**self.hall, "ways": ()}))
+        names = [[(s["t"], s["x"]) for m in made for s in m.signs if "代々木" in s["t"]] for made in (with_way, without)]
+        self.assertEqual(names, [[("JR 代々木駅 西口", -8.15)], [("JR 代々木駅", -0.15), ("JR 代々木駅", 20.15)]])
+
+    def test_the_rest_of_the_ground_under_the_tracks_is_solid(self):
+        station = {"halls": [self.hall], "solid": (-40.0, 60.0)}
+        deck, road = shapely.box(-5.0, -100.0, 30.0, 100.0), shapely.box(-50.0, 30.0, 50.0, 36.0)
+        made = railway_halls.solid([{}, station], deck, shapely.Polygon(), road)
+        solid = shapely.union_all([geom for m in made for geom, _ in m.solids])
+        self.assertEqual({height for m in made for _, height in m.solids}, {DECK_UNDER})
+        for x, z, stands in ((3.0, -20.0, True), (25.0, 5.0, True), (10.0, 5.0, False), (-4.0, 5.0, False),
+                             (10.0, -5.0, False), (10.0, 33.0, False), (10.0, 50.0, True), (10.0, 80.0, False)):
+            self.assertEqual(solid.intersects(shapely.Point(x, z)), stands, (x, z))
+        # drawn where it can be seen: not towards the hall, whose walls are its own
+        walls = shapely.union_all([shapely.LineString([w["a"], w["b"]]) for m in made for w in m.spec["walls"]])
+        self.assertGreater(walls.distance(shapely.Point(10.0, 5.0)), 5.5)
+        self.assertLess(walls.distance(shapely.Point(-5.0, -20.0)), 0.1)
 
 
 class Signs(unittest.TestCase):

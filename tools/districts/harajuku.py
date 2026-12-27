@@ -144,9 +144,9 @@ RAIL_STATIONS = [
     # the Takeshita Gate, facing east across the road to Takeshita-dori
     {"id": "harajuku", "code": "JY19", "name": "Harajuku", "nameJa": "原宿", "z": 2080.0,
      "platforms": {"inner": ("1", "1"), "outer": ("2", "2")},
-     "hall": {
-         "gate": ("竹下口改札", "Takeshita Gate"),
+     "halls": [{
+         "gates": {0: ("竹下口改札", "Takeshita Gate")},
          "ring": [(215.5, 2045.8), (211.9, 2063.4), (186.5, 2058.2), (190.1, 2040.6)],
          "flights": [("outer", (188.9, 2055.0), (0.2, -0.98), 2.4), ("inner", (198.0, 2055.0), (0.19, -0.98), 2.4)],
-     }},
+     }]},
 ]
