@@ -181,9 +181,9 @@ RAIL_STATIONS = [
     # the Hachiko Gate, facing west to the square and the Scramble Crossing
     {"id": "shibuya", "code": "JY20", "name": "Shibuya", "nameJa": "渋谷", "z": 3540.0,
      "platforms": {"inner": ("2", "1;2"), "outer": ("1", "1;2")},
-     "hall": {
-         "gate": ("ハチ公改札", "Hachiko Gate"),
+     "halls": [{
+         "gates": {0: ("ハチ公改札", "Hachiko Gate")},
          "ring": [(58.6, 3424.4), (61.9, 3446.3), (86.6, 3442.5), (83.3, 3420.7)],
          "flights": [("inner", (69.0, 3427.0), (0.16, 0.987), 4.0)],
-     }},
+     }]},
 ]

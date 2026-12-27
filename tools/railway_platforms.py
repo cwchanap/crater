@@ -82,7 +82,8 @@ def up_to(base, line: np.ndarray, side: int):
 
 def platform(base, added: list, lines: list, others: list, flights: list):
     """The platform over `base`. `added`: what is built on to it; `lines`: the tracks a train's room is cut out for;
-    `others`: those kept clear of more roughly, as LineStrings; `flights`: the Flights that come up in it."""
+    `others`: those kept clear of more roughly, as LineStrings; `flights`: the Flights and Elevators that come up in
+    it."""
     # the map's holes are its own stairwells, which are not ours
     parts = [shapely.Polygon(base.exterior), *added]
     parts += [f.footprint.buffer(ROUND, join_style="mitre") for f in flights]

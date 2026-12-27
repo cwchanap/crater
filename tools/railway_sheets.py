@@ -5,15 +5,16 @@ import numpy as np
 import shapely
 
 from common import lines, polygons, rings
-from railway_flights import PLATFORM, RUN, Flight
+from railway_flights import PLATFORM, RUN, Elevator, Flight
 
 # m over the floor to the platform's roof
 HEADROOM = 3.45
 
 
-def floor(plan, flights: list[Flight]):
-    """The platform without the wells of its flights: what of it is walked on."""
+def floor(plan, flights: list[Flight], elevators: list[Elevator] | tuple = ()):
+    """The platform without the wells of its flights and the shafts of its elevators: what of it is walked on."""
     wells = [f.rect(0.0, RUN, -f.width / 2 - 0.02, f.width / 2 + 0.02) for f in flights]
+    wells += [e.footprint for e in elevators]
     pieces = polygons(plan.difference(shapely.union_all(wells)), 1.0)
     if len(pieces) != 1:
         raise ValueError(f"the flights cut a platform into {len(pieces)} pieces")
@@ -28,9 +29,9 @@ def _triangles(polygon) -> tuple[np.ndarray, np.ndarray]:
     return points, earcut.triangulate_float64(points, ends).reshape(-1, 3)
 
 
-def sheet(ident: str, plan, flights: list[Flight], pillars: list) -> dict:
+def sheet(ident: str, plan, flights: list[Flight], pillars: list, elevators: list[Elevator] | tuple = ()) -> dict:
     """`pillars`: polygons on the platform that one walks round."""
-    ground = floor(plan, flights)
+    ground = floor(plan, flights, elevators)
     flat, corners = _triangles(ground)
     points = [[float(x), PLATFORM, float(z)] for x, z in flat]
     triangles = [int(i) for i in corners.ravel()]

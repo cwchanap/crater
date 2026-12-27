@@ -46,10 +46,15 @@ def names(station: int, entry: dict, at, across, boards: tuple) -> list[dict]:
     return out
 
 
+def _tinted(face) -> dict:
+    """The colour of another line's `face` of a platform (railway.py)."""
+    return {"color": face.color} if face.color else {}
+
+
 def _numbered(face, line: str = "") -> dict:
-    """The fields of a sign with the number of a `face` of a platform (railway.py) and where its trains go."""
-    said = {"platform": face.number, "ja": f"{face.number}番線 {line}{face.bound[1]}", "en": f"{face.number}  {face.bound[0]}"}
-    return {**said, "color": face.color} if face.color else said
+    """The fields of a sign with the number of a `face` of a platform and where its trains go."""
+    return {"platform": face.number, "ja": f"{face.number}番線 {line}{face.bound[1]}", "en": f"{face.number}  {face.bound[0]}",
+            **_tinted(face)}
 
 
 def number(station: int, face, line: str, at, along) -> list[dict]:
@@ -91,7 +96,7 @@ def way_up(station: int, served: list, flight: Flight) -> list[dict]:
     # the number is a square at the board's left end (railway_mesh.py)
     left, right = -flight.board + 0.75, flight.board - 0.08
     return [_sign("way", station, flight.at(-0.07, (left + right) / 2), y, -flight.u, round(right - left, 2), 0.42,
-                  platform=face.number, ja=face.bound[1], en=face.bound[0], arrow="up")
+                  platform=face.number, ja=face.bound[1], en=face.bound[0], arrow="up", **_tinted(face))
             for face, y in zip(sorted(served, key=lambda f: f.number), board_rows(len(served)))]
 
 

@@ -7,13 +7,17 @@ import subprocess
 import numpy as np
 import shapely
 
+import railway_halls
 import railway_track as rt
 import tiling
 from area import OUT, ROOT, WORK
+from districts import RAIL_STATIONS
 from grid import WalkGrid
+from monuments_shinjuku import PAVEMENT
 from railway_flights import PLATFORM
 from scatter import BRUSH, CROWN
 from sheetgrid import SheetGrid
+from streets import deck_area, rail_lines, road_area, vehicle_roads
 from train_spec import BOGIE, CARS, CAR_LENGTH, DOOR_WIDTH, DOORS, WIDTH
 
 KEYS = {"line", "stations", "fares", "rail", "train", "tracks", "others", "sheets", "walks", "feet", "gates", "signs"}
@@ -222,6 +226,20 @@ def check_reach(check, data: dict, solids) -> None:
           f"one can walk all over the {len(parts)} platforms, {min(parts):.1%} of each at least")
 
 
+def check_solid(check, solids) -> None:
+    """Under the tracks of a station on an embankment one walks in its entrances and the streets, and nowhere else."""
+    deck, streets = deck_area(rail_lines()), road_area(vehicle_roads()).buffer(PAVEMENT)
+    for station in RAIL_STATIONS:
+        if "solid" in station:
+            ways = shapely.union_all([*railway_halls.rooms([station]), streets,
+                                      *(f.footprint for f in railway_halls.flights_of(station))]).buffer(0.5)
+            z0, z1 = station["solid"]
+            under = shapely.clip_by_rect(deck, deck.bounds[0], z0, deck.bounds[2], z1)
+            bare = under.difference(shapely.union(ways, shapely.union_all(solids))).area
+            check(bare < 30.0, f"{bare:.0f} m2 of {under.area:.0f} under the tracks of {station['name']} are neither solid "
+                               "nor an entrance or street")
+
+
 def check_signs(check, data: dict, world: dict) -> None:
     signs = data["signs"]
     check(all(s["kind"] in KINDS and 0 <= s["station"] < len(data["stations"]) and s["w"] > 0 and s["h"] > 0
@@ -241,9 +259,9 @@ def check_signs(check, data: dict, world: dict) -> None:
         served = {stop["platform"] for track in data["tracks"] for stop in track["stops"] if stop["station"] == station}
         told = {kind: {s["platform"] for s in signs if s["station"] == station and s["kind"] == kind and "platform" in s}
                 for kind in ("departures", "way")}
-        check(told["departures"] == served and told["way"] in (served, set()),
-              f"{entry['name']}'s platforms {sorted(served)} all have departures and the way up to them")
         every = served | {other["platform"] for other in data["others"] if other["station"] == station}
+        check(told["departures"] == served and told["way"] in (every, set()),
+              f"{entry['name']}'s platforms {sorted(served)} all have departures and the way up to them")
         numbered = {s["platform"] for s in signs if s["station"] == station and s["kind"] == "platform"}
         # one side of an island may be another line's: the board one reads with its track behind one is that line's
         wrong = []
@@ -277,5 +295,6 @@ def check_railway(check, info: dict, solids) -> None:
     check_others(check, data)
     check_clear(check, data)
     check_reach(check, data, solids)
+    check_solid(check, solids)
     check_signs(check, data, world)
     check_trees(check, data, world)

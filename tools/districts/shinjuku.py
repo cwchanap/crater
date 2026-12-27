@@ -19,7 +19,7 @@ AREAS = [
     ("Shinjuku South Exit", "新宿駅南口", 0, 200, 180), ("Nishi-Shinjuku", "西新宿", -580, 0, 420),
     ("Shinjuku Central Park", "新宿中央公園", -1000, 60, 220), ("Shinjuku 3-chome", "新宿三丁目", 410, -110, 220),
     ("Shinjuku 2-chome", "新宿二丁目", 700, -130, 190), ("Shinjuku Gyoen", "新宿御苑", 640, 400, 330),
-    ("Yoyogi", "代々木", 80, 470, 280), ("Kita-Shinjuku", "北新宿", -600, -720, 380),
+    ("Yoyogi", "代々木", 80, 470, 280), ("Yoyogi Station", "代々木駅", 150, 700, 100), ("Kita-Shinjuku", "北新宿", -600, -720, 380),
     ("Hyakunincho", "百人町", 60, -870, 200), ("JR Shinjuku Station", "JR新宿駅", -5, -40, 112),
 ]
 
@@ -37,6 +37,7 @@ LANDMARKS = [
     ("tocho", "Tokyo Metropolitan Government Building", "東京都庁", (-795, 55), (-969.8, 87.0), 243),
     ("chuo_park", "Shinjuku Central Park", "新宿中央公園", (-975, 75), (-935, 45), 12),
     ("docomo", "NTT Docomo Yoyogi Building", "NTTドコモ代々木ビル", (237, 622), (372, 252), 272),
+    ("yoyogi_station", "Yoyogi Station", "代々木駅", (147, 779), (139, 799), 8),
     ("gyoen", "Shinjuku Gyoen, Shinjuku Gate", "新宿御苑 新宿門", (757.2, 188), (754.7, 194.7), 6),
 ]
 
@@ -262,23 +263,63 @@ SOBU_BOARD = {"code": "JB10", "color": "#ffd400", "north": "大久保 Ōkubo", "
 JR_BOARDS = {1: SAIKYO_BOARD, 2: SHONAN_BOARD, 3: SAIKYO_BOARD, 4: SHONAN_BOARD, 5: SHONAN_BOARD, 6: SHONAN_BOARD,
              **dict.fromkeys(range(7, 13), CHUO_BOARD), 13: SOBU_BOARD, 16: SOBU_BOARD}
 
+# The islands of Shinjuku by their ref in the map, with a point on those where only other lines stop. JR numbers its
+# platforms from the east there.
+JR_ISLANDS = {"13;14": None, "15;16": None, "1;2": (80.0, 110.0), "3;4": (60.0, 110.0), "5;6": (80.0, 260.0),
+              "7;8": (22.0, 0.0), "9;10": (5.0, 0.0), "11;12": (-10.0, 0.0)}
+# Yoyogi's side of the Chuo-Sobu Line. Its platforms are numbered from the west.
+YOYOGI_BOARD = {"code": "JB11", "color": "#ffd400", "north": "新宿 Shinjuku", "south": "千駄ヶ谷 Sendagaya"}
+
 # The stations its trains stop at, north to south. A train's middle stops where its track passes "z". "platforms": for
-# each track, the number of the platform it stops at and the ref of that outline in the map. Where the station has no
-# concourse of its own yet, "hall" is one under the deck: the ground behind the gates, its first side the row of gates,
-# and the flights up from it as (track, foot (x, z), way (x, z) up, width).
+# each track, the number of the platform it stops at and the ref of that outline in the map. "others": the sides of
+# platforms where only JR's other lines stop: the ref of the outline, a point on it unless a train of ours stops there
+# too, whether the track is on its east side, where the trains go (Japanese, English, the line's colour), and what the
+# name boards say.
+#
+# "halls": the entrances under the deck, but for Shinjuku's, whose concourses are above. "ring" is the ground behind the
+# gates and "gates" says which of its sides are rows of them; the others are walls, open where a flight has its foot.
+# "flights" up from it are (track or ref of the platform, foot (x, z), way (x, z) up, width, how many escalators if it is
+# no stair), "elevators" (track or ref, middle (x, z), way its door faces below, and on the platform). "ways" lead from
+# the gates to the street: "open" are the sides without a wall, and over "front" stands the station's "name".
+# "solid": from which z to which the ground under the tracks is solid but for all these and the streets.
 RAIL_STATIONS = [
     {"id": "shinjuku", "code": "JY17", "name": "Shinjuku", "nameJa": "新宿", "z": -15.0,
      "platforms": {"inner": ("14", "13;14"), "outer": ("15", "15;16")},
-     # the platforms where only JR's other lines stop: the ref, and a point on it
-     "others": [("1;2", (80.0, 110.0)), ("3;4", (60.0, 110.0)), ("5;6", (80.0, 260.0)), ("7;8", (22.0, 0.0)),
-                ("9;10", (5.0, 0.0)), ("11;12", (-10.0, 0.0))]},
+     "others": [{"number": str(n), "ref": ref, "at": at, "east": n % 2 == 1, "bound": JR_PLATFORMS[n], "board": JR_BOARDS[n]}
+                for ref, at in JR_ISLANDS.items() for n in map(int, ref.split(";")) if n in JR_BOARDS]},
+    # from JR's floor map and, for the stairs of its south side, OpenStreetMap's
     {"id": "yoyogi", "code": "JY18", "name": "Yoyogi", "nameJa": "代々木", "z": 670.0,
      "platforms": {"inner": ("2", "2;3"), "outer": ("1", "1")},
-     "hall": {
-         "gate": ("改札", "Ticket Gate"),
-         "ring": [(156.4, 761.6), (170.0, 758.3), (164.0, 734.1), (142.7, 739.4), (146.9, 756.8), (154.7, 754.9)],
-         "flights": [("outer", (148.3, 752.0), (-0.29, -0.957), 2.2), ("inner", (161.9, 751.8), (-0.28, -0.96), 2.4)],
-     }},
+     "others": [{"number": "3", "ref": "2;3", "east": True, "bound": ("総武線 新宿・中野方面", "for Shinjuku & Nakano", SOBU),
+                 "board": YOYOGI_BOARD},
+                {"number": "4", "ref": "4", "at": (160.0, 700.0), "east": False,
+                 "bound": ("総武線 千駄ヶ谷・千葉方面", "for Sendagaya & Chiba", SOBU), "board": YOYOGI_BOARD}],
+     "halls": [
+         # the passage under all the platforms from the North Gate, which is in the building west of them
+         {"ring": [(117.2, 656.0), (119.9, 667.3), (127.4, 665.4), (125.0, 655.3), (153.1, 648.5), (152.1, 644.5),
+                   (121.4, 651.9)],
+          "gates": {0: ("北口", "North Gate")},
+          "flights": [("outer", (125.5, 650.9), (-0.204, -0.979), 2.2), ("outer", (126.4, 655.0), (0.212, 0.977), 2.0),
+                      ("outer", (126.5, 665.7), (0.235, 0.972), 1.4, 1),
+                      ("inner", (138.2, 647.8), (-0.204, -0.979), 2.6, 2), ("inner", (139.0, 651.9), (0.208, 0.978), 2.4),
+                      ("4", (150.2, 644.9), (-0.22, -0.976), 1.4, 1), ("4", (151.4, 648.9), (0.212, 0.977), 2.0)],
+          "ways": [{"ring": [(117.2, 656.0), (98.4, 660.8), (101.1, 671.8), (119.9, 667.3)], "open": (1, 3), "front": 1,
+                    "name": "北口"}]},
+         # from the West Gate at the square, under the station's building, to the East Gate's passage under the other lines
+         {"ring": [(147.4, 768.8), (156.0, 776.0), (165.0, 770.0), (161.7, 755.1), (179.9, 750.7), (178.0, 742.9),
+                   (170.2, 744.8), (170.6, 746.6), (157.4, 749.8), (149.2, 755.3), (145.6, 756.2)],
+          "gates": {0: ("西口", "West Gate"), 4: ("東口", "East Gate")},
+          "flights": [("outer", (147.4, 755.8), (-0.275, -0.961), 2.2), ("inner", (161.7, 748.7), (-0.267, -0.964), 2.4),
+                      ("inner", (163.4, 754.7), (0.329, 0.944), 2.2), ("4", (171.7, 744.5), (-0.251, -0.968), 2.0)],
+          "elevators": [("outer", (151.7, 765.3), (-0.235, -0.972), (-0.235, -0.972)),
+                        ("inner", (162.9, 751.6), (-0.972, 0.235), (-0.972, 0.235)),
+                        ("4", (173.5, 743.4), (0.235, 0.972), (-0.235, -0.972))],
+          "ways": [{"ring": [(147.4, 768.8), (156.0, 776.0), (154.3, 781.0), (138.4, 785.5), (135.0, 780.5)],
+                    "open": (0, 2, 3), "front": 2, "name": "西口"},
+                   {"ring": [(179.9, 750.7), (182.9, 748.9), (205.8, 741.7), (204.6, 737.5), (181.5, 743.1), (178.0, 742.9)],
+                    "open": (2, 5), "front": 2, "name": "東口"}]},
+     ],
+     "solid": (515.0, 808.0)},
 ]
 
 # ---- the underground station (station.py)

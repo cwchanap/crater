@@ -117,52 +117,62 @@ describe.runIf(existsSync('public/world/railway.json'))('the built line', () => 
     });
   }, 60_000);
 
-  it('has a way from inside every gate of Shinjuku, below ground too, to all its sixteen platforms', () => {
-    const inside = rail.gates.filter((gate) => gate.station === 0);
-    expect(inside.filter((gate) => gate.below)).toHaveLength(3);
-    const { player, railway } = walker();
-    const key = (at: Spot): string => `${at.sheet} ${Math.round(at.x / STRIDE)} ${Math.round(at.z / STRIDE)}`;
-    /** Where one stands having come in by the gate. */
-    const start = ({ line: [x0, z0, x1, z1], out, below }: Gate): Spot => {
-      const [x, z] = [(x0 + x1) / 2 - out[0] * 2.5, (z0 + z1) / 2 - out[1] * 2.5];
-      const sheet = below ? places.sheets.findIndex((s) => !s.raised && s.floorAt(x, z) !== null) : null;
-      return places.findFree(x, z, sheet, PLAYER_RADIUS);
-    };
-    const seen = new Set([key(start(inside[0]))]);
-    const queue = [start(inside[0])];
-    const reached = new Set<string>();
-    let closest = Infinity;
-    const others = rail.others.map((other) => ({ ...other, track: new Track(other.points) }));
-    for (let i = 0; i < queue.length; i++) {
-      const at = queue[i];
-      if (at.sheet !== null && at.sheet >= base && places.floor(at.sheet, at.x, at.z) > rail.rail) {
-        for (const { track } of others.filter((other) => other.sheet === at.sheet! - base)) {
-          const [tx, tz] = track.at(track.nearest(at.x, at.z));
-          closest = Math.min(closest, Math.hypot(tx - at.x, tz - at.z));
+  it.each([
+    { name: 'Shinjuku', gates: 13, below: 3, platforms: 16 },
+    { name: 'Yoyogi', gates: 3, below: 0, platforms: 4 },
+    { name: 'Harajuku', gates: 1, below: 0, platforms: 2 },
+    { name: 'Shibuya', gates: 1, below: 0, platforms: 2 },
+  ])(
+    'has a way from inside all $gates gates of $name, $below of them below ground, to its $platforms platforms',
+    (its) => {
+      const inside = rail.gates.filter((gate) => rail.stations[gate.station].name === its.name);
+      expect(inside).toHaveLength(its.gates);
+      expect(inside.filter((gate) => gate.below)).toHaveLength(its.below);
+      const { player, railway } = walker();
+      const key = (at: Spot): string => `${at.sheet} ${Math.round(at.x / STRIDE)} ${Math.round(at.z / STRIDE)}`;
+      /** Where one stands having come in by the gate. */
+      const start = ({ line: [x0, z0, x1, z1], out, below }: Gate): Spot => {
+        const [x, z] = [(x0 + x1) / 2 - out[0] * 2.5, (z0 + z1) / 2 - out[1] * 2.5];
+        const sheet = below ? places.sheets.findIndex((s) => !s.raised && s.floorAt(x, z) !== null) : null;
+        return places.findFree(x, z, sheet, PLAYER_RADIUS);
+      };
+      const seen = new Set([key(start(inside[0]))]);
+      const queue = [start(inside[0])];
+      const reached = new Set<string>();
+      let closest = Infinity;
+      const others = rail.others.map((other) => ({ ...other, track: new Track(other.points) }));
+      for (let i = 0; i < queue.length; i++) {
+        const at = queue[i];
+        if (at.sheet !== null && at.sheet >= base && places.floor(at.sheet, at.x, at.z) > rail.rail) {
+          for (const { track } of others.filter((other) => other.sheet === at.sheet! - base)) {
+            const [tx, tz] = track.at(track.nearest(at.x, at.z));
+            closest = Math.min(closest, Math.hypot(tx - at.x, tz - at.z));
+          }
+          player.teleport(at.x, at.z, 0, places, at.sheet);
+          const place = railway.place();
+          if (place?.at === 'other' || place?.at === 'platform') reached.add(place.platform);
         }
-        player.teleport(at.x, at.z, 0, places, at.sheet);
-        const place = railway.place();
-        if (place?.at === 'other' || place?.at === 'platform') reached.add(place.platform);
+        for (let k = 0; k < 8; k++) {
+          const a = (k * Math.PI) / 4;
+          const to = places.move(at, Math.cos(a) * STRIDE, Math.sin(a) * STRIDE, PLAYER_RADIUS);
+          const level = (gate: Gate): boolean => !!gate.below === (to.sheet !== null && to.sheet < base);
+          if (seen.has(key(to)) || inside.some((gate) => level(gate) && goesOut(gate, at, to))) continue;
+          seen.add(key(to));
+          queue.push(to);
+        }
       }
-      for (let k = 0; k < 8; k++) {
-        const a = (k * Math.PI) / 4;
-        const to = places.move(at, Math.cos(a) * STRIDE, Math.sin(a) * STRIDE, PLAYER_RADIUS);
-        const level = (gate: Gate): boolean => !!gate.below === (to.sheet !== null && to.sheet < base);
-        if (seen.has(key(to)) || inside.some((gate) => level(gate) && goesOut(gate, at, to))) continue;
-        seen.add(key(to));
-        queue.push(to);
-      }
-    }
-    const near = [-STRIDE, 0, STRIDE];
-    const lost = inside.filter((gate) => {
-      const { x, z, sheet } = start(gate);
-      return !near.some((dx) => near.some((dz) => seen.has(key({ x: x + dx, z: z + dz, sheet }))));
-    });
-    expect(lost.map((gate) => gate.en)).toEqual([]);
-    expect([...reached].map(Number).sort((a, b) => a - b)).toEqual(Array.from({ length: 16 }, (_, i) => i + 1));
-    // and nobody gets off a platform on to the other lines' tracks either
-    expect(closest).toBeGreaterThan(rail.train.width / 2 + PLAYER_RADIUS - 0.05);
-  }, 120_000);
+      const near = [-STRIDE, 0, STRIDE];
+      const lost = inside.filter((gate) => {
+        const { x, z, sheet } = start(gate);
+        return !near.some((dx) => near.some((dz) => seen.has(key({ x: x + dx, z: z + dz, sheet }))));
+      });
+      expect(lost.map((gate) => gate.en)).toEqual([]);
+      expect([...reached].map(Number).sort((a, b) => a - b)).toEqual(Array.from({ length: its.platforms }, (_, i) => i + 1));
+      // and nobody gets off a platform on to the other lines' tracks either
+      expect(closest).toBeGreaterThan(rail.train.width / 2 + PLAYER_RADIUS - 0.05);
+    },
+    120_000,
+  );
 
   it('takes one aboard at every platform, and puts one down on another at the end', () => {
     rail.tracks.forEach((track, line) => {
@@ -258,21 +268,21 @@ describe.runIf(existsSync('public/world/railway.json'))('the built line', () => 
   it('takes the fare at the gates in the street, not on a platform that lies over them', () => {
     const { player, railway, run } = walker();
     const under: number[] = [];
-    railway.ticket.board(0);
+    railway.ticket.board(1);
     rail.gates.forEach((gate) => {
       const [x0, z0, x1, z1] = gate.line;
       const [x, z] = [(x0 + x1) / 2, (z0 + z1) / 2];
       const sheet = rail.sheets.findIndex((_, i) => places.sheets[base + i].floorAt(x, z) !== null);
-      if (sheet < 0 || gate.station === 0) return;
+      if (sheet < 0 || gate.station === 1) return;
       under.push(gate.station);
       player.teleport(x - gate.out[0] * 2, z - gate.out[1] * 2, yawFromDirection(...gate.out), places, base + sheet);
       expect(player.ground).toBeGreaterThan(rail.rail);
       run(2, { ...still, y: 1 }, yawFromDirection(...gate.out));
-      expect(railway.ticket.from).toBe(0);
-      expect(railway.place()).toMatchObject({ at: 'platform' });
+      expect(railway.ticket.from).toBe(1);
+      expect(['platform', 'other']).toContain(railway.place()?.at);
     });
-    // Yoyogi's lie under its platform 2
-    expect(under).toContain(1);
+    // two of Shinjuku's lie under its platforms
+    expect(under).toContain(0);
   });
 
   it('loads a train with all the parts that are drawn', async () => {
