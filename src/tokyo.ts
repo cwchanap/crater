@@ -1,9 +1,7 @@
 /**
  * Join the western grid, Shinjuku-dori, the walk to Shinagawa, the streets up to Ueno, those along the Keikyu Line to
- * Haneda Airport and those along the Chuo Line in the same metre coordinates.
+ * Haneda Airport, those along the Chuo Line and those along the Marunouchi Line in the same metre coordinates.
  */
-import forum from '../data/shinagawa/forum.glb?url';
-import yurakucho from '../data/shinagawa/yurakucho.glb?url';
 import shimbashi from '../data/shinagawa/shimbashi.glb?url';
 import hamamatsucho from '../data/shinagawa/hamamatsucho.glb?url';
 import tamachi from '../data/shinagawa/tamachi.glb?url';
@@ -41,6 +39,15 @@ import ochanomizuMap from '../data/chuo/ochanomizu-map.png';
 import ochanomizuData from '../data/chuo/ochanomizu.json?url';
 import localTrain from '../data/chuo/local.glb?url';
 import rapidTrain from '../data/chuo/rapid.glb?url';
+import akasakaGlow from '../data/marunouchi/akasaka-glow.png';
+import akasakaMap from '../data/marunouchi/akasaka-map.png';
+import akasakaData from '../data/marunouchi/akasaka.json?url';
+import kasumigasekiGlow from '../data/marunouchi/kasumigaseki-glow.png';
+import kasumigasekiMap from '../data/marunouchi/kasumigaseki-map.png';
+import kasumigasekiData from '../data/marunouchi/kasumigaseki.json?url';
+import ginzaGlow from '../data/marunouchi/ginza-glow.png';
+import ginzaMap from '../data/marunouchi/ginza-map.png';
+import ginzaData from '../data/marunouchi/ginza.json?url';
 import avenueGlow from '../data/yotsuya/avenue-glow.png';
 import avenueMap from '../data/yotsuya/avenue-map.png';
 import avenueData from '../data/yotsuya/avenue.json?url';
@@ -60,7 +67,7 @@ export { skyline };
 export const trains: Record<string, string> = { KK: keikyuTrain, JC: rapidTrain, JB: localTrain };
 /** Models that are the squares of a grid are found by their names: ueno_0_0.glb, gaien_3_4.glb and so on. */
 const squares = Object.entries(
-  import.meta.glob<string>(['../data/ueno/*.glb', '../data/keikyu/*_*.glb', '../data/chuo/*_*.glb'], {
+  import.meta.glob<string>(['../data/ueno/*.glb', '../data/keikyu/*_*.glb', '../data/chuo/*_*.glb', '../data/marunouchi/*_*.glb'], {
     query: '?url',
     import: 'default',
     eager: true,
@@ -73,8 +80,6 @@ export const models: Record<string, string> = {
   hanzomon,
   sakurada,
   tokyo,
-  forum,
-  yurakucho,
   shimbashi,
   hamamatsucho,
   tamachi,
@@ -139,6 +144,9 @@ export async function loadTokyo() {
     load(gaienData, gaienMap, gaienGlow),
     load(iidabashiData, iidabashiMap, iidabashiGlow),
     load(ochanomizuData, ochanomizuMap, ochanomizuGlow),
+    load(akasakaData, akasakaMap, akasakaGlow),
+    load(kasumigasekiData, kasumigasekiMap, kasumigasekiGlow),
+    load(ginzaData, ginzaMap, ginzaGlow),
   ]);
 }
 

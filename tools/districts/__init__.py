@@ -11,10 +11,11 @@ import importlib
 import importlib.util
 
 from area import NAME
-from districts import gaien, haneda, harajuku, iidabashi, kamata, ochanomizu, shibuya, shinjuku, tokaido, ueno
+from districts import akasaka, gaien, ginza, haneda, harajuku, iidabashi, kamata, kasumigaseki, ochanomizu, shibuya, shinjuku, tokaido, ueno
 
 DISTRICTS = {"west": [shinjuku, harajuku, shibuya], "ueno": [ueno], "tokaido": [tokaido], "kamata": [kamata],
-             "haneda": [haneda], "gaien": [gaien], "iidabashi": [iidabashi], "ochanomizu": [ochanomizu]}[NAME]
+             "haneda": [haneda], "gaien": [gaien], "iidabashi": [iidabashi], "ochanomizu": [ochanomizu],
+             "akasaka": [akasaka], "kasumigaseki": [kasumigaseki], "ginza": [ginza]}[NAME]
 
 
 def _list(name: str) -> list:

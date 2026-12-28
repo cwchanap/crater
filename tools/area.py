@@ -1,8 +1,8 @@
 """The play areas and pinned data versions. Change these to move or grow the map.
 
-The western city, the streets from Tokyo Station to Ueno, the three parts of the way to Haneda and the three along the
-Chuo Line come out of the same tools, one at a time: the environment variable CRATER_AREA picks which of AREAS (`west`
-if it says none).
+The western city, the streets from Tokyo Station to Ueno, the three parts of the way to Haneda, the three along the Chuo
+Line and the three above the Marunouchi Line come out of the same tools, one at a time: the environment variable
+CRATER_AREA picks which of AREAS (`west` if it says none).
 """
 import os
 from dataclasses import dataclass
@@ -47,9 +47,10 @@ def _strip(line: str, bbox: tuple, name: str, bounds: tuple, *wards: str, rows: 
     return Area(bbox, bounds, wards, data / "overture", raw, raw / name, 250.0, rows)
 
 
-# the lines from Shinagawa to Haneda and from Shinjuku to Tokyo
+# the lines from Shinagawa to Haneda, from Shinjuku to Tokyo north of the palace, and south of it under the ground
 _along_keikyu = partial(_strip, "keikyu", (139.7185, 35.5380, 139.7960, 35.6330))
 _along_chuo = partial(_strip, "chuo", (139.6900, 35.6720, 139.7760, 35.7095))
+_along_marunouchi = partial(_strip, "marunouchi", (139.6950, 35.6640, 139.7760, 35.6945))
 
 AREAS |= {
     # Shinagawa's Keikyu station and the old Tokaido down to Omorikaigan
@@ -84,6 +85,17 @@ AREAS |= {
     "ochanomizu": _along_chuo("ochanomizu", (4310.0, -2030.0, 6060.0, -780.0),
                               "13101_chiyoda-ku_2023", "13105_bunkyo-ku_2023", rows={
         -2030: (4310, 5060), -1780: (4310, 5060), -1530: (4310, 5560), -1280: (4810, 6060), -1030: (5560, 6060)}),
+    # Akasaka-mitsuke, Hie Shrine and Nagatacho, south of the road from Yotsuya
+    "akasaka": _along_marunouchi("akasaka", (2860.0, 900.0, 3860.0, 2150.0), "13101_chiyoda-ku_2023", "13103_minato-ku_2023",
+                                 rows={900: (2860, 3860), 1150: (2860, 3860), 1400: (3110, 3860), 1650: (3110, 3860),
+                                       1900: (3110, 3610)}),
+    # the National Diet, the ministries and Hibiya Park
+    "kasumigaseki": _along_marunouchi("kasumigaseki", (3860.0, 1470.0, 5110.0, 2220.0),
+                                      "13101_chiyoda-ku_2023", "13103_minato-ku_2023",
+                                      rows={1470: (3860, 5110), 1720: (3860, 5110), 1970: (4360, 5110)}),
+    # Yurakucho and Ginza: its north edge is the south edge of the Tokyo Station tile
+    "ginza": _along_marunouchi("ginza", (5110.0, 1470.0, 6360.0, 2220.0), "13101_chiyoda-ku_2023", "13102_chuo-ku_2023",
+                               rows={1470: (5110, 6360), 1720: (5110, 6360), 1970: (5110, 6360)}),
 }
 NAME = os.environ.get("CRATER_AREA", "west")
 _AREA = AREAS[NAME]
@@ -105,3 +117,5 @@ ROWS = _AREA.rows
 KEIKYU = _AREA.overture == ROOT / "data" / "keikyu" / "overture"
 # Or along the Chuo Line?
 CHUO = _AREA.overture == ROOT / "data" / "chuo" / "overture"
+# Or above the Marunouchi Line?
+MARUNOUCHI = _AREA.overture == ROOT / "data" / "marunouchi" / "overture"

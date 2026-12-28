@@ -21,11 +21,9 @@ from streets import DECK_UNDER
 from yotsuya import frame
 
 DEST = ROOT / "data" / "shinagawa"
-# The north edge fits around the existing Sakurada tile.
 TILES = {
-    "forum": (5520, 1470, 6160, 1680),
-    "yurakucho": (4880, 1680, 6160, 2180),
-    "shimbashi": (4780, 2180, 5700, 3160),
+    # north of it lies Ginza (tools/marunouchi_streets.py)
+    "shimbashi": (4780, 2220, 5700, 3160),
     "hamamatsucho": (4630, 3160, 5650, 4330),
     "tamachi": (3520, 4330, 5400, 5360),
     "takanawa": (3150, 5360, 4250, 6450),
@@ -33,7 +31,25 @@ TILES = {
     "shinagawa": (3418, 6450, 4040, 6950),
     "konan": (3668, 6950, 4040, 7200),
 }
+# Through Ginza the walk keeps to the pavements and crossings of the mapped streets there: to Yurakucho's gates, and on.
+TO_YURAKUCHO = [
+    (5856, 1473), (5853, 1476), (5849, 1486), (5845, 1490), (5846, 1495), (5839, 1499), (5831, 1515), (5826, 1520),
+    (5802, 1554), (5802, 1561), (5798, 1562), (5765, 1598), (5765, 1602), (5768, 1604), (5765, 1614), (5754, 1616),
+    (5731, 1609), (5724, 1617),
+]
+FROM_YURAKUCHO = [
+    (5713, 1620), (5700, 1607), (5698, 1607), (5690, 1615), (5679, 1624), (5677, 1624), (5654, 1644), (5625, 1672),
+    (5607, 1673), (5593, 1669), (5588, 1671), (5585, 1686), (5584, 1693), (5576, 1701), (5575, 1710), (5572, 1711),
+    (5572, 1713), (5554, 1733), (5506, 1783), (5498, 1782), (5495, 1784), (5494, 1787), (5484, 1798), (5480, 1805),
+    (5489, 1816), (5482, 1824), (5475, 1836), (5456, 1856), (5456, 1858), (5446, 1871), (5413, 1921), (5395, 1955),
+    (5390, 1962), (5387, 1968), (5387, 1974), (5382, 1979), (5382, 1982), (5379, 1986), (5371, 2007), (5368, 2010),
+    (5368, 2014), (5359, 2033), (5358, 2038), (5356, 2040), (5355, 2045), (5353, 2047), (5352, 2052), (5328, 2103),
+    (5324, 2109), (5318, 2125), (5313, 2131), (5313, 2134), (5305, 2150), (5307, 2155), (5302, 2156), (5294, 2173),
+    (5296, 2175), (5296, 2209), (5303, 2217),
+]
 TOKYO = list(trains.STOPS).index("Tokyo")
+# the districts of the stations that stand on others' tiles
+HOME = {TOKYO: "tokyo", TOKYO + 1: "ginza"}
 VERSION = "977530a04d3c0b0d8c8acc92928bc58c037da976"
 SOURCE = f"https://raw.githubusercontent.com/indigo-lab/plateau-tokyo23ku-building-mvt-2020/{VERSION}/15"
 
@@ -78,13 +94,16 @@ def guide(axis, rail, centres, access):
     marks, stops, points, areas = [], [], [], []
     # the stations north of Tokyo have their own guide (tools/ueno.py)
     for i in range(TOKYO, len(rail.data["stations"])):
-        mark = trains.place(rail, i, "tokyo" if i == TOKYO else "shinagawa")
+        mark = trains.place(rail, i, HOME.get(i, "shinagawa"))
         spawn, out = np.asarray(mark["spawn"][:2]), np.asarray(rail.data["gates"][i]["out"])
         approach = axis.project(sh.Point(spawn))
         names = {"name": mark["name"], "nameJa": mark["nameJa"]}
         if i > TOKYO:
             part = substring(axis, previous, approach).offset_curve(-23.5).simplify(0.35)
-            points.extend(part.coords)
+            after = mark["name"] == "Shimbashi"
+            points.extend(FROM_YURAKUCHO if after else ())
+            points.extend(p for p in part.coords if not TO_YURAKUCHO[0][1] <= p[1] <= FROM_YURAKUCHO[-1][1])
+            points.extend(TO_YURAKUCHO if mark["name"] == "Yurakucho" else ())
             if mark["name"] == "Shinagawa":
                 points.append(access[i])
             p = axis.interpolate(centres[i])
