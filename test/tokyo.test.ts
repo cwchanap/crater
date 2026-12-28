@@ -209,7 +209,8 @@ describe('Tokyo Station', () => {
     const empty = new CollisionWorld([], city.bounds);
     expect(empty.move({ x: 859, z: -500 }, 3, 0, 0.35).x).toBeCloseTo(859.65);
     expect(empty.move({ x: 5521, z: 800 }, -3, 0, 0.35).x).toBeCloseTo(5518);
-    expect(empty.move({ x: 6519, z: 900 }, 3, 0, 0.35).x).toBeCloseTo(6519.65);
+    expect(empty.move({ x: 6519, z: 900 }, 3, 0, 0.35).x).toBeCloseTo(6522);
+    expect(empty.move({ x: 7269, z: 900 }, 3, 0, 0.35).x).toBeCloseTo(7269.65);
   });
 
   it('streams the next section before reaching it and gives each stop a clear arrival', () => {

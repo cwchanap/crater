@@ -95,7 +95,7 @@ async function pick(page: Page, index: number): Promise<void> {
 const tabOf = (id: string): number => readWorld<WorldData>('world.json').districts.findIndex((d) => d.id === id);
 
 const landmarksOf = (district: string): WorldData['landmarks'] =>
-  [readWorld<WorldData>('world.json'), readWorld<WorldData>('line.json', 'data/marunouchi')]
+  [readWorld<WorldData>('world.json'), ...LINES.map((line) => readWorld<WorldData>(`${line}.json`, 'data'))]
     .flatMap(({ landmarks }) => landmarks)
     .filter((l) => l.district === district);
 
@@ -131,7 +131,7 @@ function expectTilesAround({ tiles, signCount }: Stats, x: number, z: number): v
   const { near, far } = TILE_RANGE.desktop;
   expect(tiles).toEqual(expect.arrayContaining(tilesWithin(grid, x, z, near)));
   // the stations of the subway come in by their own names
-  const above = tiles.filter((name) => !/^m\d\d$/.test(name));
+  const above = tiles.filter((name) => !/^[mg]\d\d$/.test(name));
   expect(tilesWithin(grid, x, z, far)).toEqual(expect.arrayContaining(above));
   expect(signCount).toBe(data.signs.filter((s) => tiles.includes(tileAt(grid, s.x, s.z))).length);
 }
@@ -2361,45 +2361,70 @@ test('goes in at the Chuo Line’s gates and rides the orange and the yellow tra
   }
 });
 
-test('goes down the stairs to the Marunouchi Line, and rides the red train to the end both ways', async ({ page }) => {
-  test.slow(); // Simulate the rides at 60 Hz: test/marunouchi.test.ts checks the whole line.
-  await enter(page);
-  const stations = [
-    ['Akasaka-mitsuke', /Akasaka/, 'm13'],
-    ['Kasumigaseki', /Kasumigaseki/, 'm15'],
-    ['Ginza', /Ginza/, 'm16'],
-  ] as const;
-  const { landmarks } = readWorld<Pick<WorldData, 'landmarks'>>('line.json', 'data/marunouchi');
-  for (const [name, tab, id] of stations) {
-    await page.keyboard.press('KeyM');
-    await page.getByRole('tab', { name: tab }).click();
-    const places = await page.locator(`${PLACES} .en`).allTextContents();
-    await pick(page, places.indexOf(landmarks.find((l) => l.id === id)!.name));
-    expect((await stats(page)).place).toBe('street');
-    await page.keyboard.down('ShiftLeft');
-    await page.keyboard.down('KeyW');
-    await step(page, 4);
-    await page.keyboard.up('KeyW');
-    await page.keyboard.up('ShiftLeft');
-    const landing = await stats(page);
-    expect(landing.place, name).toMatch(/^m\d\d_/);
-    expect(landing.player.y, name).toBeCloseTo(-5.6, 1);
-    await expect(page.locator('#plate')).toContainText(name);
-  }
+for (const { line, train, folder, stations, ends, count } of [
+  {
+    line: 'Marunouchi Line',
+    train: 'red',
+    folder: 'marunouchi',
+    stations: [
+      ['Akasaka-mitsuke', /Akasaka/, 'm13'],
+      ['Kasumigaseki', /Kasumigaseki/, 'm15'],
+      ['Ginza', /Ginza/, 'm16'],
+    ],
+    ends: ['Tokyo', 'Shinjuku'],
+    count: 10,
+  },
+  {
+    line: 'Ginza Line',
+    train: 'yellow',
+    folder: 'ginza',
+    stations: [
+      ['Omotesando', /Aoyama/, 'g02'],
+      ['Nihombashi', /Nihombashi/, 'g11'],
+      ['Asakusa', /Asakusa/, 'g19'],
+    ],
+    ends: ['Asakusa', 'Shibuya'],
+    count: 19,
+  },
+] as const) {
+  test(`goes down the stairs to the ${line}, and rides the ${train} train to the end both ways`, async ({ page }) => {
+    test.slow(); // Simulate the rides at 60 Hz: test/metro.test.ts checks the whole of either line.
+    await enter(page);
+    const { landmarks } = readWorld<Pick<WorldData, 'landmarks'>>('line.json', `data/${folder}`);
+    for (const [name, tab, id] of stations) {
+      await page.keyboard.press('KeyM');
+      await page.getByRole('tab', { name: tab }).click();
+      const places = await page.locator(`${PLACES} .en`).allTextContents();
+      await pick(page, places.indexOf(landmarks.find((l) => l.id === id)!.name));
+      expect((await stats(page)).place).toBe('street');
+      await page.keyboard.down('ShiftLeft');
+      await page.keyboard.down('KeyW');
+      await step(page, 4);
+      await page.keyboard.up('KeyW');
+      await page.keyboard.up('ShiftLeft');
+      const landing = await stats(page);
+      expect(landing.place, name).toMatch(/^[mg]\d\d_/);
+      expect(landing.player.y, name).toBeCloseTo(-5.6, 1);
+      await expect(page.locator('#plate')).toContainText(name);
+    }
 
-  for (const [track, end] of ['Tokyo', 'Shinjuku'].entries()) {
-    await page.evaluate((line) => window.__crater.ride(line, 7, 8, true), trackOf('marunouchi/line', track));
-    await settled(page);
-    expect((await stats(page)).place).toBe('train');
-    await expect(page.locator('#ride-line small')).toHaveCount(10);
-    for (let i = 0; i < 90 && (await page.locator('#next-en').textContent()) !== 'Now at ' + end; i++) await step(page, 5);
-    await expect(page.locator('#next-en')).toHaveText('Now at ' + end);
-    await settled(page);
-    await step(page, 19);
-    expect((await stats(page)).place).toMatch(/^m\d\d_/);
-    await expect(page.locator('#plate')).toContainText(end);
-  }
-});
+    for (const [i, end] of ends.entries()) {
+      await page.evaluate(([track, from]) => window.__crater.ride(track, from, 8, true), [
+        trackOf(`${folder}/line`, i),
+        count - 3,
+      ] as const);
+      await settled(page);
+      expect((await stats(page)).place).toBe('train');
+      await expect(page.locator('#ride-line small')).toHaveCount(count);
+      for (let i = 0; i < 90 && (await page.locator('#next-en').textContent()) !== 'Now at ' + end; i++) await step(page, 5);
+      await expect(page.locator('#next-en')).toHaveText('Now at ' + end);
+      await settled(page);
+      await step(page, 19);
+      expect((await stats(page)).place).toMatch(/^[mg]\d\d_/);
+      await expect(page.locator('#plate')).toContainText(end);
+    }
+  });
+}
 
 test('finds bikes, a place to return one and the one left behind on the phone', async ({ page }) => {
   await enter(page);

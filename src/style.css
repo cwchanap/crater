@@ -828,11 +828,13 @@ body.touch #plate:has(#ride:not([hidden])) ~ #purse {
 
 /* its line in rows, drawn from stop to stop: many districts have no room side by side */
 .sign .route {
-  --badge: 38px;
+  --columns: 14;
+  --each: calc(100cqw / var(--columns));
+  --badge: min(38px, 0.7 * var(--each));
   --tall: 38px;
   margin: 16px 0 4px;
   grid-auto-flow: row;
-  grid-template-columns: repeat(12, 1fr);
+  grid-template-columns: repeat(var(--columns), 1fr);
   row-gap: 10px;
   overflow-x: clip;
 }
@@ -845,6 +847,7 @@ body.touch #plate:has(#ride:not([hidden])) ~ #purse {
 .sign .stop b {
   width: var(--badge);
   height: var(--tall);
+  font-size: clamp(10px, 0.36 * var(--badge), 13px);
 }
 
 /* that of the first in a row goes to the edge of the sign */
@@ -1432,6 +1435,12 @@ body.touch #plate:has(#ride:not([hidden])) ~ #purse {
   }
 }
 
+/* four characters fit side by side, and longer names go in two lines */
+.sign .stop {
+  font-size: clamp(9px, var(--each) / 4.5, 15px);
+  text-wrap: balance;
+}
+
 /* the line on the title has no room for the English names on a small screen */
 @media (max-width: 900px), (max-height: 520px) {
   #title .stop small {
@@ -1441,7 +1450,7 @@ body.touch #plate:has(#ride:not([hidden])) ~ #purse {
 
 @container sign (max-width: 720px) {
   .sign .route {
-    grid-template-columns: repeat(8, 1fr);
+    --columns: 7;
   }
 
   .sign .stop small {
@@ -1451,16 +1460,10 @@ body.touch #plate:has(#ride:not([hidden])) ~ #purse {
 
 @container sign (max-width: 440px) {
   .sign .route {
-    --badge: 23px;
     --tall: 34px;
   }
 
-  .sign .stop {
-    font-size: 9px;
-  }
-
   .sign .stop b {
-    font-size: 10px;
     border-width: 2px;
   }
 }
@@ -1552,10 +1555,15 @@ h1 {
   .about {
     display: none;
   }
+
+  /* there is no height for more than two rows */
+  .sign .route {
+    --columns: 14;
+  }
 }
 
-/* the button is in sight under a line in three rows too */
-@media (max-height: 360px) {
+/* the button is in sight under them */
+@media (max-height: 400px) {
   .kana {
     display: none;
   }
@@ -1600,6 +1608,35 @@ h1 {
   width: min(32px, 95%);
   font-size: clamp(9px, calc(var(--width) / 18), 12px);
   border-width: 2px;
+}
+
+/* no room for the numbers of a whole subway line: dots along it, but for its ends and where the train is */
+#ride-line:has(> :nth-child(15)) .stop {
+  justify-content: center;
+}
+
+#ride-line:has(> :nth-child(15)) .stop b {
+  width: 24px;
+}
+
+#ride-line:has(> :nth-child(15)) .stop:first-child {
+  align-items: flex-start;
+}
+
+#ride-line:has(> :nth-child(15)) .stop:last-child {
+  align-items: flex-end;
+}
+
+#ride-line:has(> :nth-child(15)) .stop:is([aria-current], :first-child, :last-child) {
+  z-index: 2;
+}
+
+#ride-line:has(> :nth-child(15)) .stop:is(:not([aria-current], :first-child, :last-child), :has(+ [aria-current]), [aria-current] + *) b {
+  width: min(10px, 85%);
+  height: auto;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  font-size: 0;
 }
 
 #districts .stop > small,
