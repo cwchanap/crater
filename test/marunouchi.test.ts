@@ -57,6 +57,16 @@ function walk(from: { x: number; z: number; sheet: number | null }, [dx, dz]: nu
 describe('the streets over the Marunouchi Line', () => {
   const districts = [akasaka, kasumigaseki, ginza];
 
+  it('hold the camera above the ground over the halls and platforms', () => {
+    expect(places.surroundings(null, { x: 5656.2, z: 1905.8 }, 0).floor(5656.2, 1905.8)).toBe(0);
+    for (const { id, points } of line.railway.sheets) {
+      for (let i = 0; i < points.length; i += 3) {
+        const [x, z] = [points[i], points[i + 2]];
+        expect(places.surroundings(null, { x, z }, 0).floor(x, z), `${id} at ${x}, ${z}`).toBeGreaterThanOrEqual(0);
+      }
+    }
+  });
+
   it('have a walk past their sights and back, with room at every one', () => {
     for (const { district, landmarks } of districts) {
       const { points } = district.route;
