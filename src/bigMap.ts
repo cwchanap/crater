@@ -3,7 +3,7 @@
  * closer in come the places, bike stations and apartments; closest the stores and the names of it all.
  */
 import type { CityMap } from './cityMap';
-import { PanZoom } from './panZoom';
+import { PanZoom, type View } from './panZoom';
 import { SERVICES } from './rental';
 import { drawArrow, drawDiamond, drawHouse, drawRing, mapView } from './wayfinding';
 import type { Area, District, WorldData } from './world';
@@ -59,9 +59,10 @@ const STORES = 0.5;
 /** Closer than this the route painted on the map's own picture is wide enough to see. */
 const ROUTES = 0.4;
 
-/** Pixels at the side of the map that its buttons stand on. */
-const SIDE = 60;
 const BADGE_RADIUS = 9.5;
+/** Pixels between the places of a tab and what they must stay clear of, and between that and the middle of a number. */
+const CLEAR = 24;
+const EDGE = BADGE_RADIUS + 2;
 /** How far (CSS pixels) the middle of a number stays from that of the player's arrow, and of a house. */
 const OFF_PLAYER = 24;
 const OFF_HOUSE = 20;
@@ -146,21 +147,26 @@ export class BigMap {
   private player: Player = { x: 0, z: 0, facing: 0, bike: null };
   /** The one tapped last, with a ring round it. */
   private picked: Spot | null = null;
+  /** The view of the chosen tab, whether or not it is the present one. */
+  private fitted: View = { x: 0, z: 0, scale: 1 };
   /** What was drawn where, the topmost last. */
   private marks: (Pixel & { tap(): void })[] = [];
   /** The names that lead somewhere. */
   private names: (Box & { tap(): void })[] = [];
 
-  /** `pick` is told what was tapped, or null for a tap beside everything; `choose` the number of a district. */
+  /**
+   * `pick` is told what was tapped, or null for a tap beside everything; `choose` the number of a district. `covered` says how
+   * many pixels at the right and at the bottom of the map lie under its buttons and the credits.
+   */
   constructor(
     private readonly canvas: HTMLCanvasElement,
     private readonly map: CityMap,
     private readonly data: Pick<WorldData, 'bounds' | 'districts' | 'areas' | 'landmarks'>,
-    private readonly on: { pick(spot: Spot | null): void; choose(district: number): void },
+    private readonly on: { pick(spot: Spot | null): void; choose(district: number): void; covered(): { right: number; bottom: number } },
   ) {
     this.hand = new PanZoom(canvas, data.bounds, { change: () => this.draw(), tap: (x, y) => this.tap(x, y) });
     // the canvas changes its shape with the screen
-    new ResizeObserver(() => this.hand.jump()).observe(canvas);
+    new ResizeObserver(() => this.resize()).observe(canvas);
     canvas.addEventListener('keydown', (e) => {
       if (e.code === 'Enter' && !e.repeat) return this.nearest(canvas.clientWidth / 2, canvas.clientHeight / 2, KEY_REACH)?.tap();
       const way = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.code];
@@ -186,8 +192,18 @@ export class BigMap {
   /** Numbers the places of a tab, and goes there if asked to. */
   choose(chosen: Chosen, go: boolean): void {
     this.chosen = chosen;
-    if (go) this.hand.glide(this.fit());
-    else this.draw();
+    this.fitted = this.fit();
+    if (!go) return this.draw();
+    this.hand.glide(this.fitted);
+    this.fitted = this.hand.aim;
+  }
+
+  /** With another size the view of a tab is fitted anew, and any other stays as it is. */
+  private resize(): void {
+    if (this.hand.aim !== this.fitted) return this.hand.jump();
+    this.fitted = this.fit();
+    this.hand.jump(this.fitted);
+    this.fitted = this.hand.aim;
   }
 
   pick(spot: Spot | null): void {
@@ -214,11 +230,24 @@ export class BigMap {
     return { x, z, scale: Math.min(this.canvas.clientWidth, this.canvas.clientHeight) / AROUND };
   }
 
-  /** The view that holds all of the chosen tab. */
-  private fit(): { x: number; z: number; scale: number } {
+  /** The view that holds all of the chosen tab, clear of what lies on the map. */
+  private fit(): View {
     const { clientWidth, clientHeight } = this.canvas;
-    // clear of the buttons at the side
-    return mapView(this.chosen.all, Math.max(clientWidth - 2 * SIDE, 1), clientHeight, this.data.bounds);
+    const { right, bottom } = this.on.covered();
+    const [width, height] = [clientWidth - right, clientHeight - bottom];
+    const { x, z, scale } = mapView(this.chosen.all, Math.max(width - 2 * CLEAR, 1), Math.max(height - 2 * CLEAR, 1), this.data.bounds);
+    // numbers that crowd each other stand beside their places: move on by what is still over the edge
+    const numbers = this.numbers((p) => ({ x: width / 2 + (p.x - x) * scale, y: height / 2 + (p.z - z) * scale }));
+    const over = (at: number[], size: number): number => Math.min(...at, EDGE) - EDGE || Math.max(...at, size - EDGE) - (size - EDGE);
+    const [xs, ys] = [numbers.map((n) => n.x), numbers.map((n) => n.y)];
+    return { x: x + (right / 2 + over(xs, width)) / scale, z: z + (bottom / 2 + over(ys, height)) / scale, scale };
+  }
+
+  /** Where the numbers of the list go, each as near its place as there is room. */
+  private numbers(at: (place: { x: number; z: number }) => Pixel): Pixel[] {
+    const taken = this.chosen.homes.map((home) => ({ ...at(home), room: OFF_HOUSE }));
+    taken.push({ ...at(this.player), room: OFF_PLAYER });
+    return badges([...this.chosen.labels.keys()].map(at), taken);
   }
 
   /** The nearest mark within reach. */
@@ -277,7 +306,7 @@ export class BigMap {
     const labels = new Labels(ctx);
     const { chosen, picked, player } = this;
     // a district too long for its places to be this far apart still has them all on the view its tab goes to
-    const near = scale >= Math.min(PLACES, this.fit().scale * 0.98);
+    const near = scale >= Math.min(PLACES, this.fitted.scale * 0.98);
     const pins = scale >= PLACES;
     const ring = ({ x, y }: Pixel, radius: number): void => {
       ctx.beginPath();
@@ -361,9 +390,7 @@ export class BigMap {
   ): void {
     const spots = [...this.chosen.labels.keys()];
     const pins = spots.map(at);
-    const taken = this.chosen.homes.map((home) => ({ ...at(home), room: OFF_HOUSE }));
-    taken.push({ ...at(this.player), room: OFF_PLAYER });
-    const numbers = badges(pins, taken);
+    const numbers = this.numbers(at);
     // the lines first, so that they never cross a number
     ctx.strokeStyle = YELLOW;
     ctx.lineWidth = 1.5;

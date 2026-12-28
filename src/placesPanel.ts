@@ -73,6 +73,7 @@ export class PlacesPanel {
     this.map = new BigMap(this.canvas, map, data, {
       pick: (spot) => this.pick(spot),
       choose: (district) => this.choose(district),
+      covered: () => this.covered(),
     });
     element('map-in').addEventListener('click', () => this.map.zoom(1));
     element('map-out').addEventListener('click', () => this.map.zoom(-1));
@@ -120,6 +121,15 @@ export class PlacesPanel {
 
   close(): void {
     this.dialog.close();
+  }
+
+  /** How much of the map's right and bottom lies under its buttons and the credits, in pixels. */
+  private covered(): { right: number; bottom: number } {
+    const map = this.canvas.getBoundingClientRect();
+    const buttons = this.dialog.querySelector('.zoom')!.getBoundingClientRect();
+    // the line that is always there: opened the credits are for reading, and the map does not make way for them
+    const credits = this.dialog.querySelector('#credits summary')!.getBoundingClientRect();
+    return { right: map.right - buttons.left, bottom: credits.height };
   }
 
   private allSpots(): PlacesPanel['spots'] {

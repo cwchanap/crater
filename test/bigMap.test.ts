@@ -60,15 +60,30 @@ let big: BigMap;
 let calls: () => Call[];
 let pick: ReturnType<typeof vi.fn<(spot: Spot | null) => void>>;
 let choose: ReturnType<typeof vi.fn<(district: number) => void>>;
+/** The size of the map, what lies on its edges, and what tells it of another size. */
+let size: { width: number; height: number };
+let covered: { right: number; bottom: number };
+let resized: () => void;
 
 beforeEach(() => {
   vi.stubGlobal('matchMedia', () => ({ matches: true }));
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      observe = vi.fn();
+      constructor(told: () => void) {
+        resized = told;
+      }
+    },
+  );
+  size = { width: 600, height: 600 };
+  covered = { right: 0, bottom: 0 };
   const canvases = fakeCanvas();
   canvas = document.createElement('canvas');
-  Object.defineProperties(canvas, { clientWidth: { value: 600 }, clientHeight: { value: 600 } });
+  Object.defineProperties(canvas, { clientWidth: { get: () => size.width }, clientHeight: { get: () => size.height } });
   pick = vi.fn();
   choose = vi.fn();
-  big = new BigMap(canvas, map, data, { pick, choose });
+  big = new BigMap(canvas, map, data, { pick, choose, covered: () => covered });
   calls = () => {
     // the last picture only
     const all = canvases.of(canvas).calls;
@@ -125,6 +140,44 @@ it('has the places of a long district numbered on the view of its tab, however f
   big.open(player, ends);
   big.choose({ labels: new Map(ends.map((p, i) => [p, String(i + 1)])), homes: [], station: null, all: ends }, true);
   expect(texts()).toEqual(expect.arrayContaining(['1', '2']));
+});
+
+it('keeps a tab numbered and in full on a map of another size, until the map is moved', () => {
+  const ends = [spot('landmark', 'North', 0, -3000), spot('landmark', 'South', 0, 3000)];
+  big.open(player, ends);
+  big.choose({ labels: new Map(ends.map((p, i) => [p, String(i + 1)])), homes: [], station: null, all: ends }, true);
+  const apart = (): number => where('2')[1] - where('1')[1];
+  const before = apart();
+  // the list is hidden, and leaves its room to the map
+  size.height = 1000;
+  resized();
+  expect(apart()).toBeGreaterThan(before * 1.5);
+
+  // moved by hand it stays where it is, and the numbers stay too
+  canvas.dispatchEvent(new KeyboardEvent('keydown', { code: 'ArrowRight' }));
+  const moved = apart();
+  size.height = 1400;
+  resized();
+  expect(apart()).toBeCloseTo(moved);
+});
+
+it('has the numbers of a tab clear of what lies on the map, also those that others crowd out', () => {
+  size = { width: 270, height: 230 };
+  covered = { right: 97, bottom: 44 };
+  const crowd = [...Array(4).keys()].map((i) => spot('landmark', `Stop ${i}`, 2000 + i, -2500));
+  const stops = [spot('landmark', 'Start', -2000, 2500), ...crowd];
+  big.open(player, stops);
+  big.choose({ labels: new Map(stops.map((p, i) => [p, String(i + 1)])), homes: [], station: null, all: stops }, true);
+  for (const i of stops.keys()) {
+    const [x, y] = where(String(i + 1));
+    for (const [at, end] of [
+      [x, size.width - covered.right],
+      [y, size.height - covered.bottom],
+    ]) {
+      expect(at).toBeGreaterThan(9);
+      expect(at).toBeLessThan(end - 9);
+    }
+  }
 });
 
 it('finds what is under a finger: the nearest mark, a name of a district from afar, or nothing', () => {
