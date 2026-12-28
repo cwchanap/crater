@@ -55,6 +55,6 @@ export function linesOf(railway: RailwayData): Line[] {
   return railway.tracks.map((data) => {
     const track = trackOf(railway, data);
     const stops = data.stops.map((stop) => stop.s);
-    return { data, track, timetable: new Timetable(track.length, stops, 0), consist };
+    return { data, track, timetable: new Timetable(track.length, stops), consist, turns: false };
   });
 }

@@ -31,16 +31,18 @@ def gate(station: int, ja: str, en: str, row: tuple) -> list[dict]:
 
 def names(station: int, entry: dict, at, across, boards: tuple) -> list[dict]:
     """A name board standing along the platform, readable from both sides; `across` it, towards a track. `boards`: what
-    it says towards that track and towards the one behind, None of ours, of another line its "code", "color" and next
-    stations to the "north" and "south"."""
+    it says towards that track and towards the one behind: None of the station's own line, of another its "code" and
+    "color", and where no trains run the next stations to the "north" and "south"."""
     out = []
     for k, board in zip((1, -1), boards):
         normal = np.asarray(across) * k
         said = {}
         if board:
+            said = {"code": board["code"], "color": board["color"]}
+        if board and "north" in board:
             # whoever reads a board that faces east has the south to the left
             left, right = ("south", "north") if normal[0] > 0 else ("north", "south")
-            said = {"code": board["code"], "color": board["color"], "left": board[left], "right": board[right]}
+            said |= {"left": board[left], "right": board[right]}
         out.append(_sign("name", station, np.asarray(at) + normal * 0.04, PLATFORM + 2.5, normal, 1.8, 0.62,
                          ja=entry["nameJa"], en=entry["name"], **said))
     return out
@@ -57,10 +59,10 @@ def _numbered(face, line: str = "") -> dict:
             **_tinted(face)}
 
 
-def number(station: int, face, line: str, at, along) -> list[dict]:
-    """The platform's number near its edge, facing either way along it. `line`: the name of ours."""
+def number(station: int, face, at, along) -> list[dict]:
+    """The platform's number near its edge, facing either way along it."""
     return [_sign("platform", station, np.asarray(at) + np.asarray(along) * k * 0.04, PLATFORM + HUNG,
-                  np.asarray(along) * k, 2.3, 0.42, **_numbered(face, "" if face.color else f"{line} ")) for k in (1, -1)]
+                  np.asarray(along) * k, 2.3, 0.42, **_numbered(face, face.name and f"{face.name} ")) for k in (1, -1)]
 
 
 def _spread(i: int, count: int, width: float) -> float:
@@ -73,8 +75,8 @@ def departures(station: int, served: list, flight: Flight) -> list[dict]:
     `served`: the faces of the platform, from the left to the right of whoever climbs the flight."""
     out = []
     for i, face in enumerate(served):
-        said = _numbered(face) if face.color else {"platform": face.number, "ja": face.bound[1], "en": face.bound[0]}
-        out.append(_sign("platform" if face.color else "departures", station,
+        said = {"platform": face.number, "ja": face.bound[1], "en": face.bound[0]} if face.track else _numbered(face)
+        out.append(_sign("departures" if face.track else "platform", station,
                          flight.at(RUN + BOARD_OFFSET, _spread(i, len(served), BOARD_WIDTH)), PLATFORM + HUNG, -flight.u,
                          BOARD_WIDTH, BOARD_HEIGHT, **said))
     return out

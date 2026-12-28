@@ -2,7 +2,7 @@
 
 It comes out of the western city's own steps, run on the `ueno` area of area.py: streets, pavements, buildings and shop
 signs from the map, and the sights made by hand (monuments_ueno.py). The railway is the one line to Shinagawa, whose
-data tools/shinagawa.py writes; this draws the part of it that lies here.
+data tools/shinagawa.py writes, and the Chuo Line (chuo.py) beside it at Kanda; this draws the part of them that lies here.
 
     CRATER_AREA=ueno python tools/fetch_overture.py
     CRATER_AREA=ueno python tools/fetch_plateau.py
@@ -12,6 +12,7 @@ import numpy as np
 import shapely
 from shapely.ops import substring
 
+import chuo
 import mapped
 import railway
 import railway_clear
@@ -38,9 +39,10 @@ BEYOND = shapely.box(BOUNDS[0], BOUNDS[1] - 1000, BOUNDS[2] + 1000, -2000).diffe
 
 
 def other_rails(tracks: dict) -> list:
-    """The surface railways beside the Yamanote Line."""
+    """The surface railways beside the Yamanote and Chuo Lines."""
     ours = shapely.union_all([shapely.LineString(line).buffer(OURS) for line in tracks.values()])
-    every = [line for _, line in streets.segments("rail", ("standard_gauge", "narrow_gauge", "light_rail"))]
+    every = [line for row, line in streets.segments("rail", ("standard_gauge", "narrow_gauge", "light_rail"))
+             if primary_name(row) not in chuo.RAPIDS]
     return [part for line in every for part in lines(line.difference(ours)) if part.length > 30]
 
 
@@ -82,25 +84,30 @@ def area() -> mapped.Area:
     window = bounds_box()
     axis, rows, _, tracks, stops = trains.alignment()
     line, own_deck = trains.plan(axis, rows, tracks, stops)
-    here = [m for m in line.monuments if window.contains(shapely.Point(m.x, m.z))]
-    gates = [shapely.LineString(np.reshape(g["line"], (2, 2))) for g in line.data["gates"]
-             if window.contains(shapely.Point(g["line"][:2]))]
+    rapid = chuo.plan()
+    here = [m for m in [*line.monuments, *chuo.built()] if window.contains(shapely.Point(m.x, m.z))]
+    gates, orange = ([shapely.LineString(np.reshape(g["line"], (2, 2))) for g in rail.data["gates"]
+                      if window.contains(shapely.Point(g["line"][:2]))] for rail in (line, rapid))
+    room = shapely.union(line.envelope, rapid.envelope)
 
     def fit(solids: list, deck, road, open_ground) -> tuple[list, list]:
-        solids, lifted = railway_clear.clear(solids, line.envelope)
+        solids, lifted = railway_clear.clear(solids, room)
         taken = [open_ground.buffer(1.0), *(s["geom"] for s in solids if s["y0"] == 0)]
         columns = railway.lifted_columns(line, lifted, deck, platforms=False)[0]
         return solids + shops_under_tracks(deck, road, taken), here + columns
 
     beyond = {"deck": own_deck.intersection(BEYOND),
               "tracks": [trains.scenic_line(t).intersection(BEYOND) for t in tracks.values()]}
-    own = mapped.Line(gates, line.halls, own_deck, [shapely.LineString(t).intersection(window) for t in tracks.values()],
-                      other_rails(tracks), [well for well in line.wells if window.contains(well)],
-                      [(part, streets.RAIL_TOP, railway_clear.CLEAR) for part in polygons(line.envelope.intersection(window))],
+    drawn = [shapely.LineString(t).intersection(window) for t in [*tracks.values(), *chuo.tracks().values()]]
+    wells = [well for well in [*line.wells, *rapid.wells] if window.contains(well)]
+    deck = shapely.union(own_deck, chuo.deck()).difference(shapely.union_all(wells))
+    own = mapped.Line([*gates, *orange], shapely.union(line.halls, rapid.halls), deck, [t for t in drawn if not t.is_empty],
+                      other_rails(tracks), wells,
+                      [(part, streets.RAIL_TOP, railway_clear.CLEAR) for part in polygons(room.intersection(window))],
                       fit, beyond, told=True)
     start = trains.place(line, len(gates), "tokyo")
     return mapped.Area(DEST, CREDIT, own, lambda marks, path: walking_route(marks, path, start),
-                       [trains.place(line, i, ueno.ID) for i in range(len(gates))],
+                       [*(trains.place(line, i, ueno.ID) for i in range(len(gates))), chuo.place(chuo.KANDA, ueno.ID)],
                        [ROOT / "data" / "tokyo" / "tile.json"])
 
 

@@ -1,10 +1,11 @@
 """The play areas and pinned data versions. Change these to move or grow the map.
 
-The western city, the streets from Tokyo Station to Ueno and the three parts of the way to Haneda come out of the same
-tools, one at a time: the environment variable CRATER_AREA picks which of AREAS (`west` if it says none).
+The western city, the streets from Tokyo Station to Ueno, the three parts of the way to Haneda and the three along the
+Chuo Line come out of the same tools, one at a time: the environment variable CRATER_AREA picks which of AREAS (`west` if it says none).
 """
 import os
 from dataclasses import dataclass
+from functools import partial
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -39,11 +40,15 @@ AREAS = {
 }
 
 
-def _along_keikyu(name: str, bounds: tuple, *wards: str, rows: dict) -> Area:
-    """A part of the strip along the Keikyu Line from Shinagawa to Haneda: they share their map data."""
-    data, raw = ROOT / "data" / "keikyu", ROOT / "data" / "work" / "keikyu"
-    return Area((139.7185, 35.5380, 139.7960, 35.6330), bounds, wards, data / "overture", raw, raw / name, 250.0, rows)
+def _strip(line: str, bbox: tuple, name: str, bounds: tuple, *wards: str, rows: dict) -> Area:
+    """A part of the strip of tiles along a line: the parts share their map data."""
+    data, raw = ROOT / "data" / line, ROOT / "data" / "work" / line
+    return Area(bbox, bounds, wards, data / "overture", raw, raw / name, 250.0, rows)
 
+
+# the lines from Shinagawa to Haneda and from Shinjuku to Tokyo
+_along_keikyu = partial(_strip, "keikyu", (139.7185, 35.5380, 139.7960, 35.6330))
+_along_chuo = partial(_strip, "chuo", (139.6900, 35.6720, 139.7760, 35.7095))
 
 AREAS |= {
     # Shinagawa's Keikyu station and the old Tokaido down to Omorikaigan
@@ -64,6 +69,20 @@ AREAS |= {
     "haneda": _along_keikyu("haneda", (3418.0, 14950.0, 6668.0, 16450.0), "13111_ota-ku_2023", rows={
         14950: (3418, 3668), 15200: (3418, 4918), 15450: (3668, 5168), 15700: (4668, 6418), 15950: (4918, 6668),
         16200: (5668, 6668)}),
+    # Sendagaya and the National Stadium to Yotsuya: its west edge is the western city's east edge
+    "gaien": _along_chuo("gaien", (860.0, -30.0, 3360.0, 1470.0),
+                         "13104_shinjuku-ku_2023", "13113_shibuya-ku_2023", "13103_minato-ku_2023", "13101_chiyoda-ku_2023",
+                         rows={
+        -30: (2610, 3360), 220: (2360, 2860), 470: (2360, 2860), 720: (860, 2860), 970: (860, 2860), 1220: (860, 1610)}),
+    # along the old moat past Ichigaya to Iidabashi and Kagurazaka
+    "iidabashi": _along_chuo("iidabashi", (2810.0, -1530.0, 4310.0, -30.0),
+                             "13101_chiyoda-ku_2023", "13104_shinjuku-ku_2023", "13105_bunkyo-ku_2023", rows={
+        -1530: (3560, 4310), -1280: (3560, 4310), -1030: (3560, 4060), -780: (3310, 3810), -530: (3310, 3810),
+        -280: (2810, 3560)}),
+    # Suidobashi, Tokyo Dome and Ochanomizu: its east edge is the west edge of the streets up to Ueno
+    "ochanomizu": _along_chuo("ochanomizu", (4310.0, -2030.0, 6060.0, -780.0),
+                              "13101_chiyoda-ku_2023", "13105_bunkyo-ku_2023", rows={
+        -2030: (4310, 5060), -1780: (4310, 5060), -1530: (4310, 5560), -1280: (4810, 6060), -1030: (5560, 6060)}),
 }
 NAME = os.environ.get("CRATER_AREA", "west")
 _AREA = AREAS[NAME]
@@ -83,3 +102,5 @@ TILE = _AREA.tile
 ROWS = _AREA.rows
 # Is it one of the parts along the Keikyu Line?
 KEIKYU = _AREA.overture == ROOT / "data" / "keikyu" / "overture"
+# Or along the Chuo Line?
+CHUO = _AREA.overture == ROOT / "data" / "chuo" / "overture"

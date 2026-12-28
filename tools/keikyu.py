@@ -4,20 +4,16 @@ how high they lie, its three stations, those it runs through, the bridge over JR
 On a viaduct it is planned by railway.py as the Yamanote Line is. Terminal 3's station is planned there too, as if it
 stood over the street, and then turned upside down: its platforms lie as far under the street as the others stand over it.
 """
-import heapq
-from collections import defaultdict
 from dataclasses import dataclass
 from functools import lru_cache
 
 import numpy as np
-import pyarrow.parquet as pq
 import shapely
-from shapely.ops import substring
 
 import railway
 import railway_track as rt
 from area import OVERTURE
-from common import lines, overture, polygons, primary_name, rings, to_local
+from common import lines, overture, polygons, rings
 from handmade import Monument
 from monuments_shinjuku import _sign, lanes
 from railway_flights import PLATFORM, Flight
@@ -60,38 +56,8 @@ ROOF, WALL = 4.6, 4.45
 
 @lru_cache(maxsize=1)
 def _mapped() -> np.ndarray:
-    """The track to Haneda as the map has it, from one end to the other: the shortest way along its rails, going against
-    the way they were drawn only where it has to."""
-    ends, ways = {}, defaultdict(list)
-    for row in pq.read_table(OVERTURE / "segment.parquet").to_pylist():
-        if row["subtype"] != "rail" or not (primary_name(row) or "").startswith(NAMES):
-            continue
-        flags = {flag for rule in row["rail_flags"] or [] for flag in rule["values"]}
-        if flags & {"is_abandoned", "is_under_construction", "is_disused"}:
-            continue
-        geom = to_local(shapely.from_wkb(row["geometry"]))
-        joints = sorted((c["at"], c["connector_id"]) for c in row["connectors"] or [])
-        for (a, i), (b, j) in zip(joints, joints[1:]):
-            part = substring(geom, a, b, normalized=True)
-            ends[i], ends[j] = part.coords[0], part.coords[-1]
-            ways[i].append((j, part.length, part))
-            ways[j].append((i, part.length + 60.0, part.reverse()))
-    start, goal = (min(ends, key=lambda k: float(np.hypot(*np.subtract(ends[k], p)))) for p in (START, END))
-    best, came, waiting = {start: 0.0}, {}, [(0.0, start)]
-    while waiting:
-        far, here = heapq.heappop(waiting)
-        if here == goal:
-            break
-        for there, length, part in ways[here]:
-            if far + length < best.get(there, np.inf):
-                best[there], came[there] = far + length, (here, part)
-                heapq.heappush(waiting, (far + length, there))
-    parts = []
-    while goal != start:
-        goal, part = came[goal]
-        parts.append(np.asarray(part.coords))
-    points = np.vstack(parts[::-1])
-    return points[np.r_[True, np.hypot(*np.diff(points, axis=0).T) > 0.01]]
+    """The track to Haneda as the map has it, from one end to the other."""
+    return rt.way(OVERTURE / "segment.parquet", NAMES, START, END)
 
 
 def _bump(s: np.ndarray, middle: float, half: float, ramp: float) -> np.ndarray:

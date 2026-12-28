@@ -8,7 +8,7 @@ import shapely
 from PIL import Image, ImageDraw
 
 from area import BOUNDS
-from common import polygons
+from common import bounds_box, polygons
 
 # m between the raster's points, how near a wall the way may come, and how far from it that it likes to stay
 CELL, TIGHT, ROOM = 0.5, 0.8, 1.3
@@ -38,6 +38,8 @@ class Footpath:
                 draw.polygon(cells(hole.coords), fill=GROUND)
         for walk in walks:
             draw.line(cells(np.reshape(walk, (-1, 2))), fill=WALKED, width=3)
+        for part in polygons(shapely.box(*BOUNDS).difference(bounds_box())):
+            draw.polygon(cells(part.exterior.coords), fill=math.inf)  # what a strip of tiles leaves out
         for near, cost in ((ROOM, CLOSE), (TIGHT, math.inf)):
             for part in shapely.buffer(np.array(obstacles, dtype=object), near, quad_segs=2):
                 draw.polygon(cells(part.exterior.coords), fill=cost)

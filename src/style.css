@@ -744,6 +744,11 @@ body.touch #plate:has(#ride:not([hidden])) ~ #purse {
   box-shadow: 0 0 60px rgb(246 244 238 / 0.18);
 }
 
+/* the title's has the whole line on it */
+#title .sign {
+  width: min(880px, 100%);
+}
+
 .sign .route {
   margin: 16px 0 4px;
 }
@@ -971,7 +976,12 @@ body.touch #plate:has(#ride:not([hidden])) ~ #purse {
 }
 
 #districts button {
-  padding: 0 4px 8px;
+  padding: 0 0 8px;
+}
+
+/* "Ochanomizu" on one line */
+#districts button > small {
+  letter-spacing: 0;
 }
 
 #districts button[aria-selected='true']::after {
@@ -1174,10 +1184,6 @@ body.touch #plate:has(#ride:not([hidden])) ~ #purse {
     text-align: center;
   }
 
-  #districts button {
-    padding-inline: 1px;
-  }
-
   .route .stop small {
     font-size: 9px;
   }
@@ -1193,25 +1199,29 @@ body.touch #plate:has(#ride:not([hidden])) ~ #purse {
   }
 }
 
-/* a narrow phone: the line keeps its names whole and scrolls sideways; the title's has no room for the English ones */
-@media (max-width: 480px) {
-  .sign .stop small {
+/* the whole line side by side on the title has no room for the English names on a small screen */
+@media (max-width: 900px), (max-height: 520px) {
+  #title .stop small {
     display: none;
   }
+}
 
-  /* ten stops side by side, with some line to be seen between them */
-  .sign .stop {
-    font-size: 10px;
+/* a narrow phone: the line keeps its names whole and scrolls sideways */
+@media (max-width: 480px) {
+  /* the title's stops stay side by side, with some line to be seen between them */
+  #title .stop {
+    font-size: 9px;
   }
 
-  .sign .stop b {
-    width: 28px;
-    font-size: 11px;
+  #title .stop b {
+    width: 23px;
+    height: 34px;
+    font-size: 10px;
     border-width: 2px;
   }
 
   #districts {
-    --stop: 58px;
+    --stop: 60px;
     grid-auto-columns: var(--stop);
     flex-shrink: 0;
     overflow-x: auto;
@@ -1236,6 +1246,10 @@ body.touch #plate:has(#ride:not([hidden])) ~ #purse {
 
 /* a phone held sideways: the map stays in view beside the list as that scrolls */
 @media (max-height: 520px) and (orientation: landscape) {
+  #districts button > small {
+    font-size: 8.5px;
+  }
+
   #overview {
     position: sticky;
     top: var(--stuck);
@@ -1355,8 +1369,8 @@ h1 {
   border-width: 2px;
 }
 
-#districts .stop small,
-.sign .stop small {
+#districts .stop > small,
+.sign .stop > small {
   text-align: center;
   text-wrap: balance;
   overflow-wrap: anywhere;

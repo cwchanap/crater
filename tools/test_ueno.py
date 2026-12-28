@@ -8,7 +8,7 @@ import shapely
 
 from area import ROOT
 from footpath import Footpath
-from shinagawa_rail import fare
+from railway import fare
 
 
 class Way(unittest.TestCase):

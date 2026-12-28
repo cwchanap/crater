@@ -161,7 +161,7 @@ def park_area():
 
 
 def water_area():
-    wet = [r["geom"] for r in overture("water") if r["class"] in ("pond", "water", "river", "swimming_pool")]
+    wet = [r["geom"] for r in overture("water") if r["class"] in ("pond", "water", "river", "moat", "swimming_pool")]
     return shapely.union_all(polygons(shapely.union_all(shapely.make_valid(np.array(wet, dtype=object))), 4))
 
 

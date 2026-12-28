@@ -9,6 +9,7 @@ import urllib.request
 import numpy as np
 import shapely as sh
 
+import chuo
 import maps
 from area import ROOT, WORK
 from common import GLASS, OFFICE, PLAIN, ROOF, polygons, project, rings, rng, rounded_line, write_atomic, write_json
@@ -277,11 +278,11 @@ def build(corridor, rail, deck, columns, north):
     from shinagawa_rail import draw
     reset_scene()
     footprints = buildings(source(), corridor)
-    draw(WINDOW, rail, deck, columns)
+    draw(WINDOW, rail, deck, columns, [sh.LineString(line) for line in [*chuo.tracks().values(), *chuo.other_tracks()]])
     footprints += [(g, h) for m in rail.monuments if WINDOW.contains(sh.Point(m.x, m.z)) for g, h in m.solids]
     footprints += [(p, h) for p, h in columns if WINDOW.contains(p.centroid)]
     layers, lamps, trees, walks = streets(footprints, rail.halls.union(north))
-    marks = guide()
+    marks = [*guide(), chuo.place(chuo.TOKYO, "tokyo")]
     for m in marks:
         spawn = sh.Point(m["spawn"][:2])
         assert not layers["road"].intersects(spawn), m

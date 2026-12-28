@@ -21,7 +21,8 @@ export const PASSABLE = 0.6;
 const SHIFT = 2;
 /** m from a seat: from this near it can be taken. */
 const REACH = 0.85;
-/** m past the side of a car: from here on one is off it, and at most this far out one is still in the doorway. */
+/** m past the side of a car: from here on one is off it, and up to here a doorway can be stepped into; and at most how far out
+ * one is still in it. */
 export const LEFT = 0.8;
 const DOORWAY = 0.4;
 

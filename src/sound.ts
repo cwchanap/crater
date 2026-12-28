@@ -3,7 +3,7 @@ import { element } from './dom';
 import { clamp, smooth } from './math';
 import type { Player } from './player';
 import type { Railway, Train } from './railway';
-import { DWELL, OPENS, SHUT, SWING } from './timetable';
+import { OPENS, SHUT, SWING } from './timetable';
 import { CRUISE } from './ride';
 
 const files = import.meta.glob<string>('./sfx/*.mp3', { eager: true, query: '?url&no-inline', import: 'default' });
@@ -191,7 +191,7 @@ export class Sound {
       const arrival = timetable.when(stop, run.n);
       if (crossed(arrival - 3)) this.play('brake', level * 0.2);
       if (crossed(arrival + OPENS)) this.play('open', level * 0.3);
-      const closing = arrival + DWELL - SHUT - SWING;
+      const closing = timetable.departs(stop, run.n) - SHUT - SWING;
       if (crossed(closing - 5) && stop < data.stops.length - 1) {
         const melody = jingles[rail.data.stations[data.stops[stop].station].code];
         if (melody) this.play(melody, level * 0.18);
@@ -200,7 +200,7 @@ export class Sound {
       if (crossed(closing)) this.play('close', level * 0.3);
       // At departure the timetable already points to the following stop.
       const previous = (run.next ?? data.stops.length) - 1;
-      if (previous >= 0 && crossed(timetable.when(previous, run.n) + DWELL)) this.play('depart', level * 0.22);
+      if (previous >= 0 && crossed(timetable.departs(previous, run.n))) this.play('depart', level * 0.22);
     }
     this.mix('car', inside * 0.24);
     this.mix('pass', passing * 0.22);

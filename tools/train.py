@@ -1,5 +1,6 @@
-"""A line's train in train.glb (docs/railway.md), in a few thousand faces and with no badges: the Yamanote Line's E235, or
-beside the Keikyu Line (area.py) its 1000 series, red with a white band along the windows.
+"""A line's train in train.glb (docs/railway.md), in a few thousand faces and with no badges: the Yamanote Line's E235, the
+Keikyu Line's 1000 series, red with a white band along the windows, or the silver ones of the two Chuo Lines with a band in
+the colour of each.
 
 A car's frame as in train_spec.py: origin on the rails' top in the middle of the car, +Z the way it goes, +X to its left.
 Vertex-coloured: the outside in the material `paint`, the inside in `cabin`, so that the game can light it at night, and
@@ -8,6 +9,7 @@ their outsides alone `car_far` and `cab_far`, one `door` leaf centred on x = z =
 `screen`, `dest` (on the sides) and `dest_front` (the cab only).
 """
 import math
+from dataclasses import dataclass
 
 import numpy as np
 
@@ -23,14 +25,8 @@ SILVER, STEEL, SHADE, ROOF_GREY = (196, 202, 208), (170, 176, 184), (118, 124, 1
 GREEN, GREEN_LIGHT, BLACK, RUBBER = (108, 184, 48), (178, 222, 100), (16, 18, 22), (42, 44, 50)
 UNDER, TYRE = (50, 52, 58), (30, 30, 34)
 LINING, CEILING_WHITE, FLOORING, THRESHOLD = (228, 229, 226), (238, 238, 236), (122, 116, 110), (232, 190, 40)
-SEAT, SEAT_DARK, SEAT_BASE, PARTITION = (86, 146, 62), (68, 122, 50), (150, 154, 158), (232, 234, 230)
+SEAT_BASE, PARTITION = (150, 154, 158), (232, 234, 230)
 STRAP, POLE, DESK = (224, 224, 218), (188, 192, 198), (64, 68, 76)
-# the Keikyu Line's: the outside, the band along its windows, and the seats
-RED, WHITE = (190, 24, 40), (240, 238, 230)
-if KEIKYU:
-    SEAT, SEAT_DARK = (178, 40, 52), (150, 30, 44)
-# the sides, the leaves of the doors, and the front below its windscreen
-SIDE, LEAF, FACE = (RED, RED, RED) if KEIKYU else (SILVER, SILVER, BLACK)
 POSTERS = [(214, 62, 54), (240, 190, 40), (40, 118, 190), (46, 154, 110), (226, 100, 150), (236, 232, 222),
            (90, 74, 150), (240, 134, 44)]
 # what shines, by material glow_<name>
@@ -47,6 +43,31 @@ WINDOW = (FLOOR + 0.84, FLOOR + 1.86)
 BAND = (WINDOW[0] - 0.09, WINDOW[1] + 0.07)
 # half the width of the front between its rounded edges, and of the roof's flat top
 FACE_HALF, ROOF_HALF = OUTER - 0.115, OUTER - 0.255
+
+
+@dataclass(frozen=True)
+class Look:
+    """How the train of a line is painted. `side`, `face`: its outside, and its front below the windscreen; `seats`: every
+    other one; `bands`: heights over the rails of the stripes along it, in the colour `stripe`. Without any it is green beside
+    the doors."""
+
+    side: tuple
+    face: tuple
+    seats: tuple
+    bands: tuple = ()
+    stripe: tuple = GREEN
+
+
+def _silver(stripe: tuple, seats: tuple) -> Look:
+    return Look(SILVER, BLACK, seats, ((FLOOR + 0.46, FLOOR + 0.74), (3.0, 3.1)), stripe)
+
+
+LOOKS = {
+    "JY": Look(SILVER, BLACK, ((86, 146, 62), (68, 122, 50))),
+    "KK": Look((190, 24, 40), (190, 24, 40), ((178, 40, 52), (150, 30, 44)), (BAND,), (240, 238, 230)),
+    "JC": _silver((241, 90, 34), ((196, 92, 52), (168, 74, 42))),
+    "JB": _silver((255, 212, 0), ((70, 116, 170), (54, 96, 146))),
+}
 # where along a side its destination board is, over a window
 BOARD = 0.0 if len(DOORS) % 2 == 0 else -DOORS[-1] / 2
 # the lower edge of the luggage racks, and of the rail the straps hang from
@@ -56,7 +77,8 @@ RACK, STRAP_RAIL = FLOOR + 1.9, FLOOR + 1.98
 class _Model:
     """One node: faces gathered by material. `saloon`: what lies wholly within the car's saloon is its inside."""
 
-    def __init__(self, saloon: bool = False):
+    def __init__(self, look: Look, saloon: bool = False):
+        self.look = look
         self.meshes: dict = {}
         self.saloon = saloon
 
@@ -159,16 +181,16 @@ def _side(m: _Model, side: int, front: float) -> None:
     outward, inward = (RIGHT, LEFT) if side > 0 else (LEFT, RIGHT)
     doors, windows = _openings(front)
     holes = [(a, b, FLOOR, DOOR_TOP) for a, b in doors] + [(a, b, *WINDOW) for a, b in windows]
-    _wall(m, side * OUTER, outward, -HALF, HALF, SKIRT, EDGE, SIDE, holes)
-    if KEIKYU:
-        _wall(m, side * (OUTER + 0.004), outward, -HALF, HALF, *BAND, WHITE, holes)
+    _wall(m, side * OUTER, outward, -HALF, HALF, SKIRT, EDGE, m.look.side, holes)
+    for band in m.look.bands:
+        _wall(m, side * (OUTER + 0.004), outward, -HALF, HALF, *band, m.look.stripe, holes)
     _wall(m, side * INNER, inward, -HALF, front, FLOOR, TOP, LINING, holes)
     for a, b in doors:
         _reveal(m, side, a, b, FLOOR, DOOR_TOP, STEEL, sill=False)
         # the sill one steps over, edged yellow
         m.y(FLOOR, *sorted((side * INNER, side * OUTER)), a, b, THRESHOLD)
         # the E235's green beside each doorway, with the dots that fade out of it
-        for z, k in () if KEIKYU else ((a, -1), (b, 1)):
+        for z, k in () if m.look.bands else ((a, -1), (b, 1)):
             m.x(side * (OUTER + 0.004), z, z + k * 0.22, SKIRT, EDGE, GREEN, outward)
             for i in range(8):
                 y, size = SKIRT + 0.18 + i * 0.3, 0.1 * (1 - i / 10)
@@ -222,7 +244,7 @@ def _bench(m: _Model, side: int, z0: float, z1: float) -> None:
     each = (z1 - z0) / count
     for i in range(count):
         a, b = z0 + i * each + 0.012, z0 + (i + 1) * each - 0.012
-        rgb = SEAT if i % 2 == 0 else SEAT_DARK
+        rgb = m.look.seats[i % 2]
         m.box(side * INNER, side * SEAT_FRONT, FLOOR + 0.3, FLOOR + 0.45, a, b, rgb, "fbtdl" if side > 0 else "fbtdr")
         m.box(side * INNER, side * (INNER - 0.12), FLOOR + 0.45, FLOOR + 0.8, a, b, rgb, "fbtlr")
     m.x(side * (SEAT_FRONT + 0.1), z0, z1, FLOOR, FLOOR + 0.3, SEAT_BASE, inward)
@@ -317,7 +339,7 @@ def _cab(m: _Model) -> None:
         m.box(x, x + 0.26, FLOOR + 0.82, FLOOR + 0.94, z - 0.61, z - 0.55, rgb)
     # the face: black round its windscreen, with the colour of the body about it
     low, high, wide = FLOOR + 0.82, FLOOR + 2.02, 1.12
-    for face, facing, rgb, below in ((z, FRONT, BLACK, FACE), (z - 0.06, BACK, DESK, DESK)):
+    for face, facing, rgb, below in ((z, FRONT, BLACK, m.look.face), (z - 0.06, BACK, DESK, DESK)):
         m.z(face, -FACE_HALF, FACE_HALF, SKIRT, low, below, facing)
         m.z(face, -FACE_HALF, FACE_HALF, high, EDGE, rgb, facing)
         for side in (-1, 1):
@@ -328,12 +350,12 @@ def _cab(m: _Model) -> None:
                 corner = [(sx * wide, y, face), (sx * (wide - 0.24), y, face), (sx * wide, y + k * 0.24, face)]
                 m.face(corner, rgb, facing)
     for side in (-1, 1):
-        m.z(z, side * FACE_HALF, side * OUTER, SKIRT, EDGE, SIDE)
+        m.z(z, side * FACE_HALF, side * OUTER, SKIRT, EDGE, m.look.side)
         m.z(z + 0.004, side * 0.92, side * 1.2, SKIRT + 0.3, SKIRT + 0.44, None, FRONT, glow="head")
         m.z(z + 0.004, side * 0.62, side * 0.84, SKIRT + 0.3, SKIRT + 0.44, None, FRONT, glow="tail")
     m.face([(-OUTER, EDGE, z), (OUTER, EDGE, z), (ROOF_HALF, HEIGHT - 0.06, z), (-ROOF_HALF, HEIGHT - 0.06, z)], BLACK, FRONT)
-    if KEIKYU:
-        m.z(z + 0.003, -OUTER, OUTER, BAND[0] - 0.2, BAND[0], WHITE)
+    if m.look.bands:
+        m.z(z + 0.003, -OUTER, OUTER, BAND[0] - 0.2, BAND[0], m.look.stripe)
     else:
         # the green along the bottom of the face, and its dots
         m.z(z + 0.003, -FACE_HALF, FACE_HALF, SKIRT, SKIRT + 0.16, GREEN)
@@ -343,9 +365,9 @@ def _cab(m: _Model) -> None:
     m.box(-1.2, 1.2, 0.5, SKIRT, z - 0.35, z - 0.05, UNDER, "fblrd")
 
 
-def _car(cab: bool) -> _Model:
+def _car(look: Look, cab: bool) -> _Model:
     """A car, a middle one or the one that leads."""
-    m = _Model(saloon=True)
+    m = _Model(look, saloon=True)
     front = CAB if cab else HALF
     _shell(m, front)
     for z0, z1 in benches():
@@ -362,9 +384,9 @@ def _car(cab: bool) -> _Model:
     return m
 
 
-def _screens() -> _Model:
+def _screens(look: Look) -> _Model:
     """Over every doorway, inside."""
-    m = _Model()
+    m = _Model(look)
     for side in (-1, 1):
         x, inward = side * (INNER - 0.012), LEFT if side > 0 else RIGHT
         for z in DOORS:
@@ -375,9 +397,9 @@ def _screens() -> _Model:
     return m
 
 
-def _destinations() -> tuple[_Model, _Model]:
+def _destinations(look: Look) -> tuple[_Model, _Model]:
     """The destination boards over a window in the middle of either side, and on the cab's face."""
-    sides, front = _Model(), _Model()
+    sides, front = _Model(look), _Model(look)
     for side in (-1, 1):
         x, outward = side * (OUTER + 0.008), RIGHT if side > 0 else LEFT
         a, b = BOARD + side * 0.6, BOARD - side * 0.6
@@ -387,22 +409,24 @@ def _destinations() -> tuple[_Model, _Model]:
     return sides, front
 
 
-def _far(cab: bool) -> _Model:
+def _far(look: Look, cab: bool) -> _Model:
     """The outside alone, for a train seen from afar: doors drawn on and the windows lit."""
-    m = _Model()
+    m = _Model(look)
     for side in (-1, 1):
         x, outward = side * OUTER, RIGHT if side > 0 else LEFT
-        m.x(x, -HALF, HALF, SKIRT, EDGE, SIDE, outward)
-        if KEIKYU:
-            m.x(side * (OUTER + 0.015), -HALF, HALF, *BAND, WHITE, outward)
+        m.x(x, -HALF, HALF, SKIRT, EDGE, look.side, outward)
+        for band in look.bands:
+            m.x(side * (OUTER + 0.015), -HALF, HALF, *band, look.stripe, outward)
         m.face([(x, EDGE, -HALF), (x, EDGE, HALF), (side * ROOF_HALF, HEIGHT, HALF), (side * ROOF_HALF, HEIGHT, -HALF)], STEEL,
                (side, 1, 0))
         doors, windows = _openings(HALF)
         for a, b in windows:
             m.x(side * (OUTER + 0.02), a, b, *WINDOW, None, outward, glow="window")
         for a, b in doors:
-            m.x(side * (OUTER + 0.02), a, b, FLOOR, DOOR_TOP, SIDE if KEIKYU else STEEL, outward)
-            for p, q in () if KEIKYU else ((a - 0.22, a), (b, b + 0.22)):
+            m.x(side * (OUTER + 0.02), a, b, FLOOR, DOOR_TOP, STEEL if look.side == SILVER else look.side, outward)
+            for band in look.bands if look.side == SILVER else ():
+                m.x(side * (OUTER + 0.022), a, b, *band, look.stripe, outward)
+            for p, q in () if look.bands else ((a - 0.22, a), (b, b + 0.22)):
                 m.x(side * (OUTER + 0.025), p, q, SKIRT, EDGE, GREEN, outward)
             for p, q in ((a + 0.1, a + 0.55), (b - 0.55, b - 0.1)):
                 m.x(side * (OUTER + 0.04), p, q, WINDOW[0], WINDOW[1], None, outward, glow="window")
@@ -410,7 +434,7 @@ def _far(cab: bool) -> _Model:
     for z in (-HALF, HALF):
         facing = FRONT if z > 0 else BACK
         black = cab and z > 0
-        m.z(z, -OUTER, OUTER, SKIRT, BAND[0], FACE if black else SHADE, facing)
+        m.z(z, -OUTER, OUTER, SKIRT, BAND[0], look.face if black else SHADE, facing)
         m.z(z, -OUTER, OUTER, BAND[0], EDGE, BLACK if black else SHADE, facing)
         m.face([(-OUTER, EDGE, z), (OUTER, EDGE, z), (ROOF_HALF, HEIGHT, z), (-ROOF_HALF, HEIGHT, z)], BLACK if black else SHADE,
                facing)
@@ -420,24 +444,26 @@ def _far(cab: bool) -> _Model:
     if cab:
         for side in (-1, 1):
             m.z(HALF + 0.01, side * 0.92, side * 1.2, SKIRT + 0.3, SKIRT + 0.44, None, FRONT, glow="head")
-        if KEIKYU:
-            m.z(HALF + 0.01, -OUTER, OUTER, BAND[0] - 0.2, BAND[0], WHITE)
+        if look.bands:
+            m.z(HALF + 0.01, -OUTER, OUTER, BAND[0] - 0.2, BAND[0], look.stripe)
         else:
             m.z(HALF + 0.01, -FACE_HALF, FACE_HALF, SKIRT, SKIRT + 0.16, GREEN)
     return m
 
 
-def _door() -> _Model:
+def _door(look: Look) -> _Model:
     """One leaf of a doorway, centred on x = z = 0, in the colours of the sides, its window open."""
-    m = _Model()
+    m = _Model(look)
     half, t = DOOR_WIDTH / 4, 0.022
     low, high = FLOOR + 0.86, FLOOR + 1.82
-    for x, facing, rgb in ((t, RIGHT, LEAF), (-t, LEFT, LEAF)):
+    for x, facing in ((t, RIGHT), (-t, LEFT)):
         holes = [(-half + 0.07, half - 0.07, low, high)]
-        _wall(m, x, facing, -half, half, FLOOR, DOOR_TOP, rgb, holes)
+        _wall(m, x, facing, -half, half, FLOOR, DOOR_TOP, look.side, holes)
     for x, facing in ((t + 0.003, RIGHT), (-t - 0.003, LEFT)):
-        if KEIKYU:
-            _wall(m, x, facing, -half, half, *BAND, WHITE, [(-half + 0.07, half - 0.07, low, high)])
+        for band in look.bands:
+            if band[0] < DOOR_TOP:
+                _wall(m, x, facing, -half, half, *band, look.stripe, [(-half + 0.07, half - 0.07, low, high)])
+        if look.bands:
             continue
         # which side of the car the leaf goes on is the game's business: green and dots on both faces
         m.x(x, -half + 0.03, half - 0.03, FLOOR + 0.05, FLOOR + 0.52, GREEN, facing)
@@ -465,16 +491,17 @@ def _materials() -> dict:
     return out
 
 
-def build_train(path) -> None:
-    """train.glb, uncompressed."""
+def build_train(path, line: str = "KK" if KEIKYU else "JY") -> None:
+    """train.glb, uncompressed: the train of the line whose stations' numbers have those letters."""
+    look = LOOKS[line]
     reset_scene()
     materials = _materials()
     for name, cab in (("car", False), ("cab", True)):
-        _car(cab).object(name, materials)
-        _far(cab).object(f"{name}_far", materials)
-    _door().object("door", materials)
-    _screens().object("screen", materials)
-    sides, front = _destinations()
+        _car(look, cab).object(name, materials)
+        _far(look, cab).object(f"{name}_far", materials)
+    _door(look).object("door", materials)
+    _screens(look).object("screen", materials)
+    sides, front = _destinations(look)
     sides.object("dest", materials)
     front.object("dest_front", materials)
     export_glb(path)

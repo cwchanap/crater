@@ -87,7 +87,7 @@ describe('the timetable', () => {
   });
 
   it('sets the runs of a track off by its offset', () => {
-    const late = new Timetable(LENGTH, STOPS, 45);
+    const late = new Timetable(LENGTH, STOPS, { offset: 45 });
     expect(late.run(3, 500)).toEqual(timetable.run(3, 455));
   });
 
@@ -103,6 +103,24 @@ describe('the timetable', () => {
         expect(second - first).toBeLessThanOrEqual(HEADWAY + 1e-6);
       }
     }
+  });
+
+  it('goes back from its last stop as a run of another track, standing there with its doors open all the while', () => {
+    const last = STOPS.length - 1;
+    const there = new Timetable(LENGTH, STOPS, { ends: true });
+    const back = new Timetable(LENGTH, [800, 2160], { offset: there.departs(last, 0), begins: 30 });
+    const swap = there.departs(last, 5);
+    expect(there.duration).toBe(there.departs(last, 0));
+    expect(there.run(5, swap - 0.01)).toMatchObject({ at: last, s: STOPS[last], doors: 1 });
+    expect(there.run(5, swap + 0.01)).toBeNull();
+    expect(back.run(5, swap - 0.01)).toBeNull();
+    expect(back.run(5, swap + 0.01)).toMatchObject({ at: 0, s: 800, doors: 1 });
+    expect(back.departs(0, 5)).toBeCloseTo(swap + 30);
+    expect(back.run(5, swap + 29)).toMatchObject({ at: 0, doors: 0 });
+    expect(back.run(5, swap + 31)!.v).toBeGreaterThan(0);
+    // the board counts down to when it can be got on
+    expect(back.arrivals(0, swap - 12, 2)[0]).toBeCloseTo(12);
+    expect(back.arrivals(0, swap + 25, 2)[0]).toBe(0);
   });
 
   it('comes in already braking when the first stop is near the end of the track', () => {

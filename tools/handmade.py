@@ -49,6 +49,18 @@ class Monument:
                 "node": self.node}
 
 
+def rays(geom, count: int, middle: tuple) -> list:
+    """Where `count` rays from `middle` leave a round plan, clockwise on the map: rings of the same count belong together
+    point by point (masonry.skin)."""
+    turn = -2 * np.pi * np.arange(count) / count
+    out = []
+    for way in np.stack((np.cos(turn), np.sin(turn)), 1):
+        ray = shapely.LineString([middle, np.asarray(middle) + way * 1000.0]).intersection(shapely.Polygon(geom.exterior))
+        end = max(shapely.get_coordinates(ray), key=lambda p: np.linalg.norm(p - middle))
+        out.append(end.round(2).tolist())
+    return out
+
+
 def between_walls(walls, at, way, most: float) -> tuple[np.ndarray, list]:
     """For standing a gate or an arch in a street: the point midway between the walls left and right of `at`, where the
     street runs along the unit vector `way`, and the metres from `at` to either, `most` where no wall is that near.

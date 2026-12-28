@@ -14,7 +14,8 @@ const MAP_ACROSS = 900;
 
 /** The district a point is in, or the nearest one for a point outside them all. */
 export function districtAt(districts: readonly District[], x: number, z: number): District {
-  const away = ({ box: [x0, z0, x1, z1] }: District): number => Math.max(x0 - x, 0, x - x1) + Math.max(z0 - z, 0, z - z1);
+  const away = ({ box, tiles = [box] }: District): number =>
+    Math.min(...tiles.map(([x0, z0, x1, z1]) => Math.max(x0 - x, 0, x - x1) + Math.max(z0 - z, 0, z - z1)));
   return districts.reduce((a, b) => (away(b) < away(a) ? b : a));
 }
 

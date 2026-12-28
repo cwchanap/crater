@@ -10,12 +10,10 @@ import { goesOut, Ticket } from './fare';
 import { forwardFromYaw, rightFromYaw, segmentDistance, smooth, yawFromDirection } from './math';
 import { yen, type Words } from './notices';
 import type { Places, Raised } from './places';
-import type { MoveIntent, Player } from './player';
+import { PLAYER_RADIUS, type MoveIntent, type Player } from './player';
 import { Timetable, type Run } from './timetable';
-import type { Gate, OtherPlatform, RailStop, RailTrack, RailwayData, StationData, TrainSpec } from './world';
+import type { Gate, OtherPlatform, RailStop, RailTrack, RailwayData, StationData } from './world';
 
-/** m past the side of the car within which a doorway can be stepped into. */
-const STEP_IN = 0.65;
 /** s before it starts at which whoever is still aboard at the last stop is walked off, and at which they are put off. */
 const WALK_OFF = 9;
 const PUT_OFF = 1.6;
@@ -44,6 +42,8 @@ export interface Line {
   timetable: Timetable;
   /** The train that runs on it. */
   consist: Consist;
+  /** Whether its trains go back from its last stop, on another track. */
+  turns: boolean;
 }
 
 /** One train on the line now. */
@@ -140,15 +140,24 @@ export class Railway {
     /** s that the line's clock is ahead of the game's: where the timetable is when the walk starts. */
     private phase = 0,
   ) {
-    const consists = new Map<TrainSpec, Consist>();
-    this.lines = data.tracks.map((line, i) => {
+    // a line has one kind of train
+    const consists = new Map<string | undefined, Consist>();
+    this.lines = [];
+    for (const [i, line] of data.tracks.entries()) {
       const track = trackOf(data, line);
       const stops = line.stops.map((stop) => stop.s);
-      const train = line.train ?? data.train;
-      const consist = consists.get(train) ?? new Consist(train);
-      consists.set(train, consist);
-      return { data: line, track, consist, timetable: new Timetable(track.length, stops, i * APART, train.top) };
-    });
+      const consist = consists.get(line.line?.code) ?? new Consist(line.train ?? data.train);
+      consists.set(line.line?.code, consist);
+      const turns = data.tracks.some(({ after }) => after === i);
+      const came = line.after === undefined ? null : this.lines[line.after];
+      const timetable = new Timetable(track.length, stops, {
+        offset: came ? came.timetable.departs(came.data.stops.length - 1, 0) : (line.offset ?? i * APART),
+        top: consist.spec.top,
+        begins: came ? line.dwell : undefined,
+        ends: turns,
+      });
+      this.lines.push({ data: line, track, consist, timetable, turns });
+    }
     this.others = data.others.map((other) => ({ ...other, track: new Track(other.points, data.rail) }));
     this.ticket = new Ticket(data.fares);
   }
@@ -212,8 +221,13 @@ export class Railway {
   }
 
   private off(sheet: number): void {
-    this.player.stand();
-    this.player.alight(sheet);
+    const { player, places } = this;
+    player.stand();
+    player.alight(sheet);
+    // where the wall of a flight of stairs stands right before a door, to the nearest place beside it with room
+    const { x, z } = player.position;
+    const level = places.floor(sheet, x, z);
+    if (!places.sheets[sheet].collision.isClear(x, z, PLAYER_RADIUS, level)) player.teleport(x, z, player.yaw, places, sheet);
     this.aboard = null;
     this.doorway = 1;
     this.walkingOff = false;
@@ -297,14 +311,14 @@ export class Railway {
           const pose = track.car(run.s + middle);
           const [a, b] = toCar(pose, middle, player.position.x, player.position.z);
           const from = a * stop.doors;
-          if (from <= 0 || from >= consist.spec.width / 2 + STEP_IN) continue;
+          if (from <= 0 || from >= consist.spec.width / 2 + LEFT) continue;
           const door = consist.doors.find((d) => d.car === car && Math.abs(d.z - b) < consist.spec.doorWidth / 2 - 0.15);
           if (!door) continue;
           // heading in: the car's right in the world, against the side the platform is on
           const [ix, iz] = rightFromYaw(carYaw(pose)).map((v) => -v * stop.doors);
           if (want.x * ix + want.z * iz < 0.3) continue;
           // whoever got on at the last stop would be put off again at once
-          if (run.at === data.stops.length - 1) return this.refuse(`${line} ${run.n}`, stop);
+          if (run.at === data.stops.length - 1) return this.refuse(line, run.n, stop);
           this.embark(line, run, { x: a, z: b });
           this.ticket.board(stop.station);
           return;
@@ -314,10 +328,23 @@ export class Railway {
   }
 
   /** Tells whoever walks at the door of a train at its last stop where to go instead, once for each train. */
-  private refuse(train: string, { station, platform }: RailStop): void {
+  private refuse(line: number, run: number, { station, platform }: RailStop): void {
+    const train = `${line} ${run}`;
     if (this.refused === train) return;
     this.refused = train;
-    const other = this.lines.flatMap(({ data }) => data.stops.slice(0, -1)).find((stop) => stop.station === station);
+    const { data, turns } = this.lines[line];
+    const back = turns && this.lines.find((other) => other.data.after === line);
+    if (back) {
+      this.says.tell([
+        `折り返し${back.data.nameJa}行きです。少々お待ちください`,
+        `This train goes back ${back.data.name}: get on in a moment`,
+      ]);
+      return;
+    }
+    const other = this.lines
+      .filter((l) => l.data.line?.code === data.line?.code)
+      .flatMap((l) => l.data.stops.slice(0, -1))
+      .find((stop) => stop.station === station);
     if (other) {
       this.says.tell([
         `${platform}番線は降車専用です。${other.platform}番線からご乗車ください`,
@@ -399,9 +426,10 @@ export class Railway {
       return Math.hypot(tx - x, tz - z);
     };
     const sides = [
-      ...this.lines.flatMap(({ data, track }, line) =>
+      ...this.lines.flatMap(({ data, track, turns }, line) =>
         data.stops
-          .filter((stop) => stop.sheet === sheet)
+          // where trains go back, they are those of the track they leave on
+          .filter((stop, i) => stop.sheet === sheet && !(turns && i === data.stops.length - 1))
           .map(({ station, platform }) => ({ place: { at: 'platform' as const, line, station, platform }, far: far(track) })),
       ),
       ...this.others

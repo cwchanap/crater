@@ -1,6 +1,6 @@
 /**
- * Join the western grid, Shinjuku-dori, the walk to Shinagawa, the streets up to Ueno and those along the Keikyu Line to
- * Haneda Airport in the same metre coordinates.
+ * Join the western grid, Shinjuku-dori, the walk to Shinagawa, the streets up to Ueno, those along the Keikyu Line to
+ * Haneda Airport and those along the Chuo Line in the same metre coordinates.
  */
 import forum from '../data/shinagawa/forum.glb?url';
 import yurakucho from '../data/shinagawa/yurakucho.glb?url';
@@ -30,6 +30,17 @@ import hanedaGlow from '../data/keikyu/haneda-glow.png';
 import hanedaMap from '../data/keikyu/haneda-map.png';
 import hanedaData from '../data/keikyu/haneda.json?url';
 import keikyuTrain from '../data/keikyu/train.glb?url';
+import gaienGlow from '../data/chuo/gaien-glow.png';
+import gaienMap from '../data/chuo/gaien-map.png';
+import gaienData from '../data/chuo/gaien.json?url';
+import iidabashiGlow from '../data/chuo/iidabashi-glow.png';
+import iidabashiMap from '../data/chuo/iidabashi-map.png';
+import iidabashiData from '../data/chuo/iidabashi.json?url';
+import ochanomizuGlow from '../data/chuo/ochanomizu-glow.png';
+import ochanomizuMap from '../data/chuo/ochanomizu-map.png';
+import ochanomizuData from '../data/chuo/ochanomizu.json?url';
+import localTrain from '../data/chuo/local.glb?url';
+import rapidTrain from '../data/chuo/rapid.glb?url';
 import avenueGlow from '../data/yotsuya/avenue-glow.png';
 import avenueMap from '../data/yotsuya/avenue-map.png';
 import avenueData from '../data/yotsuya/avenue.json?url';
@@ -41,14 +52,18 @@ import skyline from '../data/yotsuya/skyline.glb?url';
 import yotsuya from '../data/yotsuya/yotsuya.glb?url';
 import { CityMap, type Piece } from './cityMap';
 import type { Bounds } from './collision';
-import type { District, RailwayData, World, WorldData } from './world';
+import type { District, OtherPlatform, RailStop, RailTrack, RailwayData, World, WorldData } from './world';
 
 export { skyline };
 /** The trains of the lines that are not the west's, by the letters of their stations' numbers. */
-export const trains: Record<string, string> = { KK: keikyuTrain };
-/** Models that are the squares of a grid are found by their names: ueno_0_0.glb, kamata_3_4.glb and so on. */
+export const trains: Record<string, string> = { KK: keikyuTrain, JC: rapidTrain, JB: localTrain };
+/** Models that are the squares of a grid are found by their names: ueno_0_0.glb, gaien_3_4.glb and so on. */
 const squares = Object.entries(
-  import.meta.glob<string>(['../data/ueno/*.glb', '../data/keikyu/*_*.glb'], { query: '?url', import: 'default', eager: true }),
+  import.meta.glob<string>(['../data/ueno/*.glb', '../data/keikyu/*_*.glb', '../data/chuo/*_*.glb'], {
+    query: '?url',
+    import: 'default',
+    eager: true,
+  }),
 );
 export const models: Record<string, string> = {
   gyoen,
@@ -68,11 +83,21 @@ export const models: Record<string, string> = {
   ...Object.fromEntries(squares.map(([path, url]) => [path.replace(/^.*\/|\.glb$/g, ''), url])),
 };
 
+/** A stop of a section's track: at a station of its own, or `at` one of the west's, on a platform that had no trains yet. */
+type SectionStop = RailStop | (Omit<RailStop, 'station' | 'sheet'> & { at: string });
+
+/** A section's stations and tracks, with the line and the train where they are not the west's. */
+export interface SectionRailway
+  extends Omit<RailwayData, 'train' | 'line' | 'rail' | 'tracks'>, Partial<Pick<RailwayData, 'train' | 'line'>> {
+  tracks: (Omit<RailTrack, 'stops'> & { stops: SectionStop[] })[];
+  /** Yen from the west's stations, by their ids, to each of its own. */
+  through?: Record<string, number[]>;
+}
+
 export interface TokyoTile extends Pick<WorldData, 'landmarks' | 'areas' | 'streets' | 'signs' | 'walks'> {
   district: District;
   attribution: string;
-  /** Its stations and tracks, with the line and the train where they are not the west's. */
-  railway?: Omit<RailwayData, 'train' | 'line' | 'rail'> & Partial<Pick<RailwayData, 'train' | 'line'>>;
+  railway?: SectionRailway;
   boards?: number[][];
   roofs?: number[][];
   tiles?: Record<string, District['box']>;
@@ -110,31 +135,57 @@ export async function loadTokyo() {
     load(tokaidoData, tokaidoMap, tokaidoGlow),
     load(kamataData, kamataMap, kamataGlow),
     load(hanedaData, hanedaMap, hanedaGlow),
+    load(gaienData, gaienMap, gaienGlow),
+    load(iidabashiData, iidabashiMap, iidabashiGlow),
+    load(ochanomizuData, ochanomizuMap, ochanomizuGlow),
   ]);
 }
 
+/** m: a platform's number that is no higher than this hangs along the platform. */
+const BOARD = 0.5;
+
 /** Rebase the independent section's station and floor indices onto the shared railway. */
-function addRailway(west: RailwayData, east: NonNullable<TokyoTile['railway']>) {
+function addRailway(west: RailwayData, east: SectionRailway) {
   const stations = west.stations.length;
   const sheets = west.sheets.length;
-  const { line, train } = east;
+  const tracks = west.tracks.length;
+  const { line, train, through = {} } = east;
+  const stop = (s: SectionStop): RailStop[] => {
+    if (!('at' in s)) return [{ ...s, station: s.station + stations, sheet: s.sheet + sheets }];
+    const { at, ...rest } = s;
+    const station = west.stations.findIndex(({ id }) => id === at);
+    const found = joined(west, station, s.platform);
+    return found ? [{ ...rest, station, sheet: found.sheet }] : [];
+  };
   for (const track of east.tracks) {
     west.tracks.push({
       ...track,
-      line,
+      line: track.line ?? line,
       train,
-      stops: track.stops.map((s) => ({ ...s, station: s.station + stations, sheet: s.sheet + sheets })),
+      stops: track.stops.flatMap(stop),
+      ...(track.after !== undefined && { after: track.after + tracks }),
     });
   }
-  west.stations.push(...east.stations.map((station) => ({ ...station, line })));
+  west.stations.push(...east.stations.map((station) => ({ ...station, line: station.line ?? line })));
   west.sheets.push(...east.sheets);
   west.feet.push(...east.feet);
   west.walks.push(...east.walks.map((w) => ({ ...w, sheet: w.sheet + sheets })));
   west.gates.push(...east.gates.map((g) => ({ ...g, station: g.station + stations })));
   west.signs.push(...east.signs.map((s) => ({ ...s, station: s.station + stations })));
-  // Disconnected services: fast travel clears a ticket before entering the other section.
-  for (const row of west.fares) row.push(...east.stations.map(() => 0));
-  west.fares.push(...east.fares.map((row) => [...Array<number>(stations).fill(0), ...row]));
+  // Nothing between disconnected services: fast travel clears a ticket before entering the other section.
+  const fares = west.stations.slice(0, stations).map(({ id }) => through[id] ?? east.stations.map(() => 0));
+  west.fares.forEach((row, i) => row.push(...fares[i]));
+  west.fares.push(...east.fares.map((row, k) => [...fares.map((to) => to[k]), ...row]));
+}
+
+/** Gives a platform of the west its trains: it is no longer one of the others, and its boards say when they come. */
+function joined(west: RailwayData, station: number, platform: string): OtherPlatform | undefined {
+  const here = (o: { station: number; platform?: string }) => o.station === station && o.platform === platform;
+  const other = west.others.find(here);
+  west.others = west.others.filter((o) => o !== other);
+  // over the stairs, where the board of a platform with trains is, the number's sign is as large as that
+  for (const sign of west.signs) if (here(sign) && sign.kind === 'platform' && sign.h > BOARD) sign.kind = 'departures';
+  return other;
 }
 
 /**
@@ -151,7 +202,7 @@ export function addTokyo(data: WorldData, polygons: number[][], tiles: TokyoTile
     if (railway && tile.railway) addRailway(railway, tile.railway);
     if (tile.boards) data.boards.push(...tile.boards);
     if (tile.roofs) data.roofs = [...(data.roofs ?? []), ...tile.roofs];
-    data.districts.push(tile.district);
+    data.districts.push({ ...tile.district, tiles: Object.values(boxesOf(tile)) });
     if (!data.attribution.includes(tile.attribution)) data.attribution.push(tile.attribution);
     data.landmarks.push(...tile.landmarks);
     data.signs.push(...tile.signs);

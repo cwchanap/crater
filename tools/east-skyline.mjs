@@ -23,6 +23,9 @@ const sections = [
   await guide('keikyu', 'tokaido'),
   await guide('keikyu', 'kamata'),
   await guide('keikyu', 'haneda'),
+  await guide('chuo', 'gaien'),
+  await guide('chuo', 'iidabashi'),
+  await guide('chuo', 'ochanomizu'),
 ];
 for (const [folder, name] of sections.flat()) {
   const source = await io.read(`data/${folder}/${name}.glb`);

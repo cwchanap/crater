@@ -51,9 +51,10 @@ class Face:
     side: int  # of the track that the platform is on: 1 left, -1 right
     span: tuple  # (from, to) along the track that has a roof, columns and signs
     bound: tuple  # (English, Japanese) of where its trains go
-    track: str | None = None  # which of the Yamanote Line's it is, and where on it the train stops
+    track: str | None = None  # which of the railway's own it is, and where on it the train stops
     stop: float = 0.0
-    color: str | None = None  # another line's
+    name: str = ""  # that one's line, in Japanese
+    color: str | None = None  # of a line that is not the station's own
     board: dict | None = None  # what the name boards towards it say of that line
 
 
@@ -62,7 +63,7 @@ class Platform:
     station: int
     ref: str
     plan: object  # the whole of it, stairwells and all
-    faces: list[Face]  # the Yamanote Line's first
+    faces: list[Face]  # those with trains first
     flights: list
     elevators: list
     columns: list  # (x, z)
@@ -83,6 +84,11 @@ class Rail:
     wells: list  # stairwells through the rail deck, as polygons
     halls: object  # the ground behind the entrances' gates, of their ways to the street and of the flights up from them
     stations: list
+
+
+def fare(km: float) -> int:
+    """JR East's IC fare in Tokyo since March 2026, in yen: up to 15 km."""
+    return next((yen for limit, yen in ((0, 0), (3, 155), (6, 199), (10, 209)) if round(km, 1) <= limit), 242)
 
 
 def at_z(line: np.ndarray, z: float) -> float:
@@ -121,32 +127,40 @@ def _columns(plan, face: Face, flights: list, elevators: list) -> list:
     return out
 
 
-def _yamanote(station: dict, ref: str, base, tracks: dict, bound: dict) -> list[Face]:
+def _ours(station: dict, ref: str, base, tracks: dict, bound: dict, line: dict, its_lines: dict) -> list[Face]:
+    """The sides of a platform where trains stop."""
     out = []
-    for track, (number, other) in station["platforms"].items():
-        if other == ref:
-            line = tracks[track]
+    for track, (number, its_ref) in station["platforms"].items():
+        if its_ref == ref:
+            rails, its = tracks[track], its_lines.get(track, line)
+            color = None if its is station.get("line", line) else its["color"]
+            board = color and {"code": station["codes"][its["code"]], "color": color}
             if "outlines" in station:
                 # Platforms can be staggered. Centre the train on its own boarding face.
-                along = [rt.along(line, p) for p in base.exterior.coords]
+                along = [rt.along(rails, p) for p in base.exterior.coords]
                 stop = (min(along) + max(along)) / 2
             else:
-                stop = at_z(line, station["z"])
-            out.append(Face(number, line, railway_platforms.side_of(line, stop, base), (stop - ROOFED, stop + ROOFED),
-                            bound[track], track, stop))
+                stop = at_z(rails, station["z"])
+            out.append(Face(number, rails, railway_platforms.side_of(rails, stop, base), (stop - ROOFED, stop + ROOFED),
+                            bound[track], track, stop, its["nameJa"], color, board))
     return out
 
 
 def _another(other: dict, base, rails: list) -> Face:
     """The side of a platform where another line's trains stop, all along it: one of a station's "others"."""
-    line = railway_platforms.beside(base, other["east"], rails)
     japanese, english, rgb = other["bound"]
-    # its track is written going south: a platform to the west of it is on the right
-    return Face(other["number"], line, -1 if other["east"] else 1, (ENDS, float(rt.lengths(line)[-1]) - ENDS),
-                (english, japanese), color="#%02x%02x%02x" % rgb, board=other["board"])
+    if "line" in other:
+        line = other["line"]
+        side = railway_platforms.side_of(line, float(rt.lengths(line)[-1]) / 2, base)
+    else:
+        line = railway_platforms.beside(base, other["east"], rails)
+        # it is written going south: a platform to the west of it is on the right
+        side = -1 if other["east"] else 1
+    return Face(other["number"], line, side, (ENDS, float(rt.lengths(line)[-1]) - ENDS), (english, japanese),
+                color="#%02x%02x%02x" % rgb, board=other["board"])
 
 
-def _platforms(tracks: dict, rails: list, stations: list, bound: dict) -> list[Platform]:
+def _platforms(tracks: dict, rails: list, stations: list, bound: dict, line: dict, its_lines: dict) -> list[Platform]:
     out = []
     for index, station in enumerate(stations):
         flights, elevators = flights_of(station), railway_halls.elevators_of(station)
@@ -156,7 +170,7 @@ def _platforms(tracks: dict, rails: list, stations: list, bound: dict) -> list[P
             if other["ref"] not in bases:
                 bases[other["ref"]] = railway_platforms.outline(other["ref"], other["at"][1], other["at"])
         for ref, base in bases.items():
-            faces = _yamanote(station, ref, base, tracks, bound)
+            faces = _ours(station, ref, base, tracks, bound, line, its_lines)
             added = [railway_platforms.along_train(f.line, f.stop, f.side) for f in faces]
             others = [_another(other, base, rails) for other in station.get("others", ()) if other["ref"] == ref]
             added += [railway_platforms.up_to(base, f.line, f.side) for f in others]
@@ -196,7 +210,7 @@ def _walk(platform: Platform) -> list:
     return [[round(float(v), 2) for p in r for v in p] for r in runs if len(r) > 3]
 
 
-def _signs(platforms: list, stations: list, line: dict) -> list:
+def _signs(platforms: list, stations: list) -> list:
     out = []
     for index, station in enumerate(stations):
         for hall in station.get("halls", ()):
@@ -220,7 +234,7 @@ def _signs(platforms: list, stations: list, line: dict) -> list:
                 way /= np.linalg.norm(way)
                 at = rt.at(face.line, s) + rt.left(way) * face.side * (railway_platforms.EDGE + 1.3)
                 if free(at):
-                    out += railway_signs.number(platform.station, face, line["nameJa"], at, way)
+                    out += railway_signs.number(platform.station, face, at, way)
         for flight in platform.flights:
             # both sides of an island, though its flight is listed under one of them
             across = flight.at(0, 1) - flight.at(0, 0)
@@ -291,12 +305,17 @@ def plan() -> Rail:
     return section(RAIL_STATIONS, tracks, rails, BOUND, fares)
 
 
-def section(stations: list, tracks: dict, rails: list, bound: dict, fares: list, line: dict = LINE) -> Rail:
-    """The railway along one pair of tracks; `rails`: the tracks of the other lines beside it."""
-    platforms = _platforms(tracks, rails, stations, bound)
+def section(stations: list, tracks: dict, rails: list, bound: dict, fares: list, line: dict = LINE,
+            its_lines: dict | None = None) -> Rail:
+    """The railway along some tracks; `rails`: those of the other lines beside them. `its_lines`: which line a track is of
+    where that is not `line`. A station that is not on that one names its own `line`, and one on both the `codes` of its
+    number on the others."""
+    its_lines = its_lines or {}
+    platforms = _platforms(tracks, rails, stations, bound, line, its_lines)
     made = []
     for index, station in enumerate(stations):
-        numbers = {flight.track: sorted((face.number, rgb(face.color or line["color"])) for face in platform.faces)
+        own = station.get("line", line)
+        numbers = {flight.track: sorted((face.number, rgb(face.color or own["color"])) for face in platform.faces)
                    for platform in platforms if platform.station == index for flight in platform.flights}
         for hall in station.get("halls", ()):
             made += railway_halls.monuments(hall.get("name", f"JR {station['nameJa']}駅"), hall, numbers)
@@ -312,27 +331,29 @@ def section(stations: list, tracks: dict, rails: list, bound: dict, fares: list,
                 s = rt.along(points[face.track], rt.at(face.line, face.stop))
                 # -1 opens the left side of the train, 1 the right one
                 stops[face.track].append({"station": platform.station, "platform": face.number, "sheet": k,
-                                          "s": round(s, 2), "doors": -face.side})
+                                          "s": round(s, 2), "doors": -face.side,
+                                          **({"code": face.board["code"]} if face.board else {})})
             else:
                 others.append({"station": platform.station, "platform": face.number, "sheet": k, "name": face.bound[0],
-                               "nameJa": face.bound[1], "code": face.board["code"], "color": face.board["color"],
+                               "nameJa": face.bound[1], "code": face.board["code"], "color": face.color,
                                "points": np.round(face.line, 2).ravel().tolist()})
     flights = [f for p in platforms for f in p.flights]
     data = {
         "line": line,
-        "stations": [{key: s[key] for key in ("id", "code", "name", "nameJa")} for s in stations],
+        "stations": [{key: s[key] for key in ("id", "code", "name", "nameJa", "line") if key in s} for s in stations],
         "fares": fares,
         "rail": round(RAIL_TOP, 2),
         "train": _train(),
         "tracks": [{"id": track, "name": bound[track][0], "nameJa": bound[track][1],
                     "points": points[track].ravel().tolist(),
-                    "stops": sorted(stops[track], key=lambda s: s["s"])} for track in tracks],
+                    "stops": sorted(stops[track], key=lambda s: s["s"]),
+                    **({"line": its_lines[track]} if track in its_lines else {})} for track in tracks],
         "others": others,
         "sheets": [],  # once it is known what stands on the platforms
         "walks": walks,
         "feet": [[round(float(v), 2) for p in f.feet.exterior.coords[:-1] for v in p] for f in flights],
         "gates": _gates(stations),
-        "signs": _signs(platforms, stations, line),
+        "signs": _signs(platforms, stations),
     }
 
     plans = [p.plan for p in platforms]
