@@ -1,15 +1,34 @@
 /** One mix for the walk. The city keeps playing across the thresholds of shops and station stairs. */
+import type { GameCue } from './games/miniGame';
 import { element } from './dom';
 import { clamp, smooth } from './math';
 import type { Player } from './player';
-import type { Railway, Train } from './railway';
+import { ARRIVING, type Railway, type Train } from './railway';
 import { OPENS, SHUT, SWING } from './timetable';
 import { CRUISE } from './ride';
 
 const files = import.meta.glob<string>('./sfx/*.mp3', { eager: true, query: '?url&no-inline', import: 'default' });
 const loops = ['street', 'station', 'store', 'bike', 'dayRoom', 'nightRoom', 'car', 'pass'];
 type Melody = 'Shinjuku' | 'Yoyogi' | 'Harajuku' | 'Shibuya';
+const variants: Partial<Record<Cue, number>> = { coin: 3, food: 3, burst: 4, block: 3, pencil: 3 };
 type Cue =
+  | Melody
+  | GameCue
+  | 'tap'
+  | 'scan'
+  | 'drawer'
+  | 'coin'
+  | 'pickup'
+  | 'putdown'
+  | 'stock'
+  | 'doorbell'
+  | 'clockOut'
+  | `next${Melody}`
+  | `at${Melody}`
+  | 'left'
+  | 'right'
+  | 'approach'
+  | 'closing'
   | 'click'
   | 'basket'
   | 'pay'
@@ -42,6 +61,7 @@ export class Sound {
   private readonly clips = new Map<string, AudioBuffer>();
   private readonly playing = new Map<string, { source: AudioBufferSourceNode; volume: GainNode; level: number; rate: number }>();
   private readonly shots = new Set<AudioBufferSourceNode>();
+  private readonly takes = new Map<Cue, number>();
   private foot = 0;
   private airborne = false;
   private step = 0;
@@ -139,8 +159,15 @@ export class Sound {
     this.play('click', 0.21);
   }
 
-  play(name: Cue | Melody, level = 0.32, rate = 1, delay = 0): void {
-    const buffer = this.clips.get(name);
+  play(name: Cue, level = 0.32, rate = 1, delay = 0): void {
+    const count = variants[name];
+    let clip: string = name;
+    if (count) {
+      const take = ((this.takes.get(name) ?? 0) % count) + 1;
+      this.takes.set(name, take);
+      clip += take;
+    }
+    const buffer = this.clips.get(clip);
     const context = this.context;
     if (!context || !buffer || context.state !== 'running' || !this.enabled) return;
     const source = context.createBufferSource();
@@ -177,6 +204,22 @@ export class Sound {
     for (const { line, run, stop } of running) {
       const { track, timetable, data, consist, turns } = rail.lines[line];
       const aboard = rail.aboard?.line === line && rail.aboard.run === run.n;
+      // a train that goes back stands with its doors open while it changes from one track to the other
+      const last = stop === data.stops.length - 1;
+      const opens = stop > 0 || data.after === undefined;
+      const shuts = !(last && turns);
+      const arrival = timetable.when(stop, run.n);
+      const closing = timetable.departs(stop, run.n) - SHUT - SWING;
+      const { station, doors } = data.stops[stop];
+      const melody = jingles[rail.data.stations[station].code];
+      // The platform loudspeaker is audible even while the train is still out of earshot.
+      const approach = opens && crossed(arrival - 13);
+      const warning = shuts && crossed(closing - 12);
+      if (melody && !rail.aboard && (approach || warning)) {
+        const place = rail.place();
+        if (place?.at === 'platform' && place.line === line && place.station === station)
+          this.play(approach ? 'approach' : 'closing', 0.38);
+      }
       let level = 1;
       if (!aboard) {
         // Measure to the nearest car, including the ends of a long train on a bend.
@@ -194,18 +237,15 @@ export class Sound {
       const speed = smooth(0, 14, run.v);
       if (aboard) inside = speed;
       else passing = Math.max(passing, level * speed);
-      // a train that goes back stands with its doors open while it changes from one track to the other
-      const last = stop === data.stops.length - 1;
-      const opens = stop > 0 || data.after === undefined;
-      const shuts = !(last && turns);
-      const arrival = timetable.when(stop, run.n);
       if (opens && crossed(arrival - 3)) this.play('brake', level * 0.2);
       if (opens && crossed(arrival + OPENS)) this.play('open', level * 0.3);
-      const closing = timetable.departs(stop, run.n) - SHUT - SWING;
-      if (crossed(closing - 5) && !last) {
-        const melody = jingles[rail.data.stations[data.stops[stop].station].code];
-        if (melody) this.play(melody, level * 0.18);
+      if (melody && opens && aboard) {
+        // Finish the name before the display switches from Next to Arriving.
+        if (crossed(arrival - ARRIVING - 6)) this.play(`next${melody}`, 0.48);
+        if (crossed(arrival - ARRIVING)) this.play(doors === -1 ? 'left' : 'right', 0.48);
+        if (crossed(arrival)) this.play(`at${melody}`, 0.48);
       }
+      if (melody && crossed(closing - 5) && !last) this.play(melody, level * 0.18);
       if (shuts && crossed(closing - 1)) this.play('chime', level * 0.15);
       if (shuts && crossed(closing)) this.play('close', level * 0.3);
       // At departure the timetable already points to the following stop.

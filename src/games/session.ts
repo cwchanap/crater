@@ -10,6 +10,7 @@ const TOLD = 1500;
 const CALM = 800;
 
 export interface SessionEvents {
+  sound: Stage['sound'];
   /** To play the same game from the start, with this choice. */
   start(choice: number): void;
   /** To give this one up for another go, with what choices there are. */
@@ -62,6 +63,7 @@ export class Session {
     const stage: Stage = {
       field,
       controls,
+      sound: on.sound,
       stats: (...stats) => this.stats(stats),
       tell: (words) => this.tell(words),
       score: (score) => (this.best = on.scored(score) || this.best),
@@ -124,6 +126,9 @@ export class Session {
   private over(result: Result): void {
     const { game, choice, on } = this;
     this.state = 'over';
+    if (result.ending) on.sound(result.ending);
+    if (this.best && !game.next) on.sound('best', result.ending ? 0.65 : 0);
+    else if (!result.ending) on.sound('gameOver');
     on.ended();
     const more = result.won && game.next && choice + 1 < game.choices!(() => undefined).length;
     this.show(

@@ -522,7 +522,7 @@ async function boot(): Promise<CraterDebug> {
   const record = new WorkRecord();
   const jobPanel = new JobPanel({
     ...takeOver,
-    sound: (cue) => (cue === 'scan' ? sound.play('gate', 0.12) : sound.play(cue === 'pay' ? 'pay' : 'click', 0.22)),
+    sound: (cue) => sound.play(cue, cue === 'scan' ? 0.12 : 0.25),
   });
   const work = new Work(workplace, data.stores.sites, stores.clerk(WORKPLACE), shop, record, jobPanel, {
     started: ({ time }) => {
@@ -534,10 +534,15 @@ async function boot(): Promise<CraterDebug> {
       // either shift, worked to its end, lets out into daylight
       if (over) setTime('day');
       player.dress(false);
-      sound.play('stamp');
+      sound.play('clockOut');
     },
     tell: (words) => notices.tell(words),
-    sound: (cue) => sound.play('basket', cue === 'fill' ? 0.5 : 0.35, cue === 'fill' ? 1 : 0.8),
+    sound: (cue) => {
+      if (cue === 'fill') {
+        sound.play('putdown');
+        sound.play('stock', 0.32, 1, 0.45);
+      } else sound.play(cue === 'crate' ? 'pickup' : 'doorbell', cue === 'crate' ? 0.32 : 0.16);
+    },
   });
   const shiftHud = new ShiftHud();
   const hiring = data.stores.sites.filter(({ kind }) => kind === WORKPLACE);
@@ -556,11 +561,16 @@ async function boot(): Promise<CraterDebug> {
       hud.togglePlaces(pose());
     },
   };
-  const handset = new Phone([homesApp, bagApp, mapApp, bikesApp, jobsApp, new GamesApp()], bagApp, shop, {
-    ...takeOver,
-    time: () => sky.time,
-    place: () => whereabouts(player.position),
-  });
+  const handset = new Phone(
+    [homesApp, bagApp, mapApp, bikesApp, jobsApp, new GamesApp((cue, delay) => sound.play(cue, 0.17, 1, delay))],
+    bagApp,
+    shop,
+    {
+      ...takeOver,
+      time: () => sky.time,
+      place: () => whereabouts(player.position),
+    },
+  );
   const dining = new Dining(rooms, shop, player, {
     tell: (words) => notices.tell(words),
     // from beside them, over the shoulder that hides the least
@@ -673,7 +683,10 @@ async function boot(): Promise<CraterDebug> {
   });
   // a button that puts the phone away has been heard as it did
   element('phone').addEventListener('click', (e) => {
-    if (handset.isOpen && e.target instanceof Element && e.target.closest('button:enabled')) sound.click();
+    if (handset.isOpen && e.target instanceof Element && e.target.closest('button:enabled')) {
+      if (e.target.closest('.play, .games, .lobby')) sound.play('tap', 0.15);
+      else sound.click();
+    }
   });
   onPress(element('btn-jump'), () => {
     sound.click();

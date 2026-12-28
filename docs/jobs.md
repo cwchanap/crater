@@ -23,8 +23,8 @@ so rent and shopping have to be earned.
 3. A fade and a pay slip. Cheapest, but it is a cash machine with a delay.
 
 Simplifications: the shelves get a mark and do not look empty, customers do not mind the player or each other, nobody is
-ever fired, and a player who does nothing is paid for the hours. Leaving the page ends the shift without pay. The sounds are
-those of the shop and the trains until there are some of its own.
+ever fired, and a player who does nothing is paid for the hours. Leaving the page ends the shift without pay.
+The [shift sounds](sound.md) mark customer arrivals, payments, restocking and clocking out.
 
 ## How it is put together
 

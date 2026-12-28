@@ -78,6 +78,8 @@ describe('Double Tickets', () => {
     const { Score, Highest } = it.stats;
     expect(it.results).toEqual([{ won: false, words: ['もう動けません', 'No more moves'], line: `Your highest ticket was ${Highest}.` }]);
     // told all the way, so that it counts even if the game is never finished
+    expect(it.sounds).toContain('slide');
+    expect(it.sounds).toContain('punch');
     expect(it.scores.length).toBeGreaterThan(50);
     expect(it.scores.at(-1)).toBe(Number(Score.replace(',', '')));
     it.keys('ArrowLeft', 'ArrowUp');
@@ -159,6 +161,8 @@ describe('Sudoku', () => {
     }
     expect(it.stats).toEqual({ Time: '1:05', 'Still empty': '0' });
     expect(it.results).toEqual([expect.objectContaining({ won: true, line: 'Easy in 1:05.' })]);
+    expect(it.sounds.at(-1)).toBe('pencil');
+    expect(it.results[0].ending).toBe('solved');
     expect(it.scores).toEqual([65]);
     expect([...it.controls.querySelectorAll('button')].filter((b) => b.disabled)).toHaveLength(9);
     // and that is that
@@ -209,6 +213,7 @@ describe('Sudoku', () => {
     expect(it.controls.querySelector('[aria-pressed]')!.getAttribute('aria-pressed')).toBe('true');
     expect(cells[a].textContent).toBe('37');
     it.keys('Digit7', 'Digit8');
+    expect(it.sounds.slice(-2)).toEqual(['erase', 'pencil']);
     expect(cells[a].textContent).toBe('38');
     it.press('Notes');
     go(b);

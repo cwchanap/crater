@@ -109,6 +109,9 @@ export const numberPlace: MiniGame = {
     const time = (): void => stage.stats(['Time', clock(seconds)], ['Still empty', String(written.filter((d) => !d).length)]);
     const write = (digit: number): void => {
       if (over || given[at]) return;
+      const erasing = !digit || (noting ? !!(notes[at] & (1 << (digit - 1))) : written[at] === digit);
+      if (erasing && !written[at] && !notes[at]) return;
+      stage.sound(erasing ? 'erase' : 'pencil');
       if (noting && digit) {
         written[at] = 0;
         notes[at] ^= 1 << (digit - 1);
@@ -124,6 +127,7 @@ export const numberPlace: MiniGame = {
       stage.score(Math.floor(seconds));
       stage.over({
         won: true,
+        ending: 'solved',
         words: ['完成！', 'Solved!'],
         line: `${LEVELS[level].small} in ${clock(seconds)}.`,
       });

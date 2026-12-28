@@ -27,7 +27,7 @@ const rolls =
 let on: {
   opening: ReturnType<typeof vi.fn<() => void>>;
   closed: ReturnType<typeof vi.fn<() => void>>;
-  sound: ReturnType<typeof vi.fn<(cue: 'scan' | 'coin' | 'pay') => void>>;
+  sound: ReturnType<typeof vi.fn<(cue: 'scan' | 'coin' | 'pay' | 'drawer') => void>>;
 };
 let panel: JobPanel;
 beforeEach(() => {
@@ -94,6 +94,7 @@ describe('the till', () => {
     go().click();
     expect(end).not.toHaveBeenCalled();
     expect(on.opening).toHaveBeenCalledOnce();
+    expect(on.sound).toHaveBeenLastCalledWith('drawer');
     expect(text()).toContain('Out of ¥1,000, please.');
     expect([text('job-note'), go().disabled]).toEqual(['On the tray¥0', true]);
     button('¥1,000').click();

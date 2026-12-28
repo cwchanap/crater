@@ -62,7 +62,7 @@ let on: {
   started: ReturnType<typeof vi.fn<(hours: Hours) => void>>;
   ended: ReturnType<typeof vi.fn<(over: boolean) => void>>;
   tell: ReturnType<typeof vi.fn<(words: readonly [string, string]) => void>>;
-  sound: ReturnType<typeof vi.fn<(cue: 'crate' | 'fill') => void>>;
+  sound: ReturnType<typeof vi.fn<(cue: 'crate' | 'fill' | 'doorbell') => void>>;
 };
 let work: Work;
 /** Lets time pass with the player before one spot of a store, until something is so if that is given. */
@@ -131,7 +131,7 @@ describe('at work', () => {
     expect(work.prompt?.[1]).toMatch(/^Fill the shelf/);
     work.use();
     expect([work.duty!.short, work.duty!.crate]).toEqual([null, false]);
-    expect(on.sound.mock.calls.flat()).toEqual(['crate', 'fill']);
+    expect(on.sound.mock.calls.flat()).toEqual(['doorbell', 'crate', 'fill']);
   });
 
   it('serves customers from behind the counter, and stays there while the next is close', () => {

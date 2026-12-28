@@ -61,6 +61,8 @@ export const bento: MiniGame = {
         show();
       },
       cleared: ({ gone }, chain) => {
+        const sticks = gone.some(({ piece }) => piece.power === 'row' || piece.power === 'column');
+        stage.sound(sticks ? 'sticks' : 'food');
         for (const { piece } of gone) {
           const food = FOODS[piece.kind];
           const count = wanted.get(food);
@@ -76,7 +78,7 @@ export const bento: MiniGame = {
         if (filled) {
           stage.score(level + 1);
           const line = `Order ${level + 1} filled with ${many(left, 'move')} to spare.`;
-          stage.over({ won: true, words: ['お待ちどおさま！', 'Order up!'], line });
+          stage.over({ won: true, ending: 'order', words: ['お待ちどおさま！', 'Order up!'], line });
         } else stage.over({ won: false, words: ['お弁当が間に合わず', 'Out of moves'], line: 'The customer left without their bento.' });
       },
     });

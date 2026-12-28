@@ -78,6 +78,7 @@ export const longTrain: MiniGame = {
           before = [...track.cars];
           const came = track.go();
           if (came === 'boarded' || came === 'full') {
+            stage.sound(track.boarded % PER_STATION === 0 ? 'arrival' : 'passenger');
             stage.score(track.boarded);
             if (track.boarded % PER_STATION === 0) {
               const [ja, en] = stationOf(track.boarded);
@@ -97,6 +98,7 @@ export const longTrain: MiniGame = {
             over = true;
             stage.over({
               won: false,
+              ending: 'halt',
               words: ['終点です', 'End of the line'],
               line: `You came as far as ${stationOf(track.boarded)[1]} with ${count(track.boarded, 'passenger')}.`,
             });

@@ -3,7 +3,7 @@
  * played on the page of a session (games/session.ts).
  */
 import { GAMES } from './games/games';
-import type { MiniGame } from './games/miniGame';
+import type { MiniGame, Stage } from './games/miniGame';
 import { Records } from './games/records';
 import { Session } from './games/session';
 import { make, pictogram } from './dom';
@@ -19,6 +19,7 @@ export class GamesApp implements PhoneApp {
   private last: MiniGame | null = null;
 
   constructor(
+    private readonly sound: Stage['sound'],
     private readonly games: readonly MiniGame[] = GAMES,
     private readonly records = new Records(),
   ) {}
@@ -85,6 +86,7 @@ export class GamesApp implements PhoneApp {
 
   private start(phone: Phone, game: MiniGame, choice: number): void {
     const session = new Session(game, choice, {
+      sound: this.sound,
       start: (next) => this.start(phone, game, next),
       again: () => {
         this.sessions.delete(game);

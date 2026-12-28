@@ -172,6 +172,7 @@ describe('Long Train', () => {
     it.keys('ArrowUp');
     expect(it.stats).toEqual({ Passengers: '0', Stations: '0' });
     drive(it, spy, 5);
+    expect(it.sounds).toEqual(['passenger', 'passenger', 'passenger', 'passenger', 'arrival']);
     expect([it.stats, it.told]).toEqual([{ Passengers: '5', Stations: '1' }, ['Now at Yoyogi']]);
     // the train and all that is in the town are drawn
     const [canvas] = canvases.all;
@@ -185,7 +186,7 @@ describe('Long Train', () => {
     expect(it.results).toEqual([]);
     it.run(120);
     expect(it.results).toEqual([
-      { won: false, words: ['終点です', 'End of the line'], line: 'You came as far as Shinjuku with 0 passengers.' },
+      { ending: 'halt', won: false, words: ['終点です', 'End of the line'], line: 'You came as far as Shinjuku with 0 passengers.' },
     ]);
     it.run(1000);
     expect(it.results).toHaveLength(1);
@@ -328,6 +329,7 @@ describe('High-Rise', () => {
     vi.spyOn(site.Site.prototype, 'light').mockImplementation(() => {});
     it.keys('Space');
     expect([it.stats, it.told]).toEqual([{ Floors: '3', Speed: '1' }, ['2 floors at once']]);
+    expect(it.sounds).toEqual(['block', 'floor']);
     // while they light up nothing moves
     it.keys('Space');
     expect(land).toHaveBeenCalledOnce();
