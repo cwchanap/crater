@@ -1834,6 +1834,50 @@ test('goes in at the Keikyu gates, down to the airport’s platforms, and rides 
   }
 });
 
+test('goes in at the Chuo Line’s gates and rides the orange and the yellow trains to the end', async ({ page }) => {
+  test.slow(); // Simulate the rides at 60 Hz: test/chuo.test.ts checks the whole line.
+  await enter(page);
+  const stations = [
+    ['Sendagaya', /Jingu Gaien/, 'gaien', 'jb12'],
+    ['Iidabashi', /Iidabashi/, 'iidabashi', 'jb16'],
+    ['Suidobashi', /Ochanomizu/, 'ochanomizu', 'jb17'],
+  ] as const;
+  for (const [name, tab, part, id] of stations) {
+    await page.keyboard.press('KeyM');
+    await page.getByRole('tab', { name: tab }).click();
+    const places = await page.locator(`${PLACES} .en`).allTextContents();
+    await pick(page, places.indexOf(name));
+    expect((await stats(page)).place).toBe('street');
+    const { landmarks } = readWorld<Pick<WorldData, 'landmarks'>>(`${part}.json`, 'data/chuo');
+    await page.evaluate((pose) => window.__crater.setPose(...pose), landmarks.find((l) => l.id === id)!.spawn);
+    await page.keyboard.down('ShiftLeft');
+    await page.keyboard.down('KeyW');
+    await step(page, 7);
+    await page.keyboard.up('KeyW');
+    await page.keyboard.up('ShiftLeft');
+    const landing = await stats(page);
+    expect(landing.place, name).toMatch(/^chuo_r/);
+    expect(landing.player.y, name).toBeCloseTo(7.29, 1);
+    await expect(page.locator('#plate')).toContainText(name);
+  }
+
+  for (const [line, from, end, count] of [
+    [6, 2, 'Tokyo', 5],
+    [8, 7, 'Ochanomizu', 9],
+  ] as const) {
+    await page.evaluate(([line, from]) => window.__crater.ride(line, from, 8, true), [line, from] as const);
+    await settled(page);
+    expect((await stats(page)).place).toBe('train');
+    await expect(page.locator('#ride-line small')).toHaveCount(count);
+    for (let i = 0; i < 90 && (await page.locator('#next-en').textContent()) !== 'Now at ' + end; i++) await step(page, 5);
+    await expect(page.locator('#next-en')).toHaveText('Now at ' + end);
+    await settled(page);
+    await step(page, 19);
+    expect((await stats(page)).place).not.toBe('train');
+    await expect(page.locator('#plate')).toContainText(end);
+  }
+});
+
 test('finds bikes, a place to return one and the one left behind on the phone', async ({ page }) => {
   await enter(page);
   const { bikes } = readWorld<WorldData>('world.json');
