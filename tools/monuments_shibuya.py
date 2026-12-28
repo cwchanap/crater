@@ -18,8 +18,8 @@ from handmade import STAND_OFF, Monument, Site, between_walls
 HACHIKO, HACHIKO_FACING, PLANTER = (14.0, 3436.0), (0.7071, -0.7071), 1.75
 # Center-gai's gate stands where the street meets this point.
 CENTRE_GAI, CENTRE_GAI_AT = "渋谷センター街", (-19.0, 3362.0)
-# The two ends of the Ginza Line's station roof.
-GINZA_FROM, GINZA_TO = (140.0, 3452.4), (219.0, 3425.0)
+# In the building that the viaduct of the Ginza Line (metro_viaduct.py) runs over, before the station's west exit.
+UNDER_VIADUCT = (35.0, 3474.0)
 # Of the towers: the shadowed joint between two blocks, a white edge and bronze glass.
 SHADOW, WHITE, BRONZE = (52, 56, 66), (236, 238, 240), (192, 150, 112)
 
@@ -70,6 +70,17 @@ def board(edge: tuple, along: float, y0: float, w: float, h: float, text: str, c
 def footprint(solid: dict):
     """What a monument takes the place of when it replaces a whole building."""
     return solid["geom"].buffer(0.05, join_style="mitre")
+
+
+def rebuilt(site: Site, model: str, at: tuple, top: float, signs=lambda ring: [], cut=None, **spec) -> Monument:
+    """A building made anew on the outline that it has on the map, or on what is left of it without `cut`. `signs` makes
+    those on its walls out of its ring."""
+    # one over a station counts as standing on the railway's deck
+    solid = max((s for s in site.solids if s["geom"].contains(shapely.Point(at))), key=lambda s: s["geom"].area)
+    ring = outline(solid["geom"].difference(cut) if cut else solid["geom"], 1.0)
+    geom = shapely.Polygon(ring)
+    return Monument(model, geom.centroid.x, geom.centroid.y, {"ring": ring, "top": top, **spec}, solids=[(geom, top)], replaces=footprint(solid),
+                    signs=signs(ring))
 
 
 def q_front(site: Site) -> Monument:
@@ -280,13 +291,13 @@ def joint(geom, y0: float, y1: float) -> dict:
     return block(geom.buffer(-2.5, join_style="mitre"), y0, y1, PLAIN, SHADOW)
 
 
-def tower(key: str, standing: list[tuple], blocks: list[dict]) -> Monument:
+def tower(key: str, standing: list[tuple], blocks: list[dict], replaces=None) -> Monument:
     """A tower modelled whole, `blocks` from the ground up, in place of the buildings over the (polygon, height) of
-    `standing`."""
+    `standing`, or over `replaces`."""
     walls = shapely.union_all([geom for geom, _ in standing])
     spec = {"key": key, "blocks": blocks}
     return Monument("tower", walls.centroid.x, walls.centroid.y, spec, solids=standing,
-                    replaces=walls.buffer(0.05, join_style="mitre"))
+                    replaces=replaces or walls.buffer(0.05, join_style="mitre"))
 
 
 def hikarie(site: Site) -> Monument:
@@ -319,14 +330,10 @@ def sakura_stage(site: Site, key: str, at: tuple, top: float) -> Monument:
     return tower(key, [(geom, top)], blocks)
 
 
-def ginza_roof(site: Site) -> Monument:
-    """The Ginza Line's station, on the two blocks that hold its platform and across the road between them."""
-    axis = shapely.LineString([GINZA_FROM, GINZA_TO])
-    blocks = shapely.union_all([s["geom"] for s in site.solids if s["y1"] >= 18 and s["geom"].intersects(axis)])
-    gap = max(shapely.get_parts(axis.difference(blocks)), key=lambda line: line.length)
-    spec = {"a": list(GINZA_FROM), "b": list(GINZA_TO), "half": 10.5, "eave": 19.3, "rise": 5.0, "deck": 13.0,
-            "gap": [round(axis.project(shapely.Point(p)), 2) for p in (gap.coords[0], gap.coords[-1])]}
-    return Monument("ginza_roof", axis.centroid.x, axis.centroid.y, spec)
+def under_viaduct(site: Site) -> Monument:
+    """Shops up to the underside of the viaduct, where the map has the viaduct itself for a building's top."""
+    geom = standing_at(site, *UNDER_VIADUCT)["geom"]
+    return tower("under-viaduct", [(geom, 10.5)], [block(geom, 0.0, 10.5, SHOP, (206, 202, 194))])
 
 
 def plan(site: Site) -> list[Monument]:
@@ -336,4 +343,4 @@ def plan(site: Site) -> list[Monument]:
               sakura_stage(site, "sakura-shibuya", (119, 3659), 179.0),
               sakura_stage(site, "sakura-sakura", (169, 3811), 116.0)]
     return [front, *blocks, shibuya109(site), hachiko(), miyashita(site), centre_gai_gate(site), *towers,
-            ginza_roof(site)]
+            under_viaduct(site)]

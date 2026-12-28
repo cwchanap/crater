@@ -1,6 +1,6 @@
 """A line's train in train.glb (docs/railway.md), in a few thousand faces and with no badges: the Yamanote Line's E235, the
-Keikyu Line's 1000 series, red with a white band along the windows, or the silver ones of the two Chuo Lines with a band in
-the colour of each.
+Keikyu Line's 1000 series, red with a white band along the windows, the silver ones of the two Chuo Lines with a band in the
+colour of each, or those of the two lines under the streets, the Marunouchi Line's red and the Ginza Line's yellow.
 
 A car's frame as in train_spec.py: origin on the rails' top in the middle of the car, +Z the way it goes, +X to its left.
 Vertex-coloured: the outside in the material `paint`, the inside in `cabin`, so that the game can light it at night, and
@@ -23,7 +23,7 @@ UP, DOWN, FRONT, BACK, LEFT, RIGHT = (0, 1, 0), (0, -1, 0), (0, 0, 1), (0, 0, -1
 
 SILVER, STEEL, SHADE, ROOF_GREY = (196, 202, 208), (170, 176, 184), (118, 124, 132), (148, 152, 158)
 GREEN, GREEN_LIGHT, BLACK, RUBBER = (108, 184, 48), (178, 222, 100), (16, 18, 22), (42, 44, 50)
-UNDER, TYRE = (50, 52, 58), (30, 30, 34)
+UNDER, TYRE, BROWN = (50, 52, 58), (30, 30, 34), (112, 62, 46)
 LINING, CEILING_WHITE, FLOORING, THRESHOLD = (228, 229, 226), (238, 238, 236), (122, 116, 110), (232, 190, 40)
 SEAT_BASE, PARTITION = (150, 154, 158), (232, 234, 230)
 STRAP, POLE, DESK = (224, 224, 218), (188, 192, 198), (64, 68, 76)
@@ -48,14 +48,16 @@ FACE_HALF, ROOF_HALF = OUTER - 0.115, OUTER - 0.255
 @dataclass(frozen=True)
 class Look:
     """How the train of a line is painted. `side`, `face`: its outside, and its front below the windscreen; `seats`: every
-    other one; `bands`: heights over the rails of the stripes along it, in the colour `stripe`. Without any it is green beside
-    the doors."""
+    other one; `bands`: heights over the rails of the stripes along it, in the colour `stripe`, which goes across the front too if
+    it is `crossed`. Without any it is green beside the doors. `roof`: its top, and the edges of that."""
 
     side: tuple
     face: tuple
     seats: tuple
     bands: tuple = ()
     stripe: tuple = GREEN
+    crossed: bool = True
+    roof: tuple = (ROOF_GREY, STEEL)
 
 
 def _silver(stripe: tuple, seats: tuple) -> Look:
@@ -69,6 +71,8 @@ LOOKS = {
     "JB": _silver((255, 212, 0), ((70, 116, 170), (54, 96, 146))),
     # scarlet all round, with a white wave along the roof's edge in reality: a white line here
     "M": Look((214, 24, 34), (214, 24, 34), ((176, 40, 52), (148, 30, 44)), ((3.12, 3.2),), (240, 238, 230)),
+    # lemon yellow under a brown roof, as the first trains under Tokyo were, with seats like the bricks that Ginza was built of
+    "G": Look((246, 196, 34), (246, 196, 34), ((182, 96, 66), (158, 80, 56)), ((3.2, EDGE),), BROWN, False, (BROWN, BROWN)),
 }
 # where along a side its destination board is, over a window
 BOARD = 0.0 if len(DOORS) % 2 == 0 else -DOORS[-1] / 2
@@ -212,8 +216,9 @@ def _shell(m: _Model, front: float) -> None:
         _side(m, side, front)
         x = side * OUTER
         shoulder = (side * ROOF_HALF, HEIGHT - 0.06)
-        m.face([(x, EDGE, -HALF), (x, EDGE, HALF), (*shoulder, HALF), (*shoulder, -HALF)], STEEL, (side, 1, 0))
-    m.y(HEIGHT - 0.06, -ROOF_HALF, ROOF_HALF, -HALF, HALF, ROOF_GREY)
+        m.face([(x, EDGE, -HALF), (x, EDGE, HALF), (*shoulder, HALF), (*shoulder, -HALF)], m.look.roof[1],
+               (side, 1, 0))
+    m.y(HEIGHT - 0.06, -ROOF_HALF, ROOF_HALF, -HALF, HALF, m.look.roof[0])
     # the air conditioners on the roof
     m.box(-0.8, 0.8, HEIGHT - 0.06, HEIGHT, -2.4, 2.4, SHADE, "fblrt")
     m.y(FLOOR, -INNER, INNER, -HALF, front, FLOORING)
@@ -356,9 +361,9 @@ def _cab(m: _Model) -> None:
         m.z(z + 0.004, side * 0.92, side * 1.2, SKIRT + 0.3, SKIRT + 0.44, None, FRONT, glow="head")
         m.z(z + 0.004, side * 0.62, side * 0.84, SKIRT + 0.3, SKIRT + 0.44, None, FRONT, glow="tail")
     m.face([(-OUTER, EDGE, z), (OUTER, EDGE, z), (ROOF_HALF, HEIGHT - 0.06, z), (-ROOF_HALF, HEIGHT - 0.06, z)], BLACK, FRONT)
-    if m.look.bands:
+    if m.look.bands and m.look.crossed:
         m.z(z + 0.003, -OUTER, OUTER, BAND[0] - 0.2, BAND[0], m.look.stripe)
-    else:
+    elif not m.look.bands:
         # the green along the bottom of the face, and its dots
         m.z(z + 0.003, -FACE_HALF, FACE_HALF, SKIRT, SKIRT + 0.16, GREEN)
         for i in range(22):
@@ -419,8 +424,8 @@ def _far(look: Look, cab: bool) -> _Model:
         m.x(x, -HALF, HALF, SKIRT, EDGE, look.side, outward)
         for band in look.bands:
             m.x(side * (OUTER + 0.015), -HALF, HALF, *band, look.stripe, outward)
-        m.face([(x, EDGE, -HALF), (x, EDGE, HALF), (side * ROOF_HALF, HEIGHT, HALF), (side * ROOF_HALF, HEIGHT, -HALF)], STEEL,
-               (side, 1, 0))
+        m.face([(x, EDGE, -HALF), (x, EDGE, HALF), (side * ROOF_HALF, HEIGHT, HALF), (side * ROOF_HALF, HEIGHT, -HALF)],
+               look.roof[1], (side, 1, 0))
         doors, windows = _openings(HALF)
         for a, b in windows:
             m.x(side * (OUTER + 0.02), a, b, *WINDOW, None, outward, glow="window")
@@ -432,7 +437,7 @@ def _far(look: Look, cab: bool) -> _Model:
                 m.x(side * (OUTER + 0.025), p, q, SKIRT, EDGE, GREEN, outward)
             for p, q in ((a + 0.1, a + 0.55), (b - 0.55, b - 0.1)):
                 m.x(side * (OUTER + 0.04), p, q, WINDOW[0], WINDOW[1], None, outward, glow="window")
-    m.y(HEIGHT, -ROOF_HALF, ROOF_HALF, -HALF, HALF, ROOF_GREY)
+    m.y(HEIGHT, -ROOF_HALF, ROOF_HALF, -HALF, HALF, look.roof[0])
     for z in (-HALF, HALF):
         facing = FRONT if z > 0 else BACK
         black = cab and z > 0
@@ -446,9 +451,9 @@ def _far(look: Look, cab: bool) -> _Model:
     if cab:
         for side in (-1, 1):
             m.z(HALF + 0.01, side * 0.92, side * 1.2, SKIRT + 0.3, SKIRT + 0.44, None, FRONT, glow="head")
-        if look.bands:
+        if look.bands and look.crossed:
             m.z(HALF + 0.01, -OUTER, OUTER, BAND[0] - 0.2, BAND[0], look.stripe)
-        else:
+        elif not look.bands:
             m.z(HALF + 0.01, -FACE_HALF, FACE_HALF, SKIRT, SKIRT + 0.16, GREEN)
     return m
 

@@ -1,4 +1,4 @@
-"""Tests of how the Marunouchi Line is laid out under the streets, what of it comes up in them, and the ways to it from
+"""Tests of how the lines under the streets are laid out, what of them comes up there, and the ways to the Marunouchi Line from
 Shinjuku's passages. Needs no downloads."""
 import json
 import unittest
@@ -61,15 +61,15 @@ class Stairs(unittest.TestCase):
 
 
 class Street(unittest.TestCase):
-    """What street.json says, which every builder of the streets goes by."""
+    """What each line's street.json says, which every builder of the streets goes by."""
 
     whole = shapely.box(-1e5, -1e5, 1e5, 1e5)
     plan = metro_street.plan(whole)
 
     def test_every_way_down_is_open_and_nothing_solid_stands_over_it(self):
-        self.assertEqual(len(self.plan), len(json.loads(metro_street.STREET.read_text())))
+        self.assertEqual(len(self.plan), sum(len(json.loads(street.read_text())) for street in metro_street.STREETS))
         holes = metro_street.holes(self.whole)
-        # but for Yotsuya's hall, whose gates stand on a floor of its own
+        # but for the halls of Yotsuya and Shibuya, whose gates stand on a floor of their own
         for found in (m for m in self.plan if m.replaces is None):
             self.assertTrue(holes.intersects(found.clear))
             for solid, height in found.solids:
@@ -85,6 +85,10 @@ class Street(unittest.TestCase):
         here = metro_street.plan(shapely.box(first.x - 1, first.z - 1, first.x + 1, first.z + 1))
         self.assertEqual([(m.x, m.z) for m in here], [(first.x, first.z)])
         self.assertEqual(metro_street.lamps(shapely.box(0, 0, 0.1, 0.1)), [])
+
+    def test_a_road_of_the_map_is_closed_only_where_shibuyas_station_stands(self):
+        self.assertGreater(metro_street.closed(self.whole).area, 100)
+        self.assertTrue(metro_street.closed(shapely.box(800, -1e5, 1e5, 1e5)).is_empty)
 
     def test_trees_and_lamps_in_the_way_are_left_out(self):
         clear = shapely.box(0, 0, 10, 10)

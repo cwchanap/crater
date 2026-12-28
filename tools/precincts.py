@@ -21,7 +21,7 @@ TEMPLE_NAME = re.compile(r"(寺|院|堂|庵|坊|本殿|大殿)$|Temple|-ji$")
 SHRINE_NAME = re.compile(r"(神社|稲荷|大明神|天満宮|八幡宮?|神明宮|東照宮|社殿|拝殿)$|Shrine|Jinja")
 # a building of the map is one for sure by these alone
 SURE_NAME = re.compile(r"(寺|神社|稲荷|本堂|大殿|安国殿|経蔵|拝殿|社殿|開山堂|太子堂|観音堂|東照宮|八幡宮|本院)$")
-SECULAR = re.compile(r"会館|センター|宗務|連盟|仏教会|納骨|霊園|墓地|図書館|病院|医院|学院|大学|講堂|仮本堂|Open|Stay|オープン")
+SECULAR = re.compile(r"会館|センター|宗務|連盟|仏教会|納骨|霊園|墓地|図書館|病院|医院|学院|大学|講堂|仮本堂|Open|Stay|オープン|Okoshi")
 WORSHIP = re.compile(r"worship|temple|shrine|religious")
 # PLATEAU's use of such buildings, or none; the smallest and largest ground (m2) and the greatest height (m) of one that only
 # a pin on the map speaks of, and of one that the map draws as a temple

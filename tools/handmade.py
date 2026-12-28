@@ -37,12 +37,16 @@ class Monument:
     stands_for: list = field(default_factory=list)  # the keys of whole buildings that it is the model of
     paved: object = None  # ground that becomes `path`
     gravel: object = None  # ground that becomes `gravel`, but for what is paved and the pavement along streets
+    lawn: object = None  # ground that the model brings itself, in place of the city's: grass on the map
     clear: object = None  # ground without trees, lamps, machines and the deck's columns
     floor: object = None  # floor under a roof that one can walk, drawn lighter on the minimap
     overhead: object = None  # what of it is up in the air, for the minimap
     boards: list = field(default_factory=list)  # what hangs over a way: [x, z, x, z, lower edge], for the camera to duck
     walks: list = field(default_factory=list)  # lines people follow there, flat [x, z, x, z, ...]
     signs: list = field(default_factory=list)  # lettering on it, as in world.json
+    roofs: list = field(default_factory=list)  # (polygon, height of its underside), for the camera to stay under
+    lamps: list = field(default_factory=list)  # (x, z) of what lights the ground at night
+    ginkgos: list = field(default_factory=list)  # (x, z, scale) of those it plants, golden, in place of the city's own trees
     node: str = ""  # the name of a mesh of its own, for one much larger than the chunks of the city are
 
     @property
@@ -75,6 +79,12 @@ def seen_from(plan, facing: tuple) -> tuple[list, list]:
     return middle.round(2).tolist(), [round(float(v), 2) for v in half]
 
 
+def beside(middle, axis, s: float, t: float) -> tuple[float, float]:
+    """The point `s` m along a model's axis and `t` m before it, as drawing.Frame has them."""
+    x, z = np.asarray(middle) + np.asarray(axis) * s + np.array((-axis[1], axis[0])) * t
+    return (round(float(x), 2), round(float(z), 2))
+
+
 def rays(geom, count: int, middle: tuple) -> list:
     """Where `count` rays from `middle` leave a round plan, clockwise on the map: rings of the same count belong together
     point by point (masonry.skin)."""
@@ -97,6 +107,13 @@ def between_walls(walls, at, way, most: float) -> tuple[np.ndarray, list]:
         hit = shapely.LineString([at, at + side * k * most]).intersection(walls)
         reach.append(most if hit.is_empty else shapely.Point(at).distance(hit))
     return at + side * (reach[0] - reach[1]) / 2, reach
+
+
+def mostly_on(site: Site, ground):
+    """The buildings with more than half of themselves on some ground, whole: what stood out of a model there is no house of its own."""
+    shapely.prepare(ground)
+    shapes = [solid["geom"] for solid in site.solids if ground.intersects(solid["geom"])]
+    return shapely.union_all([shape.buffer(0.1) for shape in shapes if shape.intersection(ground).area > shape.area / 2])
 
 
 def make_way(solids: list[dict], monuments: list[Monument]) -> list[dict]:

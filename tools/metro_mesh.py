@@ -1,4 +1,4 @@
-"""The models of the Marunouchi Line (marunouchi.py): its tunnels, the rooms of its stations with their stairs and ticket
+"""The models of a line under the streets (metro.py): its tunnels, the rooms of its stations with their stairs and ticket
 gates, and Yotsuya's cutting.
 
 Under the street nothing depends on the sky, so what is there has the material `metro`, which the game draws in its own
@@ -6,12 +6,13 @@ light (src/metro.ts): uv0 runs along a surface and up it from the floor or acros
 below, and uv1.y how strongly it is lit. What lies open to the sky is of the city's `building`.
 """
 import math
+from dataclasses import dataclass
 
 import mapbox_earcut as earcut
 import numpy as np
 import shapely
 
-import marunouchi as metro
+import metro
 import metro_stairs
 import railway_platforms
 import railway_track as rt
@@ -25,8 +26,10 @@ from train_spec import FLOOR
 # what a surface is, as src/metro.ts has them
 PLAIN, TILES, WALL, CEILING, GLOW, TUNNEL, BED, PILLAR = range(8)
 WHITE, CREAM, GREY, DARK, STEEL = (232, 232, 228), (222, 214, 198), (150, 148, 144), (44, 46, 52), (178, 182, 190)
-RED, YELLOW, COPING, TREAD = (246, 46, 54), (240, 196, 40), (214, 214, 208), (142, 142, 140)
+YELLOW, COPING, TREAD = (240, 196, 40), (214, 214, 208), (142, 142, 140)
 CONCRETE, BALLAST, RAIL, INNER = (158, 154, 146), (92, 86, 80), (176, 172, 168), (128, 126, 122)
+# how strongly a wall is lit stands for the band along it instead: src/metro.ts has the colour by the line's letter
+BANDS = {"M": 1.0, "G": 2.0}
 # m of a rail's middle from the track's, half its width, and from the rails down to the ground beside them
 GAUGE, HEAD, BEDDING = 0.72, 0.05, 0.16
 # m between two sections of the tunnels, and of the line in one mesh, whose positions are rounded to a 16000th of it
@@ -69,6 +72,8 @@ class Model:
             return
         if normal @ (np.asarray(toward, float) - pts[0]) < 0:
             pts, uv = pts[::-1], uv[::-1]
+        if kind in (WALL, PILLAR):
+            light = BANDS[self.station.line.about["code"]]
         if block is None:
             block = self.block(*np.mean(pts, axis=0)[[0, 2]])
         mesh = self.meshes.setdefault((self.day, block), Mesh(uvs=True, colors=True))
@@ -132,8 +137,44 @@ class Model:
 
 # ---- the tunnels
 
-def _sections(model: Model, line: np.ndarray, s0: float, s1: float) -> tuple[np.ndarray, np.ndarray]:
-    """(points of a track from `s0` to `s1` along the station's axis, the way to its right looking to Tokyo)."""
+@dataclass(frozen=True)
+class Section:
+    """A short piece of a track: its ends, the way to its right there looking the way of `east`, how high the rails lie and
+    m along it."""
+
+    ends: tuple
+    right: tuple
+    rail: tuple
+    u: tuple
+
+    @property
+    def middle(self) -> np.ndarray:
+        return (self.ends[0] + self.ends[1]) / 2
+
+    def beside(self, t: float) -> list[np.ndarray]:
+        """Both ends, `t` m to the right."""
+        return [end + right * t for end, right in zip(self.ends, self.right)]
+
+    def strip(self, model: Model, t0: float, t1: float, rise: float, kind: int, rgb, down: bool = False, light: float = 1.0) -> None:
+        """What lies along it from `t0` to `t1`, `rise` m over the rails."""
+        (a, b), (d, c) = self.beside(t0), self.beside(t1)
+        corners = [(*a, self.rail[0], self.u[0], t0), (*d, self.rail[0], self.u[0], t1),
+                   (*c, self.rail[1], self.u[1], t1), (*b, self.rail[1], self.u[1], t0)]
+        model.face([(x, y + rise, z) for x, z, y, _, _ in corners],
+                   (self.middle[0], self.rail[0] + (-50 if down else 50), self.middle[1]), kind, rgb,
+                   [(u, t) for *_, u, t in corners], light)
+
+    def rails(self, model: Model) -> None:
+        for track in (-GAUGE, GAUGE):
+            self.strip(model, track - HEAD, track + HEAD, 0.0, PLAIN, RAIL, light=0.6)
+            for k in (-1, 1):
+                a, b = self.beside(track + k * HEAD)
+                toward = self.middle + (self.right[0] + self.right[1]) / 2 * (track + k)
+                model.wall(a, b, (self.rail[0] - BEDDING, self.rail[1] - BEDDING), self.rail, toward, PLAIN, RAIL, light=0.4)
+
+
+def sections(model: Model, line: np.ndarray, rails, s0: float, s1: float) -> list[Section]:
+    """A track from `s0` to `s1` along the station's axis. `rails`: the height of its rails at points of it."""
     station = model.station
     ends = [rt.along(line, station.at(s)) for s in (s0, s1)]
     marks = [rt.along(line, station.at(s)) for s in _breaks(station) if s0 < s < s1]
@@ -143,24 +184,27 @@ def _sections(model: Model, line: np.ndarray, s0: float, s1: float) -> tuple[np.
         along = along[::-1]
     points = rt.at(line, along)
     ahead = (rt.at(line, along + 0.5) - rt.at(line, along - 0.5)) * (1 if ends[0] < ends[1] else -1)
-    return points, np.column_stack((-ahead[:, 1], ahead[:, 0])) / np.linalg.norm(ahead, axis=1)[:, None]
+    right = np.column_stack((-ahead[:, 1], ahead[:, 0])) / np.linalg.norm(ahead, axis=1)[:, None]
+    y = rails(points)
+    u = np.concatenate(([0.0], np.cumsum(np.hypot(*np.diff(points, axis=0).T))))
+    return [Section(*(tuple(of[i:i + 2]) for of in (points, right, y, u))) for i in range(len(points) - 1)]
 
 
 def _breaks(station: metro.Station) -> list[float]:
     """Where along a station its tunnel changes."""
-    a, b = station.stop.half
+    a, b = station.half
     return [-a, b, *((metro.HALL[1], metro.CUTTING_END) if station.stop.kind == "open" else ())]
 
 
-def _open_side(model: Model, p, right, side: int, half: float, rail: float) -> str:
+def _open_side(model: Model, p, right, side: int, rail: float, alone: bool) -> str:
     """What is beside a track there: "platform", the "track" of the other way in the same room, or a "wall"."""
     station = model.station
-    at = shapely.Point(p + right * side * (metro.EDGE + 0.4))
+    at = shapely.Point(p + right * side * (station.line.edge + 0.4))
     for floor in station.floors:
         if floor.faces and abs(floor.level - rail - FLOOR) < 0.4 and floor.plan.contains(at):
             return "platform"
     s = model.st(*p)[0]
-    if station.stop.kind in ("sides", "open") and -station.stop.half[0] < s < station.stop.half[1]:
+    if not alone and station.shared and -station.half[0] < s < station.half[1]:
         return "track"
     return "wall"
 
@@ -169,78 +213,64 @@ def _tunnel(model: Model, line: np.ndarray, rails, s0: float, s1: float, other: 
     """One track of the line and the tunnel round it. `rails`: the height of its rails at points of it; `other`: the track that
     goes the other way."""
     station = model.station
-    points, right = _sections(model, line, s0, s1)
-    y = rails(points)
-    u = np.concatenate(([0.0], np.cumsum(np.hypot(*np.diff(points, axis=0).T))))
-    for i in range(len(points) - 1):
-        p, q, m = points[i], points[i + 1], (points[i] + points[i + 1]) / 2
-        n = (right[i] + right[i + 1]) / 2
+    for section in sections(model, line, rails, s0, s1):
+        m, n, rail = section.middle, (section.right[0] + section.right[1]) / 2, section.rail
         s, _ = model.st(*m)
         cut = station.stop.kind == "open" and metro.HALL[1] < s < metro.CUTTING_END
         model.day = cut
-        rail = (y[i], y[i + 1])
-
-        def strip(t0: float, t1: float, rise: float, kind: int, rgb, down: bool = False, light: float = 1.0) -> None:
-            corners = [(*(p + right[i] * t0), rail[0], u[i], t0), (*(p + right[i] * t1), rail[0], u[i], t1),
-                       (*(q + right[i + 1] * t1), rail[1], u[i + 1], t1), (*(q + right[i + 1] * t0), rail[1], u[i + 1], t0)]
-            model.face([(x, h + rise, z) for x, z, h, _, _ in corners], (m[0], rail[0] + (-50 if down else 50), m[1]), kind, rgb,
-                       [(a, b) for *_, a, b in corners], light)
-
         halves = []
         for side in (-1, 1):
-            beside = _open_side(model, m, n, side, metro.TUBE, rail[0])
+            beside = _open_side(model, m, n, side, rail[0], other is None)
             half = metro.TUBE
             # one wall stands between the two where they run side by side, but not where one runs over the other
-            if other and abs(metro.heights(other, m[None])[0] - rail[0]) < metro.ROOF:
-                there = metro.tracks()[other]
+            if other and abs(station.line.heights(other, m[None])[0] - rail[0]) < metro.ROOF:
+                there = station.line.tracks[other]
                 near = rt.at(there, rt.along(there, m)) - m
                 away = float(np.linalg.norm(near))
                 if (near @ n) * side > 1.0 and (beside == "track" or away < CLOSE):
                     half = away / 2
             if beside == "platform":
-                half = metro.EDGE
-            elif beside == "wall":
-                a, b = p + right[i] * side * half, q + right[i + 1] * side * half
-                if cut:
-                    beside = "cutting"
-                else:
-                    model.wall(a, b, (rail[0] - BEDDING, rail[1] - BEDDING), (rail[0] + metro.ROOF, rail[1] + metro.ROOF), m, TUNNEL,
-                               INNER, u=u[i])
+                half = station.line.edge
+            elif beside == "wall" and not cut:
+                a, b = section.beside(side * half)
+                model.wall(a, b, (rail[0] - BEDDING, rail[1] - BEDDING), (rail[0] + metro.ROOF, rail[1] + metro.ROOF), m, TUNNEL,
+                           INNER, u=section.u[0])
             halves.append(half)
-        strip(-halves[0], halves[1], -BEDDING, BED, BALLAST)
+        section.strip(model, -halves[0], halves[1], -BEDDING, BED, BALLAST)
         if not cut:
-            inside = -station.stop.half[0] < s < station.stop.half[1]
+            inside = -station.half[0] < s < station.half[1]
             # a little over the ceiling of a platform beside it, so that no gap is left along a curve
-            strip(-halves[0] - LAP, halves[1] + LAP, metro.ROOF + 0.01, CEILING if inside else TUNNEL, WHITE if inside else INNER,
-                  down=True, light=0.55 if inside else 0.0)
-        for track in (-GAUGE, GAUGE):
-            strip(track - HEAD, track + HEAD, 0.0, PLAIN, RAIL, light=0.6)
-            for k in (-1, 1):
-                a, b = (pt + r * (track + k * HEAD) for pt, r in ((p, right[i]), (q, right[i + 1])))
-                model.wall(a, b, (rail[0] - BEDDING, rail[1] - BEDDING), rail, m + n * (track + k), PLAIN, RAIL, light=0.4)
+            section.strip(model, -halves[0] - LAP, halves[1] + LAP, metro.ROOF + 0.01, CEILING if inside else TUNNEL,
+                          WHITE if inside else INNER, down=True, light=0.55 if inside else 0.0)
+        section.rails(model)
     model.day = False
 
 
-def _end_wall(model: Model, s: float, t0: float, t1: float, low: float, high: float, toward: float, kind: int, rgb) -> None:
+def end_wall(model: Model, s: float, t0: float, t1: float, low: float, high: float, toward: float, kind: int, rgb) -> None:
     """A wall across the line at `s`, seen from `toward`."""
     model.wall(model.station.at(s, t0), model.station.at(s, t1), low, high, model.station.at(toward, (t0 + t1) / 2), kind, rgb)
 
 
 # ---- the stations
 
-def _stair(model: Model, stair: Stair, upper: float | None = None) -> None:
-    """The stairs between their walls. `upper`: the ceiling over their head, if there is one."""
-    low, high, run, half = stair.low, stair.high, stair.run, stair.width / 2
-    steps = round(run / TREADS)
-    rise = stair.rise / steps
-    for i in range(steps):
-        s0, s1, y = run * i / steps, run * (i + 1) / steps, low + rise * i
+def steps(model: Model, stair: Stair) -> None:
+    low, run, half = stair.low, stair.run, stair.width / 2
+    count = round(run / TREADS)
+    rise = stair.rise / count
+    for i in range(count):
+        s0, s1, y = run * i / count, run * (i + 1) / count, low + rise * i
         a, b, c, d = (stair.at(s, t) for s, t in ((s0, -half), (s0, half), (s1, half), (s1, -half)))
         lit = 0.85
         model.wall(a, b, y, y + rise, stair.at(s0 - 5), PLAIN, GREY, light=0.6)
         model.face([(p[0], y + rise, p[1]) for p in (a, b, c, d)], (a[0], y + 9, a[1]), PLAIN, TREAD, light=lit)
         e, f = stair.at(s0 + 0.05, -half), stair.at(s0 + 0.05, half)
         model.face([(p[0], y + rise + 0.008, p[1]) for p in (a, b, f, e)], (a[0], y + 9, a[1]), PLAIN, YELLOW, light=lit)
+
+
+def _stair(model: Model, stair: Stair, upper: float | None = None) -> None:
+    """The stairs between their walls. `upper`: the ceiling over their head, if there is one."""
+    low, high, run, half = stair.low, stair.high, stair.run, stair.width / 2
+    steps(model, stair)
     climb = lambda s: low + stair.rise * min(max(s, 0.0), run) / run  # noqa: E731
     under, opens = run - stair.well, run - stair.open
     # how high the walls on either side go: to the ceiling of the lower floor, that under the upper one, and out of its opening
@@ -283,7 +313,7 @@ def _body(model: Model, stair: Stair, room) -> None:
         model.wall(a, b, low, roof, stair.at(stair.run + 5), WALL, CREAM)
 
 
-def _parapet(model: Model, stair: Stair) -> None:
+def parapet(model: Model, stair: Stair) -> None:
     """Round the opening in the upper floor."""
     half, y0, y1, s0 = stair.width / 2, stair.high, stair.high + PARAPET, stair.run - stair.open
     for k in (-1, 1):
@@ -296,27 +326,37 @@ def _parapet(model: Model, stair: Stair) -> None:
         model.flat(piece, y1, PLAIN, STEEL)
 
 
-def _platform(model: Model, floor: metro.Floor) -> None:
-    station, level = model.station, floor.level
-    model.day = floor.roof is None
-    plan, walked = floor.plan, ground(floor.plan, floor.up, floor.down)
-    tracks = [station.side_line(floor, face) for face in floor.faces]
-    marks = railway_platforms.markings(walked, tracks)
-    # under a roof the lamps light it, by day too
-    lit = plan if floor.roof is not None else station.band(-station.stop.half[0] - 1.0, ROOFED[1], -20.0, 20.0)
-    for model.day, here in ((False, lit), (True, plan.difference(lit))):
-        model.flat(walked.intersection(here), level, TILES, (206, 202, 192), light=0.95)
+def _inside(plan, p: np.ndarray, q: np.ndarray) -> np.ndarray:
+    """A point of a floor just inside the side of its outline from `p` to `q`."""
+    m, side = (p + q) / 2, np.array((-(q - p)[1], (q - p)[0])) / np.linalg.norm(q - p) * 0.1
+    return m + side if plan.contains(shapely.Point(m + side)) else m - side
+
+
+def paving(model: Model, floor: metro.Floor, lit) -> None:
+    """What one walks on on a platform, with the marks along its edges. `lit`: where the lamps light it, and not the sky."""
+    walked = ground(floor.plan, floor.up, floor.down)
+    marks = railway_platforms.markings(walked, [model.station.side_line(face) for face in floor.faces])
+    for model.day, here in ((False, lit), (True, floor.plan.difference(lit))):
+        model.flat(walked.intersection(here), floor.level, TILES, (206, 202, 192), light=0.95)
         for area, rgb in ((marks["edge"], COPING), (marks["line"], YELLOW)):
             for part in area:
-                model.flat(part.intersection(here), level + PROUD, PLAIN, rgb)
+                model.flat(part.intersection(here), floor.level + PROUD, PLAIN, rgb)
+
+
+def _platform(model: Model, floor: metro.Floor) -> None:
+    station, level = model.station, floor.level
+    plan = floor.plan
+    # under a roof the lamps light it, by day too
+    paving(model, floor, plan if floor.roof is not None else station.band(-station.half[0] - 1.0, ROOFED[1], -20.0, 20.0))
+    tracks = [station.side_line(face) for face in floor.faces]
     model.day = floor.roof is None
-    near = shapely.union_all([shapely.LineString(line).buffer(metro.EDGE + 0.5) for line in tracks])
-    mid = shapely.LineString(station.axis(floor))
-    for part in lines(shapely.LineString(plan.exterior.coords)):
+    near = shapely.union_all([shapely.LineString(line).buffer(station.line.edge + 0.5) for line in tracks])
+    # those of a platform right under the street climb from its outline
+    street = [stair for stair in floor.up if stair.kind == "street"]
+    for part in metro_stairs.borders(plan, street, []):
         points = [np.asarray(p, float) for p in shapely.segmentize(part, 12.0).coords]
         for p, q in zip(points, points[1:]):
-            m = (p + q) / 2
-            inside = np.asarray(mid.interpolate(mid.project(shapely.Point(m))).coords[0])
+            m, inside = (p + q) / 2, _inside(plan, p, q)
             if near.contains(shapely.Point(m)) and abs((q - p) @ station.way(model.st(*m)[0])) > 0.7 * np.linalg.norm(q - p):
                 model.wall(p, q, level - FLOOR - BEDDING, level, m * 2 - inside, PLAIN, DARK, light=0.5)
             elif floor.roof is not None:
@@ -326,10 +366,11 @@ def _platform(model: Model, floor: metro.Floor) -> None:
         model.flat(plan.difference(wells), floor.roof, CEILING, WHITE, down=True)
     for stair in floor.up:
         model.day = False  # also at Yotsuya, whose stairs are under the hall
-        _body(model, stair, plan)
+        if stair.kind != "street":
+            _body(model, stair, plan)
         _stair(model, stair, stair.high + 2.5 if stair.kind == "shaft" else None)
     model.day = floor.roof is None
-    for column in floor.standing:
+    for column in floor.standing if len(floor.faces) > 1 else ():
         model.box(column.exterior.coords[:-1], level, floor.roof or level + CANOPY, PILLAR, CREAM, bottom=False)
     model.day = False
 
@@ -343,16 +384,14 @@ def _concourse(model: Model, floor: metro.Floor) -> None:
     for line in metro_stairs.borders(floor.plan, floor.up, []):
         points = [np.asarray(p, float) for p in line.coords]
         for p, q in zip(points, points[1:]):
-            m, side = (p + q) / 2, np.array((-(q - p)[1], (q - p)[0])) / np.linalg.norm(q - p)
-            inside = m + side * 0.1 if floor.plan.contains(shapely.Point(m + side * 0.1)) else m - side * 0.1
-            model.wall(p, q, level, floor.roof, inside, WALL, CREAM)
+            model.wall(p, q, level, floor.roof, _inside(floor.plan, p, q), WALL, CREAM)
     for stair in floor.down:
-        _parapet(model, stair)
+        parapet(model, stair)
     for stair in floor.up:
         _stair(model, stair)
 
 
-def _gates(model: Model, row: metro.Row, level: float, roof: float, plan=None) -> None:
+def gates(model: Model, row: metro.Row, level: float, roof: float, plan=None) -> None:
     """The ticket gates, the staffed window at their end, the board over them and the walls beside them."""
     a, b, out = row.a, row.b, row.out
     u = (b - a) / np.linalg.norm(b - a)
@@ -371,8 +410,8 @@ def _gates(model: Model, row: metro.Row, level: float, roof: float, plan=None) -
     box(room + 0.06, length - 0.06, 0.92, 1.0, 2.1, GLOW, (222, 236, 240))
     box(room, length, 1.0, 2.1, roof - level, PLAIN, WHITE)
     if not row.below:  # Shinjuku's passages are too low for one
-        box(0.0, length, 0.05, 2.28, 2.86, PLAIN, DARK)
-        box(0.0, length, 0.06, 2.2, 2.28, GLOW, RED)
+        box(0.0, length, 0.05, row.over + 0.08, row.over + 0.66, PLAIN, DARK)
+        box(0.0, length, 0.06, row.over, row.over + 0.08, GLOW, model.station.line.rgb)
     if plan is not None:
         beside = shapely.LineString([a - u * 40, b + u * 40]).buffer(0.12, cap_style="flat")
         lane = shapely.LineString([a, b]).buffer(0.5, cap_style="flat")
@@ -406,31 +445,29 @@ def _cutting(model: Model) -> None:
             model.flat(shapely.Polygon([p, q, b, a]), PARAPET, PLAIN, COPING)
     # and those under the hall
     model.day = False
-    end = -station.stop.half[0]
-    for t, rim in ((near, lambda v: -metro.EDGE), (far, lambda v: station.apart(v) + metro.EDGE)):
+    end, rims = -station.half[0], (station.floors[0].far, station.floors[1].near)
+    for t, rim in zip((near, far), rims):
         for s0, s1 in zip(under := np.linspace(end, metro.HALL[1], 4), under[1:]):
             model.wall(edge(t, s0), edge(t, s1), rail + FLOOR, PROUD, station.at((s0 + s1) / 2, 2.0), WALL, WHITE, u=s0)
         # the wall at the end, on either side of the stairs up through it
         stair = next(up for floor in station.floors for up in floor.up if (t is near) == (floor.faces[0].track == "east"))
         way = sorted(model.st(*stair.at(abs(model.st(*stair.foot)[0] - end), k * stair.width / 2))[1] for k in (-1, 1))
         for t0, t1 in zip(sorted((t(end), rim(end))), way):
-            _end_wall(model, end, t0, t1, rail + FLOOR, PROUD, 0.0, WALL, WHITE)
+            end_wall(model, end, t0, t1, rail + FLOOR, PROUD, 0.0, WALL, WHITE)
     model.day = True
     # past the ends of the platforms the ground is ballast from wall to wall
-    model.flat(station.band(station.stop.half[1], metro.CUTTING_END, near, far), rail - BEDDING - 0.02, PLAIN, BALLAST)
+    model.flat(station.band(station.half[1], metro.CUTTING_END, near, far), rail - BEDDING - 0.02, PLAIN, BALLAST)
     roof = rail + metro.ROOF
     for at, toward, top in ((metro.HALL[1], 10.0, 0.0), (metro.CUTTING_END, 0.0, PARAPET)):
-        _end_wall(model, at, near(at), far(at), roof, top, toward, PLAIN, CONCRETE)
+        end_wall(model, at, near(at), far(at), roof, top, toward, PLAIN, CONCRETE)
     # beside and between the mouths of the tunnels
     at, apart = metro.CUTTING_END, station.apart(metro.CUTTING_END)
     sides = [near(at), -metro.TUBE, apart + metro.TUBE, far(at)]
     for t0, t1 in ((sides[0], sides[1]), (sides[2], sides[3])):
-        _end_wall(model, at, t0, t1, rail - BEDDING, roof, 0.0, PLAIN, CONCRETE)
+        end_wall(model, at, t0, t1, rail - BEDDING, roof, 0.0, PLAIN, CONCRETE)
     p, q = (edge(t, at, k * metro.RIM) for t, k in ((near, -1), (far, 1)))
     model.wall(p, q, 0.0, PARAPET, station.at(at + 9), PLAIN, CONCRETE)
-    for floor in station.floors:
-        side = -1 if floor.faces[0].track == "east" else 1
-        inner = (lambda v: -metro.EDGE) if side < 0 else (lambda v: station.apart(v) + metro.EDGE)
+    for side, floor, inner in zip((-1, 1), station.floors, rims):
         cover = station.band(*ROOFED, inner, lambda v, inner=inner, side=side: inner(v) + side * (metro.SIDE_PLATFORM - 0.1))
         y = floor.level + CANOPY
         model.flat(cover, y + 0.16, PLAIN, (112, 116, 122))
@@ -440,7 +477,7 @@ def _cutting(model: Model) -> None:
         points = [np.asarray(p) for p in cover.exterior.coords]
         middle = np.asarray(cover.centroid.coords[0])
         for p, q in zip(points, points[1:]):
-            model.wall(p, q, y, y + 0.16, (p + q) / 2 * 2 - middle, PLAIN, RED)
+            model.wall(p, q, y, y + 0.16, (p + q) / 2 * 2 - middle, PLAIN, station.line.rgb)
     model.day = False
 
 
@@ -449,28 +486,24 @@ COVER = (3.3, 3.62)
 
 
 def _entrance(model: Model, stair: Stair) -> None:
-    """What stands in the street over stairs: a parapet round them and a flat roof with a red band."""
+    """What stands in the street over stairs: a parapet round them and a flat roof with a band in the colour of the line."""
     s0, half = stair.run - stair.open, stair.width / 2
     model.day = True
-    for part in (stair.rect(s0 - KERB, s0, KERB), *(_strip(stair, s0, stair.run, k * half, k * (half + KERB)) for k in (-1, 1))):
+    for part in (stair.rect(s0 - KERB, s0, KERB), *(stair.strip(s0, stair.run, k * half, k * (half + KERB)) for k in (-1, 1))):
         ring = part.exterior.coords[:-1]
         model.box(ring, 0.0, PARAPET - 0.06, PLAIN, CONCRETE)
         model.box(ring, PARAPET - 0.06, PARAPET, PLAIN, STEEL)
     for s in (s0 - KERB / 2, stair.run - 0.1):
         for k in (-1, 1):
             t = k * (half + KERB / 2)
-            model.box(_strip(stair, s - 0.08, s + 0.08, t - 0.08, t + 0.08).exterior.coords[:-1], PARAPET, COVER[0], PLAIN, STEEL)
+            model.box(stair.strip(s - 0.08, s + 0.08, t - 0.08, t + 0.08).exterior.coords[:-1], PARAPET, COVER[0], PLAIN, STEEL)
     low, high = COVER
     model.box(stair.rect(s0 - 0.7, stair.run + 0.7, 0.6).exterior.coords[:-1], low, high, PLAIN, WHITE, bottom=True)
     band = stair.rect(s0 - 0.72, stair.run + 0.72, 0.62)
-    model.box(band.exterior.coords[:-1], low + 0.1, low + 0.22, GLOW, RED)
+    model.box(band.exterior.coords[:-1], low + 0.1, low + 0.22, GLOW, model.station.line.rgb)
     for k in (-1, 1):
-        model.flat(_strip(stair, s0, stair.run + 0.3, k * 0.8 - 0.1, k * 0.8 + 0.1), low - 0.01, GLOW, WHITE, down=True)
+        model.flat(stair.strip(s0, stair.run + 0.3, k * 0.8 - 0.1, k * 0.8 + 0.1), low - 0.01, GLOW, WHITE, down=True)
     model.day = False
-
-
-def _strip(stair: Stair, s0: float, s1: float, t0: float, t1: float):
-    return shapely.Polygon([stair.at(s0, t0), stair.at(s1, t0), stair.at(s1, t1), stair.at(s0, t1)])
 
 
 # m over the street to the ceiling of Yotsuya's hall and to the top of its walls
@@ -490,8 +523,8 @@ def _hall(model: Model) -> None:
         for p, q in zip(part.coords, part.coords[1:]):
             model.wall(p, q, 0.0, HALL_CEILING, middle, WALL, CREAM)
     for stair in stairs:
-        _parapet(model, stair)
-    _gates(model, row, 0.0, HALL_CEILING)
+        parapet(model, stair)
+    gates(model, row, 0.0, HALL_CEILING)
     model.day = True
     outer = station.hall.buffer(metro.WALLS, join_style="mitre")
     front = shapely.LineString([row.a, row.b]).buffer(metro.WALLS * 2, cap_style="flat")
@@ -504,7 +537,7 @@ def _hall(model: Model) -> None:
             model.wall(*part.coords, HALL_CEILING - 0.3, HALL_TOP, beyond, PLAIN, CREAM)
         a, b = np.asarray(p), np.asarray(q)
         away = (beyond - (a + b) / 2) / np.linalg.norm(beyond - (a + b) / 2) * 0.03
-        model.wall(a + away, b + away, HALL_TOP - 0.42, HALL_TOP - 0.14, beyond, GLOW, RED)
+        model.wall(a + away, b + away, HALL_TOP - 0.42, HALL_TOP - 0.14, beyond, GLOW, station.line.rgb)
     for end in (row.a, row.b):
         # the thickness of the wall beside the gates
         model.wall(end, end + row.out * metro.WALLS, 0.0, HALL_CEILING, (row.a + row.b) / 2, PLAIN, CREAM)
@@ -515,42 +548,41 @@ def _hall(model: Model) -> None:
 
 def build(station: metro.Station) -> Model:
     """All of the line that is drawn with a station: half of the way to the ones beside it."""
-    model = Model(station)
-    k, every = station.index, metro.stops()
+    model, line, stop, (a, b) = Model(station), station.line, station.stop, station.half
+    k, every = station.index, line.middles
     s0 = -station.s0 if k == 0 else (every[k - 1] - station.s0) / 2
     s1 = rt.lengths(station.east)[-1] - station.s0 if k == len(every) - 1 else (every[k + 1] - station.s0) / 2
-    for track in ("east", "west"):
-        line = metro.tracks()[track]
-        _tunnel(model, line, lambda points, track=track: metro.heights(track, points), s0, s1, "west" if track == "east" else "east")
-    if station.stop.kind == "stacked":
-        for floor in station.floors[1:]:
-            line = station.side_line(floor, floor.faces[1])
-            a = station.stop.half[0] + 14.0
-            _tunnel(model, line, lambda points, floor=floor: np.full(len(points), floor.level - FLOOR), -a, a)
-            t = station.apart(0.0) + metro.EDGE * 2 + metro.STACK
-            for end in (-1, 1):
-                _end_wall(model, end * a, t - metro.TUBE - 0.3, t + metro.TUBE + 0.3, floor.level - 2, floor.roof, 0.0, TUNNEL, DARK)
-    if station.stop.kind in ("sides", "open"):
-        # between the mouths of the tunnels, where the room of both tracks ends
-        for s in (-station.stop.half[0], station.stop.half[1])[:1 if station.stop.kind == "open" else 2]:
-            if station.apart(s) > 2 * metro.TUBE:
-                low, high = station.stop.rail - BEDDING, station.stop.rail + metro.ROOF + 0.01
-                _end_wall(model, s, metro.TUBE, station.apart(s) - metro.TUBE, low, high, 0.0, TUNNEL, INNER)
-    if station.stop.kind == "sides":
-        for s in np.arange(-station.stop.half[0] + 4.0, station.stop.half[1] - 3.0, 6.0):
-            post = shapely.Point(station.at(s, station.apart(s) / 2)).buffer(0.2, quad_segs=2)
-            model.box(post.exterior.coords[:-1], station.stop.rail - BEDDING, station.stop.rail + metro.ROOF, PLAIN, GREY)
+    for track, other in (("east", "west"), ("west", "east")):
+        for part in station.drawn(s0, s1):
+            _tunnel(model, line.tracks[track], lambda points, track=track: line.heights(track, points), *part, other)
     for floor in station.floors:
+        for face in floor.faces:
+            if face.track is None:
+                rails = lambda points, floor=floor: np.full(len(points), floor.level - FLOOR)  # noqa: E731
+                _tunnel(model, station.side_line(face), rails, -a - metro.PAST, b + metro.PAST)
+                for end in (-a - metro.PAST, b + metro.PAST) if stop.beside.ends else ():
+                    t = face.t(end)
+                    end_wall(model, end, t - metro.TUBE - 0.3, t + metro.TUBE + 0.3, floor.level - 2, floor.roof, 0.0, TUNNEL, DARK)
+    if station.shared:
+        # between the mouths of the tunnels, where the room of both tracks ends
+        for s in (-a, b)[:1 if stop.kind == "open" else 2]:
+            if station.apart(s) > 2 * metro.TUBE:
+                low, high = stop.rail - BEDDING, stop.rail + metro.ROOF + 0.01
+                end_wall(model, s, metro.TUBE, station.apart(s) - metro.TUBE, low, high, 0.0, TUNNEL, INNER)
+        for s in np.arange(-a + 4.0, b - 3.0, 6.0) if stop.kind != "open" else ():
+            post = shapely.Point(station.at(s, station.apart(s) / 2)).buffer(0.2, quad_segs=2)
+            model.box(post.exterior.coords[:-1], stop.rail - BEDDING, stop.rail + metro.ROOF, PLAIN, GREY)
+    for floor in station.floors if stop.kind != "raised" else ():  # that has a module of its own, metro_viaduct.py
         (_platform if floor.faces else _concourse)(model, floor)
     for stair in station.entrances:
         _entrance(model, stair)
-    if station.stop.kind == "open":
+    if stop.kind == "open":
         _cutting(model)
         _hall(model)
     for row in station.rows:
         if row.floor is not None:
             floor = station.floors[row.floor]
-            _gates(model, row, floor.level, floor.roof, floor.plan)
+            gates(model, row, floor.level, floor.roof, None if floor.faces else floor.plan)
         elif row.below:
             _landing(model, row)
     return model
@@ -559,9 +591,9 @@ def build(station: metro.Station) -> Model:
 def _landing(model: Model, row: metro.Row) -> None:
     """The gates of Shinjuku, in the wall of a passage of the station that was there before, and the way behind them."""
     station = model.station
-    door = metro.PROMENADE[station.rows.index(row)]
+    door = station.stop.doors[station.rows.index(row)]
     stair, level = station.floors[0].up[station.rows.index(row)], door.level
-    _gates(model, row, level, level + 2.9)
+    gates(model, row, level, level + 2.9)
     room = metro.landing(door)
     opening = shapely.LineString([row.a, row.b]).buffer(metro.SILL + 0.1)
     model.flat(room, level + 2.5, CEILING, WHITE, down=True)

@@ -122,7 +122,7 @@ def main() -> None:
     cut = shapely.union_all([PASSAGE, *STATION_CUTS, line.halls])
     solids, hand = buildings.load_solids()
     roads = streets.vehicle_roads()
-    road = streets.road_area(roads)
+    road = streets.road_area(roads).difference(metro_street.closed())
     scrambles = scramble.scrambles(road)
     network = traffic.build(roads, road, scrambles)
     log(f"{len(solids)} solids, {len(roads)} road pieces, {len(network.lanes)} lanes")

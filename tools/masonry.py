@@ -3,7 +3,7 @@ walls with rows of windows."""
 import numpy as np
 
 from drawing import Frame
-from landmarks_shibuya import edges
+from landmarks_shibuya import edges, parapet, roof
 from meshes import Mesh
 
 PANE, PANE_LIT = (44, 52, 62), (255, 220, 160)
@@ -67,6 +67,23 @@ def stone_walls(mesh: Mesh, ring: list, top: float, color, trim, rows: list, pit
                 front.shape(mesh, opening(middle, half + 0.25, sill - 0.25, head + 0.25, arched), 0.05, trim)
                 front.shape(mesh, opening(middle, half, sill, head, arched), 0.09, PANE_LIT if lit else PANE,
                             glow=0.35 if lit else 0.0)
+
+
+def stone_house(mesh: Mesh, spec: dict, key: str, color, trim, rows: list, pitch: float) -> list:
+    """A whole building with stone_walls, a flat roof and a parapet round it; its ring."""
+    ring, top = [tuple(p) for p in spec["ring"]], spec["top"]
+    stone_walls(mesh, ring, top, color, trim, rows, pitch)
+    roof(mesh, ring, top, (128, 124, 116), key)
+    parapet(mesh, ring, top, 1.0, trim)
+    return ring
+
+
+def front(mesh: Mesh, ring: list, facing: tuple, key: str) -> tuple[Frame, float]:
+    """The frame of a building's longest wall that looks towards `facing`, about its middle, and half its length."""
+    way = np.array(facing) / np.linalg.norm(facing)
+    edge = max((e for e in edges(ring) if e.n @ way > 0.8), key=lambda e: e.length)
+    x, _, z = edge.at(edge.length / 2, 0.0)
+    return Frame(mesh, x, z, edge.u, key), edge.length / 2
 
 
 def cross(f: Frame, middle: tuple, foot: float, height: float, color) -> None:

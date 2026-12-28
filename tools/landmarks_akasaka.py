@@ -2,7 +2,8 @@
 import numpy as np
 
 import landmarks_shinjuku
-from drawing import Frame, Roof
+import temple
+from drawing import Frame
 from masonry import lathe
 from meshes import Mesh
 
@@ -40,28 +41,9 @@ def sanno_torii(mesh: Mesh, spec: dict) -> None:
     f.box(-0.18, 0.18, 7.2, 8.7, -0.16, 0.16, VERMILION_DARK, matte=True)
 
 
-def _hall(mesh: Mesh, spec: dict, key: str, wall, post, roof: tuple) -> None:
-    """A hall on a stone platform: posts, white walls between them, doors with lamplight, and a sweeping roof."""
-    f = Frame(mesh, *spec["middle"], spec["axis"], key)
-    a, b = spec["half"]
-    eave = spec["eave"]
-    f.box(-a, a, 0.0, 0.7, -b, b, STONE, matte=True)
-    f.box(-a + 1.2, a - 1.2, 0.7, eave, -b + 1.2, b - 1.2, wall, matte=True)
-    for half, t in ((a, b), (b, a)):
-        turned = half is b
-        for s in np.arange(-half + 1.2, half - 1.0, 2.6):
-            for k in (-1, 1):
-                p = (k * (t - 1.2), s) if turned else (s, k * (t - 1.2))
-                f.box(p[0] - 0.17, p[0] + 0.17, 0.7, eave, p[1] - 0.17, p[1] + 0.17, post, matte=True)
-    f.box(-a + 1.0, a - 1.0, eave - 0.5, eave - 0.1, -b + 1.0, b - 1.0, post, matte=True)
-    f.box(-1.6, 1.6, 1.0, 3.4, b - 1.22, b - 1.12, (255, 220, 160), gain=0.35)
-    f.box(-1.6, 1.6, 1.0, 3.4, -b + 1.12, -b + 1.22, (255, 220, 160), gain=0.35)
-    Roof(f, -a, a, -b, b, eave, eave + min(a, b) * 0.62, over=1.0).build(*roof, post, gold=GOLD)
-
-
 def hie_shrine(mesh: Mesh, spec: dict) -> None:
     for number, hall in enumerate(spec["halls"]):
-        _hall(mesh, hall, f"hie-{number}", WHITE, VERMILION, (COPPER, COPPER_DARK))
+        temple.hall(mesh, hall, f"hie-{number}", WHITE, VERMILION, (COPPER, COPPER_DARK))
 
 
 BUILDERS: dict = {**landmarks_shinjuku.BUILDERS, "benkei_bridge": benkei_bridge, "sanno_torii": sanno_torii, "hie_shrine": hie_shrine}

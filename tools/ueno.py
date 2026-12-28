@@ -30,7 +30,7 @@ CREDIT = (
     "map © OpenStreetMap contributors (ODbL) and shop names (CDLA-Permissive 2.0) via Overture Maps Foundation."
 )
 # the guides of the tiles beside it that others have built
-BESIDE = {ueno.ID: ["data/tokyo/tile.json"]}
+BESIDE = {ueno.ID: ["data/tokyo/tile.json", "data/ginza/nihombashi.json"]}
 # m from the middle of a Yamanote track within which a mapped railway is that track, which trains.py draws
 OURS = 2.6
 # m along the lane and back from its middle of a shop under the tracks

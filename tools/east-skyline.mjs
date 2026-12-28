@@ -37,6 +37,10 @@ const sections = [
   await guide('minato', 'shirokane'),
   await guide('minato', 'shinagawa'),
   await guide('minato', 'odaiba'),
+  await guide('ginza', 'aoyama'),
+  await guide('ginza', 'toranomon'),
+  await guide('ginza', 'nihombashi'),
+  await guide('ginza', 'asakusa'),
 ];
 for (const [folder, name] of sections.flat()) {
   const source = await io.read(`data/${folder}/${name}.glb`);
