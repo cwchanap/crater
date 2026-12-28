@@ -354,6 +354,9 @@ STATION_CLOSED = [
     (52.2, -283.2, 30.0), (48.4, -190.6, 33.6), (73.4, -82.7, 33.6), (-17.8, -466.7, 24.1),  # inside buildings
     (-22.9, -528.7, 26.5), (-26.3, -455.3, 24.1), (-88.9, -243.8, 30.7), (-130.0, -465.5, 23.6),
 ]
+# The tops of stairs whose rest the survey leaves out, as the boxes (x, z, x, z) they lie in: made level with the floor beside
+# them. Down to the Marunouchi Line's platform, which has its stairs a little further on (PROMENADE in marunouchi.py).
+STATION_LEVELLED = [(59.8, -253.9, 63.1, -251.5)]
 # Thin walls the survey draws across the foot of two Subnade stairs, shutters as far as one can tell: left out, so
 # that the stairs are open.
 STATION_OPEN = [(72.75, -383.4), (81.95, -380.9)]

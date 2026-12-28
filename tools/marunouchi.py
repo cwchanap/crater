@@ -417,22 +417,22 @@ class Station:
         platform.standing = self._columns(platform)
         self.floors = [platform]
 
-    def with_landings(self, sheet: dict) -> dict:
-        """The platform's sheet with the ground between its stairs and the gates in the passages."""
-        points, triangles = [*sheet["points"]], [*sheet["triangles"]]
-        walls, floors = [*sheet["walls"]], [*sheet["wallFloors"]]
+    def landings(self) -> dict:
+        """The sheet of the ground between the stairs of the platform, some of which lies under it, and the gates."""
+        points, triangles, walls, floors = [], [], [], []
         for door, stair in zip(PROMENADE, self.floors[0].up):
             ground = landing(door)
             corners = np.asarray(ground.exterior.coords[:-1])
             first = len(points) // 3
             points += [round(float(v), 3) for x, z in corners for v in (x, door.level, z)]
             triangles += [first + i for k in range(1, len(corners) - 1) for i in (0, k, k + 1)]
-            ways = shapely.union(shapely.LineString(door.gate).buffer(0.1), stair.edge(stair.run).buffer(0.1))
+            ways = shapely.union(shapely.LineString(door.gate).buffer(SILL + 0.1, cap_style="flat").buffer(0.02), stair.edge(stair.run).buffer(0.1))
             standing = [np.asarray(p.exterior.coords) for p in machines(*(np.asarray(p, float) for p in door.gate))]
             for line in [np.asarray(part.coords) for part in lines(ground.exterior.difference(ways)) if part.length > 0.05] + standing:
                 walls.append(line.round(2).ravel().tolist())
                 floors.append([door.level] * len(line))
-        return {**sheet, "points": points, "triangles": triangles, "walls": walls, "wallFloors": floors}
+        return {"id": f"{self.stop.code.lower()}_gates", "points": points, "triangles": triangles, "walls": walls, "wallFloors": floors,
+                "headroom": 2.5}
 
     # -- Yotsuya: in a cutting, with its gates in the street over the end of it
 
@@ -475,7 +475,8 @@ WALLS, RIM = 0.4, 0.4
 @dataclass(frozen=True)
 class Door:
     """A way from Shinjuku's passages down to the platform: the row of `gate`s in the wall, the ground behind it as far as the
-    `head` of the stairs, which climb along `way` to it from the platform, and how high the passage is there."""
+    `head` of the stairs, which climb along `way` to it from the platform, the height of the passage's floor there, and how far
+    over that its ceiling is at the lowest."""
 
     names: tuple
     gate: tuple
@@ -483,19 +484,25 @@ class Door:
     way: tuple
     width: float
     level: float
+    ceiling: float
 
 
 PROMENADE = (
-    Door(("西改札", "West Gate"), ((-67.0, -243.0), (-66.4, -237.6)), (-63.6, -240.7), (-0.99, 0.12), 3.4, -6.45),
-    Door(("東改札", "East Gate"), ((60.2, -249.8), (60.2, -254.9)), (56.6, -252.3), (1.0, 0.0), 3.4, -5.6),
+    Door(("西改札", "West Gate"), ((-67.0, -243.0), (-66.4, -237.6)), (-63.6, -240.7), (-0.99, 0.12), 3.4, -6.45, 2.03),
+    Door(("東改札", "East Gate"), ((60.2, -249.8), (60.2, -254.9)), (56.6, -252.3), (1.0, 0.0), 3.4, -5.6, 2.25),
 )
 
 
+# m that the ground behind Shinjuku's gates reaches out before them
+SILL = 0.3
+
+
 def landing(door: Door):
-    """The ground between the gates of a door and its stairs."""
+    """The ground from a little before the gates of a door, over the edge of the passage's floor, to its stairs."""
     way = np.asarray(door.way) / np.linalg.norm(door.way)
+    before = [np.asarray(p) + way * SILL for p in door.gate]
     side = np.array((-way[1], way[0])) * door.width / 2
-    return shapely.MultiPoint([*door.gate, np.asarray(door.head) + side, np.asarray(door.head) - side]).convex_hull
+    return shapely.MultiPoint([*before, np.asarray(door.head) + side, np.asarray(door.head) - side]).convex_hull
 
 
 def machines(a: np.ndarray, b: np.ndarray) -> list:

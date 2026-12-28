@@ -359,8 +359,9 @@ def _gates(model: Model, row: metro.Row, level: float, roof: float, plan=None) -
     box(room, length, 1.0, 0.0, 1.0, PLAIN, WHITE)
     box(room + 0.06, length - 0.06, 0.92, 1.0, 2.1, GLOW, (222, 236, 240))
     box(room, length, 1.0, 2.1, roof - level, PLAIN, WHITE)
-    box(0.0, length, 0.05, 2.28, 2.86, PLAIN, DARK)
-    box(0.0, length, 0.06, 2.2, 2.28, GLOW, RED)
+    if not row.below:  # Shinjuku's passages are too low for one
+        box(0.0, length, 0.05, 2.28, 2.86, PLAIN, DARK)
+        box(0.0, length, 0.06, 2.2, 2.28, GLOW, RED)
     if plan is not None:
         beside = shapely.LineString([a - u * 40, b + u * 40]).buffer(0.12, cap_style="flat")
         lane = shapely.LineString([a, b]).buffer(0.5, cap_style="flat")
@@ -533,10 +534,14 @@ def _landing(model: Model, row: metro.Row) -> None:
     stair, level = station.floors[0].up[station.rows.index(row)], door.level
     _gates(model, row, level, level + 2.9)
     room = metro.landing(door)
-    opening = shapely.LineString([row.a, row.b]).buffer(0.15)
+    opening = shapely.LineString([row.a, row.b]).buffer(metro.SILL + 0.1)
     model.flat(room, level + 2.5, CEILING, WHITE, down=True)
     model.flat(room, level, TILES, (214, 206, 190))
     middle = np.asarray(room.centroid.coords[0])
+    # between that ceiling and the lower one of the passage
+    front = [end + row.out * metro.SILL for end in (row.a, row.b)]
+    for side in (middle, 2 * front[0] - middle):
+        model.wall(*front, level + door.ceiling, level + 2.6, side, PLAIN, WHITE)
     for p, q in zip(room.exterior.coords, room.exterior.coords[1:]):
         for part in lines(shapely.LineString([p, q]).difference(shapely.union(opening, stair.edge(stair.run).buffer(0.1)))):
             model.wall(*(np.asarray(c, float) for c in part.coords), level, level + 2.5, middle, WALL, CREAM)

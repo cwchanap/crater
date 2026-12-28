@@ -142,7 +142,7 @@ the way, where the real one runs in a cutting by the moat. The south end of the 
 
 ## The Marunouchi Line
 
-**By train:** the red trains run from Shinjuku (M08) to Tokyo (M17) in 14 minutes, through ten stations. In Shinjuku go down
+**By train:** the red trains run from Shinjuku (M08) to Tokyo (M17) in 12 minutes, through ten stations. In Shinjuku go down
 to the Metro Promenade and follow the red signs to the West or East Gate; everywhere else stairs under a white roof
 with a red band lead down from the pavement. At Yotsuya the line comes up into the open for a moment, and its gates are in
 the street. **M** lists each station with the district it is in.

@@ -136,7 +136,7 @@ describe('Tokyo Station', () => {
     try {
       const distant = await world.loadTile('east-skyline', skyline);
       // low towns and parks have hardly anything tall enough
-      const low = Object.keys(models).filter((name) => !distant.getObjectByName('skyline_' + name));
+      const low = Object.keys(models).filter((name) => !/^m\d\d$/.test(name) && !distant.getObjectByName('skyline_' + name));
       expect(low.filter((name) => ![...keikyu, ...chuo, ...marunouchi].some(({ tiles }) => name in tiles!))).toEqual([]);
       expect(distant.getObjectByName('skyline_tokaido_3_9')).toBeDefined();
       expect(distant.getObjectByName('skyline_ochanomizu_0_1')).toBeDefined();

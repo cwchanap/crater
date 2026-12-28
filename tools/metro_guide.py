@@ -127,9 +127,14 @@ ENTRANCE = 2.95
 
 def _gate_signs(index: int, row: metro.Row, level: float) -> list:
     ja, en = row.names
+    if row.below:  # on the staffed window, as the ceiling is too low for a board
+        *_, (room, length) = lanes(row.a, row.b)
+        window = row.a + (row.b - row.a) / np.linalg.norm(row.b - row.a) * (room + length) / 2
+        return [_sign("gate", index, window + row.out * k * 0.95, level + 1.8, row.out * k, length - room - 0.2, 0.44, ja=ja, en=en)
+                for k in (1, -1)]
     middle = (row.a + row.b) / 2
     out = [_sign("gate", index, middle + row.out * k * 0.1, level + OVER_GATES, row.out * k, 3.0, 0.56, ja=ja, en=en) for k in (1, -1)]
-    if row.floor is None and not row.below:
+    if row.floor is None:
         # the station's name on the front of its hall in the street
         stop = metro.STOPS[index]
         out.append(_sign("name", index, middle + row.out * (metro.WALLS + 0.06), 3.68, row.out, 3.0, 0.72, ja=stop.name_ja, en=stop.name))
@@ -202,11 +207,13 @@ def record() -> dict:
             headroom = round((floor.roof if floor.roof is not None else floor.level + 3.1) - floor.level, 2)
             made = metro_stairs.sheet(f"{station.stop.code.lower()}_{floor.name}", floor.plan, floor.level, floor.up, floor.down,
                                       floor.standing, headroom)
-            sheets.append(station.with_landings(made) if station.stop.kind == "promenade" else made)
+            sheets.append(made)
+        if station.stop.kind == "promenade":
+            sheets.append(station.landings())
         for row in station.rows:
             level = station.floors[row.floor].level if row.floor is not None else row.level
-            gates.append({**_gate(index, *row.names, row.a, row.b, row.out), **({"sheet": first + row.floor} if row.floor is not None
-                                                                               else {"below": True} if row.below else {})})
+            gates.append({**_gate(index, *row.names, row.a, row.b, row.out), **({"sheet": first + row.floor} if row.floor is not None else
+                                                                {"sheet": len(sheets) - 1, "below": True} if row.below else {})})
             signs += _gate_signs(index, row, level)
         signs += _stair_signs(index, station)
         for floor in station.floors:
@@ -244,7 +251,9 @@ def landmarks() -> list[dict]:
             row = station.rows[0]
             at, out_of = (row.a + row.b) / 2, row.out
         spawn = at + out_of * 5.0
-        out.append({"id": code.lower(), "district": DISTRICTS[code], "name": f"{station.stop.name} Station",
-                    "nameJa": f"{station.stop.name_ja}駅", "x": round(float(at[0]), 2), "z": round(float(at[1]), 2), "height": 4,
+        # Yotsuya and Tokyo have a station of another railway in the same list
+        of = (" · Marunouchi Line", " 丸ノ内線") if code in ("M12", "M17") else (" Station", "駅")
+        out.append({"id": code.lower(), "district": DISTRICTS[code], "name": station.stop.name + of[0],
+                    "nameJa": station.stop.name_ja + of[1], "x": round(float(at[0]), 2), "z": round(float(at[1]), 2), "height": 4,
                     "spawn": [*(round(float(v), 2) for v in spawn), round(float(np.arctan2(*out_of)), 4)]})
     return out

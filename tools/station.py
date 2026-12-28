@@ -11,7 +11,8 @@ import shapely
 
 from area import OUT, WORK
 from marunouchi import PROMENADE
-from districts.shinjuku import STATION_AREAS, STATION_CLOSED, STATION_EXITS, STATION_GATES, STATION_OPEN, STATION_STAIRS
+from districts.shinjuku import (STATION_AREAS, STATION_CLOSED, STATION_EXITS, STATION_GATES, STATION_LEVELLED, STATION_OPEN,
+                                STATION_STAIRS)
 from station_exits import Exit, level_mouth, made_up, opening, top_elevation, top_sheet, uphill, way_out
 from station_guide import Network, signs, walk_lines
 from station_gates import machines
@@ -22,6 +23,7 @@ from station_walls import Faces, Opening, Passages, Piece, classify, distinct, m
 
 # m: how far out of a way out the ground is kept clear
 APRON = 2.0
+LEVELLED = [shapely.box(*corners) for corners in STATION_LEVELLED]
 # the ways to the Marunouchi Line's platform
 OPENINGS = [Opening(door.gate, door.level) for door in PROMENADE]
 
@@ -56,10 +58,18 @@ class Station:
         return [p for e in self.exits for p in e.parapets]
 
 
+def level(floor: Floor, floors: list[Floor]) -> Floor:
+    """One of the STATION_LEVELLED steps down as part of the widest floor beside it, and any other as it is."""
+    if not any(flight.contains(floor.shape) for flight in LEVELLED):
+        return floor
+    beside = max((f for f in floors if f is not floor and f.shape.dwithin(floor.shape, 0.1)), key=lambda f: f.shape.area)
+    return Floor(floor.shape, beside.plane, beside.elevation, beside.top)
+
+
 def floor_sheets(survey: dict, street: Street) -> tuple[list[Sheet], list[Floor], list[Exit]]:
     """The sheets, the floors that were shut off, and the exits by the made-up stairs."""
     floors = from_survey(survey["FloorSurface"], street)
-    floors, removed = shut_stairs(floors, STATION_CLOSED)
+    floors, removed = shut_stairs([level(f, floors) for f in floors], STATION_CLOSED)
     floors = [part for f in floors for part in below(f, TOP)]
     exits = []
     for spec in STATION_STAIRS:
@@ -117,6 +127,8 @@ def build() -> Station:
     # the made-up stairs go through whatever stood where they now climb
     cut = shapely.union_all([shapely.LineString([np.mean(e.step, axis=0) - e.uphill, e.at]).buffer(
         np.linalg.norm(e.step[1] - e.step[0]) / 2 - 0.1, cap_style="flat") for e in invented])
+    survey["IntBuildingInstallation"] = [r for r in survey["IntBuildingInstallation"]
+                                         if not any(flight.contains(shapely.LineString(r[:, [0, 2]])) for flight in LEVELLED)]
     for kind in ("InteriorWallSurface", "IntBuildingInstallation", "Door"):
         survey[kind] = [r for r in survey[kind] if not in_the_way(r, cut)]
     partitions = Faces(survey["InteriorWallSurface"] + survey["IntBuildingInstallation"], street)
