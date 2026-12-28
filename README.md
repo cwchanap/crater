@@ -1,7 +1,8 @@
 # crater
 
 A walkable Tokyo in the browser. Explore the underground halls of Shinjuku Station, ride the Yamanote Line
-through Harajuku to Shibuya, or walk east via Yotsuya to Tokyo Station, Marunouchi and Yaesu. From Tokyo Station, walk or ride south to Shinagawa,
+through Harajuku to Shibuya or the Chuo Line past the National Stadium and Tokyo Dome to Tokyo Station, or walk there via
+Yotsuya. From Tokyo Station, walk or ride south to Shinagawa,
 or north through Akihabara to Ueno. From Shinagawa the old Tokaido and the red trains of the Keikyu Line lead on through
 Kamata to Haneda Airport.
 The game uses TypeScript, Three.js and Vite.
@@ -122,6 +123,23 @@ Distances on this tab follow the yellow line from Shinjuku. Tabs without a walki
 on foot via the signed passage north of the red brick building. The stops cover the Marunouchi and Yaesu
 entrances, Gyoko-dori, JP Tower, the Shin-Marunouchi Building and the Yamanote gates inside Marunouchi North.
 
+## The Chuo Line
+
+**By train:** take an orange rapid train from platform 8 at Shinjuku by Yotsuya, Ochanomizu and Kanda to Tokyo, or a
+yellow local one from platform 13, which also stops at Yoyogi, Sendagaya, Shinanomachi, Ichigaya, Iidabashi and Suidobashi
+and ends at Ochanomizu. There the orange trains to Tokyo stop across the platform.
+
+**On foot** the yellow line has three parts, each with its tab, 10.6 km in all:
+
+- **Jingu Gaien**, 4.2 km from Yoyogi: by the Metropolitan Gymnasium, the National Stadium, the Memorial Picture Gallery
+  and Akasaka Palace to St. Ignatius Church at Yotsuya.
+- **Iidabashi**, 2.9 km: along the old castle moat past Ichigaya to the Canal Cafe, up Kagurazaka and to Tokyo Daijingu.
+- **Ochanomizu**, 3.5 km: by Tokyo Dome and its amusement park to Suidobashi, along the Kanda River to Hijiri-bashi, Yushima
+  Seido and the Holy Resurrection Cathedral.
+
+These are mapped streets with real shop names, without traffic. The ground is flat and the line stands on a viaduct all
+the way, where the real one runs in a cutting by the moat. The south end of the stadium reaches over the edge of the map.
+
 ## Tokyo Station to Shinagawa
 
 Choose **M → Shinagawa → 01 Tokyo** for the Yamanote Line gates, or pick any of the other six stops.
@@ -166,7 +184,7 @@ stations only. The aircraft and their airlines are made up and stand still. Term
 
 ## Rebuild the eastern districts
 
-The extensions in `data/yotsuya/`, `data/tokyo/`, `data/shinagawa/`, `data/ueno/` and `data/keikyu/` ship in Git alongside the existing DVC snapshot.
+The extensions in `data/yotsuya/`, `data/tokyo/`, `data/shinagawa/`, `data/ueno/`, `data/keikyu/` and `data/chuo/` ship in Git alongside the existing DVC snapshot.
 The street models stream as you approach. The maps, guides and distant skyline load at startup.
 Rebuild them with Python 3.13, the packages in `tools/requirements.txt` and Bun.
 
@@ -177,6 +195,8 @@ Rebuild them with Python 3.13, the packages in `tools/requirements.txt` and Bun.
     CRATER_AREA=ueno python tools/ueno.py
     CRATER_AREA=tokaido python tools/fetch_plateau.py   # and so for kamata and haneda
     CRATER_AREA=tokaido python tools/haneda.py
+    CRATER_AREA=gaien python tools/fetch_plateau.py   # and so for iidabashi and ochanomizu
+    CRATER_AREA=gaien python tools/chuo_line.py
     bun tools/east-skyline.mjs
 
 Rebuild the shared skyline after changing any set of models. It keeps the tall facades of each section in one mesh.
@@ -195,7 +215,9 @@ down; `tools/fetch_overture.py` makes it anew. The build takes about a minute an
 
 The way to Haneda is built the same way in three areas, `tokaido`, `kamata` and `haneda`, which share the extract in
 `data/keikyu/overture/`. They can be built at the same time, each takes about a minute. The last also makes the railway's
-data and its train.
+data and its train. So are the streets along the Chuo Line, in `gaien`, `iidabashi` and `ochanomizu` with `data/chuo/`, whose
+last part also makes the line's data and its two trains. Kanda and Tokyo Station draw their own piece of it: after a change
+in `tools/chuo.py` build Ueno and Shinagawa anew too.
 
 For Tokyo Station the Shinagawa generator downloads a pinned 2.4 MB extract to `data/work/marunouchi.json`. The generator projects
 the footprints into the same coordinates as the western walk and uses upper roof faces to separate towers
@@ -260,6 +282,9 @@ stop.
 - Shinagawa to Haneda: buildings adapted from MLIT Project PLATEAU 2023 via Pacific Spatial Solutions (CC BY 4.0);
   streets, parks, the Keikyu Line's tracks and platforms and the airport's runways © OpenStreetMap contributors (ODbL 1.0)
   and shop names (CDLA-Permissive 2.0) via Overture Maps.
+- Sendagaya to Ochanomizu: buildings adapted from MLIT Project PLATEAU 2023 via Pacific Spatial Solutions (CC BY 4.0);
+  streets, parks, the moat and the Chuo Line's tracks and platforms © OpenStreetMap contributors (ODbL 1.0) and shop names
+  (CDLA-Permissive 2.0) via Overture Maps.
 - Ueno–Shinagawa station names, order, locations and line geometry adapted from
   [Mini Tokyo 3D](https://github.com/nagix/mini-tokyo-3d/tree/51eb1f61f54046dd63eb25ab6903079ef09c7a7e/data),
   © 2019–2026 Akihiko Kusanagi ([MIT](data/shinagawa/LICENSE.txt)), using Public Transportation Open Data Center data.

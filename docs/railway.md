@@ -1,7 +1,7 @@
 # The railways
 
-Trains one can really ride, both ways: the Yamanote Line on two sections, Shinjuku–Shibuya and Ueno–Shinagawa, and the
-Keikyu Line from Shinagawa to Haneda Airport. The player walks up the stairs of
+Trains one can really ride, both ways: the Yamanote Line on two sections, Shinjuku–Shibuya and Ueno–Shinagawa, the Chuo
+Line from Shinjuku to Tokyo, and the Keikyu Line from Shinagawa to Haneda Airport. The player walks up the stairs of
 a station, waits, walks into the car, stands, walks about or sits while the live city goes by, and pays the real fare at
 the gate on the way out. The railway is a module of its own in the pipeline (`tools/railway.py` and the
 `railway_*.py` beside it) and in the game (`src/railway.ts` and what it uses): another line is more data.
@@ -155,6 +155,39 @@ hall (7.29 m) as the others stand over the street. Down there the lamps of the t
 
 The train is modelled after the 1000 series: 8 cars of 18 m, three doors a side, at up to 33 m/s.
 Fares are Keikyu's for an IC card: ¥228 to Kamata, ¥327 to the airport, ¥230 between those two.
+
+### Shinjuku to Tokyo
+
+The Chuo Line, planned by `tools/chuo.py`; its data is in the `railway` of `data/chuo/ochanomizu.json`. The orange rapid
+trains run through, the yellow local ones beside them stop everywhere as far as Ochanomizu.
+
+| Station | Rapid to Tokyo | Rapid to Shinjuku | Local to Ochanomizu | Local to Shinjuku | Modelled access |
+|---|---|---|---|---|---|
+| JC05, JB10 Shinjuku | 8 | 12, arrivals only | 13 | 16, arrivals only | the station's own gates |
+| JB11 Yoyogi | | | 4 | 3 | the station's own gates |
+| JB12 Sendagaya | | | 2 | 1 | Ticket Gates |
+| JB13 Shinanomachi | | | 1 | 2 | Ticket Gates |
+| JC04, JB14 Yotsuya | 1 | 2 | 3 | 4 | Yotsuya Gate |
+| JB15 Ichigaya | | | 2 | 1 | Ticket Gates |
+| JB16 Iidabashi | | | 2 | 1 | West Gate |
+| JB17 Suidobashi | | | 2 | 1 | East Gate |
+| JC03, JB18 Ochanomizu | 4 | 1 | 3, turns back | 3 | Hijiribashi Gate |
+| JC02 Kanda | 5 | 6 | | | South Gate |
+| JC01 Tokyo | 2, turns back | 2 | | | Marunouchi Central |
+
+The tracks and platforms are OpenStreetMap's. All of it lies on the common deck, 6.16 m up: in reality the line runs in a
+cutting at Yotsuya and along the moat, through a short tunnel at Akasaka Palace, and three floors up at Tokyo. It crosses
+the Yamanote Line and itself on the level, where the real one has flyovers: the `offset` of each track in `SERVICES` is
+chosen so that no two trains are ever at a crossing at once, which `test/chuo.test.ts` holds. A track with `after` starts
+with the trains that came in on another one: they stand for a while and go back. The other platforms at Ochanomizu
+and Tokyo have no trains, and say so.
+
+A track can stop at a station of the western city: such a stop has the station's id (`at`) and its number on the line
+(`code`) in place of an index and a sheet, and `src/tokyo.ts` finds the platform there and takes it off the `others`.
+`through` has the fares to those stations.
+
+Both trains are modelled after the E233 and E231 series, with the 11 cars of the Yamanote Line's: really 12 and 10. They
+run at up to 28 m/s. Fares are from JR's table for IC cards, by the kilometres from Tokyo: ¥242 from Shinjuku.
 
 ## Contract: `public/world/railway.json`
 
