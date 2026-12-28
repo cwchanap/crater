@@ -746,7 +746,7 @@ body.touch #plate:has(#ride:not([hidden])) ~ #purse {
 
 /* the title's has the whole line on it */
 #title .sign {
-  width: min(880px, 100%);
+  width: min(1120px, 100%);
 }
 
 .sign .route {
@@ -881,7 +881,7 @@ body.touch #plate:has(#ride:not([hidden])) ~ #purse {
   border: 0;
   padding: 0;
   background: transparent;
-  width: min(820px, calc(100vw - 20px));
+  width: min(1100px, calc(100vw - 20px));
   max-height: calc(100dvh - 20px);
   color: var(--ink);
 }
@@ -977,11 +977,6 @@ body.touch #plate:has(#ride:not([hidden])) ~ #purse {
 
 #districts button {
   padding: 0 0 8px;
-}
-
-/* "Ochanomizu" on one line */
-#districts button > small {
-  letter-spacing: 0;
 }
 
 #districts button[aria-selected='true']::after {
@@ -1206,9 +1201,39 @@ body.touch #plate:has(#ride:not([hidden])) ~ #purse {
   }
 }
 
-/* a narrow phone: the line keeps its names whole and scrolls sideways */
+/* a narrow phone: the title has the line in two rows, drawn from stop to stop */
 @media (max-width: 480px) {
-  /* the title's stops stay side by side, with some line to be seen between them */
+  #title .route {
+    grid-auto-flow: row;
+    grid-template-columns: repeat(8, 1fr);
+    row-gap: 10px;
+  }
+
+  #title .route::before,
+  #title .route::after {
+    display: none;
+  }
+
+  #title .stop + .stop::before {
+    content: '';
+    position: absolute;
+    z-index: -1;
+    top: 10px;
+    right: calc(50% + 11px);
+    width: calc(100% - 22px);
+    height: 14px;
+    background: #d9d6cc;
+  }
+
+  /* only as far as the edge of the sign */
+  #title .stop:nth-child(8n + 1)::before {
+    width: calc(50% - 11px);
+  }
+
+  #title .stop.on::before {
+    background: var(--line);
+  }
+
   #title .stop {
     font-size: 9px;
   }
@@ -1219,9 +1244,12 @@ body.touch #plate:has(#ride:not([hidden])) ~ #purse {
     font-size: 10px;
     border-width: 2px;
   }
+}
 
+/* where there is no room for all of it, the line keeps its names whole and scrolls sideways */
+@media (max-width: 1120px) {
   #districts {
-    --stop: 60px;
+    --stop: 68px;
     grid-auto-columns: var(--stop);
     flex-shrink: 0;
     overflow-x: auto;
@@ -1380,4 +1408,5 @@ h1 {
   text-align: center;
   text-wrap: balance;
   overflow-wrap: anywhere;
+  letter-spacing: -0.2px;
 }

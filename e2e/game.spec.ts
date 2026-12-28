@@ -119,7 +119,9 @@ function expectTilesAround({ tiles, signCount }: Stats, x: number, z: number): v
   const grid = tileGrid(data);
   const { near, far } = TILE_RANGE.desktop;
   expect(tiles).toEqual(expect.arrayContaining(tilesWithin(grid, x, z, near)));
-  expect(tilesWithin(grid, x, z, far)).toEqual(expect.arrayContaining(tiles));
+  // the stations of the subway come in by their own names
+  const above = tiles.filter((name) => !/^m\d\d$/.test(name));
+  expect(tilesWithin(grid, x, z, far)).toEqual(expect.arrayContaining(above));
   expect(signCount).toBe(data.signs.filter((s) => tiles.includes(tileAt(grid, s.x, s.z))).length);
 }
 
@@ -1826,7 +1828,8 @@ test('walks across the Shinjuku and Gyoko-dori joins without opening Places', as
   await page.getByRole('tab', { name: /Yotsuya/ }).click();
   const stops = page.locator(PLACES);
   await expect(stops.first()).toContainText('Shinjuku Station East Exit');
-  await expect(stops.last()).toContainText('Tokyo Station · Marunouchi');
+  const end = page.getByRole('button', { name: /Tokyo Station · Marunouchi/ });
+  await expect(end).toBeVisible();
   await page.getByRole('button', { name: /Yotsuya-mitsuke/ }).click();
   await settled(page);
   await expect(page.locator('#plate')).toContainText('Yotsuya');
@@ -1834,7 +1837,7 @@ test('walks across the Shinjuku and Gyoko-dori joins without opening Places', as
   // the crossing lies in the streets along the Chuo Line, whose tab opens there
   await page.keyboard.press('KeyM');
   await page.getByRole('tab', { name: /Yotsuya/ }).click();
-  await stops.last().click();
+  await end.click();
   await settled(page);
   await expect(page.locator('#plate')).toContainText('Marunouchi');
   await page.keyboard.press('KeyM');
