@@ -162,11 +162,6 @@ def station(axis, key, row, mapped):
     }
 
 
-def fare(km):
-    """JR East's IC fare since March 2026, in yen."""
-    return next((yen for limit, yen in ((0, 0), (3, 155), (6, 199), (10, 209)) if km <= limit), 242)
-
-
 def scenic_line(line):
     # The timetable runs 300 m past each end and the outermost car reaches another 110 m.
     before, after = rt.at(line, [-450, rt.lengths(line)[-1] + 450])
@@ -178,7 +173,7 @@ def plan(axis, rows, paths, mapped):
     stations = [station(axis, key, row, mapped[key]) for key, row in zip(STOPS, rows)]
     line = np.asarray(axis.coords)
     km = [s[-1] for s in STOPS.values()]
-    fares = [[fare(round(abs(a - b), 1)) for a in km] for b in km]
+    fares = [[railway.fare(abs(a - b)) for a in km] for b in km]
     rail = railway.section(stations, paths, [], BOUND, fares)
     deck = sh.union_all(
         [rail.deck, *(scenic_line(track).buffer(5) for track in paths.values()), scenic_line(line).buffer(4)]
@@ -222,8 +217,9 @@ def draw_slab(mesh, deck):
                 mesh.wall(a, b, DECK_UNDER, DECK_TOP)
 
 
-def draw(window, rail, deck, columns):
-    """Clip the deck and rails at tile seams. Keep each station together for accurate stairwell cuts."""
+def draw(window, rail, deck, columns, others=()):
+    """Clip the deck and rails at tile seams, with the tracks of `others` beside the line. Keep each station together for
+    accurate stairwell cuts."""
     # The last tile also carries the scenery outside the walkable map.
     west, north, east, south = window.bounds
     if window.contains(sh.Point(rail.data["gates"][-1]["line"][:2])):
@@ -238,7 +234,7 @@ def draw(window, rail, deck, columns):
         return
     slab.object("rail_deck", material("rail_deck"))
     steel = Mesh()
-    lines = [scenic_line(line).intersection(window) for line in rail.tracks.values()]
+    lines = [line.intersection(window) for line in [*map(scenic_line, rail.tracks.values()), *others]]
     build_tracks(tracks(lines, deck), lambda x, z: steel)
     steel.object("rail_track", material("rail_track"))
     station = Mesh(uvs=True, colors=True)

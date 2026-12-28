@@ -1,5 +1,6 @@
 """Build the connected Tokyo–Shinagawa walk and railway, including the reworked Tokyo Station tile."""
 
+import dataclasses
 import math
 import urllib.request
 
@@ -9,11 +10,12 @@ import shapely as sh
 from shapely.geometry import shape
 from shapely.ops import substring
 
+import chuo
 import maps
 import shinagawa_rail as trains
 import tokyo
 import yotsuya
-from area import ROOT, WORK
+from area import AREAS, ROOT, WORK
 from common import polygons, project, rings, rounded_line, write_atomic, write_json
 from streets import DECK_UNDER
 from yotsuya import frame
@@ -108,6 +110,23 @@ def guide(axis, rail, centres, access):
     return marks, areas, route
 
 
+def beside_chuo(rail, deck):
+    """The line with the stations of the Chuo Line that lie on its tiles, Kanda's and Tokyo's, and one deck under both."""
+    along = sh.union_all([sh.box(*AREAS[part].bounds) for part in ("gaien", "iidabashi", "ochanomizu")])
+    stations = [m for m in chuo.built() if not along.contains(sh.Point(m.x, m.z))]
+    whole = dataclasses.replace(
+        rail, monuments=[*rail.monuments, *stations], halls=rail.halls.union(chuo.plan().halls.difference(along))
+    )
+    return whole, deck.union(chuo.deck()).difference(sh.union_all([*rail.wells, *chuo.plan().wells]))
+
+
+def chuo_columns(station):
+    """The columns under the Chuo Line on its way into Tokyo Station."""
+    line = sh.LineString(chuo.tracks()["down"])
+    spots = [line.interpolate(d) for d in np.arange(line.project(station) - 155, 0, -20)]
+    return [(sh.box(p.x - 0.6, p.y - 0.6, p.x + 0.6, p.y + 0.6), DECK_UNDER) for p in spots if tokyo.WINDOW.contains(p)]
+
+
 def main():
     axis, rows, centres, tracks, mapped = trains.alignment()
     rail, deck = trains.plan(axis, rows, tracks, mapped)
@@ -140,7 +159,9 @@ def main():
             columns.append((sh.box(p.x - 0.6, p.y - 0.6, p.x + 0.6, p.y + 0.6), DECK_UNDER))
     corridor = deck.buffer(1).union(walk.buffer(2.5)).union(rail.halls)
     north = sh.LineString([tokyo.point(-140, -85.5), access[TOKYO], marks[0]["spawn"][:2]]).buffer(2)
-    tokyo.build(corridor.union(north), rail, deck, columns, north)
+    with_chuo, both = beside_chuo(rail, deck)
+    under_both = columns + chuo_columns(axis.interpolate(centres[TOKYO]))
+    tokyo.build(corridor.union(both.buffer(1)).union(north), with_chuo, both, under_both, north)
     clear = sh.union_all([corridor, road.buffer(1), path.buffer(1)])
     sh.prepare(window)
     blocks = list(buildings(window, clear))
@@ -187,7 +208,7 @@ def main():
             "lamp": lamps,
             "walks": walks,
             "signs": signs,
-            "boards": [b for m in rail.monuments for b in m.boards],
+            "boards": [b for m in with_chuo.monuments for b in m.boards],
             "railway": {k: v for k, v in rail.data.items() if k not in ("train", "line", "rail")},
             "polygons": [[round(h, 1), *np.round(rings(p)[0], 2).ravel().tolist()] for p, h in walls],
         },

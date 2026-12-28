@@ -5,33 +5,20 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
-import { BoxGeometry, Group, Mesh, MeshStandardMaterial, Texture } from 'three';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { CollisionWorld } from '../src/collision';
 import { carYaw, fromCar, Track } from '../src/consist';
 import { goesOut } from '../src/fare';
 import { Places, type Spot } from '../src/places';
-import { Player, PLAYER_RADIUS, type MoveIntent } from '../src/player';
-import { Railway, withRailway } from '../src/railway';
-import { createSharedUniforms } from '../src/shading';
+import { PLAYER_RADIUS } from '../src/player';
+import { withRailway } from '../src/railway';
 import { rightFromYaw, yawFromDirection } from '../src/math';
 import type { Gate, RailwayData, StationData, WorldData } from '../src/world';
 import { read, readPolygons } from './builtCity';
+import { DT, still, walker as walkerOn } from './walker.fixture';
 
 /** m walked at a time. */
 const STRIDE = 0.4;
-const DT = 1 / 60;
-const still: MoveIntent = { x: 0, y: 0, run: false, jump: false };
-
-/** The parts a player is made of, as boxes: how they look is nothing to the walk. */
-function character(): Group {
-  const parts = ['body', 'head', 'arm_l', 'arm_r', 'leg_l', 'leg_r'].map((name) => {
-    const mesh = new Mesh(new BoxGeometry(0.1, 0.1, 0.1), new MeshStandardMaterial());
-    mesh.name = name;
-    return mesh;
-  });
-  return new Group().add(...parts);
-}
 
 describe.runIf(existsSync('public/world/railway.json'))('the built line', () => {
   let world: WorldData;
@@ -51,28 +38,7 @@ describe.runIf(existsSync('public/world/railway.json'))('the built line', () => 
     tracks = rail.tracks.map((t) => new Track(t.points));
   });
 
-  function walker() {
-    const player = new Player(character(), createSharedUniforms(new Texture(), world.bounds));
-    const railway = new Railway(rail, places, base, player, { pay: () => true, tell: () => {} });
-    let elapsed = 0;
-    let heading = 0;
-    const run = (seconds: number, intent: MoveIntent = still, yaw?: number): void => {
-      if (yaw !== undefined) heading = yaw;
-      for (let frame = 0; frame < seconds / DT; frame++) {
-        elapsed += DT;
-        heading += railway.update(DT, elapsed);
-        const steered = railway.steer(intent, heading, false);
-        player.update(DT, steered.intent, steered.heading, steered.locked, places);
-        railway.walked(steered.intent, steered.heading);
-      }
-    };
-    const wait = (line: number, stop: number): number => {
-      const at = railway.seek(line, stop, 4, elapsed);
-      player.teleport(at.x, at.z, at.yaw, places, at.sheet);
-      return at.yaw;
-    };
-    return { player, railway, run, wait };
-  }
+  const walker = () => walkerOn(rail, places, base, world.bounds);
 
   /** m from (x, z) to the nearest track's middle. */
   const fromTrack = ({ x, z }: Spot): number =>

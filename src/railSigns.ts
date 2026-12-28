@@ -35,9 +35,9 @@ export function until(eta: number, last = false): [ja: string, en: string] {
 
 /** The sign as it is to be read: at the platform where a track ends, arrivals only in place of where its trains go. */
 function told(data: RailwayData, sign: RailSign): RailSign {
-  const track = data.tracks.find(({ stops }) => {
+  const track = data.tracks.find(({ stops }, i) => {
     const { station, platform } = stops[stops.length - 1];
-    return station === sign.station && platform === sign.platform;
+    return station === sign.station && platform === sign.platform && !data.tracks.some(({ after }) => after === i);
   });
   if (!track) return sign;
   const [ja, en] = ARRIVALS_ONLY;
@@ -58,15 +58,22 @@ function placesOf(data: RailwayData): [x: number, z: number][] {
 
 /**
  * The stations next to `station` on the line, to the left and to the right of whoever reads a board there whose
- * rightwards is (tx, tz). Follow one service so the end of one section never points to the start of another.
+ * rightwards is (tx, tz). Follow one service so the end of one section never points to the start of another: that on which
+ * the station's number is `code`.
  */
-export function neighbours(data: RailwayData, station: number, tx: number, tz: number): [left: Station | null, right: Station | null] {
+export function neighbours(
+  data: RailwayData,
+  station: number,
+  tx: number,
+  tz: number,
+  code = data.stations[station].code,
+): [left: Station | null, right: Station | null] {
   const places = placesOf(data);
   const [x, z] = places[station];
   const along = (i: number): number => (places[i][0] - x) * tx + (places[i][1] - z) * tz;
   const found: [Station | null, Station | null] = [null, null];
   for (const { stops } of data.tracks) {
-    const index = stops.findIndex((s) => s.station === station);
+    const index = stops.findIndex((s) => s.station === station && (s.code ?? data.stations[station].code) === code);
     if (index < 0) continue;
     for (const stop of [stops[index - 1], stops[index + 1]]) {
       if (stop) found[along(stop.station) < 0 ? 0 : 1] = data.stations[stop.station];
@@ -145,7 +152,7 @@ function face(ctx: CanvasRenderingContext2D, data: RailwayData, sign: RailSign, 
     write(ctx, nameJa, w / 2, h * 0.25, h * 0.32, INK, w - h * 1.4);
     write(ctx, name, w / 2, h * 0.51, h * 0.16, INK, w - h * 1.4);
     fill(color, 0, h * 0.64, w, h * 0.09);
-    const [before, after] = neighbours(data, sign.station, ...rightOf(sign));
+    const [before, after] = neighbours(data, sign.station, ...rightOf(sign), code);
     const left = sign.left ?? (before && `${before.nameJa} ${before.name}`);
     const right = sign.right ?? (after && `${after.name} ${after.nameJa}`);
     if (left) write(ctx, `◀ ${left}`, h * 0.1, h * 0.86, h * 0.14, INK, w * 0.47, 'left');
@@ -303,7 +310,9 @@ export class RailSigns {
       const found = data.tracks.flatMap((track, line) =>
         track.stops.map(({ station, platform }, stop) => ({ line, stop, station, platform, last: stop === track.stops.length - 1 })),
       );
-      const here = found.find((s) => s.station === sign.station && (!sign.platform || s.platform === sign.platform));
+      const at = found.filter((s) => s.station === sign.station && (!sign.platform || s.platform === sign.platform));
+      // where trains go back, when they leave
+      const here = at.find(({ last }) => !last) ?? at[0];
       if (!here) continue;
       const [canvas, ctx] = canvasOf(Math.round(sign.w * DENSITY), Math.round(sign.h * DENSITY));
       const map = textureOf(canvas, anisotropy);

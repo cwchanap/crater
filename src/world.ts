@@ -8,14 +8,18 @@ import { applyShibuyaGuide } from './shibuya';
 import { nextTask } from './task';
 import { START_FILES } from './worldFiles';
 
+/** minX, minZ, maxX, maxZ */
+type Box = [number, number, number, number];
+
 export interface District {
   id: string;
   /** Two letters, as on a station sign. */
   code: string;
   name: string;
   nameJa: string;
-  /** minX, minZ, maxX, maxZ */
-  box: [number, number, number, number];
+  box: Box;
+  /** The parts of the box that are its own, where another district has the rest. */
+  tiles?: Box[];
   /** A through walk also lists the station in each neighbouring district. */
   route?: {
     name: string;
@@ -262,6 +266,8 @@ export interface RailStop {
   s: number;
   /** The side of the train that opens: -1 left, 1 right. */
   doors: -1 | 1;
+  /** The station's number on this line, "JB14", if that is not its first. */
+  code?: string;
 }
 
 /** What a line is called, the letters of its stations' numbers, and its colour. */
@@ -285,6 +291,14 @@ export interface RailTrack {
   /** Its line and the train that runs on it, where those are not the railway's own. */
   line?: RailLine;
   train?: TrainSpec;
+  /** s on the line's clock at which a train sets out. */
+  offset?: number;
+  /**
+   * Index of the track that its trains came in on, whose last stop is this one's first: they go back from there, `dwell` s
+   * after the platform was theirs.
+   */
+  after?: number;
+  dwell?: number;
 }
 
 /** One car of the train, in its frame: origin on the rails' top in its middle, +z the way it goes, +x to its left. */

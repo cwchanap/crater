@@ -232,7 +232,7 @@ class Signs(unittest.TestCase):
 
     @staticmethod
     def face(number: str, bound: tuple, color: str | None = None) -> railway.Face:
-        return railway.Face(number, SOUTH, 1, (0.0, 100.0), bound, color=color)
+        return railway.Face(number, SOUTH, 1, (0.0, 100.0), bound, track=None if color else "outer", color=color)
 
     def test_another_line_has_its_colour_and_no_departures(self):
         served = [self.face("13", ("for Chiba", "総武線 千葉"), "#ffd400"), self.face("14", ("for Shibuya", "渋谷方面"))]

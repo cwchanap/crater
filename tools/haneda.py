@@ -17,10 +17,9 @@ import keikyu
 import mapped
 import shinagawa_rail
 import streets
+import strip
 from area import KEIKYU, NAME, ROOT, WORK
-from common import bounds_box, lines, polygons, primary_name
-from districts import DISTRICTS
-from footpath import Footpath
+from common import bounds_box, polygons
 from railway_clear import CLEAR
 from train import build_train
 
@@ -29,58 +28,9 @@ CREDIT = (
     "Shinagawa to Haneda: buildings from MLIT Project PLATEAU 2023 via Pacific Spatial Solutions (CC BY 4.0), "
     "map © OpenStreetMap contributors (ODbL) and shop names (CDLA-Permissive 2.0) via Overture Maps Foundation."
 )
-# m from the middle of a track that is drawn from elsewhere within which a mapped railway is that track
-OURS = 3.2
 # the station of keikyu.py that lies in each part
 STATIONS = {"tokaido": 0, "kamata": 1, "haneda": 2}
 SHINAGAWA = ROOT / "data" / "shinagawa" / "south.json"
-# a building that has this much of itself over the railway is its station or a platform's roof, drawn by keikyu.py
-STATION_SHARE = 0.4
-
-
-def other_rails() -> list:
-    """The railways on the surface beside the Keikyu Line, without the Yamanote Line, which comes with Shinagawa."""
-    yamanote = shinagawa_rail.alignment()[3] if NAME == "tokaido" else {}
-    drawn = [*keikyu.tracks().values(), *yamanote.values()]
-    ours = shapely.union_all([shapely.LineString(line).buffer(OURS) for line in drawn])
-    out = []
-    for row, line in streets.segments("rail", ("standard_gauge", "narrow_gauge", "light_rail")):
-        if not (primary_name(row) or "").startswith((*keikyu.NAMES, "Keikyū")):
-            out += [part for part in lines(line.difference(ours)) if part.length > 30]
-    return out
-
-
-def fit(solids: list, deck, road, open_ground) -> tuple[list, list]:
-    """The buildings make way for the line: nothing is lifted over it, for hardly anything stands there."""
-    room, window = keikyu.envelope(), bounds_box()
-    slab = shapely.union(room, keikyu.deck())
-    shapely.prepare(slab)
-    out = []
-    for solid in solids:
-        geom = solid["geom"]
-        if not slab.intersects(geom):
-            out.append(solid)
-        elif geom.intersection(slab).area < STATION_SHARE * geom.area:
-            rest = polygons(geom.difference(slab), 6.0)
-            out += [{**solid, "geom": part, "key": f"{solid['key']}/k{j}"} for j, part in enumerate(rest)]
-    return out, [m for m in keikyu.built() if window.contains(shapely.Point(m.x, m.z))]
-
-
-def walking_route(marks: list, path: Footpath) -> dict:
-    """The way on foot from the last sight of the part before past those here, along the pavements."""
-    district = DISTRICTS[0]
-    by_id = {m["id"]: m for m in marks}
-    name, caption, first = district.WAY
-    points = [tuple(p) for p in district.FROM] or [by_id[first]["spawn"][:2]]
-    stops = [{"id": first, "label": "1", "metres": 0}]
-    for key in district.ROUTE:
-        if not isinstance(key, str):
-            points += path.between(points[-1], key)[1:-1]
-            continue
-        points += path.between(points[-1], by_id[key]["spawn"][:2])[1:]
-        walked = shapely.LineString(np.round(points, 1)).length
-        stops.append({"id": key, "label": str(len(stops) + 1), "metres": round(walked)})
-    return {"name": name, "caption": caption, "points": np.round(points, 1).ravel().tolist(), "stops": stops}
 
 
 def area() -> mapped.Area:
@@ -97,10 +47,14 @@ def area() -> mapped.Area:
 
         halls = shapely.union(halls, monuments_haneda.HALL)
         extra = {"railway": monuments_haneda.with_upstairs(keikyu.record()), "roofs": monuments_haneda.ROOFS}
+    # the Yamanote Line comes with Shinagawa
+    yamanote = shinagawa_rail.alignment()[3] if NAME == "tokaido" else {}
+    beside = strip.other_rails((*keikyu.NAMES, "Keikyū"), [*keikyu.tracks().values(), *yamanote.values()])
     signs_out = [(part, streets.RAIL_TOP, CLEAR + 6.0) for part in polygons(keikyu.envelope().intersection(window))]
-    line = mapped.Line([gate], halls, keikyu.deck(), [t.intersection(window) for t in keikyu.level_tracks()], other_rails(),
-                       [f.well for f in keikyu.upward() if window.contains(f.well)], signs_out, fit, holes=holes)
-    return mapped.Area(DEST, CREDIT, line, walking_route, [keikyu.place(index, NAME)],
+    line = mapped.Line([gate], halls, keikyu.deck(), [t.intersection(window) for t in keikyu.level_tracks()], beside,
+                       [f.well for f in keikyu.upward() if window.contains(f.well)], signs_out,
+                       lambda solids, *_: strip.make_way(solids, keikyu), holes=holes)
+    return mapped.Area(DEST, CREDIT, line, strip.walking_route, [keikyu.place(index, NAME)],
                        [SHINAGAWA] if NAME == "tokaido" else [], extra)
 
 

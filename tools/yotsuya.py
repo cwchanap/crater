@@ -32,9 +32,10 @@ VERSION = "5e24f7d1ba0a7aff9a3fbc88ddd0c9719b302108"
 SOURCE = f"https://raw.githubusercontent.com/fukuda-A-HU/vrc-plateau-tiles-data/{VERSION}/bldg/15"
 DEST = ROOT / "data" / "yotsuya"
 TILES = {
-    "gyoen": (BOUNDS[2], -20, 1850, 430),
-    "yotsuya": (1850, 20, 2850, 660),
-    "kojimachi": (2850, 250, 3800, 900),
+    "gyoen": (BOUNDS[2], -20, 1860, 430),
+    # between these two lies the way along the Chuo Line (tools/chuo_line.py)
+    "yotsuya": (1860, -20, 2360, 720),
+    "kojimachi": (2860, 220, 3800, 900),
     "hanzomon": (3800, 380, 4600, 1680),
     "sakurada": (4600, 470, TOKYO[0], 1680),
 }
@@ -47,9 +48,10 @@ AVENUE = [
     (1810, 219),
     (1980, 216),
     (2140, 261),
-    (2420, 363),
-    (2610, 423),
-    (2800, 466),
+    (2360, 353),
+    (2590, 446),
+    (2740, 474),
+    (2860, 520),
     (2990, 567),
     (3110, 651),
     (3240, 673),
@@ -73,6 +75,29 @@ MOAT = [
 ]
 GYOKO = [MOAT[-1], (5550, 847)]
 ROUTE = sh.LineString(AVENUE + MOAT[1:] + GYOKO[1:])
+# Between those two tiles the walk keeps to the pavements and crossings of the mapped streets at Yotsuya.
+YOTSUYA = [
+    (2355, 351),
+    (2366, 332),
+    (2375, 335),
+    (2414, 353),
+    (2435, 362),
+    (2600, 431),
+    (2607, 430),
+    (2643, 442),
+    (2646, 447),
+    (2699, 456),
+    (2726, 462),
+    (2754, 464),
+    (2764, 462),
+    (2777, 465),
+    (2778, 469),
+    (2783, 473),
+    (2809, 486),
+    (2821, 491),
+    (2855, 505),
+    (2865, 522),
+]
 
 
 def station_walk():
@@ -94,7 +119,9 @@ def station_walk():
         (841.9, 144.3),
         (BOUNDS[2], 139.4),
     ]
-    line = sh.LineString([east_exit, *approach, *ROUTE.coords[1:], marunouchi[:2]])
+    before = [p for p in AVENUE[1:] if p[0] < YOTSUYA[0][0]]
+    after = [p for p in ROUTE.coords if p[0] > YOTSUYA[-1][0]]
+    line = sh.LineString([east_exit, *approach, *before, *YOTSUYA, *after, marunouchi[:2]])
     stops = [{"id": "east_exit", "label": "SJ", "metres": 0}]
     for i, (key, _, _, x, z) in enumerate(STOPS, 1):
         stops.append({"id": key, "label": str(i), "metres": round(line.project(sh.Point(x, z)))})
@@ -110,7 +137,7 @@ def station_walk():
 STOPS = [
     ("gyoen_east", "Shinjuku-gyoemmae", "新宿御苑前", 945, 165),
     ("sanchome", "Yotsuya-sanchome", "四谷三丁目", 1810, 219),
-    ("yotsuya", "Yotsuya Station", "四ツ谷駅", 2675, 437),
+    ("yotsuya", "Yotsuya-mitsuke", "四谷見附", 2675, 462),
     ("kojimachi", "Kojimachi", "麹町", 3480, 664),
     ("hanzomon", "Hanzomon", "半蔵門", 3920, 679),
     ("sakuradamon", "Sakuradamon", "桜田門", 4500, 1384),
@@ -297,8 +324,8 @@ def main():
         (1640, 236),
         (1810, 219),
         (2030, 230),
-        (2340, 334),
-        (2660, 434),
+        (2340, 345),
+        (2660, 459),
         (2920, 530),
         (3110, 651),
         (3470, 664),

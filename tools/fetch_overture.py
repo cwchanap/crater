@@ -15,13 +15,15 @@ import pyarrow.parquet as pq
 import shapely
 
 from area import AREAS, BBOX, OVERTURE, OVERTURE_RELEASE, ROWS
-from common import to_local
+from common import primary_name, to_local
 
 BUCKET = "overturemaps-us-west-2/release"
 # degrees (about 200 m) kept around BBOX when clipping
 MARGIN = 0.002
-# m kept round a strip of tiles, and what is kept further off: the airport's ground and buildings of this area (m²)
+# m kept round a strip of tiles, and what is kept further off: an airport's ground, buildings of this area (m²), and the
+# tracks of the Chuo Line, which go on through other areas, with the platforms there
 STRIP_MARGIN, AIRFIELD, LARGE = 120.0, ("runway", "taxiway", "apron"), 8000.0
+THROUGH = ("中央本線", "JR中央線")
 # (theme, type): the columns the pipeline reads, besides the geometry
 LAYERS = {
     ("buildings", "building"): ["id", "names", "height"],
@@ -106,9 +108,11 @@ def near_strips(table, kind):
     geoms = to_local(shapely.from_wkb(table.column("geometry").to_pylist()))
     keep = shapely.intersects(window, geoms)
     if kind == "infrastructure":
-        keep |= np.isin(table.column("class").to_pylist(), AIRFIELD)
+        keep |= np.isin(table.column("class").to_pylist(), (*AIRFIELD, "platform"))
     if kind == "building":
         keep |= shapely.area(geoms) > LARGE
+    if kind == "segment":
+        keep |= np.array([primary_name(row) in THROUGH for row in table.select(["names"]).to_pylist()])
     return table.filter(pa.array(keep))
 
 

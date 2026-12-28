@@ -6,7 +6,7 @@ import { element, make } from './dom';
 import { buildLine, fillLine } from './line';
 import { say } from './notices';
 import type { RailPlace } from './railway';
-import type { RailwayData } from './world';
+import type { RailTrack, RailwayData } from './world';
 
 /** The words for a train that is coming to a station, near it and at it. */
 const CALL = {
@@ -39,11 +39,12 @@ export class RidePlate {
     this.ride.hidden = this.next.hidden = !aboard;
     // in the colour of the line whose platform it is, as the name boards there; else in that of the walk
     const station = place && this.data.stations[place.station];
-    const colour = place?.at === 'other' ? place.color : station?.line?.color;
+    const track = place && 'line' in place ? this.data.tracks[place.line] : null;
+    const colour = place?.at === 'other' ? place.color : track ? track.line?.color : station?.line?.color;
     if (colour) this.plate.style.setProperty('--line', colour);
     else this.plate.style.removeProperty('--line');
     if (!place || !station) return null;
-    const [code, number] = badge(station.code);
+    const [code, number] = badge(this.codeOf(place.station, track));
     if (place.at === 'gate') {
       this.street(place.ja, place.en);
       return { nameJa: station.nameJa, name: station.name, code, number };
@@ -53,7 +54,7 @@ export class RidePlate {
       const [line, stop] = badge(place.code);
       return { nameJa: station.nameJa, name: station.name, code: line, number: stop };
     }
-    const track = this.data.tracks[place.line];
+    if (!track) return null;
     // the far end of the way is left out on a narrow screen
     const [near, ...far] = track.name.split(' & ');
     if (place.at === 'platform') {
@@ -64,10 +65,7 @@ export class RidePlate {
     }
     element('street').hidden = true;
     this.platform = '';
-    this.aboard(
-      place,
-      track.stops.map((stop) => stop.station),
-    );
+    this.aboard(place, track);
     const line = track.line ?? this.data.line;
     const lead = `${line.name} · `;
     return { nameJa: line.nameJa, name: near, lead, code: line.code, number: line.nameJa[0] };
@@ -83,10 +81,16 @@ export class RidePlate {
     element('street-en').replaceChildren(en, ...far.map((rest) => make('span', { className: 'far' }, ` & ${rest}`)));
   }
 
-  private aboard(place: Extract<RailPlace, { at: 'aboard' }>, stations: number[]): void {
+  /** The number of a station on the line of a track that stops there. */
+  private codeOf(station: number, track: RailTrack | null): string {
+    return track?.stops.find((stop) => stop.station === station)?.code ?? this.data.stations[station].code;
+  }
+
+  private aboard(place: Extract<RailPlace, { at: 'aboard' }>, track: RailTrack): void {
+    const stations = track.stops.map((stop) => stop.station);
     if (this.shown !== place.line) {
       this.shown = place.line;
-      const stops = stations.map((i) => this.data.stations[i]).map((s) => ({ ...s, code: badge(s.code)[1] }));
+      const stops = stations.map((i) => ({ ...this.data.stations[i], code: badge(this.codeOf(i, track))[1] }));
       this.stops = buildLine(this.line, stops, 'div');
     }
     fillLine(this.line, place.done);

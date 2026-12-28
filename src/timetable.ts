@@ -45,22 +45,39 @@ interface Leg {
   a: number;
 }
 
+/** How the trains of a track run, where that is not the usual. */
+export interface Service {
+  /** s on the clock at which run 0 sets out. */
+  offset?: number;
+  /** The most they do, m/s. */
+  top?: number;
+  /**
+   * Whether they start out standing at the first stop with their doors open, for they came in on another track, and s they
+   * still stand there; and whether they are gone from the last like that.
+   */
+  begins?: number;
+  ends?: boolean;
+}
+
 export class Timetable {
   private readonly legs: Leg[] = [];
   /** s after setting out that a run arrives at each stop. */
   private readonly arrives: number[] = [];
+  /** s a run stands at each stop. */
+  private readonly dwells: number[];
   /** s a run takes from one end to the other. */
   readonly duration: number;
+  private readonly offset: number;
 
   constructor(
     length: number,
     /** Metres along the track to each place a train stops, in the order it comes to them. */
     stops: readonly number[],
-    /** s on the clock at which run 0 sets out. */
-    private readonly offset = 0,
-    /** The most it does, m/s. */
-    top = TOP,
+    private readonly service: Service = {},
   ) {
+    const { offset = 0, top = TOP, begins, ends = false } = service;
+    this.offset = offset;
+    this.dwells = stops.map((_, i) => (i === 0 && begins) || DWELL);
     let t = 0;
     let s = -BEYOND;
     let v = 0;
@@ -73,16 +90,18 @@ export class Timetable {
       v += a * lasts;
     };
     const braking = (top * top) / (2 * PULL);
-    // it comes in at speed, or if the first stop is that near, already slowing
-    const lead = stops[0] - s;
-    v = Math.min(top, Math.sqrt(2 * PULL * lead));
-    leg(0, (lead - braking) / top);
-    leg(-PULL, v / PULL);
+    if (!begins) {
+      // it comes in at speed, or if the first stop is that near, already slowing
+      const lead = stops[0] - s;
+      v = Math.min(top, Math.sqrt(2 * PULL * lead));
+      leg(0, (lead - braking) / top);
+      leg(-PULL, v / PULL);
+    }
     for (let i = 0; i < stops.length; i++) {
       this.arrives.push(t);
       // exactly, whatever the sums above came to
       [s, v] = [stops[i], 0];
-      leg(0, DWELL);
+      leg(0, this.dwells[i]);
       if (i + 1 < stops.length) {
         const way = stops[i + 1] - s;
         const peak = Math.min(top, Math.sqrt(PULL * way));
@@ -91,8 +110,10 @@ export class Timetable {
         leg(-PULL, peak / PULL);
       }
     }
-    leg(PULL, top / PULL);
-    leg(0, (length + BEYOND - s) / top);
+    if (!ends) {
+      leg(PULL, top / PULL);
+      leg(0, (length + BEYOND - s) / top);
+    }
     this.duration = t;
   }
 
@@ -110,19 +131,22 @@ export class Timetable {
     const leg = this.legs[i];
     const since = t - leg.t;
     // Use the same absolute departure time as the audio cues at the boundary between stops.
-    const next = this.arrives.findIndex((_, stop) => clock < this.when(stop, n) + DWELL);
+    const next = this.arrives.findIndex((_, stop) => clock < this.departs(stop, n));
     const stood = next < 0 ? -1 : t - this.arrives[next];
     const at = stood >= 0 ? next : null;
-    const open = Math.min((stood - OPENS) / SWING, (DWELL - SHUT - stood) / SWING);
+    const leaves = at === null ? 0 : this.dwells[at] - stood;
+    // a train that goes back has its doors open all the while
+    const opened = at === 0 && this.service.begins ? 1 : (stood - OPENS) / SWING;
+    const closing = at === this.arrives.length - 1 && this.service.ends ? 1 : (leaves - SHUT) / SWING;
     return {
       n,
       s: leg.s + leg.v * since + (leg.a * since * since) / 2,
       v: leg.v + leg.a * since,
-      doors: at === null ? 0 : Math.min(1, Math.max(0, open)),
+      doors: at === null ? 0 : Math.min(1, Math.max(0, Math.min(opened, closing))),
       at,
       next: next < 0 ? null : next,
       eta: at === null && next >= 0 ? this.arrives[next] - t : 0,
-      leaves: at === null ? 0 : DWELL - stood,
+      leaves,
     };
   }
 
@@ -141,10 +165,15 @@ export class Timetable {
     return this.sets(n) + this.arrives[stop];
   }
 
+  /** The time on the clock at which run `n` leaves stop `stop`. */
+  departs(stop: number, n: number): number {
+    return this.when(stop, n) + this.dwells[stop];
+  }
+
   /** s until each of the next `count` trains is at stop `stop`: 0 for one standing there now. */
   arrivals(stop: number, clock: number, count: number): number[] {
     // the first run that has not left that stop yet
-    const first = Math.floor((clock - this.offset - this.arrives[stop] - DWELL) / HEADWAY) + 1;
+    const first = Math.floor((clock - this.offset - this.arrives[stop] - this.dwells[stop]) / HEADWAY) + 1;
     return Array.from({ length: count }, (_, i) => Math.max(0, this.sets(first + i) + this.arrives[stop] - clock));
   }
 }

@@ -3,12 +3,16 @@ smoothed, so that a long straight car runs well on it. And where a car stands on
 
 A line is an (n, 2) array of (x, z); `s` is metres along it.
 """
+import heapq
+from collections import defaultdict
 from functools import lru_cache
 
 import numpy as np
+import pyarrow.parquet as pq
 import shapely
+from shapely.ops import substring
 
-from common import bounds_box, lines, overture
+from common import bounds_box, lines, overture, primary_name, to_local
 from train_spec import BOGIE, CAR_LENGTH, WIDTH
 
 # the two tracks by their name in Overture, and how far (m) they go beyond the map, so that a train starts out of sight
@@ -106,6 +110,42 @@ def joined(pieces: list) -> list[np.ndarray]:
 def directed(line: np.ndarray, southbound: bool) -> np.ndarray:
     """The line the way a train goes that leaves it on the side of the map given."""
     return line if (line[-1, 1] > line[0, 1]) == southbound else line[::-1]
+
+
+def way(segments, names: tuple, start: tuple, end: tuple) -> np.ndarray:
+    """One track of a line as the map has it, from the joint of its rails nearest to `start` to that nearest to `end`: the
+    shortest way along what is called by one of `names`, going against the way it was drawn only where it has to.
+    `segments`: the map's file of them."""
+    ends, ways = {}, defaultdict(list)
+    for row in pq.read_table(segments).to_pylist():
+        if row["subtype"] != "rail" or not (primary_name(row) or "").startswith(names):
+            continue
+        flags = {flag for rule in row["rail_flags"] or [] for flag in rule["values"]}
+        if flags & {"is_abandoned", "is_under_construction", "is_disused"}:
+            continue
+        geom = to_local(shapely.from_wkb(row["geometry"]))
+        joints = sorted((c["at"], c["connector_id"]) for c in row["connectors"] or [])
+        for (a, i), (b, j) in zip(joints, joints[1:]):
+            part = substring(geom, a, b, normalized=True)
+            ends[i], ends[j] = part.coords[0], part.coords[-1]
+            ways[i].append((j, part.length, part))
+            ways[j].append((i, part.length + 60.0, part.reverse()))
+    first, goal = (min(ends, key=lambda k: float(np.hypot(*np.subtract(ends[k], p)))) for p in (start, end))
+    best, came, waiting = {first: 0.0}, {}, [(0.0, first)]
+    while waiting:
+        far, here = heapq.heappop(waiting)
+        if here == goal:
+            break
+        for there, length, part in ways[here]:
+            if far + length < best.get(there, np.inf):
+                best[there], came[there] = far + length, (here, part)
+                heapq.heappush(waiting, (far + length, there))
+    parts = []
+    while goal != first:
+        goal, part = came[goal]
+        parts.append(np.asarray(part.coords))
+    points = np.vstack(parts[::-1])
+    return points[np.r_[True, np.hypot(*np.diff(points, axis=0).T) > 0.01]]
 
 
 @lru_cache(maxsize=None)
