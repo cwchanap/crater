@@ -1,6 +1,6 @@
 /**
  * Join the western grid, Shinjuku-dori, Tokyo Station, the streets up to Ueno, those along the Keikyu Line to Haneda Airport,
- * those along the Chuo and the Marunouchi Line and the rest of Minato City in the same metre coordinates.
+ * those along the Chuo, the Marunouchi and the Ginza Line and the rest of Minato City in the same metre coordinates.
  */
 import { CityMap } from './cityMap';
 import type { Bounds } from './collision';
@@ -25,8 +25,9 @@ export const trains: Record<string, string> = {
   JC: file('chuo/rapid.glb'),
   JB: file('chuo/local.glb'),
   M: file('marunouchi/metro.glb'),
+  G: file('ginza/ginza.glb'),
 };
-/** The tiles' models by their names: tokyo, ueno_0_0, gaien_3_4 and so on, and those of the line under the streets, m08 to m17. */
+/** The tiles' models by their names: tokyo, ueno_0_0, gaien_3_4 and so on, and those of the lines under the streets, m08 to m17 and g01 to g19. */
 export const models: Record<string, string> = Object.fromEntries(
   Object.entries(files)
     .filter(([path, url]) => path.endsWith('.glb') && ![skyline, sea, ...Object.values(trains)].includes(url))
@@ -53,6 +54,7 @@ export interface TokyoTile extends Pick<WorldData, 'landmarks' | 'areas' | 'stre
   tiles?: Record<string, District['box']>;
   polygons: number[][];
   tree: number[];
+  ginkgo?: number[];
   lamp: number[];
 }
 
@@ -168,6 +170,7 @@ export function addTokyo(data: WorldData, polygons: number[][], tiles: TokyoTile
     data.busy.push(...tile.walks.map(() => 0.8));
     data.props.tree.push(...tile.tree);
     data.props.lamp.push(...tile.lamp);
+    if (tile.ginkgo) data.props.ginkgo = [...(data.props.ginkgo ?? []), ...tile.ginkgo];
     polygons.push(...tile.polygons);
   }
   data.tiles.strips = strips;

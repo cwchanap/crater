@@ -200,7 +200,8 @@ export interface WorldData {
   boards: number[][];
   /** The high halls that the street goes on into, for the camera: how high the roof is, then x, z, x, z, ... round it. */
   roofs?: number[][];
-  props: Record<'tree' | 'lamp' | 'vending' | 'signal' | 'signal_ped', number[]>;
+  /** `ginkgo` are those of an avenue in its autumn gold: x, z, scale, as the trees. */
+  props: Record<'tree' | 'lamp' | 'vending' | 'signal' | 'signal_ped', number[]> & { ginkgo?: number[] };
   walks: number[][];
   /** 0 .. 1 for each walk: how many people are about on it. */
   busy: number[];

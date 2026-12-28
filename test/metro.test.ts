@@ -3,7 +3,8 @@ import { DoubleSide, Mesh, MeshBasicMaterial, Raycaster, Vector3 } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { describe, expect, it } from 'vitest';
-import street from '../data/marunouchi/street.json';
+import ginzaStreet from '../data/ginza/street.json';
+import marunouchiStreet from '../data/marunouchi/street.json';
 import { CollisionWorld } from '../src/collision';
 import { fromCar } from '../src/consist';
 import { yawFromDirection } from '../src/math';
@@ -12,11 +13,11 @@ import { PLAYER_RADIUS } from '../src/player';
 import { neighbours } from '../src/railSigns';
 import { withRailway } from '../src/railway';
 import { tileAt, tileBounds, tileGrid } from '../src/tiles';
-import { models } from '../src/tokyo';
+import { models, type Line } from '../src/tokyo';
 import { locate } from '../src/wayfinding';
 import type { RailwayData, StationData, WorldData } from '../src/world';
 import { isBuilt, read, readPolygons } from './builtCity';
-import { addEast, lines } from './eastern';
+import { addEast, lines as guides } from './eastern';
 import { still, walker as walkerOn } from './walker.fixture';
 import { fixtureWorld } from './world.fixture';
 
@@ -26,16 +27,38 @@ const polygons = isBuilt ? readPolygons() : small.polygons;
 const rail = isBuilt ? read<RailwayData>('railway.json') : small.railway;
 const west = isBuilt ? read<StationData>('station.json') : small.station;
 const bounds = addEast(data, polygons, rail);
+
+interface Metro {
+  name: string;
+  guide: Line;
+  street: { at: number[]; holes: { type: string; coordinates: unknown[] } }[];
+  folder: string;
+  /** Its first stop in the small city, where the platforms before reach over the edge. */
+  first: number;
+  /** Where its own sheets and its two tracks begin among all. */
+  from: Record<'sheets' | 'tracks', number>;
+}
+
+function metro(folder: string, street: Metro['street'], first: number): Metro {
+  const guide = guides[`${folder}/line`];
+  const { name, code } = guide.railway.line!;
+  const from = {
+    sheets: rail.sheets.indexOf(guide.railway.sheets[0]),
+    tracks: rail.tracks.findIndex(({ line }) => line?.code === code),
+  };
+  return { name, guide, street, folder, first, from };
+}
+const lines = [metro('marunouchi', marunouchiStreet, 3), metro('ginza', ginzaStreet, 1)];
 const city = new CollisionWorld(polygons, bounds);
 const { station, raised } = withRailway(west, rail);
 const base = raised.from;
 const places = new Places(city, station, undefined, undefined, data.boards, raised);
-const line = lines['marunouchi/line'];
-/** Where its own floors begin among all. */
-const sheets = rail.sheets.indexOf(line.railway.sheets[0]);
-const [EAST, WEST] = rail.tracks.flatMap((track, i) => (track.line?.code === 'M' ? [i] : []));
 const walker = () => walkerOn(rail, places, base, bounds);
 const at = (code: string): number => rail.stations.findIndex((s) => s.code === code);
+/** The small city has neither the passages of Shinjuku nor anything of Shibuya. */
+const isThere = (x: number): boolean => isBuilt || x > 800;
+/** The codes of the stations on a track, by the line that it is of. */
+const codes = (track: number): string[] => rail.tracks[track].stops.map((s) => s.code ?? rail.stations[s.station].code);
 
 /** Walks from (x, z) for so many metres on whatever floor is there, 10 cm at a time as the game does. */
 function walk(from: { x: number; z: number; sheet: number | null }, [dx, dz]: number[], metres: number) {
@@ -44,10 +67,10 @@ function walk(from: { x: number; z: number; sheet: number | null }, [dx, dz]: nu
   return here;
 }
 
-describe('the streets over the Marunouchi Line', () => {
+describe('the streets over the metro', () => {
   it('hold the camera above the ground over the halls and platforms', () => {
     expect(places.surroundings(null, { x: 5656.2, z: 1905.8 }, 0).floor(5656.2, 1905.8)).toBe(0);
-    for (const { id, points } of line.railway.sheets) {
+    for (const { id, points } of lines.flatMap(({ guide }) => guide.railway.sheets)) {
       for (let i = 0; i < points.length; i += 3) {
         const [x, z] = [points[i], points[i + 2]];
         expect(places.surroundings(null, { x, z }, 0).floor(x, z), `${id} at ${x}, ${z}`).toBeGreaterThanOrEqual(0);
@@ -90,35 +113,22 @@ function flights({ points, triangles }: { points: number[]; triangles: number[] 
   });
 }
 
-describe('the Marunouchi Line', () => {
-  it('runs from Shinjuku to Tokyo and back through ten stations with its own red train', () => {
-    const [there, back] = [EAST, WEST].map((i) => rail.tracks[i].stops.map((s) => rail.stations[s.station].code));
-    expect(there).toEqual(['M08', 'M09', 'M10', 'M11', 'M12', 'M13', 'M14', 'M15', 'M16', 'M17']);
-    expect(back).toEqual([...there].reverse());
-    expect(rail.tracks[EAST].line).toMatchObject({ code: 'M', color: '#f62e36' });
-    expect(rail.tracks[EAST].train).toMatchObject({ cars: 6 });
-  });
-
-  it('keeps the two platforms of the Ginza Line at Akasaka-mitsuke, once each', () => {
-    expect(rail.others.filter(({ code }) => code === 'G05').map(({ platform }) => platform)).toEqual(['1', '3']);
-  });
+describe.each(lines)('the $name', ({ guide, street, folder, first, from }) => {
+  const { sheets, gates } = guide.railway;
+  const [THERE, BACK] = [from.tracks, from.tracks + 1];
 
   it('names the stations on both sides of each, also where it turns', () => {
-    for (let i = at('M08'); i <= at('M17'); i++) {
-      const names = [...neighbours(rail, i, 1, 0), ...neighbours(rail, i, 0, 1)].map((s) => s?.code);
-      for (const j of [i - 1, i + 1]) if (rail.stations[j]?.code.startsWith('M')) expect(names).toContain(rail.stations[j].code);
-      if (i > at('M08') && i < at('M17')) expect(names).not.toContain(undefined);
+    const order = codes(THERE);
+    for (const [k, { station, code }] of rail.tracks[THERE].stops.entries()) {
+      const names = [...neighbours(rail, station, 1, 0, code), ...neighbours(rail, station, 0, 1, code)].map((s) => s?.id);
+      for (const j of [k - 1, k + 1]) if (order[j]) expect(names).toContain(rail.stations[rail.tracks[THERE].stops[j].station].id);
+      if (order[k - 1] && order[k + 1]) expect(names).not.toContain(undefined);
     }
-  });
-
-  it('charges as Tokyo Metro does', () => {
-    expect(rail.fares[at('M08')][at('M12')]).toBe(178);
-    expect(rail.fares[at('M08')][at('M17')]).toBe(209);
   });
 
   it('keeps its tunnels to itself: the ground over them stays that of the streets', () => {
     const grid = tileGrid(data);
-    for (const name of Object.keys(line.tiles!)) {
+    for (const name of Object.keys(guide.tiles!)) {
       expect(models[name], name).toBeTypeOf('string');
       expect(grid.names).toContain(name);
       const { minX, maxX, minZ, maxZ } = tileBounds(grid, name);
@@ -127,9 +137,8 @@ describe('the Marunouchi Line', () => {
   });
 
   it('has room before every entrance, in the district that lists it', () => {
-    for (const { spawn, name, district } of line.landmarks) {
-      // the western city has the first of them only once it is built
-      if (district === 'shinjuku' && !isBuilt) continue;
+    for (const { spawn, name, district } of guide.landmarks) {
+      if (!isThere(spawn[0])) continue;
       expect(city.isClear(spawn[0], spawn[1], 0.6), name).toBe(true);
       expect(locate(data, spawn[0], spawn[1]).district.id, name).toBe(district);
     }
@@ -137,16 +146,15 @@ describe('the Marunouchi Line', () => {
 
   it('is reached from the street by every one of its stairs', () => {
     for (const { at: head, holes } of street) {
-      if (head[0] < 800 && !isBuilt) continue;
       const ring = (holes.type === 'Polygon' ? holes.coordinates[0] : []) as number[][];
-      // Yotsuya's hall is walked in the next test
-      if (ring.length !== 5) continue;
+      // Yotsuya's and Shibuya's halls are walked in the test of the gates
+      if (ring.length !== 5 || !isThere(head[0])) continue;
       const middle = [0, 1].map((k) => ring.slice(0, 4).reduce((sum, p) => sum + p[k], 0) / 4);
       const far = Math.hypot(middle[0] - head[0], middle[1] - head[1]);
       const down = [(middle[0] - head[0]) / far, (middle[1] - head[1]) / far];
       const start = { x: head[0] - down[0] * 2, z: head[1] - down[1] * 2, sheet: null };
       const there = walk(start, down, 12);
-      expect(there.sheet, String(head)).toBeGreaterThanOrEqual(base + sheets);
+      expect(there.sheet, String(head)).toBeGreaterThanOrEqual(base + from.sheets);
       expect(places.floor(there.sheet, there.x, there.z), String(head)).toBeCloseTo(-5.6);
       expect(walk(there, [-down[0], -down[1]], 13).sheet, String(head)).toBeNull();
     }
@@ -154,12 +162,13 @@ describe('the Marunouchi Line', () => {
 
   it('has nothing across any of its stairs that hides where they lead', async () => {
     const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
-    for (const code of Object.keys(line.tiles!)) {
-      const file = new Uint8Array(readFileSync(`data/marunouchi/${code}.glb`)).buffer;
+    for (const code of Object.keys(guide.tiles!)) {
+      if (code === 'g05') continue; // Akasaka-mitsuke, whose stairs are those of the Marunouchi Line
+      const file = new Uint8Array(readFileSync(`data/${folder}/${code}.glb`)).buffer;
       const { scene } = await loader.parseAsync(file, '');
       scene.updateMatrixWorld(true);
       scene.traverse((o) => o instanceof Mesh && (o.material = new MeshBasicMaterial({ side: DoubleSide })));
-      const stairs = line.railway.sheets.filter(({ id }) => id.startsWith(code)).flatMap(flights);
+      const stairs = sheets.filter(({ id }) => id.startsWith(code)).flatMap(flights);
       expect(stairs.length, code).toBeGreaterThan(1);
       for (const [foot, head] of stairs) {
         const way = head.clone().sub(foot);
@@ -170,14 +179,13 @@ describe('the Marunouchi Line', () => {
   });
 
   it('has gates one can walk through on every way in', () => {
-    const gates = rail.gates.filter((g) => rail.stations[g.station].code.startsWith('M'));
-    expect(gates).toHaveLength(15);
-    for (const gate of gates) {
+    const own = rail.gates.filter((g) => rail.stations[g.station].code.startsWith(guide.railway.line!.code));
+    expect(own).toHaveLength(gates.length);
+    for (const gate of own) {
       const { player, railway, paid, run } = walker();
       const [ax, az, bx, bz] = gate.line;
       const name = `${rail.stations[gate.station].name} ${gate.en}`;
-      // the passages of Shinjuku are not in the small city
-      if (gate.below && !isBuilt) continue;
+      if ((gate.below || gate.sheet === undefined) && !isThere(ax)) continue;
       const sheet = gate.sheet !== undefined ? base + gate.sheet : null;
       let through = false;
       // some of the row is the staffed window and the machines
@@ -195,24 +203,11 @@ describe('the Marunouchi Line', () => {
     }
   });
 
-  it.runIf(isBuilt)('is reached from the passages of Shinjuku through both of its gates, and left by them', () => {
-    for (const { en, line: gate, out } of rail.gates.filter((g) => g.below && g.sheet !== undefined)) {
-      const [ax, az, bx, bz] = gate;
-      const found = [0.2, 0.3, 0.4].map((k) => {
-        const [x, z] = [ax + (bx - ax) * k + out[0] * 2, az + (bz - az) * k + out[1] * 2];
-        const sheet = places.sheets.findIndex((s) => s.floorAt(x, z) !== null);
-        const down = walk({ x, z, sheet }, [-out[0], -out[1]], 22);
-        return places.floor(down.sheet, down.x, down.z) < -11.9 && walk(down, out, 24).sheet === sheet;
-      });
-      expect(found, en).toContain(true);
-    }
-  });
-
   it('lets one on and off by every door that has a platform beside it', () => {
     const { player, railway, run, wait } = walker();
     const failed: string[] = [];
     let tried = 0;
-    for (const i of [EAST, WEST]) {
+    for (const i of [THERE, BACK]) {
       const { track, consist, data: section } = railway.lines[i];
       const { width } = section.train!;
       for (const [s, stop] of section.stops.slice(0, -1).entries()) {
@@ -237,18 +232,92 @@ describe('the Marunouchi Line', () => {
       }
     }
     expect(failed).toEqual([]);
-    expect(tried).toBe(2 * 9 * 18);
-  }, 60_000);
+    expect(tried).toBe(2 * (codes(THERE).length - 1) * 18);
+  }, 90_000);
 
   it('takes one from each end to the other', () => {
-    for (const i of [EAST, WEST]) {
+    for (const i of [THERE, BACK]) {
       const { player, railway, run, wait } = walker();
-      // the first platforms reach over the edge of the small city
-      run(2.5, { ...still, y: 1 }, wait(i, isBuilt ? 0 : 3));
+      run(2.5, { ...still, y: 1 }, wait(i, i === THERE && !isBuilt ? first : 0));
       expect(railway.aboard, rail.tracks[i].id).not.toBeNull();
-      for (let second = 0; second < 1200 && railway.aboard; second += 5) run(5);
+      for (let second = 0; second < 3000 && railway.aboard; second += 5) run(5);
       expect(railway.aboard, rail.tracks[i].id).toBeNull();
       expect(player.sheet, rail.tracks[i].id).toBe(base + rail.tracks[i].stops.at(-1)!.sheet);
     }
-  }, 30_000);
+  }, 60_000);
+});
+
+describe('the Marunouchi Line', () => {
+  it('runs from Shinjuku to Tokyo and back through ten stations with its own red train', () => {
+    const { tracks } = lines[0].from;
+    expect(codes(tracks)).toEqual(['M08', 'M09', 'M10', 'M11', 'M12', 'M13', 'M14', 'M15', 'M16', 'M17']);
+    expect(codes(tracks + 1)).toEqual([...codes(tracks)].reverse());
+    expect(rail.tracks[tracks].line).toMatchObject({ code: 'M', color: '#f62e36' });
+    expect(rail.tracks[tracks].train).toMatchObject({ cars: 6 });
+  });
+
+  it('charges as Tokyo Metro does', () => {
+    expect(rail.fares[at('M08')][at('M12')]).toBe(178);
+    expect(rail.fares[at('M08')][at('M17')]).toBe(209);
+  });
+
+  it.runIf(isBuilt)('is reached from the passages of Shinjuku through both of its gates, and left by them', () => {
+    for (const { en, line: gate, out } of rail.gates.filter((g) => g.below && g.sheet !== undefined)) {
+      const [ax, az, bx, bz] = gate;
+      const found = [0.2, 0.3, 0.4].map((k) => {
+        const [x, z] = [ax + (bx - ax) * k + out[0] * 2, az + (bz - az) * k + out[1] * 2];
+        const sheet = places.sheets.findIndex((s) => s.floorAt(x, z) !== null);
+        const down = walk({ x, z, sheet }, [-out[0], -out[1]], 22);
+        return places.floor(down.sheet, down.x, down.z) < -11.9 && walk(down, out, 24).sheet === sheet;
+      });
+      expect(found, en).toContain(true);
+    }
+  });
+});
+
+describe('the Ginza Line', () => {
+  const { tracks } = lines[1].from;
+
+  it('runs from Shibuya to Asakusa and back through nineteen stations with its own yellow train', () => {
+    expect(codes(tracks)).toEqual(Array.from({ length: 19 }, (_, i) => `G${String(i + 1).padStart(2, '0')}`));
+    expect(codes(tracks + 1)).toEqual([...codes(tracks)].reverse());
+    expect(rail.tracks[tracks].line).toMatchObject({ code: 'G', color: '#ff9500' });
+    expect(rail.tracks[tracks].train).toMatchObject({ cars: 6 });
+  });
+
+  it('takes over the platforms that the Marunouchi Line has for it at Akasaka-mitsuke, with all of their signs', () => {
+    const stops = [tracks, tracks + 1].map((i) => rail.tracks[i].stops.find((s) => s.code === 'G05')!);
+    expect(stops.map(({ station, platform }) => [rail.stations[station].code, platform])).toEqual([
+      ['M13', '3'],
+      ['M13', '1'],
+    ]);
+    expect(rail.others.filter(({ code }) => code === 'G05')).toEqual([]);
+    const signs = rail.signs.filter((s) => s.station === at('M13') && ['1', '3'].includes(s.platform!) && s.en);
+    expect(signs.length).toBeGreaterThan(4);
+    for (const { platform, en } of signs) expect(en).toContain(platform === '1' ? 'for Shibuya' : 'for Asakusa');
+  });
+
+  it('charges as Tokyo Metro does, also from the stations of the Marunouchi Line, and nothing to change between the two', () => {
+    const yen = (a: string, b: string): number[] => [rail.fares[at(a)][at(b)], rail.fares[at(b)][at(a)]];
+    expect(yen('G01', 'G06')).toEqual([178, 178]);
+    expect(yen('G01', 'G09')).toEqual([209, 209]);
+    expect(yen('G01', 'G19')).toEqual([252, 252]);
+    expect(yen('M08', 'G19')).toEqual([252, 252]);
+    expect(yen('M13', 'G01')).toEqual([178, 178]);
+    expect(yen('M16', 'G09')).toEqual([0, 0]);
+    expect(yen('M14', 'G06')).toEqual([0, 0]);
+  });
+
+  it.runIf(isBuilt)('is up over Meiji-dori at Shibuya, with a stair to the platform from either of its halls', () => {
+    const platform = base + rail.tracks[tracks].stops[0].sheet;
+    const stairs = lines[1].guide.railway.sheets.filter(({ id }) => id.startsWith('g01_stairs')).flatMap(flights);
+    expect(stairs).toHaveLength(2);
+    for (const [foot, head] of stairs) {
+      const up = head.clone().sub(foot).setY(0).normalize();
+      const top = walk({ x: foot.x - up.x * 3, z: foot.z - up.z * 3, sheet: null }, [up.x, up.z], 28);
+      expect(top.sheet).toBe(platform);
+      expect(places.floor(top.sheet, top.x, top.z)).toBeCloseTo(13);
+      expect(walk(top, [-up.x, -up.z], 28).sheet).toBeNull();
+    }
+  });
 });

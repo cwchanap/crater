@@ -1,11 +1,11 @@
 # Crater: walkable Tokyo in the browser
 
-A hobby game built from open data. Walk from Shinjuku south through Yoyogi and Harajuku to Shibuya, or east via
-Yotsuya, along the Chuo Line or over the Marunouchi Line to Tokyo Station, and from there to Ueno, through all of Minato
-City with Odaiba, and to Shinagawa and Haneda Airport. Priorities, in order: it feels good to walk in, it looks like the place
-(dense, neon, towers in Nishi-Shinjuku, forest at Meiji Shrine, the Scramble Crossing), it is easy to extend to other
-districts, it is cheap to run (static files, no server). KISS and YAGNI apply everywhere: no ECS, no physics engine,
-no state library, no plugin system.
+A hobby game built from open data. Walk from Shinjuku south through Yoyogi and Harajuku to Shibuya, or east via Yotsuya,
+along the Chuo Line or over the Marunouchi Line to Tokyo Station, and from there to Ueno, through all of Minato City with
+Odaiba, and to Shinagawa and Haneda Airport, or along the Ginza Line from Shibuya to Asakusa. Priorities, in order: it feels
+good to walk in, it looks like the place (dense, neon, towers in Nishi-Shinjuku, forest at Meiji Shrine, the Scramble
+Crossing), it is easy to extend to other districts, it is cheap to run (static files, no server). KISS and YAGNI apply
+everywhere: no ECS, no physics engine, no state library, no plugin system.
 
 ## Shape
 
@@ -31,8 +31,9 @@ as the western squares. Only the shared portion of two adjacent edges is open to
 
 `tools/ueno.py` builds the streets from Kanda to Ueno, `tools/haneda.py` those from Shinagawa to the airport,
 `tools/chuo_line.py` those along the Chuo Line from Sendagaya to Ochanomizu, `tools/marunouchi_streets.py` those from
-Akasaka to Ginza and `tools/minato.py` the rest of Minato City, in three parts each and the last in nine, with the western
-city's own modules, run on another area (`tools/mapped.py`):
+Akasaka to Ginza, `tools/ginza_streets.py` Aoyama, Toranomon, Nihombashi and Asakusa and `tools/minato.py` the rest of Minato
+City, in three or four parts each and the last in nine, with the western city's own modules, run on another area
+(`tools/mapped.py`):
 `CRATER_AREA` picks it from `AREAS` in `tools/area.py`, and with it the districts (`tools/districts/ueno.py`) and the
 models made by hand (`monuments_ueno.py`, `landmarks_ueno.py`). An area can be a strip: `rows` or `boxes` say which tiles it
 has. Of a house or a viaduct on a seam each side draws what lies on its own ground. Only the western city and the sections
@@ -51,10 +52,11 @@ looks over its railings and rises over its steps behind someone on the way down,
 `tools/sea.py` makes the bay and its far shore, one model that is always there and lies just under the tiles; over it the haze
 thins (`bay` of a district, `src/sky.ts`).
 
-The Marunouchi Line lies under many of these sections and is none of them: `data/marunouchi/line.json` has a box for each of its
-models, which `addLine` puts in `tiles.under`. They stream like tiles, but no ground, sign or shop is ever theirs. Every
-builder of streets reads `street.json` (`tools/metro_street.py`) to leave its stairs open and to make their parapets solid;
-the models draw them. What is under the street has the material `metro` (`src/metro.ts`), which makes its own light.
+The Marunouchi and the Ginza Line lie under many of these sections and are none of them: `line.json` in `data/marunouchi/` and
+in `data/ginza/` has a box for each of a line's models, which `addLine` puts in `tiles.under`. They stream like tiles, but no
+ground, sign or shop is ever theirs. Every builder of streets reads both lines' `street.json` (`tools/metro_street.py`) to
+leave their stairs open and to make the parapets solid; the models draw them. What is under the street has the material `metro`
+(`src/metro.ts`), which makes its own light.
 
 The street map and the light map stay in one piece per section (`src/cityMap.ts`), fetched when its ground first comes into
 view and let go of when the player is far away: older iPhones cannot paint a canvas of

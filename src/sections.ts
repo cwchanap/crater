@@ -9,10 +9,14 @@ export const SECTIONS = [
   'chuo/iidabashi',
   'chuo/ochanomizu',
   'ueno/ueno',
+  'ginza/asakusa',
+  'ginza/nihombashi',
   'tokyo/tile',
   'marunouchi/ginza',
   'marunouchi/kasumigaseki',
+  'ginza/toranomon',
   'marunouchi/akasaka',
+  'ginza/aoyama',
   'minato/nogizaka',
   'minato/roppongi',
   'minato/azabu',
@@ -27,5 +31,8 @@ export const SECTIONS = [
   'keikyu/haneda',
 ];
 
-/** The guides of the lines that run through several sections: the Yamanote Line from Ueno to Shinagawa, the Marunouchi Line. */
-export const LINES = ['shinagawa/line', 'marunouchi/line'];
+/**
+ * The guides of the lines that run through several sections: the Yamanote Line from Ueno to Shinagawa, the Marunouchi and the
+ * Ginza Line. The last takes over platforms in a station of the one before it.
+ */
+export const LINES = ['shinagawa/line', 'marunouchi/line', 'ginza/line'];

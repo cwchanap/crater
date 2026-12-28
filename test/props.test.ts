@@ -103,6 +103,27 @@ describe('trees', () => {
     const tints = standIns.flatMap((m) => slots(m).map((i) => tintOf(m, i)));
     expect(new Set(tints).size).toBeGreaterThan(3);
   });
+
+  it('turns the leaves of an avenue of ginkgos to gold, and not their bark nor the leaves of any other tree', () => {
+    const [LEAF, BARK] = [new Color(0x3f8f2f), new Color(0x7a5a40)];
+    const node = new Object3D();
+    node.name = 'tree_b';
+    for (const color of [LEAF, BARK]) node.add(new Mesh(new BoxGeometry(1, 1, 1), new MeshStandardMaterial({ name: 'paint', color })));
+    const trees = { tree: [0, 0, 1, 5, 0, 1, 9, 0, 1, 14, 0, 1], ginkgo: [20, 0, 1.2, 30, 0, 1.4] };
+    const none = { groups: [], signals: [], pedSignals: [] };
+    const { group } = new Props(new Object3D().add(node), { ...trees, lamp: [], vending: [], signal: [], signal_ped: [] }, uniforms, none);
+    const colours = (mesh: InstancedMesh): Color[] => {
+      const colour = mesh.geometry.getAttribute('color');
+      return [0, colour.count / 2].map((i) => new Color().fromBufferAttribute(colour, i));
+    };
+    const [street, avenue] = group.children as InstancedMesh[];
+    expect(avenue.count).toBe(2);
+    expect(colours(street).map((c) => c.getHex())).toEqual([LEAF.getHex(), BARK.getHex()]);
+    const [leaf, bark] = colours(avenue);
+    expect(leaf.r).toBeGreaterThan(leaf.g);
+    expect(leaf.g).toBeGreaterThan(4 * leaf.b);
+    expect(bark.getHex()).toBe(BARK.getHex());
+  });
 });
 
 describe('signals', () => {

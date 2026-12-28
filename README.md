@@ -2,10 +2,11 @@
 
 A walkable Tokyo in the browser. Explore the underground halls of Shinjuku Station, ride the Yamanote Line
 through Harajuku to Shibuya or the Chuo Line past the National Stadium and Tokyo Dome to Tokyo Station, take the
-Marunouchi Line there under Akasaka, Kasumigaseki and Ginza, or walk via Yotsuya. From Tokyo Station, walk or ride south to Shinagawa,
-or north through Akihabara to Ueno. In between lies all of Minato City on foot, from Roppongi and Tokyo Tower to the bay, and
-over the Rainbow Bridge to Odaiba. From Shinagawa the old Tokaido and the red trains of the Keikyu Line lead on through
-Kamata to Haneda Airport.
+Marunouchi Line there under Akasaka, Kasumigaseki and Ginza, or walk via Yotsuya. The yellow trains of the Ginza Line run
+from Shibuya by Omotesando, Ginza and Nihombashi to Asakusa. From Tokyo Station, walk or ride south to Shinagawa, or north
+through Akihabara to Ueno. In between lies all of Minato City on foot, from Roppongi and Tokyo Tower to the bay, and over the
+Rainbow Bridge to Odaiba. From Shinagawa the old Tokaido and the red trains of the Keikyu Line lead on through Kamata to
+Haneda Airport.
 The game uses TypeScript, Three.js and Vite.
 Blender's Python module builds the world from open data.
 
@@ -160,6 +161,25 @@ the street. **M** lists each station with the district it is in.
 
 There is no traffic in them and the ground is flat.
 
+## The Ginza Line
+
+**By train:** the yellow trains run from Shibuya (G01) to Asakusa (G19) in 25 minutes, through nineteen stations. Shibuya's is
+up over Meiji-dori, with a hall in the street on either side of it. Elsewhere stairs lead down from the pavement. At
+Toranomon, Suehirocho, Ueno-hirokoji, Inaricho and Tawaramachi the platforms lie right under the street, and each side has
+stairs of its own: read on the roof over them where the trains go. Change to the Marunouchi Line at Akasaka-mitsuke, across
+the platform.
+
+**On foot** four parts of the city along the line are mapped streets with real shop names:
+
+- **Aoyama**: from Miyamasuzaka and Aoyama-dori by the stone lanterns of Omotesando to Gaiemmae, with Jingu Stadium and the
+  four rows of ginkgos before the Memorial Picture Gallery.
+- **Toranomon**: from Tameike to the Kasumigaseki Building, Kotohira-gu Shrine and the towers of Toranomon Hills.
+- **Nihombashi**: Takashimaya, the bridge under the expressway with its kirin and lions, Mitsukoshi and the stock exchange.
+- **Asakusa**: Kappabashi with its great chef, Higashi Hongan-ji among some forty small temples, Kaminarimon, Nakamise,
+  Senso-ji and its pagoda, and Azuma Bridge with the Skytree beyond.
+
+There is no traffic in them and the ground is flat. The ginkgos stand in their autumn gold all year.
+
 ## Tokyo Station to Shinagawa
 
 Choose **M → Tokyo Station → Tokyo · Yamanote Line** for the gates, or any other station in the tab of its district: Yurakucho
@@ -225,7 +245,7 @@ stations only. The aircraft and their airlines are made up and stand still. Term
 ## Rebuild the eastern districts
 
 The extensions in `data/yotsuya/`, `data/tokyo/`, `data/shinagawa/`, `data/ueno/`, `data/keikyu/`, `data/chuo/`,
-`data/marunouchi/` and `data/minato/` ship in Git alongside the existing DVC snapshot.
+`data/marunouchi/`, `data/ginza/` and `data/minato/` ship in Git alongside the existing DVC snapshot.
 The street models stream as you approach, and a section's maps are fetched when they come into view. The guides and the distant
 skyline load at startup.
 Rebuild them with Python 3.13, the packages in `tools/requirements.txt` and Bun.
@@ -241,7 +261,9 @@ Rebuild them with Python 3.13, the packages in `tools/requirements.txt` and Bun.
     CRATER_AREA=gaien python tools/chuo_line.py
     CRATER_AREA=akasaka python tools/fetch_plateau.py   # and so for kasumigaseki and ginza
     CRATER_AREA=akasaka python tools/marunouchi_streets.py
-    CRATER_AREA=metro python tools/marunouchi_line.py   # before all others if an entrance has moved
+    CRATER_AREA=aoyama python tools/fetch_plateau.py   # and so for toranomon, nihombashi and asakusa
+    CRATER_AREA=aoyama python tools/ginza_streets.py
+    CRATER_AREA=metro python tools/metro_line.py   # and for ginza_line; before all others if an entrance has moved
     CRATER_AREA=odaiba python tools/fetch_plateau.py   # and so for the other eight parts of Minato City
     CRATER_AREA=odaiba python tools/minato.py
     CRATER_AREA=odaiba python tools/sea.py
@@ -269,11 +291,13 @@ data and its train. So are the streets along the Chuo Line, in `gaien`, `iidabas
 last part also makes the line's data and its two trains. Kanda and Tokyo Station draw their own piece of it: after a change
 in `tools/chuo.py` build Ueno and Shinagawa anew too.
 
-The Marunouchi Line is under all of these, so it is built on its own: `tools/marunouchi.py` plans its tracks, stations and
-stairs and `tools/marunouchi_line.py` makes `line.json`, a model for each station with half of the tunnels beside it, and the
-train. It also writes `street.json`, where its stairs come up, which every builder of streets reads, the western city's too:
-after moving an entrance build the section it is in. The streets of `akasaka`, `kasumigaseki` and `ginza` share the extract
-in `data/marunouchi/overture/`, which the line takes its tracks from.
+The Marunouchi and the Ginza Line are under all of these, so they are built on their own: `tools/marunouchi.py` and
+`tools/ginza_line.py` say how each of their stations is laid out and where its stairs come up, `tools/metro.py` plans the
+tracks, platforms and halls from that, and `tools/metro_line.py` makes `line.json`, a model for each station with half of the
+tunnels beside it, and the train. It also writes `street.json`, where the stairs come up, which every builder of streets
+reads, the western city's too: after moving an entrance build the section it is in. The streets of `akasaka`, `kasumigaseki`
+and `ginza` share the extract in `data/marunouchi/overture/`, those of `aoyama`, `toranomon`, `nihombashi` and `asakusa` the
+one in `data/ginza/overture/`, and each line takes its tracks from the same place.
 
 Minato City has nine areas: `nogizaka`, `roppongi`, `azabu`, `shiba`, `shimbashi`, `mita`, `shirokane`, `shinagawa` and
 `odaiba`, with one extract in `data/minato/overture/`. Four can be built at the same time in about a minute. `tools/sea.py`
@@ -348,6 +372,9 @@ stop.
 - Akasaka to Ginza: buildings adapted from MLIT Project PLATEAU 2023 via Pacific Spatial Solutions (CC BY 4.0); streets, parks
   and the Marunouchi Line's tracks © OpenStreetMap contributors (ODbL 1.0) and shop names (CDLA-Permissive 2.0) via Overture
   Maps. The line's stations are laid out by hand.
+- Aoyama, Toranomon, Nihombashi and Asakusa: buildings adapted from MLIT Project PLATEAU 2023 via Pacific Spatial Solutions
+  (CC BY 4.0); streets, parks and the Ginza Line's tracks © OpenStreetMap contributors (ODbL 1.0) and shop names
+  (CDLA-Permissive 2.0) via Overture Maps. The line's stations and the sights are laid out by hand.
 - Minato City: buildings, also those across the bay, adapted from MLIT Project PLATEAU 2023 via Pacific Spatial Solutions (CC BY
   4.0); streets, parks, water, the Rainbow Bridge, the monorail and the Yurikamome © OpenStreetMap contributors (ODbL 1.0) and
   shop names (CDLA-Permissive 2.0) via Overture Maps.

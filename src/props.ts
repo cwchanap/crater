@@ -140,6 +140,16 @@ export function propMaterial(uniforms: SharedUniforms): MeshLambertMaterial {
   return lit;
 }
 
+/** A ginkgo in autumn: its leaves, the greener of its colours, turn to gold, and the bark stays as it is. */
+export function golden(parts: ModelParts): ModelParts {
+  const color = parts.lit!.getAttribute('color');
+  for (let i = 0; i < color.count; i++) {
+    const green = color.getY(i);
+    if (green > color.getX(i)) color.setXYZ(i, green * 2.7, green * 1.6, color.getZ(i) * 0.8);
+  }
+  return parts;
+}
+
 /** Glowing parts: how bright their own colour is drawn by day and by night (above 1 they bloom). */
 export function glowMaterial(uniforms: SharedUniforms, day: number, night: number): MeshBasicMaterial {
   const material = new MeshBasicMaterial({ vertexColors: true });
@@ -326,6 +336,12 @@ export class Props {
       const [x, z, scale] = data.tree.slice(i, i + 3);
       trees[kind].push({ x, z, scale, yaw: random() * Math.PI * 2, tint });
     }
+    const ginkgos: Placement[] = [];
+    for (let i = 0; data.ginkgo && i < data.ginkgo.length; i += 3) {
+      const [x, z, scale] = data.ginkgo.slice(i, i + 3);
+      const light = 0.92 + shade() * 0.16;
+      ginkgos.push({ x, z, scale, yaw: random() * Math.PI * 2, tint: new Color(light, light * (0.95 + shade() * 0.1), light) });
+    }
     // the pipeline writes prop yaw as a rotation of the +Z-facing model
     const oriented = (flat: number[], tint: () => Color = () => WHITE): Placement[] => {
       const list: Placement[] = [];
@@ -343,9 +359,10 @@ export class Props {
     const signals = wired(data.signal, traffic.signals);
     const posts = wired(data.signal_ped, traffic.pedSignals);
 
-    const kinds: [string, Placement[], number, MeshBasicMaterial][] = [
+    const kinds: [string, Placement[], number, MeshBasicMaterial, typeof golden?][] = [
       ['tree_a', trees.tree_a, 420, bright],
       ['tree_b', trees.tree_b, 420, bright],
+      ['tree_b', ginkgos, 520, bright, golden],
       ['lamp', oriented(data.lamp), 420, bright],
       ['vending', oriented(data.vending, shell), 220, shelves],
       // by the chunk's middle, which may be 155 m from a signal in it: far enough that no halo glows on its own
@@ -369,13 +386,13 @@ export class Props {
       return mesh;
     };
 
-    for (const [name, placements, range, glow] of kinds) {
+    for (const [name, placements, range, glow, dress = (parts: ModelParts) => parts] of kinds) {
       const node = models.getObjectByName(name);
       if (!node || !placements.length) continue;
       const stand = models.getObjectByName(`${name}_far`);
-      const parts = flattenModel(stand ?? node);
+      const parts = dress(flattenModel(stand ?? node));
       // only the lit parts have a full version: nothing with a far node glows
-      const detail = stand && flattenModel(node).lit;
+      const detail = stand && dress(flattenModel(node)).lit;
       const full = detail ? instanced(detail, lit, placements.length) : null;
       if (full) {
         full.count = 0;

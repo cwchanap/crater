@@ -129,7 +129,7 @@ export class City {
     this.materials.set('metro', createMetroMaterial(uniforms));
     for (const surface of SURFACES) this.materials.set(surface, createGroundMaterial(surface, uniforms));
 
-    const soil = new MeshLambertMaterial({ color: 0x23252a, polygonOffset: true, polygonOffsetFactor: 4, polygonOffsetUnits: 16 });
+    const soil = new MeshLambertMaterial({ color: 0x5e5b56, polygonOffset: true, polygonOffsetFactor: 4, polygonOffsetUnits: 16 });
     patchMaterial(soil, uniforms, {
       key: 'earth',
       after: { emissivemap_fragment: 'totalEmissiveRadiance += diffuseColor.rgb * NIGHT_FILL * uNight;' },
@@ -142,7 +142,7 @@ export class City {
     };
     this.grid = tileGrid(data);
     const { names, strips, under = {} } = this.grid;
-    // bare earth out to the haze, so the edge of the data is never a cliff into the sky
+    // bare earth out to the haze and about as light as pavement, so the edge of the data is no cliff into the sky and no black gap
     lay(earthAround([data.bounds, ...Object.values(strips ?? {})], 2500));
     for (const name of names) {
       if (name in under) continue;

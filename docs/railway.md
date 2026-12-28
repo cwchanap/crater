@@ -1,9 +1,9 @@
 # The railways
 
 Trains one can really ride, both ways: the Yamanote Line on two sections, Shinjuku–Shibuya and Ueno–Shinagawa, the Chuo
-Line and the Marunouchi Line from Shinjuku to Tokyo, and the Keikyu Line from Shinagawa to Haneda Airport. The player takes the stairs of
-a station, waits, walks into the car, stands, walks about or sits while the live city goes by, and pays the real fare at
-the gate on the way out. The railway is a module of its own in the pipeline (`tools/railway.py` and the
+Line and the Marunouchi Line from Shinjuku to Tokyo, the Keikyu Line from Shinagawa to Haneda Airport and the Ginza Line from
+Shibuya to Asakusa. The player takes the stairs of a station, waits, walks into the car, stands, walks about or sits while
+the live city goes by, and pays the real fare at the gate on the way out. The railway is a module of its own in the pipeline (`tools/railway.py` and the
 `railway_*.py` beside it) and in the game (`src/railway.ts` and what it uses): another line is more data.
 
 ## What decides what
@@ -214,8 +214,50 @@ lies under the station that was there before (`station.md`): `PROMENADE` names t
 (`Opening` in `tools/station_walls.py`), and `doors` where they are, so that the game draws both sides near them.
 
 The train is modelled after the 2000 series: 6 cars of 18 m, 2.78 m wide, three doors a side, at up to 21 m/s. Fares are Tokyo
-Metro's for an IC card since March 2026: ¥178 up to 6 km, ¥209 beyond. Under the street no sun reaches, so the material
-`metro` is lit by its own lamps.
+Metro's for an IC card since March 2026: ¥178 up to 6 km, ¥209 beyond, ¥252 beyond 11 km. Under the street no sun reaches,
+so the material `metro` is lit by its own lamps.
+
+### Shibuya to Asakusa
+
+The Ginza Line, planned by `tools/ginza_line.py` and put in `data/ginza/`. It is built as the Marunouchi Line is: the plan of
+each says where its stations are and where their stairs come up, `tools/metro.py` lays the platforms, halls and stairs out,
+and `tools/metro_line.py` writes the data and the models of the line that `CRATER_AREA` names. The track to Asakusa is
+OpenStreetMap's, the other runs beside it. Trains to Asakusa stop at platform 2 and those to Shibuya at platform 1, but at 5
+and 4 in Omotesando and at 3 and 1 in Akasaka-mitsuke.
+
+| Station | Platforms | Entrances from the street |
+|---|---|---|
+| G01 Shibuya, where trains start and end | one between the tracks, 13 m up | two halls in the street |
+| G02 Omotesando | two beside the tracks, with the Hanzomon Line on their other sides | 4 |
+| G03 Gaiemmae | two beside the tracks | 3 |
+| G04 Aoyama-itchome | two beside the tracks | 4 |
+| G05 Akasaka-mitsuke | the Marunouchi Line's station | |
+| G06 Tameike-sanno | one between the tracks | 4 |
+| G07 Toranomon | two beside the tracks, right under the street | 1 for each |
+| G08 Shimbashi | two beside the tracks | 3 |
+| G09 Ginza | one between the tracks | 5 |
+| G10 Kyobashi | two beside the tracks | 2 |
+| G11 Nihombashi | one between the tracks | 4 |
+| G12 Mitsukoshimae | one between the tracks | 4 |
+| G13 Kanda | one between the tracks | 4 |
+| G14 Suehirocho | two beside the tracks, right under the street | 1 for each |
+| G15 Ueno-hirokoji | two beside the tracks, right under the street | 1 for each |
+| G16 Ueno | two beside the tracks | 2 |
+| G17 Inaricho | two beside the tracks, right under the street | 1 for each |
+| G18 Tawaramachi | two beside the tracks, right under the street | 1 for each |
+| G19 Asakusa, where trains start and end | two beside the tracks | 4 |
+
+Five of them have no hall under the street, as in reality: their platforms lie 5.6 m down, each with gates of its own, and
+whoever takes the wrong stairs has to cross the street. A platform where trains only arrive says so.
+
+Shibuya's station stands over Meiji-dori, under its white roof (`tools/metro_viaduct.py`). It is no part of the western city:
+the city leaves the room for it, as for any stairs, and closes a back lane of the map that ran through the old station. To the
+west the trains go on into Mark City. To the east they come down beside Hikarie on a ramp of about 10 % and are under the
+street from there on: really they go straight into the hillside, but here the ground is flat.
+
+At Akasaka-mitsuke the stops have an `at`, as those of the Chuo Line in the western city. `through` has the fares from and to
+the Marunouchi Line's stations, none between two that are one station. The train is modelled after the 1000 series: 6 cars of
+16 m, 2.55 m wide, three doors a side, at up to 18 m/s.
 
 ## Contract: `public/world/railway.json`
 

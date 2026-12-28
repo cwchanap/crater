@@ -1,7 +1,8 @@
 /**
- * The `metro` material: the tunnels and stations of the Marunouchi Line (tools/metro_mesh.py). Nothing there depends on the
- * sky, so it is unlit and makes its own light, as the station's halls do. A corner has where it is on its surface in uv0:
- * metres along it, and up from the floor or across it; uv1 says what the surface is and how strongly it is lit.
+ * The `metro` material: the tunnels and stations of the lines under the streets (tools/metro_mesh.py). Nothing there depends
+ * on the sky, so it is unlit and makes its own light, as the station's halls do. A corner has where it is on its surface in
+ * uv0: metres along it, and up from the floor or across it; uv1 says what the surface is and how strongly it is lit, or of
+ * which line the band along a wall is.
  */
 import { DoubleSide, MeshBasicMaterial } from 'three';
 import { patchMaterial, type SharedUniforms } from './shading';
@@ -16,7 +17,8 @@ varying vec2 vWallUv;
 flat varying vec2 vStyle;
 
 const vec3 LAMP = vec3(1.0, 0.95, 0.86);
-const vec3 LINE = vec3(0.86, 0.02, 0.03);
+/* The bands of the Marunouchi and the Ginza Line. */
+const vec3 LINES[2] = vec3[2](vec3(0.86, 0.02, 0.03), vec3(0.95, 0.3, 0.0));
 
 /* How much of a pattern of that scale (m) can still be made out in a pixel. */
 float resolved(float scale, float footprint) {
@@ -52,7 +54,7 @@ const SURFACE = /* glsl */ `
     seen = tint * (0.98 + 0.08 * mix(0.5, hash21(floor(uv / size)), resolved(size.y, foot)));
     seen *= 1.0 - 0.22 * joints(uv, size, 0.008, fw);
     seen = mix(seen, vec3(0.06), span(h, -0.3, 0.12, fw.y));
-    seen = mix(seen, LINE, span(h, 2.12, 2.3, fw.y));
+    seen = mix(seen, LINES[int(vStyle.y + 0.5) - 1], span(h, 2.12, 2.3, fw.y));
     seen *= LAMP * (0.5 + 0.34 * smoothstep(0.1, 2.6, h)) * (0.88 + 0.14 * abs(n.x));
   } else if (${is('ceiling')}) {
     float bar = lampRows(uv, fw);
