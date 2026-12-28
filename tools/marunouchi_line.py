@@ -11,7 +11,7 @@ import marunouchi
 import metro_guide
 import metro_mesh
 import metro_street
-from area import METRO, ROOT, WORK
+from area import NAME, ROOT, WORK
 from common import write_json
 from train import build_train
 
@@ -37,6 +37,6 @@ def main() -> None:
 
 
 if __name__ == "__main__":
-    if not METRO:
+    if NAME != "metro":
         raise SystemExit("Set CRATER_AREA to metro")
     main()

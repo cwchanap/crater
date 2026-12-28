@@ -65,7 +65,7 @@ class Parts:
         """The mesh for whatever has its middle at (x, z)."""
         return self.of(tiling.tile_of(x, z), name)
 
-    def of(self, tile: tuple[int, int], name: str) -> Mesh:
+    def of(self, tile: str, name: str) -> Mesh:
         painted = name.startswith("buildings_")
         # the expressways' UVs say where their sides have joints and their ceilings lamps
         return self.tiles[tile].setdefault(name, Mesh(uvs=painted or name == "viaduct",
@@ -75,8 +75,7 @@ class Parts:
         """The building chunk at (x, z), or the mesh of a model that has one of its own."""
         if name:
             return self.at(x, z, f"buildings_{name}")
-        a, b = tiling.chunk_of(x, z)
-        return self.at(x, z, f"buildings_{a}_{b}")
+        return self.at(x, z, f"buildings_{tiling.chunk_of(x, z)}")
 
     def export(self, folder) -> None:
         shutil.rmtree(folder, ignore_errors=True)
@@ -90,7 +89,7 @@ class Parts:
                     mesh.object(name, mat, smooth=180)
                 elif not mesh.empty:
                     mesh.object(name, material(name))
-            export_glb(folder / f"{tiling.tile_name(tile)}.glb")
+            export_glb(folder / f"{tile}.glb")
 
 
 def building_material():
@@ -286,7 +285,7 @@ def build_skyline(city: dict) -> None:
     reset_scene()
     for tile, mesh in meshes.items():
         if not mesh.empty:
-            mesh.object(f"skyline_{tiling.tile_name(tile)}", building_material(), smooth=180)
+            mesh.object(f"skyline_{tile}", building_material(), smooth=180)
     export_glb(WORK / "skyline.glb")
 
 

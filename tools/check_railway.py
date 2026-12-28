@@ -136,7 +136,7 @@ def check_clear(check, data: dict) -> None:
     low, high = data["rail"] + 0.1, data["rail"] + CLEARANCE
     listed = WORK / "boxes.json"
     listed.write_text(json.dumps([[round(float(v), 2) for v in box] for box in boxes]))
-    tiles = [str(OUT / "tiles" / f"{tiling.tile_name(tile)}.glb") for tile in tiling.tiles()]
+    tiles = [str(OUT / "tiles" / f"{tile}.glb") for tile in tiling.tiles()]
     out = subprocess.run(["bun", str(ROOT / "tools" / "slice.mjs"), str(low), str(high), str(listed), *tiles],
                          check=True, capture_output=True, text=True).stdout
     triangles = np.reshape(json.loads(out), (-1, 3, 3))

@@ -14,7 +14,7 @@ import pyarrow.fs as fs
 import pyarrow.parquet as pq
 import shapely
 
-from area import AREAS, BBOX, MARUNOUCHI, OVERTURE, OVERTURE_RELEASE, ROWS
+from area import AREAS, BBOX, GINZA, MARUNOUCHI, OVERTURE, OVERTURE_RELEASE, STRIP
 from common import primary_name, to_local
 
 BUCKET = "overturemaps-us-west-2/release"
@@ -23,7 +23,8 @@ MARGIN = 0.002
 # m kept round a strip of tiles, and what is kept further off: an airport's ground, buildings of this area (m²), and the
 # tracks of the lines that go on through other areas, with the platforms there
 STRIP_MARGIN, AIRFIELD, LARGE = 120.0, ("runway", "taxiway", "apron"), 8000.0
-THROUGH = ("Tokyo Metro Marunouchi Line", "Tokyo Metro Ginza Line") if MARUNOUCHI else ("中央本線", "JR中央線")
+THROUGH = (("Tokyo Metro Marunouchi Line", "Tokyo Metro Ginza Line") if MARUNOUCHI else ("東京メトロ銀座線",) if GINZA
+           else ("中央本線", "JR中央線"))
 # (theme, type): the columns the pipeline reads, besides the geometry
 LAYERS = {
     ("buildings", "building"): ["id", "names", "height"],
@@ -101,8 +102,7 @@ def clip(table):
 
 def near_strips(table, kind):
     """Of a long strip (area.py), only what is near it, and of an airport also what is seen from afar."""
-    strips = [shapely.box(x0, z0, x1, z0 + a.tile) for a in AREAS.values() if a.rows and a.overture == OVERTURE
-              for z0, (x0, x1) in a.rows.items()]
+    strips = [shapely.box(*box) for a in AREAS.values() if a.overture == OVERTURE for box in a.strip.values()]
     window = shapely.union_all(strips).buffer(STRIP_MARGIN, join_style="mitre")
     shapely.prepare(window)
     geoms = to_local(shapely.from_wkb(table.column("geometry").to_pylist()))
@@ -133,7 +133,7 @@ def main():
         # streets are not clipped: their flags and junctions are positions along the whole line
         if kind != "segment":
             table = clip(table)
-        if ROWS:
+        if STRIP:
             table = near_strips(table, kind)
         partial = target.with_suffix(".part")
         pq.write_table(table.replace_schema_metadata(None), partial, compression="zstd", compression_level=19)

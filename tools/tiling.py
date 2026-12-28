@@ -1,62 +1,68 @@
-"""The grid the city is cut on: which tile and chunk a point belongs to, and shapes cut along the tiles' edges."""
+"""The tiles the city is cut into: which tile and chunk a point belongs to, and shapes cut along the tiles' edges."""
 import math
 from functools import lru_cache
 
 import numpy as np
 import shapely
 
-from area import BOUNDS, CHUNK, TILE
-from area import ROWS as BUILT
+from area import BOUNDS, CHUNK, STRIP, TILE
 from common import polygons
 
-COLUMNS = math.ceil((BOUNDS[2] - BOUNDS[0]) / TILE)
-ROWS = math.ceil((BOUNDS[3] - BOUNDS[1]) / TILE)
 
-
-def _cell(x: float, z: float, size: float, columns: int, rows: int) -> tuple[int, int]:
-    i, j = int((x - BOUNDS[0]) // size), int((z - BOUNDS[1]) // size)
-    return min(max(i, 0), columns - 1), min(max(j, 0), rows - 1)
-
-
-def tile_of(x: float, z: float) -> tuple[int, int]:
-    """The tile a point is in; the nearest one for a point outside them all."""
-    x, z = _inside(x, z)
-    return _cell(x, z, TILE, COLUMNS, ROWS)
-
-
-def _inside(x: float, z: float) -> tuple[float, float]:
-    """The point, or the nearest one in a tile that is built."""
-    if BUILT is None:
-        return x, z
-    spots = []
-    for z0, (x0, x1) in BUILT.items():
-        spots.append((min(max(x, x0), x1 - 0.01), min(max(z, z0), z0 + TILE - 0.01)))
-    return min(spots, key=lambda p: math.dist(p, (x, z)))
-
-
-def chunk_of(x: float, z: float) -> tuple[int, int]:
-    """The building chunk a point is in, one of its tile's."""
-    x, z = _inside(x, z)
-    split = round(TILE / CHUNK)
-    return _cell(x, z, CHUNK, COLUMNS * split, ROWS * split)
+def _grid(size: float) -> dict[str, tuple]:
+    """The squares of the whole bounds by their names: `i_j`, east and south from their corner."""
+    x0, z0, x1, z1 = BOUNDS
+    return {f"{i}_{j}": (x0 + i * size, z0 + j * size, x0 + (i + 1) * size, z0 + (j + 1) * size)
+            for j in range(math.ceil((z1 - z0) / size)) for i in range(math.ceil((x1 - x0) / size))}
 
 
 @lru_cache(maxsize=None)
-def tiles() -> list[tuple[int, int]]:
-    every = [(i, j) for j in range(ROWS) for i in range(COLUMNS)]
-    if BUILT is None:
-        return every
-    middles = {tile: tile_box(tile).centroid for tile in every}
-    return [tile for tile, p in middles.items() for x0, x1 in [BUILT.get(int(p.y - TILE / 2), (0, 0))] if x0 < p.x < x1]
+def _boxes() -> dict[str, tuple]:
+    return STRIP or _grid(TILE)
 
 
-def tile_name(tile: tuple[int, int]) -> str:
-    return f"{tile[0]}_{tile[1]}"
+@lru_cache(maxsize=None)
+def _chunks() -> dict[str, tuple]:
+    return STRIP or _grid(CHUNK)
 
 
-def tile_box(tile: tuple[int, int]):
-    x, z = BOUNDS[0] + tile[0] * TILE, BOUNDS[1] + tile[1] * TILE
-    return shapely.box(x, z, x + TILE, z + TILE)
+def _nearest(boxes: dict[str, tuple], x: float, z: float) -> str:
+    """The box a point is in, the one to its south-east on an edge, or the nearest one for a point outside them all."""
+    for name, (x0, z0, x1, z1) in boxes.items():
+        if x0 <= x < x1 and z0 <= z < z1:
+            return name
+    away = lambda b: math.hypot(max(b[0] - x, 0.0, x - b[2]), max(b[1] - z, 0.0, z - b[3]))  # noqa: E731
+    return min(boxes, key=lambda name: away(boxes[name]))
+
+
+def tiles() -> list[str]:
+    """The names of the tiles."""
+    return list(_boxes())
+
+
+def tile_of(x: float, z: float) -> str:
+    """The tile a point is in; the nearest one for a point outside them all."""
+    return _nearest(_boxes(), x, z)
+
+
+def chunk_of(x: float, z: float) -> str:
+    """The building chunk a point is in, one of its tile's."""
+    return _nearest(_chunks(), x, z)
+
+
+def tile_box(tile: str):
+    return shapely.box(*_boxes()[tile])
+
+
+def _edges(boxes: dict[str, tuple]) -> tuple[list, list]:
+    """The x and the z along which boxes end, in order."""
+    return tuple(sorted({v for box in boxes.values() for v in box[k::2]}) for k in (0, 1))
+
+
+def seams() -> tuple[list, list]:
+    """The x and the z of the lines between the chunks, along which the ground is cut."""
+    xs, zs = _edges(_chunks())
+    return xs[1:-1], zs[1:-1]
 
 
 def cut(geom) -> list:
@@ -67,12 +73,12 @@ def cut(geom) -> list:
 
 def crossed(ring: list) -> list:
     """A ring with a point added wherever it crosses a tile's edge, so that each of its sides lies in one tile."""
-    out = []
+    out, edges = [], _edges(_boxes())
     for a, b in zip(ring, ring[1:] + ring[:1]):
         a, b = np.asarray(a, float), np.asarray(b, float)
         out.append(a.tolist())
         at = [(line - a[k]) / (b[k] - a[k]) for k in (0, 1) if a[k] != b[k]
-              for line in np.arange(BOUNDS[k], max(a[k], b[k]), TILE) if line > min(a[k], b[k])]
+              for line in edges[k] if min(a[k], b[k]) < line < max(a[k], b[k])]
         last = 0.0
         for t in sorted(at):
             # a side through a tile's corner crosses two edges at once

@@ -1,11 +1,11 @@
 """The play areas and pinned data versions. Change these to move or grow the map.
 
 The western city, the streets from Tokyo Station to Ueno, the three parts of the way to Haneda, the three along the Chuo
-Line and the three above the Marunouchi Line come out of the same tools, one at a time: the environment variable
-CRATER_AREA picks which of AREAS (`west` if it says none).
+Line, the three above the Marunouchi Line and the four above the Ginza Line come out of the same tools, one at a time: the
+environment variable CRATER_AREA picks which of AREAS (`west` if it says none).
 """
 import os
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from functools import partial
 from pathlib import Path
 
@@ -25,8 +25,8 @@ class Area:
     work: Path
     # The game loads the city in squares of this size, a whole number of chunks.
     tile: float = 500.0
-    # Where only a strip of the bounds is built: which tiles, each row's z against the x it goes from and to.
-    rows: dict[int, tuple[int, int]] | None = None
+    # Where only a strip of the bounds is built: its tiles by their names, each its own min_x, min_z, max_x, max_z.
+    strip: dict[str, tuple[float, float, float, float]] = field(default_factory=dict)
 
 
 AREAS = {
@@ -41,16 +41,27 @@ AREAS = {
 }
 
 
-def _strip(line: str, bbox: tuple, name: str, bounds: tuple, *wards: str, rows: dict) -> Area:
-    """A part of the strip of tiles along a line: the parts share their map data."""
+def _strip(line: str, bbox: tuple, name: str, bounds: tuple, *wards: str, rows: dict | None = None, boxes: tuple = ()) -> Area:
+    """A part of the strip of tiles along a line: the parts share their map data. `rows`: each row of its squares by its z,
+    and the x that goes from and to; or `boxes`: tiles that need not be squares or in rows."""
     data, raw = ROOT / "data" / line, ROOT / "data" / "work" / line
-    return Area(bbox, bounds, wards, data / "overture", raw, raw / name, 250.0, rows)
+    size = 250
+    tiles = {f"{round((x - bounds[0]) / size)}_{round((z - bounds[1]) / size)}": (x, z, x + size, z + size)
+             for z, (x0, x1) in (rows or {}).items() for x in range(x0, x1, size)}
+    tiles |= {str(k): box for k, box in enumerate(boxes)}
+    return Area(bbox, bounds, wards, data / "overture", raw, raw / name, float(size), tiles)
 
 
-# the lines from Shinagawa to Haneda, from Shinjuku to Tokyo north of the palace, and south of it under the ground
+def _squares(*corners: tuple[int, int]) -> tuple:
+    return tuple((x, z, x + 250, z + 250) for x, z in corners)
+
+
+# the lines from Shinagawa to Haneda, from Shinjuku to Tokyo north of the palace, south of it under the ground, and from
+# Shibuya to Asakusa
 _along_keikyu = partial(_strip, "keikyu", (139.7185, 35.5380, 139.7960, 35.6330))
 _along_chuo = partial(_strip, "chuo", (139.6900, 35.6720, 139.7760, 35.7095))
 _along_marunouchi = partial(_strip, "marunouchi", (139.6950, 35.6640, 139.7760, 35.6945))
+_along_ginza = partial(_strip, "ginza", (139.6950, 35.6540, 139.8160, 35.7250))
 
 AREAS |= {
     # Shinagawa's Keikyu station and the old Tokaido down to Omorikaigan
@@ -96,8 +107,28 @@ AREAS |= {
     # Yurakucho and Ginza: its north edge is the south edge of the Tokyo Station tile
     "ginza": _along_marunouchi("ginza", (5110.0, 1470.0, 6360.0, 2220.0), "13101_chiyoda-ku_2023", "13102_chuo-ku_2023",
                                rows={1470: (5110, 6360), 1720: (5110, 6360), 1970: (5110, 6360)}),
-    # the line itself, under all of those and beyond (marunouchi_line.py): it has no streets
-    "metro": _along_marunouchi("metro", (-700.0, -900.0, 5950.0, 2000.0), rows={}),
+    # Omotesando and Aoyama-dori to the stadiums of Jingu Gaien and on to Akasaka: from the western city's east edge
+    "aoyama": _along_ginza("aoyama", (860.0, 1220.0, 3110.0, 3220.0),
+                           "13103_minato-ku_2023", "13113_shibuya-ku_2023", "13104_shinjuku-ku_2023", boxes=(
+        *_squares((1610, 1220), (1360, 1470), (1610, 1470), (2610, 1470)), (2860, 1400, 3110, 1720),
+        *_squares(*((x, 1720) for x in range(1360, 2860, 250)), *((x, 1970) for x in range(1360, 2360, 250)),
+                  (1110, 2220), (1360, 2220), (860, 2470), (1110, 2470), (860, 2720), (1110, 2720), (860, 2970)))),
+    # Tameike-sanno and Toranomon, between Akasaka, Kasumigaseki and Shimbashi
+    "toranomon": _along_ginza("toranomon", (3610.0, 1900.0, 4780.0, 2720.0), "13103_minato-ku_2023", "13101_chiyoda-ku_2023", boxes=(
+        (3610, 1900, 3860, 2220), (3860, 1970, 4110, 2220), (4110, 1970, 4360, 2220), (3860, 2220, 4110, 2470),
+        (4110, 2220, 4360, 2470), (4360, 2220, 4570, 2470), (4570, 2220, 4780, 2470), (4110, 2470, 4360, 2720),
+        (4360, 2470, 4570, 2720), (4570, 2470, 4780, 2720))),
+    # Nihombashi, east of the Tokyo Station tile
+    "nihombashi": _along_ginza("nihombashi", (6520.0, 470.0, 7270.0, 1220.0), "13102_chuo-ku_2023", "13101_chiyoda-ku_2023",
+                               boxes=_squares((6520, 470), (6770, 470), (6520, 720), (6770, 720), (7020, 720), (6520, 970))),
+    # Asakusa-dori from Ueno, Kappabashi and Asakusa to the Sumida River
+    "asakusa": _along_ginza("asakusa", (7060.0, -2860.0, 9110.0, -2030.0), "13106_taito-ku_2023", "13107_sumida-ku_2023", boxes=(
+        (8560, -2860, 8810, -2530), *_squares((7810, -2780), (8310, -2780)),
+        *_squares(*((x, -2530) for x in range(7060, 8810, 250))), (8810, -2530, 9110, -2280),
+        *_squares(*((x, -2280) for x in range(7810, 8810, 250))), (8810, -2280, 9110, -2030))),
+    # the lines themselves, under all of those and beyond (metro_line.py): they have no streets
+    "metro": _along_marunouchi("metro", (-700.0, -900.0, 5950.0, 2000.0)),
+    "ginza_line": _along_ginza("ginza_line", (-300.0, -3000.0, 9200.0, 3700.0)),
 }
 NAME = os.environ.get("CRATER_AREA", "west")
 _AREA = AREAS[NAME]
@@ -114,12 +145,11 @@ OUT = ROOT / "public" / "world"
 # Buildings are merged into square chunks of this size for culling, and the ground is cut along the same lines.
 CHUNK = 250.0
 TILE = _AREA.tile
-ROWS = _AREA.rows
+STRIP = _AREA.strip
 # Is it one of the parts along the Keikyu Line?
 KEIKYU = _AREA.overture == ROOT / "data" / "keikyu" / "overture"
 # Or along the Chuo Line?
 CHUO = _AREA.overture == ROOT / "data" / "chuo" / "overture"
-# Or above the Marunouchi Line?
+# Or above the Marunouchi Line, or the Ginza Line?
 MARUNOUCHI = _AREA.overture == ROOT / "data" / "marunouchi" / "overture"
-# Or the line itself?
-METRO = NAME == "metro"
+GINZA = _AREA.overture == ROOT / "data" / "ginza" / "overture"
