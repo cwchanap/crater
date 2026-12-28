@@ -855,7 +855,7 @@ test('buys a meal ticket, sits down, eats what it brings and walks out', async (
   expect(dish).toBeLessThan(1);
   expect(camera[1]).toBeLessThan(2.51);
   await step(page, 3.5);
-  expect(await stats(page)).toMatchObject({ seated: true, dish: 0 });
+  expect(await stats(page)).toMatchObject({ seated: true, dish: 0, ticket: null });
   await expect(use).toContainText('Get up');
   await page.keyboard.press('KeyE');
   await step(page, 0.1);

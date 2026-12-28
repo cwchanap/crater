@@ -89,7 +89,7 @@ describe('a meal ticket', () => {
     expect([dining.owed(0), dining.owed(1)]).toEqual([MISO, null]);
   });
 
-  it('is kept for the next time the game is played, until the meal is eaten', () => {
+  it('is kept for the next time the game is played, until its meal is begun', () => {
     dining.buy(1, MISO);
     expect(open().owed(1)).toBe(MISO);
     // in a city with other stores in it too, it is still for the same restaurant
@@ -98,10 +98,13 @@ describe('a meal ticket', () => {
     dining.update(0, 1, STOOL);
     dining.use();
     wait(3, 1);
-    dining.use();
-    wait(6, 1);
+    // on the table, and untouched
+    expect(open().owed(1)).toBe(MISO);
     dining.use();
     expect(open().owed(1)).toBeNull();
+    wait(6, 1);
+    // the bowl is empty, and they have not got up
+    expect([dining.dish?.left, player.seated, open().owed(1)]).toEqual([0, true, null]);
   });
 
   it('is not made up from what cannot be read', () => {
