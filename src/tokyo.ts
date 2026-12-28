@@ -52,7 +52,8 @@ import skyline from '../data/yotsuya/skyline.glb?url';
 import yotsuya from '../data/yotsuya/yotsuya.glb?url';
 import { CityMap, type Piece } from './cityMap';
 import type { Bounds } from './collision';
-import type { District, OtherPlatform, RailStop, RailTrack, RailwayData, World, WorldData } from './world';
+import { ARRIVALS_ONLY } from './railSigns';
+import type { District, OtherPlatform, RailLine, RailStop, RailTrack, RailwayData, Sign, World, WorldData } from './world';
 
 export { skyline };
 /** The trains of the lines that are not the west's, by the letters of their stations' numbers. */
@@ -145,19 +146,22 @@ export async function loadTokyo() {
 const BOARD = 0.5;
 
 /** Rebase the independent section's station and floor indices onto the shared railway. */
-function addRailway(west: RailwayData, east: SectionRailway) {
+function addRailway(west: RailwayData, halls: Sign[], east: SectionRailway) {
   const stations = west.stations.length;
   const sheets = west.sheets.length;
   const tracks = west.tracks.length;
   const { line, train, through = {} } = east;
-  const stop = (s: SectionStop): RailStop[] => {
-    if (!('at' in s)) return [{ ...s, station: s.station + stations, sheet: s.sheet + sheets }];
-    const { at, ...rest } = s;
-    const station = west.stations.findIndex(({ id }) => id === at);
-    const found = joined(west, station, s.platform);
-    return found ? [{ ...rest, station, sheet: found.sheet }] : [];
-  };
   for (const track of east.tracks) {
+    const stop = (s: SectionStop, i: number): RailStop[] => {
+      if (!('at' in s)) return [{ ...s, station: s.station + stations, sheet: s.sheet + sheets }];
+      const { at, ...rest } = s;
+      const station = west.stations.findIndex(({ id }) => id === at);
+      const found = west.others.find((o) => o.station === station && o.platform === s.platform);
+      if (!found) return [];
+      const goes = i === track.stops.length - 1 ? ARRIVALS_ONLY : ([track.nameJa, track.name] as const);
+      join(west, halls, found, track.line ?? line ?? west.line, goes);
+      return [{ ...rest, station, sheet: found.sheet }];
+    };
     west.tracks.push({
       ...track,
       line: track.line ?? line,
@@ -167,6 +171,7 @@ function addRailway(west: RailwayData, east: SectionRailway) {
     });
   }
   west.stations.push(...east.stations.map((station) => ({ ...station, line: station.line ?? line })));
+  west.others.push(...east.others.map((o) => ({ ...o, station: o.station + stations, sheet: o.sheet + sheets })));
   west.sheets.push(...east.sheets);
   west.feet.push(...east.feet);
   west.walks.push(...east.walks.map((w) => ({ ...w, sheet: w.sheet + sheets })));
@@ -178,14 +183,25 @@ function addRailway(west: RailwayData, east: SectionRailway) {
   west.fares.push(...east.fares.map((row, k) => [...fares.map((to) => to[k]), ...row]));
 }
 
-/** Gives a platform of the west its trains: it is no longer one of the others, and its boards say when they come. */
-function joined(west: RailwayData, station: number, platform: string): OtherPlatform | undefined {
-  const here = (o: { station: number; platform?: string }) => o.station === station && o.platform === platform;
-  const other = west.others.find(here);
+/**
+ * Gives a platform of the west its trains: it is no longer one of the others, its boards say when they come, and its signs,
+ * on it and down in the `halls`, where they go.
+ */
+function join(west: RailwayData, halls: Sign[], other: OtherPlatform, line: RailLine, [ja, en]: readonly [string, string]): void {
+  const { station, platform } = other;
   west.others = west.others.filter((o) => o !== other);
-  // over the stairs, where the board of a platform with trains is, the number's sign is as large as that
-  for (const sign of west.signs) if (here(sign) && sign.kind === 'platform' && sign.h > BOARD) sign.kind = 'departures';
-  return other;
+  for (const sign of west.signs) {
+    if ((sign.kind !== 'platform' && sign.kind !== 'way') || sign.station !== station || sign.platform !== platform) continue;
+    const number = sign.kind === 'platform';
+    sign.ja = `${number ? `${platform}番線 ` : ''}${line.nameJa} ${ja}`;
+    sign.en = `${number ? `${platform}  ` : ''}${en}`;
+    // over the stairs, where the board of a platform with trains is, the number's sign is as large as that
+    if (number && sign.h > BOARD) sign.kind = 'departures';
+  }
+  for (const sign of halls) {
+    if (sign.t === other.nameJa) sign.t = `${line.nameJa} ${ja}`;
+    else if (sign.t === other.name) sign.t = en;
+  }
 }
 
 /**
@@ -199,7 +215,7 @@ export function addTokyo(data: WorldData, polygons: number[][], tiles: TokyoTile
       strips[name] = boundsOf(extent);
       data.tiles.names.push(name);
     }
-    if (railway && tile.railway) addRailway(railway, tile.railway);
+    if (railway && tile.railway) addRailway(railway, data.signs, tile.railway);
     if (tile.boards) data.boards.push(...tile.boards);
     if (tile.roofs) data.roofs = [...(data.roofs ?? []), ...tile.roofs];
     data.districts.push({ ...tile.district, tiles: Object.values(boxesOf(tile)) });

@@ -156,6 +156,44 @@ describe('the Chuo Line', () => {
     expect(railway.aboard?.line).toBe(LOCAL_UP);
   });
 
+  it('says on the sides without trains that they are not in service', () => {
+    const { player, railway } = walker();
+    const said = own.others.map(({ station, platform, sheet, points }) => {
+      const floor = sheet + sheets;
+      const side = new Track(points);
+      const line = LINES.find((i) => rail.tracks[i].stops.some((s) => s.sheet === floor))!;
+      const [x, z] = side.at(side.length / 2);
+      const [tx, tz] = railway.lines[line].track.at(railway.lines[line].track.nearest(x, z));
+      const off = 2.4 / Math.hypot(tx - x, tz - z);
+      player.teleport(x + (tx - x) * off, z + (tz - z) * off, 0, places, base + floor);
+      const at = railway.place()!;
+      expect(at.station).toBe(station + rail.stations.length - own.stations.length);
+      expect(at.at === 'other' && [at.platform, at.name]).toEqual([platform, 'Not in service']);
+      return `${rail.stations[at.station].name} ${platform}`;
+    });
+    expect(said).toEqual(['Ochanomizu 2', 'Tokyo 1']);
+  });
+
+  it.runIf(isBuilt)('says on every sign of the platforms in the west where the trains really go', () => {
+    const said = (id: string, platform: string): string[] => {
+      const station = rail.stations.findIndex((s) => s.id === id);
+      const signs = rail.signs.filter((s) => s.station === station && s.platform === platform && s.en);
+      return [...new Set(signs.map((s) => `${s.ja} / ${s.en}`))].sort();
+    };
+    expect(said('shinjuku', '8')).toEqual(['8番線 中央線 東京方面 / 8  for Tokyo']);
+    expect(said('shinjuku', '12')).toEqual(['12番線 中央線 降車専用 / 12  Arrivals only']);
+    expect(said('shinjuku', '13')).toEqual(['13番線 総武線 御茶ノ水方面 / 13  for Ochanomizu']);
+    expect(said('shinjuku', '16')).toEqual(['16番線 総武線 降車専用 / 16  Arrivals only']);
+    expect(said('yoyogi', '3')).toEqual(['3番線 総武線 新宿方面 / 3  for Shinjuku', '総武線 新宿方面 / for Shinjuku']);
+    expect(said('yoyogi', '4')).toEqual(['4番線 総武線 御茶ノ水方面 / 4  for Ochanomizu', '総武線 御茶ノ水方面 / for Ochanomizu']);
+    // and those down in the concourse
+    const halls = data.signs.map(({ t }) => t);
+    for (const gone of ['for Takao', 'for Chiba', 'for Mitaka', '中央線 高尾方面', '総武線 代々木・千葉', '総武線 中野・三鷹']) {
+      expect(halls).not.toContain(gone);
+    }
+    for (const now of ['中央線 降車専用', '総武線 降車専用', 'Arrivals only', 'for Ochanomizu']) expect(halls).toContain(now);
+  });
+
   it('has a way from the street through the gates to every platform', () => {
     for (const { stops } of tracks) {
       for (const stop of stops.filter((s) => rail.stations[s.station].line)) {

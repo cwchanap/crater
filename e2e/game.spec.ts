@@ -1757,8 +1757,10 @@ test('visits all eleven Yamanote gates of the east and rides between Ueno and Sh
     await page.getByRole('tab', { name: north.includes(name) ? /Ueno/ : /Shinagawa/ }).click();
     await expect(page.locator(PLACES)).toHaveCount(north.includes(name) ? 15 : 7);
     const stops = await page.locator(`${PLACES} .en`).allTextContents();
-    if (south.includes(name)) expect(stops).toEqual(south);
-    await pick(page, stops.indexOf(name));
+    // Tokyo and Kanda have gates of the Chuo Line too
+    const called = (station: string) => (['Tokyo', 'Kanda'].includes(station) ? `${station} · Yamanote Line` : station);
+    if (south.includes(name)) expect(stops).toEqual(south.map(called));
+    await pick(page, stops.indexOf(called(name)));
     await expect(page.locator('#plate')).toContainText(name);
     expect((await stats(page)).place).toBe('street');
     // Each destination faces an open ticket lane and the stair beyond it.

@@ -194,11 +194,13 @@ def place(rail, index, district):
     stair = np.asarray(rail.platforms[rail.data["tracks"][0]["stops"][index]["sheet"]].flights[0].foot)
     lane = a + across * min(lanes(a, b)[1], key=lambda t: abs(t - (stair - a) @ across))
     out = np.asarray(gate["out"])
+    # beside the gates of the Chuo Line in the list of places
+    line, line_ja = (" · Yamanote Line", " 山手線") if station["code"] in ("JY01", "JY02") else ("", "")
     return {
         "id": "jy" + station["code"][2:],
         "district": district,
-        "name": station["name"],
-        "nameJa": station["nameJa"],
+        "name": station["name"] + line,
+        "nameJa": station["nameJa"] + line_ja,
         "x": round(lane[0], 2),
         "z": round(lane[1], 2),
         "height": 5,
