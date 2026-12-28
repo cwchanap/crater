@@ -35,7 +35,7 @@ Akasaka to Ginza and `tools/minato.py` the rest of Minato City, in three parts e
 city's own modules, run on another area (`tools/mapped.py`):
 `CRATER_AREA` picks it from `AREAS` in `tools/area.py`, and with it the districts (`tools/districts/ueno.py`) and the
 models made by hand (`monuments_ueno.py`, `landmarks_ueno.py`). An area can be a strip: `rows` or `boxes` say which tiles it
-has. A house on a seam belongs to the area that its middle is in, and each side draws what lies on its own ground.
+has. Of a house or a viaduct on a seam each side draws what lies on its own ground.
 None has signals, traffic, shops to walk into or underground,
 so each is a guide like the other eastern sections (`data/ueno/ueno.json`) and its tiles, of 500 m or 250 m. This is the
 way to add the next mapped part of Tokyo: an area, a district, what its railway needs of `mapped.Line`, its name in
@@ -369,8 +369,8 @@ docs/games.md).
   and areas, then names of places, and last the stores (the thresholds are at the top of `bigMap.ts`). What is tapped on it, or next
   to its middle on Enter, says what
   it is and leads there. Crowded numbers are shifted away from the player and connected to the original pins. District tabs
-  give straight-line distances to landmarks. The tabs of the eastern sections show distance along their yellow routes,
-  and choosing its first stop faces the player down the walk. The title's stops are written out
+  give straight-line distances to landmarks. The tabs of the eastern sections show distance along their yellow routes, for
+  what lies beside one too, and choosing its first stop faces the player down the walk. The title's stops are written out
   in `index.html`, as it shows before `world.json` is there.
 - Works on a laptop at 60 fps and on a phone with touch controls.
 - Served as static files from any relative path (`base: './'`, see [Hosting](#hosting)), and has to run inside a

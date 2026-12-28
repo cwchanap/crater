@@ -3,7 +3,7 @@
 Coordinates are game metres (x east, z south). Boxes are (min_x, min_z, max_x, max_z).
 """
 from area import AREAS as PARTS
-from common import OFFICE
+from common import OFFICE, SEA
 
 ID, CODE, NAME, NAME_JA = "odaiba", "OD", "Odaiba", "お台場"
 BOX = PARTS[ID].bounds
@@ -45,7 +45,7 @@ REPAINT = [((6660.0, 6984.0), 3.0, 600.0, OFFICE, _ALUMINIUM)]
 PLATEAU_CLAMP = [((4507.0, 5832.0), 9.0, [((4517.0, 5836.0), 161.0)]), ((4659.0, 5570.0), 9.0, [((4647.0, 5556.0), 167.0)]),
                  ((6859.0, 6088.0), 9.0, [((6858.0, 6088.0), 106.0)])]
 UNSURVEYED = [BOX]
-WATERS = ("ocean", "bay", "canal", "basin")
+WATERS = SEA
 
 # ---- the Rainbow Bridge (tools/rainbow.py) and the bay
 

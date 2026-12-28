@@ -3,7 +3,7 @@
 Coordinates are game metres (x east, z south). Boxes are (min_x, min_z, max_x, max_z).
 """
 from area import AREAS as PARTS
-from common import OFFICE
+from common import OFFICE, SEA
 
 ID, CODE, NAME, NAME_JA = "shimbashi", "SM", "Shimbashi", "新橋"
 BOX = PARTS[ID].bounds
@@ -49,7 +49,7 @@ UNSURVEYED = [BOX]
 HALLS = [BOX]
 # a hall that no pin on the map stands on (precincts.py)
 NAMED_HALLS = [((5081.0, 2573.0), "烏森神社", "shrine", (5086.0, 2596.0))]
-WATERS = ("ocean", "bay", "canal", "basin")
+WATERS = SEA
 
 # ---- shop signs
 

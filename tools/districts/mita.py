@@ -5,6 +5,7 @@ Coordinates are game metres (x east, z south). Boxes are (min_x, min_z, max_x, m
 from shapely import Polygon
 
 from area import AREAS as PARTS
+from common import SEA
 from districts.odaiba import CLIMBS, OVERHEAD  # noqa: F401  the Rainbow Bridge's ways start here
 
 ID, CODE, NAME, NAME_JA = "mita", "MT", "Mita", "三田"
@@ -50,7 +51,7 @@ PLATEAU_CLAMP = [
 ]
 UNSURVEYED = [BOX]
 HALLS = [BOX]
-WATERS = ("ocean", "bay", "canal", "basin")
+WATERS = SEA
 
 # ---- shop signs
 

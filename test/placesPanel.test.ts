@@ -232,13 +232,14 @@ describe('the list of places', () => {
     expect(travel.mock.lastCall![0].spawn).toEqual([0, -900, 0]);
   });
 
-  it('goes on after a walk with the places beside it', () => {
+  it('goes on after a walk with the places beside it, as far from its start as one has to go', () => {
     const guide = structuredClone(data);
-    guide.districts[0].route = { name: 'Walk', caption: '', points: [0, -900, 0, 0], stops: [{ id: 'Gate', label: '1', metres: 0 }] };
+    const points = [0, -900, 0, 0, 200, 0, 200, -1100];
+    guide.districts[0].route = { name: 'Walk', caption: '', points, stops: [{ id: 'Gate', label: '1', metres: 0 }] };
     new PlacesPanel(guide, map, { isRented: () => false }, { travel, visit, cycle, shop }).show(at(0, -800));
     expect(listed()).toEqual([
       ['1', '門', 'Gate', '0 m'],
-      ['2', '塔', 'Tower', '361 m'],
+      ['2', '塔', 'Tower', '2.20 km'],
     ]);
   });
 

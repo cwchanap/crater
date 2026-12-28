@@ -15,7 +15,7 @@ import shapely
 import streets
 from common import bounds_box, overture, polygons, primary_name, rng
 from districts import HALLS, NAMED_HALLS, WASTE_GROUND
-from handmade import Monument, Site
+from handmade import Monument, Site, rectangle
 
 TEMPLE_NAME = re.compile(r"(寺|院|堂|庵|坊|本殿|大殿)$|Temple|-ji$")
 SHRINE_NAME = re.compile(r"(神社|稲荷|大明神|天満宮|八幡宮?|神明宮|東照宮|社殿|拝殿)$|Shrine|Jinja")
@@ -57,7 +57,7 @@ class Holy:
 def hall(middle, front, half: tuple, eave: float, ridge: float, key: str, look: str = "temple", **more) -> tuple[Monument, object]:
     """A hall that looks towards the unit vector `front`, `half` as wide to either side and as deep; and its ground."""
     axis = (float(front[1]), float(-front[0]))
-    ground = _box(middle, axis, half)
+    ground = rectangle(middle, axis, half)
     spec = {"middle": _r(middle), "axis": [round(v, 4) for v in axis], "half": _r(half), "eave": round(eave, 2),
             "ridge": round(ridge, 2), "key": key, "look": look, **more}
     return Monument("hall", *middle, spec, solids=[(ground, round(ridge, 1))], clear=ground.buffer(2.0)), ground
@@ -87,12 +87,6 @@ def plan(site: Site) -> list[Monument]:
 
 def _r(p) -> list[float]:
     return [round(float(v), 2) for v in p]
-
-
-def _box(middle, axis, half):
-    u = np.asarray(axis, float)
-    v = np.array((-u[1], u[0]))
-    return shapely.Polygon([np.asarray(middle) + u * i * half[0] + v * j * half[1] for i, j in ((-1, -1), (1, -1), (1, 1), (-1, 1))])
 
 
 def _found(solids: list[dict]) -> list[Holy]:
@@ -141,11 +135,11 @@ def _precinct(holy: Holy, site: Site) -> list[Monument]:
     if not boxes:
         return []
     if holy.main:
-        boxes.sort(key=lambda box: not _box(*box).contains(shapely.Point(holy.main)))
+        boxes.sort(key=lambda box: not rectangle(*box).contains(shapely.Point(holy.main)))
     g = rng("precinct", key)
     look = holy.look or g.choice(("shrine", "shrine", "vermilion") if holy.shrine else ("temple", "temple", "temple", "copper"))
     walls = [s["geom"] for s in site.solids if s["collide"] and s is not solid and s["geom"].dwithin(footprint, LOOK)]
-    front, half, free = _front(boxes[0], [*walls, *(_box(*box) for box in boxes[1:])], site, holy.towards)
+    front, half, free = _front(boxes[0], [*walls, *(rectangle(*box) for box in boxes[1:])], site, holy.towards)
     middle = np.asarray(boxes[0][0])
     top = solid["y1"] if solid["y1"] > UNKNOWN else 4.5 + 0.3 * min(half)
     out, grounds = [], []

@@ -179,7 +179,7 @@ async function boot(): Promise<CraterDebug> {
       status.textContent = 'Building the streets…';
       const bounds = addTokyo(world.data, world.polygons, Object.values(guides), world.railway);
       for (const line of lines) addLine(world.data, world.railway, line);
-      world.skyline.add(await world.loadTile('east-skyline', skyline), await world.loadTile('sea', sea));
+      world.skyline.add(...(await Promise.all([world.loadTile('east-skyline', skyline), world.loadTile('sea', sea)])));
       const load = async ([code, url]: [string, string]) => [code, await world.loadTile(`train-${code}`, url)] as const;
       const trainModels = Object.fromEntries(await Promise.all(Object.entries(trainFiles).map(load)));
       return { world, bounds, maps: joinMaps(world, guides), trainModels, posters };

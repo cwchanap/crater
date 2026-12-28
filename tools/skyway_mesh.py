@@ -44,14 +44,14 @@ def skyway(mesh: Mesh, m: dict) -> None:
     # the banks it starts and ends on
     for i, j in m["banks"]:
         row = m["path"][i:j + 1]
-        edges = [[(x + nx * k, z + nz * k, y - deep) for x, z, y, nx, nz in row] for k in (-half, half)]
-        for (left, right), k in ((edges, 1), (edges[::-1], -1)):
-            for (x0, z0, y0), (x1, z1, y1) in zip(left[:-1], left[1:]):
+        left, right = ([(x + nx * k, z + nz * k, y - deep) for x, z, y, nx, nz in row] for k in (-half, half))
+        for edge, k in ((left, 1), (right, -1)):
+            for (x0, z0, y0), (x1, z1, y1) in zip(edge[:-1], edge[1:]):
                 if max(y0, y1) > 0:
                     f.face([(x0, 0.0, z0), (x1, 0.0, z1), (x1, max(y1, 0.0), z1), (x0, max(y0, 0.0), z0)][::k], CONCRETE, matte=True)
-            for (x0, z0, y), (x1, z1, _), end in ((left[0], right[0], 1), (left[-1], right[-1], -1)):
-                if y > 1.0 and k > 0:
-                    f.both([(x0, 0.0, z0), (x1, 0.0, z1), (x1, y, z1), (x0, y, z0)], CONCRETE)
+        for (x0, z0, y), (x1, z1, _) in ((left[0], right[0]), (left[-1], right[-1])):
+            if y > 1.0:
+                f.both([(x0, 0.0, z0), (x1, 0.0, z1), (x1, y, z1), (x0, y, z0)], CONCRETE)
     for pier in m["piers"]:
         under = pier["under"]
         for x, z, r in pier["legs"]:

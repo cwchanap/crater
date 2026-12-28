@@ -2,6 +2,7 @@
 over the bridge, and how houses, temples and graveyards are made out of what the map tells. Needs no downloads."""
 import json
 import unittest
+from unittest import mock
 
 import numpy as np
 import shapely
@@ -11,7 +12,7 @@ import precincts
 import skyways
 from area import AREAS, ROOT
 from common import APARTMENT, HOME, HOUSE, OFFICE, PLAIN, polygons
-from handmade import Monument, Site
+from handmade import Monument, Site, rectangle
 
 NAMES = [name for name, area in AREAS.items() if area.overture.parent.name == "minato"]
 GUIDES = {path.stem: record for path in sorted((ROOT / "data").glob("*/*.json"))
@@ -80,6 +81,23 @@ class Bridge(unittest.TestCase):
             solids = shapely.union_all(rings(GUIDES[name]["polygons"]))
             self.assertLess(solids.intersection(low).area, 0.1, name)
 
+
+class WaysInTheAir(unittest.TestCase):
+    def test_no_piece_and_no_pier_is_missing_where_two_areas_meet(self):
+        x = np.arange(0.0, 900.0, skyways.STEP)
+        way = skyways.Way("beams", np.column_stack((x, np.zeros(len(x)), np.full(len(x), 8.0))))
+        for seam in range(401, 450, 8):
+            pieces = []
+            for area in (shapely.box(-1, -9, seam, 9), shapely.box(seam, -9, 901, 9)):
+                with mock.patch.multiple(skyways, ways=lambda: [way], bounds_box=lambda _=0.0: area, names=lambda _: []):
+                    pieces += skyways.models(shapely.Polygon(), [])
+            paths = [piece.spec["path"] for piece in pieces]
+            self.assertEqual([path[0] for path in paths[1:]], [path[-1] for path in paths[:-1]])
+            self.assertEqual((paths[0][0][0], paths[-1][-1][0]), (x[0], x[-1]))
+            gaps = np.diff([pier["legs"][0][0] for piece in pieces for pier in piece.spec["piers"]]) / skyways.SPAN
+            self.assertGreaterEqual(gaps.min(), 0.5, seam)
+            self.assertLessEqual(gaps.max(), 1.5, seam)
+
     def test_a_way_has_the_heights_it_is_given_and_no_kinks(self):
         points = np.column_stack((np.arange(0.0, 800.0, skyways.STEP), np.zeros(int(800 / skyways.STEP))))
         way = skyways.with_heights(points, [(0, 8.0), (len(points) // 2, 8.0), (len(points) - 1, 48.0)])
@@ -124,7 +142,7 @@ class Precincts(unittest.TestCase):
         wings = shapely.union_all([shapely.box(0, 0, 24, 12), shapely.box(24, 3, 34, 9)])
         for turn in (0, 25):
             footprint = shapely.affinity.rotate(wings, turn, origin=(0, 0))
-            halls = [precincts._box(*box) for box in precincts._rectangles(footprint)]
+            halls = [rectangle(*box) for box in precincts._rectangles(footprint)]
             self.assertEqual(len(halls), 2)
             self.assertLess(halls[0].intersection(halls[1]).area, 3)
             self.assertGreater(shapely.union_all(halls).intersection(footprint).area, 0.92 * footprint.area)

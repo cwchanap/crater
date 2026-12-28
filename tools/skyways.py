@@ -3,10 +3,11 @@ beams of the monorail, and the expressway and the road that climb to the Rainbow
 
 All of them come from the map, with heights of our own: the flat city has the railway at 6 m and the expressways at 13.6 m,
 so the Yurikamome runs under the expressways and the monorail over the railway. Every area plans them whole, so that they
-meet on its seams, and draws the pieces that have their middle in it (skyway_mesh.py).
+meet on its seams, and draws what lies in it, on piers that find room there (skyway_mesh.py).
 """
 from dataclasses import dataclass
 from functools import lru_cache
+from itertools import pairwise
 
 import numpy as np
 import pyarrow.parquet as pq
@@ -72,6 +73,11 @@ class Way:
         ahead = np.gradient(self.points[:, :2], axis=0)
         ahead /= np.linalg.norm(ahead, axis=1)[:, None]
         return np.column_stack((-ahead[:, 1], ahead[:, 0]))
+
+    @property
+    def within(self) -> np.ndarray:
+        """Which of its points are in the area."""
+        return shapely.contains_xy(bounds_box(), self.points[:, 0], self.points[:, 1])
 
     def plan(self, start: int = 0, end: int | None = None):
         line = shapely.LineString(self.points[start:None if end is None else end + 1, :2])
@@ -185,18 +191,18 @@ def _spans(way: Way, length: int = 6) -> list[tuple]:
 
 
 def _legs(way: Way, taken: np.ndarray, tops: np.ndarray, tree) -> list[dict]:
-    """Its piers: the pillars (x, z, radius), the ends of the beam on them, and the height of what they carry. They keep
-    clear of what is `taken` up to a height of `tops` that is lower than the way."""
-    run, across, shape = way.run, way.across, way.shape
+    """Its piers in the area: the pillars (x, z, radius), the ends of the beam on them, and the height of what they carry.
+    They keep clear of what is `taken` up to a height of `tops` that is lower than the way. The first is half a span from
+    where the way comes in, as only the area next to this one knows where its last one stands."""
+    run, across, shape, within = way.run, way.across, way.shape, way.within
     out, last = [], -SPAN / 2
-    inside = bounds_box()
     for i in range(max(way.own_piers, 1), len(run) - 1):
         under = way.points[i, 2] - shape.deep
+        if not within[i]:
+            last = run[i] - SPAN / 2
         if run[i] - last < SPAN or under < CLEAR:
             continue
         p, side = way.points[i, :2], across[i] * shape.half
-        if not inside.contains(shapely.Point(p)):
-            continue
         near = tree.query(shapely.Point(p).buffer(shape.half + 8.0))
         found = expressway.pier(p - side, p + side, across[i], shapely.geometrycollections(taken[near[tops[near] <= under]]))
         if found is None:
@@ -217,12 +223,21 @@ def _low(way: Way) -> list[tuple[int, int]]:
     return [(int(part[0]), int(part[-1])) for part in np.split(low, np.flatnonzero(np.diff(low) > 1) + 1)]
 
 
+def _pieces(way: Way) -> list[tuple[int, int]]:
+    """From which point to which it runs through the area, no longer than PIECE at a time. Where it leaves, the next area
+    goes on."""
+    within = way.within
+    cuts = {0, len(within) - 1, *np.searchsorted(way.run, np.arange(PIECE, way.run[-1], PIECE)).tolist(),
+            *(np.flatnonzero(within[1:] != within[:-1]) + 1).tolist()}
+    return [(a, b) for a, b in pairwise(sorted(cuts)) if within[a]]
+
+
 def models(taken, houses: list[dict]) -> list[Monument]:
-    """What of them has its middle in the area, on piers that stand clear of `taken` and of the ways below, with the names
-    on the stations, which are among the `houses`."""
+    """What of them lies in the area, on piers that stand clear of `taken` and of the ways below, with the names on the
+    stations, which are among the `houses`."""
     if not ways():
         return []
-    out, inside = [], bounds_box()
+    out = []
     spans = [(plan, top) for way in ways() for plan, _, top in _spans(way)]
     parts = np.array([*polygons(taken), *(plan for plan, _ in spans)], dtype=object)
     tops = np.concatenate((np.full(len(parts) - len(spans), -np.inf), [top for _, top in spans]))
@@ -230,11 +245,8 @@ def models(taken, houses: list[dict]) -> list[Monument]:
     for way in ways():
         run, across, low = way.run, way.across, _low(way)
         legs = _legs(way, parts, tops, tree)
-        cuts = sorted({int(np.searchsorted(run, s)) for s in np.arange(0.0, run[-1], PIECE)} | {len(run) - 1})
-        for a, b in zip(cuts[:-1], cuts[1:]):
+        for a, b in _pieces(way):
             x, z = way.points[(a + b) // 2, :2]
-            if not inside.contains(shapely.Point(x, z)):
-                continue
             here = [{k: v for k, v in leg.items() if k != "at"} for leg in legs if a <= leg["at"] < b]
             kept = sorted({a + i for i in bends(way.points[a:b + 1], 0.06)} | {i for part in low for i in part if a < i < b})
             path = [[*np.round(way.points[i], 3).tolist(), *np.round(across[i], 4).tolist()] for i in kept]

@@ -224,7 +224,7 @@ stations only. The aircraft and their airlines are made up and stand still. Term
 
 ## Rebuild the eastern districts
 
-The extensions in `data/yotsuya/`, `data/tokyo/`, `data/shinagawa/`, `data/ueno/`, `data/keikyu/`, `data/chuo/` and
+The extensions in `data/yotsuya/`, `data/tokyo/`, `data/shinagawa/`, `data/ueno/`, `data/keikyu/`, `data/chuo/`,
 `data/marunouchi/` and `data/minato/` ship in Git alongside the existing DVC snapshot.
 The street models stream as you approach, and a section's maps are fetched when they come into view. The guides and the distant
 skyline load at startup.
