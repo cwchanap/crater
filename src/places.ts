@@ -451,11 +451,11 @@ export class Places implements Ground {
     const open: Surroundings = {
       raycast: (...ray) => street.raycast(...ray),
       wallDistance: (x, z, reach) => street.wallDistance(x, z, reach),
-      // someone who has just come down a flight has its steps behind them
+      // someone who has just come down a flight has its steps behind them; a hall under the street is out of sight
       floor: (x, z) => {
         for (let i = this.line.from; i < this.sheets.length; i++) {
           const y = this.sheets[i].floorAt(x, z);
-          if (y !== null && y < this.sheets[i].top - LANDING) return y + TREADS;
+          if (y !== null && y >= 0 && y < this.sheets[i].top - LANDING) return y + TREADS;
         }
         return 0;
       },
