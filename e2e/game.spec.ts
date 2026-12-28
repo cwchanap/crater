@@ -1363,6 +1363,18 @@ test('lifts the dark by itself while the game runs', async ({ page }) => {
   expect(Math.hypot(player.x - landmark.spawn[0], player.z - landmark.spawn[1])).toBeLessThan(20);
 });
 
+test('starts the walk when the railway poster sheet cannot be decoded', async ({ page }) => {
+  test.skip(!existsSync('src/posters.webp'), 'requires the DVC poster sheet');
+  let requested = false;
+  await page.route('**/posters-*.webp', (route) => {
+    requested = true;
+    return route.fulfill({ contentType: 'image/webp', body: 'invalid image' });
+  });
+  await enter(page);
+  expect(requested).toBe(true);
+  await expect(page.locator('#hud')).toBeVisible();
+});
+
 // `base`, not `test`: these pages are meant to log errors
 base('says what went wrong when a file fails to load', async ({ page }) => {
   await page.route('**/skyline.glb', (route) => route.fulfill({ status: 404 }));

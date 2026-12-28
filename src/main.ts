@@ -172,7 +172,8 @@ async function boot(): Promise<CraterDebug> {
     loadWorld('./world/', showProgress, firstTiles),
     loadTokyo(),
     loadMetro(),
-    posterUrl ? new TextureLoader().loadAsync(posterUrl) : undefined,
+    // Keep the painted panels if the optional sheet fails to load or decode.
+    posterUrl ? new TextureLoader().loadAsync(posterUrl).catch(() => undefined) : undefined,
   ])
     .then(async ([world, east, metro, posters]) => {
       status.textContent = 'Building the streets…';
