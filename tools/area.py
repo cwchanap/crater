@@ -107,8 +107,8 @@ AREAS |= {
                                       "13101_chiyoda-ku_2023", "13103_minato-ku_2023",
                                       rows={1470: (3860, 5110), 1720: (3860, 5110), 1970: (4360, 5110)}),
     # Yurakucho and Ginza: its north edge is the south edge of the Tokyo Station tile
-    "ginza": _along_marunouchi("ginza", (5110.0, 1470.0, 6360.0, 2220.0), "13101_chiyoda-ku_2023", "13102_chuo-ku_2023",
-                               rows={1470: (5110, 6360), 1720: (5110, 6360), 1970: (5110, 6360)}),
+    "ginza": _along_marunouchi("ginza", (5110.0, 1470.0, 6610.0, 2220.0), "13101_chiyoda-ku_2023", "13102_chuo-ku_2023",
+                               rows={1470: (5110, 6610), 1720: (5110, 6360), 1970: (5110, 6360)}),
     # Omotesando and Aoyama-dori to the stadiums of Jingu Gaien and on to Akasaka: from the western city's east edge
     "aoyama": _along_ginza("aoyama", (860.0, 1220.0, 3110.0, 3220.0),
                            "13103_minato-ku_2023", "13113_shibuya-ku_2023", "13104_shinjuku-ku_2023", boxes=(

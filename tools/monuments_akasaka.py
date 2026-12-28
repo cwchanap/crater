@@ -2,7 +2,7 @@
 import numpy as np
 import shapely
 
-from handmade import Monument, Site
+from handmade import Monument, Site, rectangle
 
 # the two edges of Benkei-bashi's roadway, from north to south
 BRIDGE = (((3220.1, 1216.5), (3222.7, 1257.4)), ((3241.6, 1215.1), (3244.3, 1256.0)))
@@ -33,10 +33,7 @@ def shrine() -> Monument:
     """The hall on the hill and the gate before its court, vermilion under green copper."""
     boxes = []
     for middle, axis, half, eave in HALLS:
-        u = np.asarray(axis)
-        side = np.array((-u[1], u[0]))
-        ring = [np.asarray(middle) + u * i * half[0] + side * j * half[1] for i, j in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
-        boxes.append((shapely.Polygon(ring), {"middle": middle, "axis": axis, "half": half, "eave": eave}))
+        boxes.append((rectangle(middle, axis, half), {"middle": middle, "axis": axis, "half": half, "eave": eave}))
     ground = shapely.union_all([ring for ring, _ in boxes])
     return Monument("hie_shrine", *HALLS[0][0], {"halls": [spec for _, spec in boxes]}, solids=[(ring, 5.0) for ring, _ in boxes],
                     replaces=ground.buffer(1.5), clear=ground.buffer(3.0))

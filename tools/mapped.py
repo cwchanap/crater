@@ -41,6 +41,8 @@ from shinagawa_rail import draw_slab
 
 # the ground before a row of ticket gates that is kept free
 APPROACH = 11.0
+# m over the underside of a roof that signs keep out of
+ROOF_ROOM = 1.6
 # m to each side of the walking route without trees or lamps
 CLEAR_WAY = 1.2
 # m: a tree under a way that is lower than this would grow through it
@@ -101,6 +103,14 @@ def across_the_seams(neighbours: list[Path], window) -> list[tuple]:
             for part in polygons(geom.intersection(window), 1.0)]
 
 
+def outlines(solids: list) -> list:
+    """What one bumps into as the game has it, from (ground, height): [height, x, z, x, z, ...] with fewer corners, to 0.1 m."""
+    # a post would lose half of itself with one of its corners
+    simple = [(ground if ground.area < 1.0 else ground.simplify(0.35), height) for ground, height in solids]
+    return [[round(float(height), 1), *np.round(np.asarray(part.exterior.coords)[:-1], 1).ravel().tolist()]
+            for ground, height in simple for part in polygons(shapely.set_precision(ground, 0.1), 0.05)]
+
+
 def surroundings(area: Area):
     """The city as Blender and the game need it: (city.json's record, the guide of the area)."""
     district, line, window = DISTRICTS[0], area.line, bounds_box()
@@ -153,6 +163,9 @@ def surroundings(area: Area):
     gravel = shapely.union_all([streets.beaches(), precincts.bare_ground(), *(m.gravel for m in made if m.gravel is not None)])
     gravel = gravel.difference(shapely.union(road.buffer(PAVEMENT), paved))
     layers = streets.ground_layers(road, empty, footprint, halls, shapely.union(paved, gravel), gravel)
+    lawns = shapely.union_all([m.lawn for m in made if m.lawn is not None])
+    if not lawns.is_empty:
+        layers = {name: shapely.union(ground, lawns) if name == "park" else ground.difference(lawns) for name, ground in layers.items()}
     paint = streets.markings(roads, layers["road"], [])
     kept_clear = [m.clear for m in made if m.clear is not None]
     keep_clear = shapely.union_all([open_ground, *kept_clear])
@@ -202,6 +215,7 @@ def surroundings(area: Area):
     in_the_way = [(shapely.Polygon(s["geom"].exterior), s["y0"], s["y1"] + 0.9) for s in solids]
     in_the_way += [(g, 0.0, h) for g, h in collision[len(ground_solids):] if h > WATER_HEIGHT]
     in_the_way += line.in_the_way
+    in_the_way += [(g, y - 0.4, y + ROOF_ROOM) for m in sights for g, y in m.roofs]
     in_the_way += [(slab, streets.DECK_UNDER, streets.DECK_TOP + 1.1) for slab in polygons(deck)]
     in_the_way += [(part, expressway.UNDER - 0.5, expressway.TOP + expressway.PARAPET) for part in polygons(flyover)]
     in_the_way += air
@@ -223,15 +237,18 @@ def surroundings(area: Area):
     walked = [shapely.LineString(np.reshape(w, (-1, 2))) for w in walk_lines]
     surfaces = shapely.union_all([layers["road"], layers["water"], layers["path"], halls])
     paths = shapely.union(layers["path"], shapely.union_all(shapely.buffer(walked, 0.6)))
+    ginkgos = [tree for m in sights for tree in m.ginkgos]
+    planted = shapely.union_all([shapely.Point(x, z).buffer(scatter.CROWN * scale) for x, z, scale in ginkgos])
     props = {
-        "tree": scatter.trees(shapely.union(shaded, deck), roads, surfaces, layers["park"].difference(forests), paths,
+        "tree": scatter.trees(shapely.union_all([shaded, deck, planted]), roads, surfaces, layers["park"].difference(forests), paths,
                               in_the_way, places.sign_plans(signs)) + wood_trees,
         "lamp": scatter.lamps(shaded, roads, layers["road"], streets.park_area(), layers["path"], walked),
+        **({"ginkgo": [v for tree in ginkgos for v in tree]} if ginkgos else {}),
     }
     named = streets.street_names(roads)
     print("props: " + ", ".join(f"{k} {len(v) // 3}" for k, v in props.items()))
 
-    ground = streets.partition(layers, shapely.union(line.holes, under))
+    ground = streets.partition(layers, shapely.union_all([line.holes, under, lawns]) if not lawns.is_empty else shapely.union(line.holes, under))
     city = {
         "buildings": building_records(solids, []),
         "layers": {name: [rings(face) for face in faces] for name, faces in ground.items()},
@@ -250,6 +267,7 @@ def surroundings(area: Area):
         "canopy": [rings(w) for w in wood],
     }
     tiles = {tile_id(tile): tiling.tile_box(tile).bounds for tile in tiling.tiles()}
+    roofs = [[y, *np.ravel(rings(shape)[0]).tolist()] for m in sights for shape, y in m.roofs]
     record = {
         "district": {"id": district.ID, "code": district.CODE, "name": district.NAME, "nameJa": district.NAME_JA,
                      "box": BOUNDS, "route": route, **({"bay": district.BAY} if hasattr(district, "BAY") else {})},
@@ -262,11 +280,11 @@ def surroundings(area: Area):
         "walks": walk_lines,
         "signs": signs,
         "boards": [board for m in (sights if line.told else made) for board in m.boards],
+        **({"roofs": roofs} if roofs else {}),
         **area.extra,
-        "polygons": [[round(float(h), 1), *np.round(np.asarray(part.exterior.coords)[:-1], 1).ravel().tolist()]
-                     for g, h in collision
-                     for part in polygons(shapely.set_precision(g.simplify(0.35), 0.1), 0.05)],
+        "polygons": outlines(collision),
     }
+    under_lamps = [*under_lamps, *(lamp for m in sights for lamp in m.lamps)]
     lit = props["lamp"] + [v for x, z in under_lamps for v in (x, z, 0.0)] + metro_street.lamps()
     screens = [screen for m in made for screen in m.spec.get("screens", ())]
     write_atomic(area.dest / f"{NAME}-glow.png", maps.glow(lit, signs, screens, edges, empty, buildings.in_nightlife, []))

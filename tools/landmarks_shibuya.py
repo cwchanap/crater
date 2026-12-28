@@ -679,55 +679,8 @@ def tower(mesh: Mesh, spec: dict) -> None:
                 edge.box(mesh, s - FIN_WIDTH / 2, s + FIN_WIDTH / 2, y0, y1, 0.0, FIN_DEPTH, fins)
 
 
-# ---- the Ginza Line
-
-# the roof's section, an M: how far across (-1..1) and how high (0..1)
-M_SECTION = ((-1.0, 0.0), (-0.86, 0.66), (-0.56, 1.0), (-0.26, 0.76), (0.0, 0.5), (0.26, 0.76), (0.56, 1.0),
-             (0.86, 0.66), (1.0, 0.0))
-
-
-def ginza_roof(mesh: Mesh, spec: dict) -> None:
-    """White M-shaped ribs over the platform, and under them the concourse that bridges Meiji-dori."""
-    a, b = np.array(spec["a"]), np.array(spec["b"])
-    length = float(np.linalg.norm(b - a))
-    u = (b - a) / length
-    side = np.array((-u[1], u[0]))
-    half, eave, deck = spec["half"], spec["eave"], spec["deck"]
-    white, skin, key = (236, 238, 240), (178, 184, 192), "ginza"
-    section = [(v, eave + h * spec["rise"]) for v, h in M_SECTION]
-
-    def at(s: float, v: float, y: float) -> tuple[float, float, float]:
-        x, z = a + u * s + side * v * half
-        return (float(x), float(y), float(z))
-
-    for (v0, y0), (v1, y1) in zip(section[:-1], section[1:]):
-        out = np.array((-side[0] * (y1 - y0), (v1 - v0) * half, -side[1] * (y1 - y0)))
-        face(mesh, [at(0, v0, y0), at(length, v0, y0), at(length, v1, y1), at(0, v1, y1)], out, skin, glow=0.12)
-        for s in np.linspace(0.25, length - 0.25, int(length / 4.2) + 1):
-            face(mesh, [at(s - 0.25, v0, y0 + 0.45), at(s + 0.25, v0, y0 + 0.45), at(s + 0.25, v1, y1 + 0.45),
-                        at(s - 0.25, v1, y1 + 0.45)], out, white, glow=0.65)
-            for k in (-1, 1):
-                face(mesh, [at(s + 0.25 * k, v0, y0), at(s + 0.25 * k, v1, y1), at(s + 0.25 * k, v1, y1 + 0.45),
-                            at(s + 0.25 * k, v0, y0 + 0.45)], (u[0] * k, 0.0, u[1] * k), white, glow=0.65)
-    for s, k in ((0.0, -1), (length, 1)):
-        face(mesh, [at(s, v, y) for v, y in section], (u[0] * k, 0.0, u[1] * k), (150, 186, 214), glow=0.25)
-    for v in (-1, 1):
-        face(mesh, [at(0, v, eave - 0.3), at(length, v, eave - 0.3), at(length, v, eave), at(0, v, eave)],
-             (side[0] * v, 0.0, side[1] * v), white)
-    s0, s1 = spec["gap"]
-    ring = [(at(s, v, 0.0)[0], at(s, v, 0.0)[2]) for s, v in ((s1, -1), (s0, -1), (s0, 1), (s1, 1))]
-    shell(mesh, ring, deck, eave - 0.3, (170, 196, 214), GLASS, key)
-    face(mesh, [(x, deck - 0.9, z) for x, z in ring], (0, -1, 0), (196, 196, 192))
-    for edge in edges(ring):
-        edge.quad(mesh, 0.0, edge.length, deck - 0.9, deck, 0.0, white)
-        # the lit concourse behind its posts
-        edge.quad(mesh, 0.0, edge.length, deck + 0.8, deck + 3.4, 0.05, (232, 240, 255), glow=0.45)
-        for x in np.linspace(0.0, edge.length - 0.15, int(edge.length / 2.4) + 2):
-            edge.quad(mesh, x, x + 0.15, deck + 0.8, deck + 3.4, 0.07, DARK)
-
-
 BUILDERS: dict = {
     "q_front": q_front, "screen_block": screen_block, "shibuya109": shibuya109, "hachiko": hachiko,
     "miyashita": miyashita, "centre_gai_gate": centre_gai_gate, "scramble_square": scramble_square,
-    "ginza_roof": ginza_roof, "tower": tower,
+    "tower": tower,
 }

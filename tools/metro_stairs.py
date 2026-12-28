@@ -1,5 +1,5 @@
-"""The stairs of the underground stations of marunouchi.py, each from one floor up to the next, and those floors as sheets
-of the railway's data (docs/railway.md)."""
+"""The stairs of the stations of metro.py, each from one floor up to the next, and those floors as sheets of the railway's
+data (docs/railway.md)."""
 from dataclasses import dataclass
 
 import numpy as np
@@ -19,7 +19,8 @@ SIDE, KERB = 0.15, 0.4
 class Stair:
     """`foot`: the middle of its lowest step; `way`: the unit vector up it; `low`, `high`: the floors it joins; `roof`: the
     ceiling of the lower one. `kind`: what is round its head: a "parapet" on the floor of a station, that of an entrance in
-    the "street", the walls of a "shaft", or the "parapet" in the "hall" over a cutting."""
+    the "street", the walls of a "shaft", or the "parapet" in the "hall" over a cutting. Or it is a "flight" from the street
+    up to a platform, a sheet of its own as it passes under that."""
 
     foot: tuple[float, float]
     way: tuple[float, float]
@@ -50,6 +51,9 @@ class Stair:
         half = self.width / 2 + more
         return shapely.Polygon([self.at(s0, -half), self.at(s1, -half), self.at(s1, half), self.at(s0, half)])
 
+    def strip(self, s0: float, s1: float, t0: float, t1: float):
+        return shapely.Polygon([self.at(s0, t0), self.at(s1, t0), self.at(s1, t1), self.at(s0, t1)])
+
     def edge(self, s: float):
         half = self.width / 2
         return shapely.LineString([self.at(s, -half), self.at(s, half)])
@@ -57,7 +61,8 @@ class Stair:
     @property
     def open(self) -> float:
         """m down from its head over which the upper floor is open: a head fits under it from there on."""
-        return round(min((HEAD + SLAB) / SLOPE, self.run), 2)
+        slab = self.high - self.roof if self.kind == "flight" else SLAB
+        return round(min((HEAD + slab) / SLOPE, self.run), 2)
 
     @property
     def well(self) -> float:
@@ -78,6 +83,16 @@ class Stair:
         return [*sides, self.rect(s0 - SIDE, s0)]
 
     @property
+    def headroom_from(self) -> float:
+        """m up a flight from the street beyond which one can stand under it."""
+        return round(HEAD / SLOPE, 2)
+
+    @property
+    def feet(self):
+        """Where a flight takes the street's place: from its foot to where it is over head height."""
+        return self.rect(0.0, self.headroom_from)
+
+    @property
     def kerb(self):
         """The parapet round its opening in the street."""
         s0 = self.run - self.open
@@ -94,6 +109,14 @@ class Stair:
         """(the line [x, z, x, z], the floor at either end) of the walls on both its sides."""
         return [([*self.at(0, k * self.width / 2), *self.at(self.run, k * self.width / 2)], [self.low, self.high])
                 for k in (-1, 1)]
+
+
+def flight(ident: str, stair: Stair, headroom: float) -> dict:
+    """The sheet of a flight of stairs by itself."""
+    walls = stair.side_walls()
+    return {"id": ident, "points": [round(float(v), 3) for tri in stair.triangles() for p in tri for v in p], "triangles": [*range(6)],
+            "walls": [[round(float(v), 2) for v in line] for line, _ in walls], "wallFloors": [floors for _, floors in walls],
+            "headroom": headroom}
 
 
 def ground(plan, up: list[Stair], down: list[Stair]):
