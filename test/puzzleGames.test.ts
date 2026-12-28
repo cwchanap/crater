@@ -64,7 +64,10 @@ describe('Double Tickets', () => {
     vi.useFakeTimers();
     const it = playing(doubleTickets);
     expect(it.field.querySelectorAll('.ticket')).toHaveLength(2);
-    drag(it.field, [100, 100], [140, 100]);
+    const slide = vi.spyOn(Tickets.prototype, 'slide');
+    // a long swipe is one move
+    drag(it.field, [100, 100], [140, 100], [180, 100], [220, 100]);
+    expect(slide.mock.calls).toEqual([['right']]);
     vi.runAllTimers();
     const count = it.field.querySelectorAll('.ticket').length;
     for (let i = 0; i < 2000 && !it.results.length; i++) it.keys(...['ArrowLeft', 'KeyS', 'ArrowRight', 'KeyW'].slice(0, i % 9 ? 2 : 4));
@@ -73,9 +76,10 @@ describe('Double Tickets', () => {
     expect(count).toBeGreaterThanOrEqual(2);
     expect(it.field.querySelectorAll('.ticket')).toHaveLength(16);
     const { Score, Highest } = it.stats;
-    expect(it.results).toEqual([
-      expect.objectContaining({ won: false, line: `Your highest ticket was ${Highest}.`, score: Number(Score.replace(',', '')) }),
-    ]);
+    expect(it.results).toEqual([{ won: false, words: ['もう動けません', 'No more moves'], line: `Your highest ticket was ${Highest}.` }]);
+    // told all the way, so that it counts even if the game is never finished
+    expect(it.scores.length).toBeGreaterThan(50);
+    expect(it.scores.at(-1)).toBe(Number(Score.replace(',', '')));
     it.keys('ArrowLeft', 'ArrowUp');
     expect(it.results).toHaveLength(1);
     expect([it.play.key!('KeyQ', false), doubleTickets.record.show(1234)]).toEqual([false, '1,234']);
@@ -146,7 +150,8 @@ describe('Sudoku', () => {
       it.keys(`Digit${solution[cell]}`);
     }
     expect(it.stats).toEqual({ Time: '1:05', 'Still empty': '0' });
-    expect(it.results).toEqual([expect.objectContaining({ won: true, line: 'Easy in 1:05.', score: 65 })]);
+    expect(it.results).toEqual([expect.objectContaining({ won: true, line: 'Easy in 1:05.' })]);
+    expect(it.scores).toEqual([65]);
     expect([...it.controls.querySelectorAll('button')].filter((b) => b.disabled)).toHaveLength(9);
     // and that is that
     it.run(5000);

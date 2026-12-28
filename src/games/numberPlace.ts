@@ -121,11 +121,11 @@ export const numberPlace: MiniGame = {
       time();
       if (written.some((d, i) => d !== solution[i])) return;
       over = true;
+      stage.score(Math.floor(seconds));
       stage.over({
         won: true,
         words: ['完成！', 'Solved!'],
         line: `${LEVELS[level].small} in ${clock(seconds)}.`,
-        score: Math.floor(seconds),
       });
     };
     const hint = (): void => {

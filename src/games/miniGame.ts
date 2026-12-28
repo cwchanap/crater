@@ -9,8 +9,6 @@ export interface Result {
   readonly words: Words;
   /** What came of it, in a line. */
   readonly line: string;
-  /** For the best so far. Left out when it does not count. */
-  readonly score?: number;
 }
 
 /** What a running game may use of the page round it. */
@@ -22,6 +20,8 @@ export interface Stage {
   stats(...stats: Stat[]): void;
   /** A line over the board for a moment. */
   tell(words: Words): void;
+  /** What the player has come to so far, for the best. Told as it comes, it is kept even if the game is never finished. */
+  score(score: number): void;
   over(result: Result): void;
 }
 
@@ -56,6 +56,9 @@ export interface MiniGame {
   play(stage: Stage, choice: number): Play;
 }
 
+/** So many of a thing, in words. */
+export const count = (n: number, thing: string): string => `${n} ${thing}${n === 1 ? '' : 's'}`;
+
 export type Random = () => number;
 export const pick = <T>(from: readonly T[], random: Random): T => from[Math.floor(random() * from.length)];
 export function shuffled<T>(from: readonly T[], random: Random): T[] {
@@ -81,8 +84,8 @@ const WAYS: Record<string, Way> = {
 };
 export const wayOf = (code: string): Way | undefined => WAYS[code];
 
-/** Calls `swiped` each time a finger or the mouse has gone `far` px one way. */
-export function onSwipe(node: HTMLElement, far: number, swiped: (way: Way) => void): void {
+/** Calls `swiped` each time a finger or the mouse has gone `far` px one way, or only `once` until it is lifted. */
+export function onSwipe(node: HTMLElement, far: number, swiped: (way: Way) => void, once = false): void {
   let from: { x: number; y: number } | null = null;
   node.addEventListener('pointerdown', (e) => {
     from = { x: e.clientX, y: e.clientY };
@@ -92,7 +95,7 @@ export function onSwipe(node: HTMLElement, far: number, swiped: (way: Way) => vo
     if (!from) return;
     const [x, y] = [e.clientX - from.x, e.clientY - from.y];
     if (Math.max(Math.abs(x), Math.abs(y)) < far) return;
-    from = { x: e.clientX, y: e.clientY };
+    from = once ? null : { x: e.clientX, y: e.clientY };
     swiped(Math.abs(x) > Math.abs(y) ? (x < 0 ? 'left' : 'right') : y < 0 ? 'up' : 'down');
   });
   for (const end of ['pointerup', 'pointercancel']) node.addEventListener(end, () => (from = null));

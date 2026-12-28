@@ -86,11 +86,14 @@ export class GamesApp implements PhoneApp {
   private start(phone: Phone, game: MiniGame, choice: number): void {
     const session = new Session(game, choice, {
       start: (next) => this.start(phone, game, next),
-      leave: () => this.list(phone),
-      ended: ({ score }) => {
+      again: () => {
         this.sessions.delete(game);
-        return score !== undefined && this.records.keep(game, choice, score);
+        if (game.choices) this.lobby(phone, game);
+        else this.start(phone, game, choice);
       },
+      leave: () => this.list(phone),
+      scored: (score) => this.records.keep(game, choice, score),
+      ended: () => this.sessions.delete(game),
     });
     this.sessions.set(game, session);
     this.show(phone, game, session);

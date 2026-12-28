@@ -6,13 +6,18 @@ import type { MiniGame, Play, Result, Stage } from './miniGame';
 
 /** ms that a line stays over the board. */
 const TOLD = 1500;
+/** ms before the keyboard is on the card at the end, so that a key still being hit for the game does not press it. */
+const CALM = 800;
 
 export interface SessionEvents {
   /** To play the same game from the start, with this choice. */
   start(choice: number): void;
+  /** To give this one up for another go, with what choices there are. */
+  again(): void;
   leave(): void;
-  /** The game is over. Whether that was the best result so far. */
-  ended(result: Result): boolean;
+  /** Whether that is the best result so far. */
+  scored(score: number): boolean;
+  ended(): void;
 }
 
 export class Session {
@@ -24,6 +29,8 @@ export class Session {
   private card: HTMLElement | null = null;
   private figuresShown = '';
   private hush = 0;
+  private calm = 0;
+  private best = false;
 
   constructor(
     private readonly game: MiniGame,
@@ -54,6 +61,7 @@ export class Session {
       controls,
       stats: (...stats) => this.stats(stats),
       tell: (words) => this.tell(words),
+      score: (score) => (this.best = on.scored(score) || this.best),
       over: (result) => this.over(result),
     };
     this.play = game.play(stage, choice);
@@ -61,6 +69,7 @@ export class Session {
 
   frame(ms: number): void {
     if (this.hush > 0 && (this.hush -= ms) <= 0) this.told.classList.remove('shown');
+    if (this.calm > 0 && (this.calm -= ms) <= 0) this.focus();
     if (this.state !== 'paused') this.play.frame?.(ms);
   }
 
@@ -70,7 +79,7 @@ export class Session {
     this.show(
       ['一時停止中', 'Paused'],
       'The game waited for you.',
-      button('pill quiet', both(['はじめから', 'Start again']), () => this.on.start(this.choice)),
+      button('pill quiet', both(['はじめから', 'Start again']), () => this.on.again()),
       button('pill', both(['つづける', 'Go on']), () => {
         this.state = 'playing';
         this.card?.remove();
@@ -110,17 +119,17 @@ export class Session {
   private over(result: Result): void {
     const { game, choice, on } = this;
     this.state = 'over';
-    const best = on.ended(result) && !game.next;
+    on.ended();
     const more = result.won && game.next && choice + 1 < game.choices!(() => undefined).length;
     this.show(
       result.words,
-      best ? `${result.line} That is your best yet.` : result.line,
+      this.best && !game.next ? `${result.line} That is your best yet.` : result.line,
       button('pill quiet', both(['ほかのゲーム', 'All games']), () => on.leave()),
       more
         ? button('pill', both(game.next!), () => on.start(choice + 1))
         : button('pill', both(['もう一度', 'Play again']), () => on.start(choice)),
     );
-    this.focus();
+    this.calm = CALM;
   }
 
   private show(words: Words, line: string, ...buttons: HTMLElement[]): void {

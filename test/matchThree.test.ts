@@ -165,6 +165,27 @@ describe('a match-three board on the screen', () => {
     expect(on.swapped).toHaveBeenCalledOnce();
   });
 
+  it('keeps to the piece that was picked while others fall', () => {
+    // the three 0s of the first column go, and the 3 over them comes down
+    lay(board, ['3123', '1045', '0367', '0258']);
+    vi.spyOn(board, 'move').mockReturnValue([0, 1]);
+    document.body.replaceChildren((view = new MatchView(board, ({ kind }) => `<b>${kind}</b>`, on)).node);
+    const top = tile(0);
+    drag(tile(4), [0, 0], [40, 0]);
+    while (!view.node.querySelector('.gone')) view.frame(20);
+    // one that goes cannot be picked
+    drag(view.node.querySelector('.gone')!, [0, 0]);
+    expect(view.node.querySelector('.picked')).toBeNull();
+    drag(top, [0, 0]);
+    settle();
+    expect(tile(12)).toBe(top);
+    const cursor = view.node.querySelector<HTMLElement>('.cursor')!;
+    expect([top.classList.contains('picked'), cursor.style.transform]).toEqual([true, top.style.transform]);
+    // its neighbour of before is not beside it any more
+    drag(tile(1), [0, 0]);
+    expect([view.busy, tile(1).classList.contains('picked')]).toEqual([false, true]);
+  });
+
   it('is played with the keys', () => {
     const cursor = view.node.querySelector<HTMLElement>('.cursor')!;
     expect(view.node.classList.contains('keys')).toBe(false);
@@ -257,9 +278,9 @@ describe('Bento Box', () => {
       expect(it.stats).toEqual({ Order: '1', 'Moves left': '16' });
       expect(it.field.querySelector('.order')!.textContent).toBe('1212');
       playOut(it);
-      const [{ won, score, line }] = it.results;
+      const [{ won, line }] = it.results;
       const filled = [...it.field.querySelectorAll('.order span')].every((chip) => chip.textContent === '✓' && chip.className === 'filled');
-      expect([filled, score]).toEqual([won, won ? 1 : undefined]);
+      expect([filled, it.scores]).toEqual([won, won ? [1] : []]);
       if (won) expect(line).toMatch(new RegExp(`with ${it.stats['Moves left']} moves? to spare`));
       else expect(it.stats['Moves left']).toBe('0');
       return won;
@@ -285,7 +306,7 @@ describe('Fireworks', () => {
     it.run(59_500);
     expect([it.stats.Seconds, it.results.length]).toEqual(['1', 0]);
     it.run(600);
-    expect(it.results).toEqual([expect.objectContaining({ won: true, score: 0 })]);
+    expect(it.results).toEqual([expect.objectContaining({ won: true, line: '0 points went up over the river.' })]);
     it.run(1000);
     expect(it.results).toHaveLength(1);
   });
@@ -296,7 +317,8 @@ describe('Fireworks', () => {
     const points = Number(it.stats.Points.replace(',', ''));
     expect(points).toBeGreaterThan(1000);
     expect(points % 10).toBe(0);
-    expect(it.results[0]).toMatchObject({ score: points, line: `${it.stats.Points} points went up over the river.` });
+    expect(it.scores.at(-1)).toBe(points);
+    expect(it.results[0]).toMatchObject({ line: `${it.stats.Points} points went up over the river.` });
     expect(it.told.some((words) => /^[24] more seconds$/.test(words))).toBe(true);
     expect(fireworks.record.show(12_345)).toBe('12,345');
   });

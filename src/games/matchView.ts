@@ -16,7 +16,7 @@ export class MatchView {
   private idle = 0;
   private swapped: number[] = [];
   private chain = 0;
-  private picked: number | null = null;
+  private picked: Piece | null = null;
   private at = 0;
   private done = false;
 
@@ -30,7 +30,6 @@ export class MatchView {
     this.node.style.setProperty('--rows', String(board.rows));
     this.at = Math.floor(board.rows / 2) * board.columns + Math.floor(board.columns / 2);
     this.place();
-    this.point();
   }
 
   get busy(): boolean {
@@ -86,12 +85,13 @@ export class MatchView {
     const way = wayOf(code);
     if (way) {
       this.node.classList.add('keys');
-      const to = this.beside(this.picked ?? this.at, way);
+      const { pickedAt } = this;
+      const to = this.beside(pickedAt ?? this.at, way);
       if (to === null) return true;
-      if (this.picked === null) this.at = to;
-      else this.try(this.picked, (this.at = to));
+      if (pickedAt === null) this.at = to;
+      else this.try(pickedAt, (this.at = to));
     } else if (code !== 'Enter' && code !== 'Space') return false;
-    else if (!held) this.pick(this.picked === null ? this.at : null);
+    else if (!held) this.pick(this.pickedAt === null ? this.at : null);
     this.point();
     return true;
   }
@@ -103,13 +103,18 @@ export class MatchView {
 
   private point(): void {
     this.cursor.style.transform = this.spot(this.at);
-    this.cursor.classList.toggle('on', this.picked !== null);
+    this.cursor.classList.toggle('on', this.pickedAt !== null);
+  }
+
+  /** Where the picked piece is now: it may have fallen since, or gone. */
+  private get pickedAt(): number | null {
+    const cell = this.picked ? this.board.cells.indexOf(this.picked) : -1;
+    return cell < 0 ? null : cell;
   }
 
   private pick(cell: number | null): void {
-    this.picked = cell;
-    const id = cell === null ? undefined : this.board.cells[cell]?.id;
-    for (const [tile, node] of this.tiles) node.classList.toggle('picked', tile === id);
+    this.picked = cell === null ? null : this.board.cells[cell];
+    for (const [id, node] of this.tiles) node.classList.toggle('picked', id === this.picked?.id);
   }
 
   private try(a: number, b: number): void {
@@ -161,6 +166,8 @@ export class MatchView {
     });
     if (fresh.length) void this.node.offsetWidth;
     for (const [tile, cell] of fresh) tile.style.transform = this.spot(cell);
+    this.at = this.pickedAt ?? this.at;
+    this.point();
   }
 
   private listen(tile: HTMLElement, id: number): void {
@@ -183,9 +190,12 @@ export class MatchView {
     tile.addEventListener('pointerup', () => {
       if (!from) return;
       from = null;
-      const cell = (this.at = cellOf());
-      if (this.picked !== null && this.board.next(this.picked, cell)) this.try(this.picked, cell);
-      else this.pick(this.picked === cell ? null : cell);
+      const cell = cellOf();
+      if (cell < 0) return;
+      this.at = cell;
+      const { pickedAt } = this;
+      if (pickedAt !== null && this.board.next(pickedAt, cell)) this.try(pickedAt, cell);
+      else this.pick(pickedAt === cell ? null : cell);
       this.point();
     });
   }

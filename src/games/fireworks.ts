@@ -30,6 +30,7 @@ export const fireworks: MiniGame = {
     const view = new MatchView(board, ({ kind }) => `<svg viewBox="0 0 40 40">${SHELLS[kind].art}</svg>`, {
       cleared: ({ gone, lines }, chain) => {
         score += gone.length * 10 * chain;
+        stage.score(score);
         const extra = lines.reduce((sum, n) => sum + (n > 4 ? BONUS.more : n > 3 ? BONUS.four : 0), 0);
         left = Math.min(SECONDS * 1000, left + extra * 1000);
         if (extra) stage.tell([`＋${extra}秒`, `${extra} more seconds`]);
@@ -50,7 +51,6 @@ export const fireworks: MiniGame = {
         won: true,
         words: ['花火大会 終了', 'The show is over'],
         line: `${score.toLocaleString('en-US')} points went up over the river.`,
-        score,
       });
     };
     stage.field.classList.add('night');

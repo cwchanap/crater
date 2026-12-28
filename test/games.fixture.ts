@@ -12,6 +12,8 @@ export interface Playing {
   stats: Record<string, string>;
   told: string[];
   results: Result[];
+  /** What it told the page that the player had come to. */
+  scores: number[];
   /** Lets so many ms go by, in frames. */
   run(ms: number): void;
   keys(...codes: string[]): void;
@@ -29,6 +31,7 @@ export function playing(game: MiniGame, choice = 0, seed = 1): Playing {
     stats: {},
     told: [],
     results: [],
+    scores: [],
     run(ms) {
       for (let left = ms; left > 0; left -= 20) it.play.frame?.(Math.min(left, 20));
     },
@@ -41,6 +44,7 @@ export function playing(game: MiniGame, choice = 0, seed = 1): Playing {
     controls: it.controls,
     stats: (...stats: Stat[]) => (it.stats = Object.fromEntries(stats)),
     tell: (words: Words) => void it.told.push(words[1]),
+    score: (score) => void it.scores.push(score),
     over: (result) => void it.results.push(result),
   };
   it.play = game.play(stage, choice);
