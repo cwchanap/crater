@@ -11,6 +11,7 @@ import shapely as sh
 
 import chuo
 import maps
+import metro_street
 from area import ROOT, WORK
 from common import GLASS, OFFICE, PLAIN, ROOF, polygons, project, rings, rng, rounded_line, write_atomic, write_json
 from landmarks import uv1
@@ -198,6 +199,7 @@ def streets(footprints, halls):
     lawns += [rect(-524, v, -354, v + 6) for v in (8, 28)]
     park = sh.union_all(lawns).intersection(WINDOW).difference(road)
     paved = sh.union_all([rect(-215, -72, -107, 82), rect(-600, 7, -218, 30), rect(116, -24, 179, 208)])
+    metro = metro_street.plan(WINDOW)
     path = paved.union(halls).intersection(WINDOW).difference(sh.union(road, park))
     layers = {"road": road, "park": park, "path": path, "gravel": sh.Polygon(), "water": sh.Polygon()}
     rest = WINDOW.difference(sh.union_all([road, park, path]))
@@ -209,7 +211,7 @@ def streets(footprints, halls):
         ("concourse", path),
     ]:
         mesh = Mesh()
-        for poly in polygons(area, 0.01):
+        for poly in polygons(area.difference(metro_street.holes(WINDOW)), 0.01):
             mesh.flat(rings(poly), {"road": 0, "marking": 0.015}.get(surface, 0.02))
         mesh.object(surface, material(surface))
     lamps, trees, walks = [], [], []
@@ -240,7 +242,9 @@ def streets(footprints, halls):
         ((-375, 161), (-116, 155)),
     ]
     # Leave room for people walking side by side. There are no simulated crossings on this tile.
-    clear = obstacles.buffer(1.4).union(road.buffer(1.2))
+    stairs = sh.union_all([m.clear for m in metro])
+    trees, lamps = (metro_street.scattered(props, stairs) for props in (trees, lamps))
+    clear = sh.union_all([obstacles.buffer(1.4), road.buffer(1.2), stairs])
     for a, b in paths:
         for part in sh.get_parts(sh.LineString([point(*a), point(*b)]).difference(clear)):
             if part.length > 8:
@@ -280,6 +284,7 @@ def build(corridor, rail, deck, columns, north):
     footprints = buildings(source(), corridor)
     draw(WINDOW, rail, deck, columns, [sh.LineString(line) for line in [*chuo.tracks().values(), *chuo.other_tracks()]])
     footprints += [(g, h) for m in rail.monuments if WINDOW.contains(sh.Point(m.x, m.z)) for g, h in m.solids]
+    footprints += [s for m in metro_street.plan(WINDOW) for s in m.solids]
     footprints += [(p, h) for p, h in columns if WINDOW.contains(p.centroid)]
     layers, lamps, trees, walks = streets(footprints, rail.halls.union(north))
     marks = [*guide(), chuo.place(chuo.TOKYO, "tokyo")]
@@ -338,6 +343,6 @@ def build(corridor, rail, deck, columns, north):
     write_atomic(DEST / "minimap.png", maps.minimap(layers, deck.intersection(WINDOW), footprints, rect(-145, -141, 160, -133), bounds=BOUNDS))
     wash = [n for v in range(-110, 145, 7) for n in (*point(-121, v), 0)]
     wash.extend(n for u in range(-115, 156, 9) for n in (*point(u, -137), 0))
-    write_atomic(DEST / "glow.png", maps.glow(lamps + wash, signs, [], [], empty, None, [], bounds=BOUNDS))
+    write_atomic(DEST / "glow.png", maps.glow(lamps + wash + metro_street.lamps(WINDOW), signs, [], [], empty, None, [], bounds=BOUNDS))
     export_glb(WORK / "tokyo.glb")
     subprocess.run(["bun", "tools/compress.mjs", WORK / "tokyo.glb", DEST / "tokyo.glb"], cwd=ROOT, check=True)

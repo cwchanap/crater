@@ -110,13 +110,9 @@ def _stair_signs(index: int, station: metro.Station) -> list:
                 y = floor.level + HUNG
                 out += _boards(index, station, floor, foot, stair.u, y, "departures")
                 out.append(_sign("way", index, stair.at(-1.68), y, -stair.u, 2.1 * count, 0.5, ja="出口", en="Exit", arrow="up"))
-                if stair.kind != "shaft" and (stair.kind == "hall" or floor.name != "lower"):
-                    # over the head, where one goes down
-                    out += _boards(index, station, floor, stair.at(stair.run + 0.05), stair.u, stair.high + HUNG, "way", "up")
-                elif stair.kind == "shaft":
-                    out += _boards(index, station, floor, stair.at(stair.run + 0.05), stair.u, stair.high + 2.15, "way", "up")
-                else:
-                    out += _boards(index, station, floor, stair.at(stair.run + 0.05), stair.u, stair.high + HUNG, "way", "up")
+                # over the head, where one goes down
+                over = 2.15 if stair.kind == "shaft" else HUNG
+                out += _boards(index, station, floor, stair.at(stair.run + 0.05), stair.u, stair.high + over, "way", "up")
             else:
                 out.append(_sign("way", index, stair.at(-0.05), floor.level + HUNG, -stair.u, 2.4, 0.5, ja="地上出口",
                                  en="Exit to the street", arrow="up"))
@@ -131,8 +127,13 @@ ENTRANCE = 2.95
 
 def _gate_signs(index: int, row: metro.Row, level: float) -> list:
     ja, en = row.names
-    return [_sign("gate", index, (row.a + row.b) / 2 + row.out * k * 0.1, level + OVER_GATES, row.out * k, 3.0, 0.56, ja=ja, en=en)
-            for k in (1, -1)]
+    middle = (row.a + row.b) / 2
+    out = [_sign("gate", index, middle + row.out * k * 0.1, level + OVER_GATES, row.out * k, 3.0, 0.56, ja=ja, en=en) for k in (1, -1)]
+    if row.floor is None and not row.below:
+        # the station's name on the front of its hall in the street
+        stop = metro.STOPS[index]
+        out.append(_sign("name", index, middle + row.out * (metro.WALLS + 0.06), 3.68, row.out, 3.0, 0.72, ja=stop.name_ja, en=stop.name))
+    return out
 
 
 def _strolls(station: metro.Station) -> list:

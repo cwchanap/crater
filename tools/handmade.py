@@ -28,7 +28,7 @@ class Monument:
     """One model. Its middle (x, z) says which tile it belongs to; one that reaches as high as the buildings of the
     skyline is part of that too."""
 
-    model: str  # the function of BUILDERS that builds it
+    model: str  # the function of BUILDERS that builds it, or none where other files have it
     x: float
     z: float
     spec: dict  # what that function needs, as plain JSON

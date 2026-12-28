@@ -91,7 +91,7 @@ STOPS = [
     Stop("Kasumigaseki", "M15", "Kasumigaseki", "霞ケ関", (4711.3, 1737.5), "island", ("2", "1"),
          (Entrance(-1, -18.0, 1, -27.0),)),
     Stop("Ginza", "M16", "Ginza", "銀座", (5658.3, 1898.1), "island", ("4", "3"),
-         (Entrance(-1, 21.0, 1, -27.0), Entrance(1, -4.5, -1, 27.0))),
+         (Entrance(-1, 33.0, 1, -33.0), Entrance(1, -4.5, -1, 27.0))),
     Stop("MetroTokyo", "M17", "Tokyo", "東京", (5820.9, 889.3), "island", ("2", "1"),
          (Entrance(-1, 24.0, 1, -27.0), Entrance(1, 24.0, -1, 27.0))),
 ]
@@ -468,6 +468,8 @@ class Station:
 STACK = 7.2
 # where, in m along the track, the hall over the end of Yotsuya's platforms starts and ends, and the cutting ends beyond it
 HALL, CUTTING_END = (-92.0, -48.0), 74.0
+# m: the walls of that hall, and of the parapet round the cutting
+WALLS, RIM = 0.4, 0.4
 
 
 @dataclass(frozen=True)

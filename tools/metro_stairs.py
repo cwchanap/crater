@@ -11,15 +11,15 @@ from railway_sheets import _triangles
 
 # how steep they are (m up for each m along), and m of the slab between two floors that hides the ceiling of a stairwell
 SLOPE, SLAB = 0.6, 0.35
-# m: the wall or parapet beside a stair
-SIDE = 0.15
+# m: the wall or parapet beside a stair, and the parapet round one in the street
+SIDE, KERB = 0.15, 0.4
 
 
 @dataclass(frozen=True)
 class Stair:
     """`foot`: the middle of its lowest step; `way`: the unit vector up it; `low`, `high`: the floors it joins; `roof`: the
     ceiling of the lower one. `kind`: what is round its head: a "parapet" on the floor of a station, that of an entrance in
-    the "street", or the walls of a "shaft"."""
+    the "street", the walls of a "shaft", or the "parapet" in the "hall" over a cutting."""
 
     foot: tuple[float, float]
     way: tuple[float, float]
@@ -76,6 +76,12 @@ class Stair:
         sides = [shapely.Polygon([self.at(s0 - SIDE, k * half), self.at(self.run, k * half), self.at(self.run, k * (half + SIDE)),
                                   self.at(s0 - SIDE, k * (half + SIDE))]) for k in (-1, 1)]
         return [*sides, self.rect(s0 - SIDE, s0)]
+
+    @property
+    def kerb(self):
+        """The parapet round its opening in the street."""
+        s0 = self.run - self.open
+        return self.rect(s0 - KERB, self.run, KERB).difference(self.rect(s0, self.run + 1.0))
 
     def triangles(self) -> list:
         """The floor walked on: two triangles of (x, y, z)."""

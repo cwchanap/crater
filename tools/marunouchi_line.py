@@ -1,5 +1,6 @@
 """Build the Marunouchi Line under the city (marunouchi.py): a model for each station with half of the tunnels beside it, its
-train, and line.json, which tells the game of it. The streets over it are built on their own, each with the stairs in it.
+train, line.json, which tells the game of it, and street.json, which tells those who build the streets over it where its
+stairs come up.
 
     CRATER_AREA=akasaka python tools/fetch_overture.py    # its map data, shared with the streets there
     CRATER_AREA=metro python tools/marunouchi_line.py
@@ -9,6 +10,7 @@ import subprocess
 import marunouchi
 import metro_guide
 import metro_mesh
+import metro_street
 from area import METRO, ROOT, WORK
 from common import write_json
 from train import build_train
@@ -31,6 +33,7 @@ def main() -> None:
         subprocess.run(["bun", "tools/compress.mjs", models / f"{name}.glb", DEST / f"{name}.glb"], cwd=ROOT, check=True)
     write_json(DEST / "line.json", {"attribution": CREDIT, "tiles": boxes, "landmarks": metro_guide.landmarks(),
                                     "railway": metro_guide.record()})
+    metro_street.write()
 
 
 if __name__ == "__main__":

@@ -19,6 +19,7 @@ import expressway
 import guide
 import handmade
 import maps
+import metro_street
 import places
 import relief
 import scatter
@@ -112,7 +113,7 @@ def surroundings(area: Area):
     solids = simplified(buildings.cut_passage(solids, open_ground))
     solids, own = line.fit(solids, deck, road, open_ground)
     site = handmade.Site(solids, roads, deck, open_ground)
-    sights = [m for module in district_modules("monuments") for m in module.plan(site)]
+    sights = [m for module in district_modules("monuments") for m in module.plan(site)] + metro_street.plan()
     solids = handmade.make_way(solids, sights)
     made = own + sights
     made_solids = [solid for m in made for solid in m.solids]
@@ -139,7 +140,8 @@ def surroundings(area: Area):
     collision += [(shapely.Point(x, z).buffer(r, quad_segs=2), expressway.UNDER) for x, z, r in legs]
     collision += [(piece, WATER_HEIGHT) for pond in polygons(layers["water"], 1.0)
                   for piece in without_holes(pond.simplify(0.35))]
-    obstacles = [g for g, _ in [*collision, *theirs]]
+    under = metro_street.holes()
+    obstacles = [*(g for g, _ in [*collision, *theirs]), *polygons(under)]
     blocked = shapely.union_all([footprint, *obstacles, *kept_clear])
     walk_lines = walks.build_walks(roads, obstacles, layers["road"], [])
     walk_lines += [walk for m in made for walk in m.walks]
@@ -175,7 +177,7 @@ def surroundings(area: Area):
     named = streets.street_names(roads)
     print("props: " + ", ".join(f"{k} {len(v) // 3}" for k, v in props.items()))
 
-    ground = streets.partition(layers, CHUNK, line.holes)
+    ground = streets.partition(layers, CHUNK, shapely.union(line.holes, under))
     city = {
         "buildings": building_records(solids, []),
         "layers": {name: [rings(face) for face in faces] for name, faces in ground.items()},
@@ -188,7 +190,7 @@ def surroundings(area: Area):
                     "legs": legs, "beams": beams, "lamps": under_lamps},
         "tracks": streets.tracks([*line.rails, *line.tracks], deck),
         "beyond": line.beyond,
-        "monuments": [m.record for m in made],
+        "monuments": [m.record for m in made if m.model],
         "shafts": [],
         "wells": [rings(well)[0] for well in line.wells],
         "canopy": [],
@@ -211,7 +213,7 @@ def surroundings(area: Area):
                      for g, h in collision
                      for part in polygons(shapely.set_precision(g.simplify(0.35), 0.1), 0.05)],
     }
-    lit = props["lamp"] + [v for x, z in under_lamps for v in (x, z, 0.0)]
+    lit = props["lamp"] + [v for x, z in under_lamps for v in (x, z, 0.0)] + metro_street.lamps()
     screens = [screen for m in made for screen in m.spec.get("screens", ())]
     write_atomic(area.dest / f"{NAME}-glow.png", maps.glow(lit, signs, screens, edges, empty, buildings.in_nightlife, []))
     write_json(area.dest / f"{NAME}.json", record)

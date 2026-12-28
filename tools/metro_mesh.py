@@ -15,10 +15,10 @@ import marunouchi as metro
 import metro_stairs
 import railway_platforms
 import railway_track as rt
-from common import ROOF, lines, polygons, rings
+from common import LIT, ROOF, lines, polygons, rings
 from landmarks import uv1
 from meshes import Mesh, export_glb, linear, material, reset_scene
-from metro_stairs import SIDE, SLAB, Stair, ground
+from metro_stairs import KERB, SIDE, SLAB, Stair, ground
 from monuments_shinjuku import lanes
 from train_spec import FLOOR
 
@@ -69,7 +69,8 @@ class Model:
         mesh = self.meshes.setdefault((self.day, block), Mesh(uvs=True, colors=True))
         corners = [tuple(map(float, p)) for p in pts]
         if self.day:
-            mesh.face(corners, linear(rgb), [(1.7, p[1]) for p in corners], [uv1(ROOF, "metro", 4.0)] * len(pts))
+            style, across = (LIT, light) if kind == GLOW else (ROOF, 1.7)
+            mesh.face(corners, linear(rgb), [(across, p[1]) for p in corners], [uv1(style, "metro", 4.0)] * len(pts))
         else:
             mesh.face(corners, linear(rgb), [(float(u), float(v)) for u, v in uv], [(float(kind), float(light))] * len(pts))
 
@@ -290,11 +291,15 @@ def _platform(model: Model, floor: metro.Floor) -> None:
     model.day = floor.roof is None
     plan, walked = floor.plan, ground(floor.plan, floor.up, floor.down)
     tracks = [station.side_line(floor, face) for face in floor.faces]
-    model.flat(walked, level, TILES, (206, 202, 192), light=0.95)
     marks = railway_platforms.markings(walked, tracks)
-    for area, rgb in ((marks["edge"], COPING), (marks["line"], YELLOW)):
-        for part in area:
-            model.flat(part, level + PROUD, PLAIN, rgb)
+    # under a roof the lamps light it, by day too
+    lit = plan if floor.roof is not None else station.band(-station.stop.half[0] - 1.0, ROOFED[1], -20.0, 20.0)
+    for model.day, here in ((False, lit), (True, plan.difference(lit))):
+        model.flat(walked.intersection(here), level, TILES, (206, 202, 192), light=0.95)
+        for area, rgb in ((marks["edge"], COPING), (marks["line"], YELLOW)):
+            for part in area:
+                model.flat(part.intersection(here), level + PROUD, PLAIN, rgb)
+    model.day = floor.roof is None
     near = shapely.union_all([shapely.LineString(line).buffer(metro.EDGE + 0.5) for line in tracks])
     mid = shapely.LineString(station.axis(floor))
     for part in lines(shapely.LineString(plan.exterior.coords)):
@@ -378,8 +383,13 @@ def _cutting(model: Model) -> None:
     for t, k in ((near, -1), (far, 1)):
         for s0, s1 in zip(s, s[1:]):
             p, q = edge(t, s0), edge(t, s1)
-            model.wall(p, q, rail - BEDDING, PARAPET, station.at((s0 + s1) / 2, 2.0), PLAIN, CONCRETE)
-            a, b = edge(t, s0, k * 0.3), edge(t, s1, k * 0.3)
+            top, inside = rail + FLOOR + CANOPY, station.at((s0 + s1) / 2, 2.0)
+            model.day = s1 > ROOFED[1]
+            model.wall(p, q, rail - BEDDING, rail + FLOOR, inside, PLAIN, CONCRETE, light=0.5)
+            model.wall(p, q, rail + FLOOR, top, inside, WALL, WHITE, u=s0)
+            model.day = True
+            model.wall(p, q, top, PARAPET, inside, PLAIN, CONCRETE)
+            a, b = edge(t, s0, k * metro.RIM), edge(t, s1, k * metro.RIM)
             model.wall(a, b, 0.0, PARAPET, station.at((s0 + s1) / 2, k * 60), PLAIN, CONCRETE)
             model.flat(shapely.Polygon([p, q, b, a]), PARAPET, PLAIN, COPING)
     # past the ends of the platforms the ground is ballast from wall to wall
@@ -392,7 +402,7 @@ def _cutting(model: Model) -> None:
     sides = [near(at), -metro.TUBE, apart + metro.TUBE, far(at)]
     for t0, t1 in ((sides[0], sides[1]), (sides[2], sides[3])):
         _end_wall(model, at, t0, t1, rail - BEDDING, roof, 0.0, PLAIN, CONCRETE)
-    p, q = (edge(t, at, k * 0.3) for t, k in ((near, -1), (far, 1)))
+    p, q = (edge(t, at, k * metro.RIM) for t, k in ((near, -1), (far, 1)))
     model.wall(p, q, 0.0, PARAPET, station.at(at + 9), PLAIN, CONCRETE)
     for floor in station.floors:
         side = -1 if floor.faces[0].track == "east" else 1
@@ -407,6 +417,75 @@ def _cutting(model: Model) -> None:
         middle = np.asarray(cover.centroid.coords[0])
         for p, q in zip(points, points[1:]):
             model.wall(p, q, y, y + 0.16, (p + q) / 2 * 2 - middle, PLAIN, RED)
+    model.day = False
+
+
+# m over the street to the underside of the roof over an entrance, and to its top
+COVER = (3.3, 3.62)
+
+
+def _entrance(model: Model, stair: Stair) -> None:
+    """What stands in the street over stairs: a parapet round them and a flat roof with a red band."""
+    s0, half = stair.run - stair.open, stair.width / 2
+    model.day = True
+    for part in (stair.rect(s0 - KERB, s0, KERB), *(_strip(stair, s0, stair.run, k * half, k * (half + KERB)) for k in (-1, 1))):
+        ring = part.exterior.coords[:-1]
+        model.box(ring, 0.0, PARAPET - 0.06, PLAIN, CONCRETE)
+        model.box(ring, PARAPET - 0.06, PARAPET, PLAIN, STEEL)
+    for s in (s0 - KERB / 2, stair.run - 0.1):
+        for k in (-1, 1):
+            t = k * (half + KERB / 2)
+            model.box(_strip(stair, s - 0.08, s + 0.08, t - 0.08, t + 0.08).exterior.coords[:-1], PARAPET, COVER[0], PLAIN, STEEL)
+    low, high = COVER
+    model.box(stair.rect(s0 - 0.7, stair.run + 0.7, 0.6).exterior.coords[:-1], low, high, PLAIN, WHITE, bottom=True)
+    band = stair.rect(s0 - 0.72, stair.run + 0.72, 0.62)
+    model.box(band.exterior.coords[:-1], low + 0.1, low + 0.22, GLOW, RED)
+    for k in (-1, 1):
+        model.flat(_strip(stair, s0, stair.run + 0.3, k * 0.8 - 0.1, k * 0.8 + 0.1), low - 0.01, GLOW, WHITE, down=True)
+    model.day = False
+
+
+def _strip(stair: Stair, s0: float, s1: float, t0: float, t1: float):
+    return shapely.Polygon([stair.at(s0, t0), stair.at(s1, t0), stair.at(s1, t1), stair.at(s0, t1)])
+
+
+# m over the street to the ceiling of Yotsuya's hall and to the top of its walls
+HALL_CEILING, HALL_TOP = 3.6, 4.5
+
+
+def _hall(model: Model) -> None:
+    """Yotsuya's gates and the hall behind them, over the end of its platforms."""
+    station = model.station
+    row, stairs = station.rows[0], [stair for floor in station.floors for stair in floor.up]
+    model.flat(station.hall.difference(shapely.union_all([stair.opening for stair in stairs])), PROUD, TILES, (214, 206, 190))
+    model.flat(station.hall, HALL_CEILING, CEILING, WHITE, down=True)
+    middle = np.asarray(station.hall.centroid.coords[0])
+    door = shapely.LineString([row.a, row.b]).buffer(0.02)
+    outline = shapely.LineString(station.hall.exterior.coords)
+    for part in lines(outline.difference(door)):
+        for p, q in zip(part.coords, part.coords[1:]):
+            model.wall(p, q, 0.0, HALL_CEILING, middle, WALL, CREAM)
+    for stair in stairs:
+        _parapet(model, stair)
+    _gates(model, row, 0.0, HALL_CEILING)
+    model.day = True
+    outer = station.hall.buffer(metro.WALLS, join_style="mitre")
+    front = shapely.LineString([row.a, row.b]).buffer(metro.WALLS * 2, cap_style="flat")
+    for p, q in zip(outer.exterior.coords, outer.exterior.coords[1:]):
+        beyond = (np.asarray(p) + q) / 2 * 2 - middle
+        whole = shapely.LineString([p, q])
+        for part in lines(whole.difference(front)):
+            model.wall(*part.coords, 0.0, HALL_TOP, beyond, PLAIN, CREAM)
+        for part in lines(whole.intersection(front)):
+            model.wall(*part.coords, HALL_CEILING - 0.3, HALL_TOP, beyond, PLAIN, CREAM)
+        a, b = np.asarray(p), np.asarray(q)
+        away = (beyond - (a + b) / 2) / np.linalg.norm(beyond - (a + b) / 2) * 0.03
+        model.wall(a + away, b + away, HALL_TOP - 0.42, HALL_TOP - 0.14, beyond, GLOW, RED)
+    for end in (row.a, row.b):
+        # the thickness of the wall beside the gates
+        model.wall(end, end + row.out * metro.WALLS, 0.0, HALL_CEILING, (row.a + row.b) / 2, PLAIN, CREAM)
+    model.flat(front.intersection(outer).difference(station.hall), HALL_CEILING - 0.3, PLAIN, WHITE, down=True)
+    model.flat(outer, HALL_TOP, PLAIN, (150, 152, 152))
     model.day = False
 
 
@@ -433,8 +512,11 @@ def build(station: metro.Station) -> Model:
             model.box(post.exterior.coords[:-1], station.stop.rail - BEDDING, station.stop.rail + metro.ROOF, PLAIN, GREY)
     for floor in station.floors:
         (_platform if floor.faces else _concourse)(model, floor)
+    for stair in station.entrances:
+        _entrance(model, stair)
     if station.stop.kind == "open":
         _cutting(model)
+        _hall(model)
     for row in station.rows:
         if row.floor is not None:
             floor = station.floors[row.floor]
