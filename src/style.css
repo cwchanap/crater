@@ -1246,6 +1246,12 @@ body.touch #plate:has(#ride:not([hidden])) ~ #purse {
 
 /* a phone held sideways: the map stays in view beside the list as that scrolls */
 @media (max-height: 520px) and (orientation: landscape) {
+  /* names of four characters on one line */
+  #districts button > [lang='ja'] {
+    font-size: 11px;
+    letter-spacing: 0;
+  }
+
   #districts button > small {
     font-size: 8.5px;
   }

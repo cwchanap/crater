@@ -1,7 +1,8 @@
 """The play areas and pinned data versions. Change these to move or grow the map.
 
 The western city, the streets from Tokyo Station to Ueno, the three parts of the way to Haneda and the three along the
-Chuo Line come out of the same tools, one at a time: the environment variable CRATER_AREA picks which of AREAS (`west` if it says none).
+Chuo Line come out of the same tools, one at a time: the environment variable CRATER_AREA picks which of AREAS (`west`
+if it says none).
 """
 import os
 from dataclasses import dataclass
