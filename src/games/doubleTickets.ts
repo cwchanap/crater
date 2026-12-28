@@ -112,6 +112,7 @@ export const doubleTickets: MiniGame = {
       if (over) return;
       const slid = tickets.slide(way);
       if (!slid) return;
+      stage.sound(slid.made.length ? 'punch' : 'slide');
       tickets.add();
       stage.score(tickets.score);
       show(slid.under, slid.made);

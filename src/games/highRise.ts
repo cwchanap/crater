@@ -41,8 +41,10 @@ export const highRise: MiniGame = {
     };
     const land = (): void => {
       full = site.land();
+      stage.sound('block');
       if (!full.length) return hang();
       site.light(full);
+      stage.sound('floor');
       lighting = 380;
       floors += WORTH[full.length];
       stage.score(floors);

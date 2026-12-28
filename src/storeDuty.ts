@@ -82,6 +82,7 @@ export class StoreDuty {
     private readonly room: Pick<StoreKind, 'spots' | 'door' | 'size'>,
     private readonly lost: (shelf: Shelf) => void,
     private readonly random: () => number = Math.random,
+    private readonly entered?: () => void,
   ) {
     this.till = room.spots.find((spot) => spot.kind === 'till')!;
     this.door = (room.door[0] + room.door[1]) / 2;
@@ -220,7 +221,9 @@ export class StoreDuty {
       customer.goods.push(this.pick(left).id);
       if (this.random() < 0.4) customer.goods.push(this.pick(left.filter((good) => !customer.goods.includes(good.id))).id);
     } else {
+      const outside = customer.z > 0;
       this.go(customer, step, dt);
+      if (outside && customer.z <= 0) this.entered?.();
       if (customer.walking) return;
     }
     customer.steps.shift();

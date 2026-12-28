@@ -30,7 +30,7 @@ gone when the page is left, but the best results are kept in the browser (`crate
 - `src/games/art.ts` the covers and pieces, all drawn in code. `src/games.css` the styles.
 
 The time in a game is the time of the city: `Phone.update` passes on the seconds of each frame. So `window.__crater.step` plays
-the games too.
+the games too. Games send [sound cues](sound.md) through the stage, sharing the walk’s mute setting.
 
 ## Adding a game
 

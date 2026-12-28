@@ -45,7 +45,7 @@ export class Work {
       started(hours: Hours): void;
       ended(over: boolean): void;
       tell: Notices['tell'];
-      sound(cue: 'crate' | 'fill'): void;
+      sound(cue: 'crate' | 'fill' | 'doorbell'): void;
     },
     private readonly random: () => number = Math.random,
   ) {}
@@ -146,6 +146,7 @@ export class Work {
       this.room,
       (shelf) => this.on.tell(['お客様が帰りました', `A customer left: nothing on the shelf for ${lower(shelf)}.`]),
       this.random,
+      () => this.on.sound('doorbell'),
     );
     this.on.started(hours);
   }

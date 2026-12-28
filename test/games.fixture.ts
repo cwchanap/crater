@@ -13,6 +13,7 @@ export interface Playing {
   told: string[];
   results: Result[];
   /** What it told the page that the player had come to. */
+  sounds: string[];
   scores: number[];
   /** Lets so many ms go by, in frames. */
   run(ms: number): void;
@@ -31,6 +32,7 @@ export function playing(game: MiniGame, choice = 0, seed = 1): Playing {
     stats: {},
     told: [],
     results: [],
+    sounds: [],
     scores: [],
     run(ms) {
       for (let left = ms; left > 0; left -= 20) it.play.frame?.(Math.min(left, 20));
@@ -41,6 +43,7 @@ export function playing(game: MiniGame, choice = 0, seed = 1): Playing {
   document.body.replaceChildren(it.field, it.controls);
   const stage: Stage = {
     field: it.field,
+    sound: (cue) => void it.sounds.push(cue),
     controls: it.controls,
     stats: (...stats: Stat[]) => (it.stats = Object.fromEntries(stats)),
     tell: (words: Words) => void it.told.push(words[1]),

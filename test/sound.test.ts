@@ -6,6 +6,8 @@ import type { Places } from '../src/places';
 import type { Player } from '../src/player';
 import { Sound } from '../src/sound';
 
+const street = { position: { x: 0, z: 0 }, sheet: null } as Player;
+
 afterEach(() => {
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
@@ -129,7 +131,7 @@ it('plays the stop sequence once beside the train, skips distant trains and omit
   const sound = new Sound();
   const play = vi.spyOn(sound, 'play').mockImplementation(() => {});
   Object.assign(sound, { context: {} });
-  const rail = new Railway(railway, {} as Places, 0, {} as Player, { pay: () => true, tell: () => {} });
+  const rail = new Railway(railway, {} as Places, 0, street, { pay: () => true, tell: () => {} });
   const { timetable, track, data } = rail.lines[0];
   function listen(stop: number, distance: number, fps = 60) {
     play.mockClear();
@@ -156,7 +158,7 @@ it('hears a train in its tunnel from the platform and not from the street, but o
   function loudest(rails: number, y: number): number {
     play.mockClear();
     const tracks = railway.tracks.map((t) => ({ ...t, heights: t.points.slice(0, t.points.length / 2).map(() => rails) }));
-    const rail = new Railway({ ...railway, tracks }, {} as Places, 0, {} as Player, { pay: () => true, tell: () => {} });
+    const rail = new Railway({ ...railway, tracks }, {} as Places, 0, street, { pay: () => true, tell: () => {} });
     const { timetable, track, data } = rail.lines[0];
     const [x, z] = track.at(data.stops[0].s);
     rail.clock = timetable.when(0, 0) + 20;
@@ -200,7 +202,7 @@ it('hears a train that goes back open and shut its doors once', () => {
   const stops = [last, first].map((stop) => ({ ...stop, s: length - stop.s, doors: -stop.doors as 1 | -1 }));
   const [x0, z0, x1, z1] = there.points;
   const back = { ...other, id: 'back', points: [x1, z1, x0, z0], stops, after: 0, dwell: 30 };
-  const rail = new Railway({ ...railway, tracks: [there, back] }, {} as Places, 0, {} as Player, { pay: () => true, tell: () => {} });
+  const rail = new Railway({ ...railway, tracks: [there, back] }, {} as Places, 0, street, { pay: () => true, tell: () => {} });
   const [came, goes] = rail.lines;
   const [x, z] = came.track.at(last.s);
   const leaves = goes.timetable.departs(0, 0);
@@ -219,4 +221,30 @@ it('hears a train that goes back open and shut its doors once', () => {
     }
     expect(play.mock.calls.map(([name]) => name)).toEqual(['brake', 'open', 'Yoyogi', 'chime', 'close', 'depart']);
   }
+});
+
+it('announces the stop and correct door side in both directions, and only the matching service on the platform', () => {
+  const sound = new Sound();
+  const play = vi.spyOn(sound, 'play').mockImplementation(() => {});
+  Object.assign(sound, { context: {} });
+  const rail = new Railway(railway, {} as Places, 0, street, { pay: () => true, tell: () => {} });
+  const place = vi.spyOn(rail, 'place');
+  function listen(line: number, aboard: boolean) {
+    play.mockClear();
+    const { timetable, track, data } = rail.lines[line];
+    const [x, z] = track.at(data.stops[1].s);
+    Object.assign(rail, { aboard: aboard ? { line, run: 0 } : null });
+    const arrival = timetable.when(1, 0);
+    for (let t = -32; t <= 12; t += 0.25) {
+      rail.clock = arrival + t;
+      const train = rail.trains().find((train) => train.line === line && train.run.n === 0)!;
+      sound.trains(rail, [train], { x, y: 0, z }, rail.clock - 0.25);
+    }
+    return play.mock.calls.map(([name]) => name);
+  }
+  expect(listen(0, true)).toEqual(['nextYoyogi', 'right', 'brake', 'atYoyogi', 'open']);
+  expect(listen(1, true)).toEqual(['nextShinjuku', 'left', 'brake', 'atShinjuku', 'open']);
+  place.mockReturnValue({ at: 'platform', line: 0, station: 1, platform: '3' });
+  expect(listen(0, false)).toEqual(['approach', 'brake', 'open', 'closing']);
+  expect(listen(1, false)).toEqual(['brake', 'open']);
 });

@@ -49,12 +49,13 @@ const key = (code: string, on: Element = document.activeElement!, more: Keyboard
 
 let kept: Record<string, string>;
 let phone: Phone;
+const sound = vi.fn();
 const storage = () => ({ getItem: (k: string) => kept[k] ?? null, setItem: (k: string, v: string) => void (kept[k] = v) });
 const takeOut = (...games: MiniGame[]): void => {
   document.body.innerHTML = pageBody();
   const shop = new Shop(storage);
   const bag = new BagApp(shop);
-  const app = new GamesApp(games, new Records(storage));
+  const app = new GamesApp(sound, games, new Records(storage));
   phone = new Phone([app, bag], bag, shop, { opening: vi.fn(), closed: vi.fn(), time: () => 'day', place: () => ['新宿', 'Shinjuku'] });
   phone.takeOut();
   press('Games');
@@ -181,6 +182,7 @@ describe('the Games app', () => {
       stage.over({ won: false, words: ['終', 'Over'], line: 'Done.' });
     };
     end(20, 40, 40);
+    expect(sound).toHaveBeenLastCalledWith('best', 0);
     expect(text()).toContain('終OverDone. That is your best yet.');
     expect(key('KeyW').defaultPrevented).toBe(false);
     expect(screen().querySelectorAll('[inert] .field, .controls[inert]')).toHaveLength(2);
@@ -194,6 +196,7 @@ describe('the Games app', () => {
     // whoever has gone to a button by then stays there
     press('Play again');
     end();
+    expect(sound).toHaveBeenLastCalledWith('gameOver');
     const other = [...screen().querySelectorAll<HTMLElement>('.card button')].find((node) => node.textContent!.includes('All games'))!;
     other.focus();
     for (let i = 0; i < 10; i++) phone.update(0.1);

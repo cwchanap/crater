@@ -26,7 +26,10 @@ export class NightSky {
   private sparks: Spark[] = [];
   private rockets: Rocket[] = [];
 
-  constructor(private readonly field: HTMLElement) {
+  constructor(
+    private readonly field: HTMLElement,
+    private readonly onBurst: () => void,
+  ) {
     this.canvas = canvasIn(field);
     this.canvas.node.className = 'sky';
   }
@@ -63,6 +66,7 @@ export class NightSky {
       const t = r.age / 420;
       if (t < 0) return true;
       if (t >= 1) {
+        this.onBurst();
         this.burst(r);
         return false;
       }

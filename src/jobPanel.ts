@@ -40,7 +40,7 @@ export class JobPanel {
   private after: () => void = () => {};
 
   /** `opening` hands the keyboard and mouse over to the dialog, `closed` takes them back. */
-  constructor(private readonly on: { opening(): void; closed(): void; sound(cue: 'scan' | 'coin' | 'pay'): void }) {
+  constructor(private readonly on: { opening(): void; closed(): void; sound(cue: 'scan' | 'coin' | 'pay' | 'drawer'): void }) {
     this.opened = sheetDialog(this.dialog);
     this.go.addEventListener('click', () => this.act());
     element('job-close').addEventListener('click', () => this.dialog.close());
@@ -152,7 +152,10 @@ export class JobPanel {
     );
     this.note.replaceChildren(status, total);
     this.button(['お会計', 'Take payment'], () => {
-      if (!sale.charge()) return this.change(sale);
+      if (!sale.charge()) {
+        this.on.sound('drawer');
+        return this.change(sale);
+      }
       this.on.sound('pay');
       this.close();
     });

@@ -284,6 +284,8 @@ describe('Bento Box', () => {
       playOut(it);
       const [{ won, line }] = it.results;
       const filled = [...it.field.querySelectorAll('.order span')].every((chip) => chip.textContent === '✓' && chip.className === 'filled');
+      expect(it.sounds).toContain('food');
+      expect(it.results[0].ending).toBe(won ? 'order' : undefined);
       expect([filled, it.scores]).toEqual([won, won ? [1] : []]);
       if (won) expect(line).toMatch(new RegExp(`with ${it.stats['Moves left']} moves? to spare`));
       else expect(it.stats['Moves left']).toBe('0');
@@ -308,6 +310,7 @@ describe('Fireworks', () => {
     const it = playing(fireworks);
     expect(it.stats).toEqual({ Seconds: '60', Points: '0' });
     it.run(59_500);
+    expect(it.sounds).toEqual(Array(5).fill('tick'));
     expect([it.stats.Seconds, it.results.length]).toEqual(['1', 0]);
     it.run(600);
     expect(it.results).toEqual([expect.objectContaining({ won: true, line: '0 points went up over the river.' })]);
@@ -330,6 +333,7 @@ describe('Fireworks', () => {
     const it = playing(fireworks, 0, 4);
     playOut(it);
     const points = Number(it.stats.Points.replace(',', ''));
+    expect(it.sounds.slice(0, 2)).toEqual(['whistle', 'burst']);
     expect(points).toBeGreaterThan(1000);
     expect(points % 10).toBe(0);
     expect(it.scores.at(-1)).toBe(points);

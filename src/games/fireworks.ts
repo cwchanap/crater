@@ -22,7 +22,7 @@ export const fireworks: MiniGame = {
     let left = SECONDS * 1000;
     let score = 0;
     let over = false;
-    const sky = new NightSky(stage.field);
+    const sky = new NightSky(stage.field, () => stage.sound('burst'));
     const fuse = make('i');
     const board = new MatchBoard(7, 7, SHELLS.length, Math.random);
     const show = (): void =>
@@ -36,6 +36,7 @@ export const fireworks: MiniGame = {
         if (extra) stage.tell([`＋${extra}秒`, `${extra} more seconds`]);
         else if (chain > 2) stage.tell(['たまや〜！', `Chain of ${chain}`]);
         const { at, piece } = gone[gone.length >> 1];
+        stage.sound('whistle');
         sky.launch(piece.kind, Math.min(3, chain), gone.length, view.node, ((at % board.columns) + 0.5) / board.columns);
         show();
       },
@@ -55,7 +56,9 @@ export const fireworks: MiniGame = {
     return {
       frame(ms) {
         if (!over) {
+          const before = Math.ceil(left / 1000);
           left -= ms;
+          if (left > 0 && left <= 5000 && Math.ceil(left / 1000) < before) stage.sound('tick');
           fuse.style.width = `${Math.max(0, left / SECONDS / 10)}%`;
           show();
         }

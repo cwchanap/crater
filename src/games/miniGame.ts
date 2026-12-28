@@ -6,10 +6,32 @@ export type Stat = readonly [label: string, value: string];
 
 export interface Result {
   readonly won: boolean;
+  /** An ending specific to this game, in place of the usual game-over cue. */
+  readonly ending?: 'order' | 'solved' | 'halt';
   readonly words: Words;
   /** What came of it, in a line. */
   readonly line: string;
 }
+
+export type GameCue =
+  | 'best'
+  | 'gameOver'
+  | 'food'
+  | 'sticks'
+  | 'order'
+  | 'whistle'
+  | 'burst'
+  | 'tick'
+  | 'passenger'
+  | 'arrival'
+  | 'halt'
+  | 'block'
+  | 'floor'
+  | 'slide'
+  | 'punch'
+  | 'pencil'
+  | 'erase'
+  | 'solved';
 
 /** What a running game may use of the page round it. */
 export interface Stage {
@@ -17,6 +39,7 @@ export interface Stage {
   readonly field: HTMLElement;
   /** Under the board, or beside it with the phone on its side. Empty takes no room. */
   readonly controls: HTMLElement;
+  sound(cue: GameCue, delay?: number): void;
   stats(...stats: Stat[]): void;
   /** A notice for a moment, at the top of the phone or, with the phone on its side, under the figures. */
   tell(words: Words): void;
