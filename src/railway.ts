@@ -468,11 +468,13 @@ export class Railway {
   /** 0 in an open doorway that the player faces, up to 1 from DOORSTEP away, before its doors open and facing along the train. */
   private doorstep(x: number, z: number): number {
     const [fx, fz] = forwardFromYaw(this.player.yaw);
+    const sheet = (this.player.sheet ?? 0) - this.base;
     let near = 1;
-    for (const { line, run, side } of this.trains()) {
+    for (const { line, run, stop, side } of this.trains()) {
       const opened = (run.doors - PASSABLE) / (1 - PASSABLE);
-      if (opened <= 0) continue;
-      const { track, consist } = this.lines[line];
+      const { data, track, consist } = this.lines[line];
+      // one that stands under this floor, or over it, has its doors open for others
+      if (opened <= 0 || data.stops[stop].sheet !== sheet) continue;
       const [mx, mz] = track.at(run.s);
       if (Math.hypot(mx - x, mz - z) > consist.half + DOORSTEP + 10) continue;
       for (const door of consist.doors) {

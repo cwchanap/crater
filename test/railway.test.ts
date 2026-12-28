@@ -376,6 +376,16 @@ describe('seeing', () => {
     expect(railway.platformView(around).reach).toBeCloseTo(9);
   });
 
+  it('stays where it is over a train that stands under the floor', () => {
+    const { player, railway, wait, run } = walk();
+    const around = { ...places.surroundings(null, { x: 0, z: 0 }, 0), raycast: () => 1, reach: 9, shoulder: 1 };
+    wait(0, 0, 4);
+    run(0.1);
+    expect(railway.platformView(around).reach).toBeLessThan(9);
+    player.sheet!++;
+    expect(railway.platformView(around)).toMatchObject({ reach: 9, shoulder: 1 });
+  });
+
   it('comes in by degrees as the doors open', () => {
     const { railway, wait, run } = walk();
     const around = { ...places.surroundings(null, { x: 0, z: 0 }, 0), raycast: () => 1, reach: 9, shoulder: 1 };

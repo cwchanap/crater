@@ -410,7 +410,11 @@ def _cutting(model: Model) -> None:
     for t, rim in ((near, lambda v: -metro.EDGE), (far, lambda v: station.apart(v) + metro.EDGE)):
         for s0, s1 in zip(under := np.linspace(end, metro.HALL[1], 4), under[1:]):
             model.wall(edge(t, s0), edge(t, s1), rail + FLOOR, PROUD, station.at((s0 + s1) / 2, 2.0), WALL, WHITE, u=s0)
-        _end_wall(model, end, t(end), rim(end), rail + FLOOR, PROUD, 0.0, WALL, WHITE)
+        # the wall at the end, on either side of the stairs up through it
+        stair = next(up for floor in station.floors for up in floor.up if (t is near) == (floor.faces[0].track == "east"))
+        way = sorted(model.st(*stair.at(abs(model.st(*stair.foot)[0] - end), k * stair.width / 2))[1] for k in (-1, 1))
+        for t0, t1 in zip(sorted((t(end), rim(end))), way):
+            _end_wall(model, end, t0, t1, rail + FLOOR, PROUD, 0.0, WALL, WHITE)
     model.day = True
     # past the ends of the platforms the ground is ballast from wall to wall
     model.flat(station.band(station.stop.half[1], metro.CUTTING_END, near, far), rail - BEDDING - 0.02, PLAIN, BALLAST)

@@ -31,6 +31,8 @@ type Cue =
   | 'depart';
 const jingles: Record<string, Melody> = { JY17: 'Shinjuku', JY18: 'Yoyogi', JY19: 'Harajuku', JY20: 'Shibuya' };
 const preference = 'crater.sound';
+/** m below the ear, or below the street for someone over it, from which a train sounds fainter, and is not heard. */
+const MUFFLED = [5.5, 8] as const;
 
 export class Sound {
   private context?: AudioContext;
@@ -165,7 +167,7 @@ export class Sound {
   }
 
   /** Play only events crossed on this tick. A jump in the timetable mustn't replay missed stops. */
-  trains(rail: Railway, running: Train[], listener: { x: number; z: number }, previousClock: number): void {
+  trains(rail: Railway, running: Train[], listener: { x: number; y: number; z: number }, previousClock: number): void {
     if (!this.context || !this.enabled || document.hidden) return;
     const crossed = (time: number) => previousClock < time && time <= rail.clock;
     let inside = 0;
@@ -181,7 +183,9 @@ export class Sound {
           const [x, z] = track.at(run.s + consist.middle(i));
           distance = Math.min(distance, Math.hypot(x - listener.x, z - listener.z));
         }
-        level = 1 - smooth(10, 80, distance);
+        // the ground lies between the street, or the hall under it, and a train in its tunnel: not over Yotsuya's cutting
+        const under = Math.min(listener.y, 0) - track.height(run.s);
+        level = (1 - smooth(10, 80, distance)) * (1 - smooth(...MUFFLED, under));
         if (!level) continue;
         if (rail.aboard) level *= 0.18;
       }
