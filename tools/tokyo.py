@@ -278,7 +278,7 @@ def guide():
     return marks
 
 
-def build(corridor, rail, deck, columns, north):
+def build(corridor, rail, deck, columns, north, route):
     from shinagawa_rail import draw
     reset_scene()
     footprints = buildings(source(), corridor)
@@ -327,7 +327,8 @@ def build(corridor, rail, deck, columns, north):
     write_json(
         DEST / "tile.json",
         {
-            "district": {"id": "tokyo", "code": "TY", "name": "Tokyo Station", "nameJa": "東京駅", "box": BOUNDS},
+            "district": {"id": "tokyo", "code": "TY", "name": "Tokyo Station", "nameJa": "東京駅", "box": BOUNDS,
+                         "route": route},
             "attribution": "Tokyo Station buildings adapted from MLIT Project PLATEAU, Chiyoda 2025 (CC BY 4.0), via Hikage.",
             "areas": areas,
             "streets": streets_guide,
@@ -340,9 +341,9 @@ def build(corridor, rail, deck, columns, north):
         },
     )
     empty = sh.Polygon()
-    write_atomic(DEST / "minimap.png", maps.minimap(layers, deck.intersection(WINDOW), footprints, rect(-145, -141, 160, -133), bounds=BOUNDS))
+    write_atomic(DEST / "tile-map.png", maps.minimap(layers, deck.intersection(WINDOW), footprints, rect(-145, -141, 160, -133), bounds=BOUNDS))
     wash = [n for v in range(-110, 145, 7) for n in (*point(-121, v), 0)]
     wash.extend(n for u in range(-115, 156, 9) for n in (*point(u, -137), 0))
-    write_atomic(DEST / "glow.png", maps.glow(lamps + wash + metro_street.lamps(WINDOW), signs, [], [], empty, None, [], bounds=BOUNDS))
+    write_atomic(DEST / "tile-glow.png", maps.glow(lamps + wash + metro_street.lamps(WINDOW), signs, [], [], empty, None, [], bounds=BOUNDS))
     export_glb(WORK / "tokyo.glb")
     subprocess.run(["bun", "tools/compress.mjs", WORK / "tokyo.glb", DEST / "tokyo.glb"], cwd=ROOT, check=True)

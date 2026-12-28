@@ -14,12 +14,14 @@ OURS = 3.2
 STATION_SHARE = 0.4
 
 
-def other_rails(names: tuple, drawn: list) -> list:
-    """The railways on the surface but the line itself, by its names on the map, and the tracks `drawn` from elsewhere."""
+def other_rails(names: tuple, drawn: list, sidings: bool = True) -> list:
+    """The railways on the surface but the line itself, by its names on the map, and the tracks `drawn` from elsewhere; the
+    `sidings`, which have no names, if they are wanted."""
     ours = shapely.union_all([shapely.LineString(line).buffer(OURS) for line in drawn])
     out = []
     for row, line in streets.segments("rail", ("standard_gauge", "narrow_gauge", "light_rail")):
-        if not (primary_name(row) or "").startswith(names):
+        name = primary_name(row) or ""
+        if not name.startswith(names) and (name or sidings):
             out += [part for part in lines(line.difference(ours)) if part.length > 30]
     return out
 
@@ -41,14 +43,20 @@ def make_way(solids: list, line) -> tuple[list, list]:
     return out, [m for m in line.built() if window.contains(shapely.Point(m.x, m.z))]
 
 
-def walking_route(marks: list, path: Footpath) -> dict:
-    """The way on foot from the last sight of the part before past those here, along the pavements."""
+def walking_route(marks: list, path: Footpath, ways: dict | None = None) -> dict:
+    """The way on foot from the last sight of the part before past those here, along the pavements. ROUTE has the sights by
+    their ids, single points to come by, and lists of points for what leads over the tiles of others, or the name that such
+    a list has in `ways`."""
     district = DISTRICTS[0]
     by_id = {m["id"]: m for m in marks}
     name, caption, first = district.WAY
     points = [tuple(p) for p in district.FROM] or [by_id[first]["spawn"][:2]]
     stops = [{"id": first, "label": "1", "metres": 0}]
     for key in district.ROUTE:
+        key = (ways or {}).get(key, key) if isinstance(key, str) else key
+        if isinstance(key, list):
+            points += key
+            continue
         if not isinstance(key, str):
             points += path.between(points[-1], key)[1:-1]
             continue

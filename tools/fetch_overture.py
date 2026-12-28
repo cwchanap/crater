@@ -27,7 +27,7 @@ THROUGH = (("Tokyo Metro Marunouchi Line", "Tokyo Metro Ginza Line") if MARUNOUC
            else ("中央本線", "JR中央線"))
 # (theme, type): the columns the pipeline reads, besides the geometry
 LAYERS = {
-    ("buildings", "building"): ["id", "names", "height"],
+    ("buildings", "building"): ["id", "names", "height", "class"],
     ("buildings", "building_part"): ["building_id", "height", "min_height"],
     ("transportation", "segment"): ["subtype", "class", "subclass", "names", "connectors", "road_flags", "rail_flags",
                                     "level_rules", "access_restrictions"],

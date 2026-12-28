@@ -18,7 +18,8 @@ from area import BBOX, BOUNDS, ORIGIN, OVERTURE, PLATEAU_WARDS, RAW, STRIP
 # facade styles, as written into TEXCOORD_1 (see docs/design.md)
 # LIT is "lit trim": it glows in its own colour at night, TEXCOORD_0.x saying how strongly.
 # SCREEN is a moving picture: TEXCOORD_0 runs 0..1 across and up it, TEXCOORD_1.y is its width over its height.
-ROOF, GLASS, OFFICE, APARTMENT, SHOP, HOUSE, PLAIN, LIT, SCREEN = range(9)
+# HOUSE has a small bar on its ground floor, HOME the front door of who lives there.
+ROOF, GLASS, OFFICE, APARTMENT, SHOP, HOUSE, PLAIN, LIT, SCREEN, HOME = range(10)
 # m: the parapet round an open stairwell of the station, as it is drawn and as it stops people
 PARAPET_HEIGHT = 1.05
 
@@ -71,12 +72,16 @@ def _gpkg_wkb(blob: bytes) -> bytes:
     return blob[8 + envelope:]
 
 
+# how high the survey makes a building that nobody has measured
+NOT_MEASURED = 3.0
+
+
 @lru_cache(maxsize=None)
-def plateau() -> list[dict]:
-    """PLATEAU building footprints in the play area with height (m), storeys and usage."""
-    west, south, east, north = BBOX
+def plateau(bbox: tuple = BBOX, wards: tuple = PLATEAU_WARDS) -> list[dict]:
+    """PLATEAU building footprints in the play area with height (m, or 0 if nobody has measured it), storeys and usage."""
+    west, south, east, north = bbox
     out = []
-    for ward in PLATEAU_WARDS:
+    for ward in wards:
         db = sqlite3.connect(RAW / f"{ward}.gpkg")
         query = (
             "select gml_id, geom, measured_height, cal_height_m, storeys_above_ground, usage from building_lod0 "
@@ -85,6 +90,8 @@ def plateau() -> list[dict]:
         )
         for gid, blob, measured, calculated, storeys, usage in db.execute(query, (east, west, north, south)):
             height = float(measured or 0) if float(measured or 0) > 0 else float(calculated or 0)
+            if not measured and abs(height - NOT_MEASURED) < 0.001:
+                height = 0.0
             geom = to_local(shapely.from_wkb(_gpkg_wkb(blob)))
             out.append({"id": gid, "geom": geom, "height": height,
                         "storeys": int(float(storeys or 0)), "usage": usage})

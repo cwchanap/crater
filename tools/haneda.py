@@ -30,7 +30,6 @@ CREDIT = (
 )
 # the station of keikyu.py that lies in each part
 STATIONS = {"tokaido": 0, "kamata": 1, "haneda": 2}
-SHINAGAWA = ROOT / "data" / "shinagawa" / "south.json"
 
 
 def area() -> mapped.Area:
@@ -54,8 +53,7 @@ def area() -> mapped.Area:
     line = mapped.Line([gate], halls, keikyu.deck(), [t.intersection(window) for t in keikyu.level_tracks()], beside,
                        [f.well for f in keikyu.upward() if window.contains(f.well)], signs_out,
                        lambda solids, *_: strip.make_way(solids, keikyu), holes=holes)
-    return mapped.Area(DEST, CREDIT, line, strip.walking_route, [keikyu.place(index, NAME)],
-                       [SHINAGAWA] if NAME == "tokaido" else [], extra)
+    return mapped.Area(DEST, CREDIT, line, strip.walking_route, [keikyu.place(index, NAME)], extra=extra)
 
 
 if __name__ == "__main__":

@@ -7,7 +7,7 @@ from dataclasses import dataclass, field
 import numpy as np
 import shapely
 
-from common import polygons
+from common import overture, polygons, primary_name
 
 # m that the picture of a big screen stands off the wall behind it: planned by one side, framed by the other
 STAND_OFF = 0.45
@@ -34,9 +34,12 @@ class Monument:
     spec: dict  # what that function needs, as plain JSON
     solids: list = field(default_factory=list)  # (polygon, height) from the ground up, what one cannot walk through
     replaces: object = None  # buildings, or the parts of them, within this area are not built
+    stands_for: list = field(default_factory=list)  # the keys of whole buildings that it is the model of
     paved: object = None  # ground that becomes `path`
+    gravel: object = None  # ground that becomes `gravel`, but for what is paved and the pavement along streets
     clear: object = None  # ground without trees, lamps, machines and the deck's columns
     floor: object = None  # floor under a roof that one can walk, drawn lighter on the minimap
+    overhead: object = None  # what of it is up in the air, for the minimap
     boards: list = field(default_factory=list)  # what hangs over a way: [x, z, x, z, lower edge], for the camera to duck
     walks: list = field(default_factory=list)  # lines people follow there, flat [x, z, x, z, ...]
     signs: list = field(default_factory=list)  # lettering on it, as in world.json
@@ -47,6 +50,22 @@ class Monument:
         """What Blender needs of it."""
         return {"model": self.model, "x": round(self.x, 2), "z": round(self.z, 2), "spec": self.spec,
                 "node": self.node}
+
+
+def mapped(where: str | tuple):
+    """The outline of a building as the map has it, its courts filled: the one of a name, or the smallest round a point."""
+    named = isinstance(where, str)
+    rows = [row["geom"] for row in overture("building") if (primary_name(row) == where if named else row["geom"].contains(shapely.Point(where)))]
+    return shapely.Polygon(min(rows, key=lambda geom: 0.0 if named else geom.area).exterior)
+
+
+def seen_from(plan, facing: tuple) -> tuple[list, list]:
+    """The middle of the rectangle round a plan, and half its width and depth as one who stands before its front sees it."""
+    middle = np.asarray(shapely.minimum_rotated_rectangle(plan).centroid.coords[0])
+    n = np.asarray(facing)
+    away = np.asarray(plan.exterior.coords) - middle
+    half = np.abs(away @ np.array((n[1], -n[0]))).max(), np.abs(away @ n).max()
+    return middle.round(2).tolist(), [round(float(v), 2) for v in half]
 
 
 def rays(geom, count: int, middle: tuple) -> list:
@@ -77,8 +96,11 @@ def make_way(solids: list[dict], monuments: list[Monument]) -> list[dict]:
     """The buildings without what the monuments replace."""
     gone = shapely.union_all([m.replaces for m in monuments if m.replaces is not None])
     shapely.prepare(gone)
+    known = {key for m in monuments for key in m.stands_for}
     out = []
     for solid in solids:
+        if solid["key"] in known:
+            continue
         if not gone.intersects(solid["geom"]):
             out.append(solid)
             continue

@@ -13,16 +13,10 @@ COPPER = (110, 152, 134)
 STONE, STONE_DARK, WATER, SPRAY = (190, 186, 176), (150, 146, 138), (70, 118, 138), (214, 232, 240)
 
 
-def _of(mesh: Mesh, spec: dict, key: str) -> Frame:
-    """A frame at the middle of a building with `t` running out of its front."""
-    n = np.asarray(spec["facing"])
-    return Frame(mesh, *spec["middle"], (n[1], -n[0]), key)
-
-
 def diet(mesh: Mesh, spec: dict) -> None:
     stone_walls(mesh, spec["ring"], 20.9, GRANITE, GRANITE_DARK, [(1.8, 5.2, 0.9, False), (7.4, 13.0, 0.95, False), (15.0, 18.4, 0.9, False)], 4.4)
     flat_roof(mesh, spec["ring"], 20.9, GRANITE_DARK)
-    f = _of(mesh, spec, "diet")
+    f = Frame.of(mesh, spec, "diet")
     long, deep = spec["half"]
     # the raised pavilions in the middle of the two wings, one for each house
     for k in (-1, 1):
@@ -60,7 +54,7 @@ def justice(mesh: Mesh, spec: dict) -> None:
     ring = spec["ring"]
     stone_walls(mesh, ring, 14.0, BRICK, TRIM, [(1.6, 4.4, 0.75, False), (5.9, 8.9, 0.75, True), (10.3, 12.6, 0.7, False)], 3.7)
     flat_roof(mesh, ring, 14.0, SLATE_DARK)
-    f = _of(mesh, spec, "justice")
+    f = Frame.of(mesh, spec, "justice")
     world = Frame(mesh, 0.0, 0.0, (1, 0), "justice-roof")
     world.prism(spec["attic"], 14.0, 17.4, SLATE, matte=True)
     long, deep = spec["half"]

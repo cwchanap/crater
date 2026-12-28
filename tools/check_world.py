@@ -196,7 +196,7 @@ def check_tiles() -> None:
     check_buildings([n for _, n in chunks], "tiles")
     prims = [p for _, n in chunks for p in n["primitives"]]
     styles = sorted({s for p in prims for s in p["styles"]})
-    check(styles == list(range(9)), f"styles {styles} (8, the big screens, need not be in every tile)")
+    check(set(range(9)) <= set(styles) <= set(range(10)), f"styles {styles} (8, the big screens, need not be in every tile)")
 
     size = (OUT / "skyline.glb").stat().st_size
     check(size <= MAX_SKYLINE_BYTES, f"skyline.glb is {size / 1e6:.2f} MB")
@@ -236,7 +236,7 @@ def check_buildings(nodes: list, label: str) -> None:
     check(all(0.3 < v < 20 for v in shapes), f"{label}: on big screens uv1.y is their width over their height "
           f"({min(shapes, default=0):.2f}..{max(shapes, default=0):.2f})")
     styles = sorted({s for p in prims for s in p["styles"]})
-    check(set(styles) <= set(range(9)), f"{label}: styles {styles}")
+    check(set(styles) <= set(range(10)), f"{label}: styles {styles}")
     seed = max(p["maxSeed"] for p in prims)
     check(seed < 0.99, f"{label}: largest seed {seed:.4f}")
     errors = max(p["wallVError"] for p in prims)

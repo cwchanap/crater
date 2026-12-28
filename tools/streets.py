@@ -2,6 +2,7 @@
 import re
 from collections import defaultdict
 from dataclasses import dataclass
+from functools import lru_cache
 
 import numpy as np
 import shapely
@@ -11,7 +12,7 @@ import railway_track
 import tiling
 from area import BOUNDS
 from common import bounds_box, lines, near, overture, polygons, primary_name
-from districts import NARROW_STREETS, NO_LAWN, NO_RAIL, PATH_WIDTHS, WASTE_GROUND
+from districts import ESTATES, NARROW_STREETS, NO_LAWN, NO_RAIL, OVERHEAD, PATH_WIDTHS, WASTE_GROUND, WATERS
 from districts.shinjuku import CONCOURSE
 from scramble import painted
 
@@ -41,8 +42,20 @@ GRID = 1 / 16
 SMALL_BED, BESIDE = 60.0, 4.0
 # Where paths are of gravel, a narrower strip (m) between them and green is gravel too, not a kerb of pavement.
 VERGE = 8.0
+# Bridges in here are up in the air (skyways.py), where any other is as flat as the city.
+UP_IN_THE_AIR = shapely.union_all([shapely.LineString(line).buffer(half, cap_style="flat") for line, half in OVERHEAD])
 # Which layer wins where two claim the same face of the cut-up ground.
 LAYER_ORDER = ("road", "concourse", "path", "gravel", "water", "park")
+
+
+@lru_cache(maxsize=None)
+def estates():
+    """The walled grounds that nobody enters, which ESTATES names by their class and a point inside."""
+    plots = [(row["class"], shapely.make_valid(row["geom"])) for row in overture("land_use")] if ESTATES else []
+    named = [min((g for cls, g in plots if cls == kind and g.contains(shapely.Point(p))), key=lambda g: g.area) for kind, *p in ESTATES]
+    ground = shapely.union_all(named)
+    shapely.prepare(ground)
+    return ground
 
 
 @dataclass
@@ -88,6 +101,10 @@ def at_grade(row: dict) -> list:
     if start < 1.0:
         keep.append((start, 1.0))
     parts = [geom if (a, b) == (0.0, 1.0) else substring(geom, a, b, normalized=True) for a, b in keep]
+    if any("is_bridge" in flag["values"] for flag in flags):
+        parts = [piece for p in parts for piece in lines(p.difference(UP_IN_THE_AIR))]
+    if estates().intersects(geom):
+        parts = [piece for p in parts for piece in lines(p.difference(estates()))]
     return [p for p in parts if p.geom_type == "LineString" and p.length > 1.0]
 
 
@@ -157,12 +174,19 @@ def park_area():
     grown = ("park", "garden", "grass", "playground", "flowerbed", *WASTE_GROUND)
     green = [r["geom"] for r in overture("land_use") if r["class"] in grown]
     green += [r["geom"] for r in overture("land") if r["class"] in ("forest", "scrub", "shrubbery")]
-    green = shapely.union_all([g for g in shapely.make_valid(np.array(green, dtype=object)) if g.area > 1])
+    green = shapely.union_all([estates(), *(g for g in shapely.make_valid(np.array(green, dtype=object)) if g.area > 1)])
     return green.difference(shapely.union_all([shapely.box(*area) for area in NO_LAWN])).intersection(bounds_box())
 
 
+def beaches():
+    """The mapped sand along the water."""
+    sand = [r["geom"] for r in overture("land") if r["class"] in ("beach", "sand")]
+    return shapely.union_all(shapely.make_valid(np.array(sand, dtype=object))).intersection(bounds_box())
+
+
 def water_area():
-    wet = [r["geom"] for r in overture("water") if r["class"] in ("pond", "water", "river", "moat", "reservoir", "swimming_pool")]
+    classes = ("pond", "water", "river", "moat", "reservoir", "swimming_pool", *WATERS)
+    wet = [r["geom"] for r in overture("water") if r["class"] in classes]
     return shapely.union_all(polygons(shapely.union_all(shapely.make_valid(np.array(wet, dtype=object))), 4))
 
 
@@ -181,8 +205,9 @@ def ground_layers(road, deck, buildings, passage, paved, gravelled) -> dict:
     water = water_area().intersection(box)
     road = road.difference(near(buildings, road, 1.0).buffer(0.15, join_style="mitre"))
     walkways = [line.buffer(PATH_HALF[row["class"]], quad_segs=2) for row, line in segments("road", PATH_HALF)]
+    # those along a street are its pavement; those over water are bridges
     walkways += [line.buffer(1.3, quad_segs=2) for row, line in segments("road", ("footway", "steps"))
-                 if line.intersects(park)]
+                 if line.intersects(park) or line.intersects(water)]
     # the widest are bridges and avenues that the map puts on other levels
     walkways += [r["geom"].buffer(PATH_WIDTHS[name] / 2, quad_segs=2) for r in overture("segment")
                  if r["subtype"] == "road" and (name := primary_name(r)) in PATH_WIDTHS]
@@ -205,7 +230,7 @@ def partition(layers: dict, holes) -> dict:
     """The ground layers re-cut into polygons that share every edge and vertex, so no crack can show between them.
 
     All boundaries and the lines between the chunks (they are kind to triangulation and culling) are noded together on the
-    vertex grid; each face of that drawing then goes to one layer, or to none inside the `holes`.
+    vertex grid; each face of that drawing then goes to one layer, or to none inside the `holes` or beside the tiles of a strip.
     """
     x0, z0, x1, z1 = BOUNDS
     xs, zs = tiling.seams()
@@ -218,8 +243,9 @@ def partition(layers: dict, holes) -> dict:
     for name in reversed(LAYER_ORDER):
         shapely.prepare(layers[name])
         owner[shapely.contains(layers[name], inside)] = name
-    shapely.prepare(holes)
-    owner[shapely.contains(holes, inside)] = None
+    for outside in (holes, shapely.box(*BOUNDS).difference(bounds_box())):
+        shapely.prepare(outside)
+        owner[shapely.contains(outside, inside)] = None
     return {name: faces[owner == name].tolist() for name in layers}
 
 

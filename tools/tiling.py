@@ -23,7 +23,16 @@ def _boxes() -> dict[str, tuple]:
 
 @lru_cache(maxsize=None)
 def _chunks() -> dict[str, tuple]:
-    return STRIP or _grid(CHUNK)
+    """A strip's tiles are chunks themselves, but for those with room for more than one: they are cut into equal ones."""
+    if not STRIP:
+        return _grid(CHUNK)
+    out = {}
+    for name, (x0, z0, x1, z1) in STRIP.items():
+        across, down = max(int((x1 - x0) // CHUNK), 1), max(int((z1 - z0) // CHUNK), 1)
+        w, d = (x1 - x0) / across, (z1 - z0) / down
+        out |= {f"{name}_{i}{j}" if across * down > 1 else name: (x0 + i * w, z0 + j * d, x0 + (i + 1) * w, z0 + (j + 1) * d)
+                for j in range(down) for i in range(across)}
+    return out
 
 
 def _nearest(boxes: dict[str, tuple], x: float, z: float) -> str:

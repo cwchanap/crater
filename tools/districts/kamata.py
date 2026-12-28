@@ -31,6 +31,7 @@ LANDMARKS = [
 
 # What the map calls these is empty lots, which grass has grown over.
 WASTE_GROUND = ("construction", "brownfield")
+WATERS = ("canal",)
 
 # ---- shop signs
 

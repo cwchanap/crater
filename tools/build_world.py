@@ -17,8 +17,10 @@ import expressway
 import forest
 import keikyu_mesh
 import landmarks
+import precincts_mesh
 import railway_mesh
 import relief
+import skyway_mesh
 import tiling
 from area import KEIKYU, OUT, ROOT, WORK
 from bicycles import build_bikes
@@ -48,7 +50,7 @@ MARKING_Y = 0.015
 # the railway's deck: the band along its side has the colour of the line
 DECK = "keikyu_deck" if KEIKYU else "rail_deck"
 # The models that monuments_*.py place, by name.
-BUILDERS = {name: build for module in [*district_modules("landmarks"), railway_mesh, keikyu_mesh]
+BUILDERS = {name: build for module in [*district_modules("landmarks"), railway_mesh, keikyu_mesh, skyway_mesh, precincts_mesh]
             for name, build in module.BUILDERS.items()}
 # Buildings and hand-made models from this height (m) stand in for a tile that is not loaded; the outlines of the
 # buildings are simplified by this much.
