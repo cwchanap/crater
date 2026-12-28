@@ -18,6 +18,8 @@ BOUND = {"east": metro.EAST, "west": metro.WEST}
 DENSE = 12.0
 # m over a floor to the middle of what hangs there, of the name over a row of gates, and of the names on the walls
 HUNG, OVER_GATES, ON_WALL = 2.55, 2.57, 1.75
+# m over the floor at the head of Shinjuku's stairs to the middle of the upper board on the wall ahead
+AHEAD = 1.7
 # m along a platform from one name board to the next
 NAMES = 19.0
 
@@ -55,15 +57,17 @@ def _to_the_right(station: metro.Station, floor: metro.Floor, normal) -> list:
     return sorted(floor.faces, key=across)
 
 
-def _boards(index: int, station: metro.Station, floor: metro.Floor, at, normal, y: float, kind: str, arrow: str | None = None) -> list:
-    """Side by side, a board for each face of a platform."""
+def _boards(index: int, station: metro.Station, floor: metro.Floor, at, normal, y: float, kind: str, arrow: str | None = None,
+            stacked: bool = False) -> list:
+    """Side by side, or `stacked` one under the other, a board for each face of a platform."""
     faces = _to_the_right(station, floor, normal)
     right = np.array((normal[1], -normal[0]))
     out = []
+    width = 1.9 if stacked else 2.1 if len(faces) > 1 else 2.4
     for i, face in enumerate(faces):
-        width = 2.1 if len(faces) > 1 else 2.4
+        across, down = (0.0, 0.52 * i) if stacked else (_spread(i, len(faces), width), 0.0)
         said = {**_numbered(face), "ja": face.bound[1], "en": face.bound[0]} if kind == "way" or face.track else _said(face)
-        out.append(_sign(kind if face.track or kind == "way" else "platform", index, at + right * _spread(i, len(faces), width), y,
+        out.append(_sign(kind if face.track or kind == "way" else "platform", index, at + right * across, y - down,
                          normal, width, 0.5, **said, **({"arrow": arrow} if arrow else {})))
     return out
 
@@ -111,8 +115,11 @@ def _stair_signs(index: int, station: metro.Station) -> list:
                 out += _boards(index, station, floor, foot, stair.u, y, "departures")
                 out.append(_sign("way", index, stair.at(-1.68), y, -stair.u, 2.1 * count, 0.5, ja="出口", en="Exit", arrow="up"))
                 # over the head, where one goes down
-                over = 2.15 if stair.kind == "shaft" else HUNG
-                out += _boards(index, station, floor, stair.at(stair.run + 0.05), stair.u, stair.high + over, "way", "up")
+                if stair.kind == "shaft":  # on the wall ahead, as the beam over Shinjuku's gates hides what hangs behind it
+                    out += _boards(index, station, floor, stair.at(stair.run - stair.open + 0.04), stair.u, stair.high + AHEAD,
+                                   "way", "up", stacked=True)
+                else:
+                    out += _boards(index, station, floor, stair.at(stair.run + 0.05), stair.u, stair.high + HUNG, "way", "up")
             else:
                 out.append(_sign("way", index, stair.at(-0.05), floor.level + HUNG, -stair.u, 2.4, 0.5, ja="地上出口",
                                  en="Exit to the street", arrow="up"))
