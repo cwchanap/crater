@@ -9,7 +9,7 @@ import math
 import numpy as np
 import shapely
 
-from common import APARTMENT, GLASS, HOUSE, LIT, OFFICE, PLAIN, ROOF, SHOP, rng
+from common import APARTMENT, GLASS, HOME, HOUSE, LIT, OFFICE, PLAIN, ROOF, SHOP, rng
 from landmarks import snap, uv1
 from meshes import Mesh, linear
 from districts import BAR_ALLEYS, HOT, NIGHTLIFE
@@ -524,20 +524,21 @@ def decorate(mesh: Mesh, town: Town, rec: dict, tint) -> None:
                     break
                 profile = [(0, y - 0.125), (0.25, y - 0.125), (0.25, y + 0.125), (0, y + 0.125)]
                 band(mesh, town, walls, 6, profile, tint, matte)
-    elif style == HOUSE:
+    elif style in (HOUSE, HOME):
         alley = town.alleys.contains(middle)
-        _house_street(mesh, town, walls, key, alley, busy, tint, facade, g)
+        if style == HOUSE:
+            _house_street(mesh, town, walls, key, alley, busy, tint, facade, g)
         rim = snap(top + (0.9 if rec["i"] else 0.0))
-        if rim >= 4.625 and (alley or busy and g.random() < 0.4):
+        if rim >= 4.625 and (alley or (busy or style == HOME) and g.random() < 0.4):
             profile = [(0, rim - 0.125), (0.3, rim - 0.25), (0.3, rim - 0.125), (0, rim + 0.125)]
             band(mesh, town, walls, 10 if alley else 5, profile, linear(g.choice(TILES)), matte)
     elif style == APARTMENT:
         _balconies(mesh, town, walls, rec, busy, tint, facade, g)
     elif style in (OFFICE, GLASS):
         _office(mesh, town, walls, rec, busy, tint, facade, g)
-    if busy and style in (SHOP, HOUSE) and top <= 14:
+    if (busy and style in (SHOP, HOUSE) or style == HOME) and top <= 14:
         _small_things(mesh, town, walls, key, style, top, rec["f"], g)
-    if style != HOUSE and 4.625 <= top <= 32:
+    if style not in (HOUSE, HOME) and 4.625 <= top <= 32:
         rim = snap(top + (0.9 if rec["i"] else 0.0))
         coping = tuple(min(c * 1.15, 1.0) for c in tint)
         profile = [(0, rim - 0.375), (0.22, rim - 0.25), (0.22, rim), (0, rim)]

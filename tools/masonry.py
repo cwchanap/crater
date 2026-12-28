@@ -29,6 +29,15 @@ def lathe(f: Frame, middle: tuple, profile: list, color, sides: int = 16, gain: 
         skin(f, low, high, color, gain, matte)
 
 
+def hull(f: Frame, low: tuple, high: tuple, color, gain: float = 0.0, matte: bool = True) -> None:
+    """A block that narrows or leans: from one rectangle (y, s0, s1, t0, t1) up to another."""
+    lower, upper = ([(s0, y, t0), (s0, y, t1), (s1, y, t1), (s1, y, t0)] for y, s0, s1, t0, t1 in (low, high))
+    skin(f, lower, upper, color, gain, matte)
+    f.face(upper, color, gain, matte)
+    if low[0] > 0.05:
+        f.face(lower[::-1], color, gain, matte)
+
+
 def dome(radius: float, foot: float, height: float, steps: int = 6, power: float = 1.0) -> list:
     """The profile of a dome for `lathe`; a `power` under 1 makes it fuller."""
     return [(radius * np.cos(k) ** power, foot + height * np.sin(k)) for k in np.linspace(0, np.pi / 2, steps + 1)]

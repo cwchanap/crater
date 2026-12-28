@@ -1,8 +1,8 @@
 """The play areas and pinned data versions. Change these to move or grow the map.
 
 The western city, the streets from Tokyo Station to Ueno, the three parts of the way to Haneda, the three along the Chuo
-Line, the three above the Marunouchi Line and the four above the Ginza Line come out of the same tools, one at a time: the
-environment variable CRATER_AREA picks which of AREAS (`west` if it says none).
+Line, the three above the Marunouchi Line, the four above the Ginza Line and the nine of Minato City come out of the same
+tools, one at a time: the environment variable CRATER_AREA picks which of AREAS (`west` if it says none).
 """
 import os
 from dataclasses import dataclass, field
@@ -52,8 +52,8 @@ def _strip(line: str, bbox: tuple, name: str, bounds: tuple, *wards: str, rows: 
     return Area(bbox, bounds, wards, data / "overture", raw, raw / name, float(size), tiles)
 
 
-def _squares(*corners: tuple[int, int]) -> tuple:
-    return tuple((x, z, x + 250, z + 250) for x, z in corners)
+def _squares(*corners: tuple[int, int], size: int = 250) -> tuple:
+    return tuple((x, z, x + size, z + size) for x, z in corners)
 
 
 # the lines from Shinagawa to Haneda, from Shinjuku to Tokyo north of the palace, south of it under the ground, and from
@@ -62,6 +62,8 @@ _along_keikyu = partial(_strip, "keikyu", (139.7185, 35.5380, 139.7960, 35.6330)
 _along_chuo = partial(_strip, "chuo", (139.6900, 35.6720, 139.7760, 35.7095))
 _along_marunouchi = partial(_strip, "marunouchi", (139.6950, 35.6640, 139.7760, 35.6945))
 _along_ginza = partial(_strip, "ginza", (139.6950, 35.6540, 139.8160, 35.7250))
+# and what those lines leave of Minato City, from the palace at Akasaka to the bay
+_in_minato = partial(_strip, "minato", (139.7085, 35.6205, 139.7845, 35.6805))
 
 AREAS |= {
     # Shinagawa's Keikyu station and the old Tokaido down to Omorikaigan
@@ -126,6 +128,46 @@ AREAS |= {
         (8560, -2860, 8810, -2530), *_squares((7810, -2780), (8310, -2780)),
         *_squares(*((x, -2530) for x in range(7060, 8810, 250))), (8810, -2530, 9110, -2280),
         *_squares(*((x, -2280) for x in range(7810, 8810, 250))), (8810, -2280, 9110, -2030))),
+    # Aoyama Cemetery, Nezu Museum, Nogizaka and the National Art Center, and the palace's woods north of them
+    "nogizaka": _in_minato("nogizaka", (1110.0, 1220.0, 2860.0, 3470.0), "13103_minato-ku_2023", "13113_shibuya-ku_2023", boxes=(
+        *_squares((1360, 2470), (1860, 2470), (1360, 2970), (1860, 2970), (1860, 1220), size=500),
+        *_squares((2610, 1220), (1110, 1970), (1610, 2220)), (2360, 1220, 2610, 1720), (1860, 2220, 2360, 2470),
+        (2360, 1970, 2610, 2470), (2360, 2470, 2610, 2970), (1110, 2970, 1360, 3470))),
+    # Akasaka's south, Tokyo Midtown, Roppongi Hills and Azabudai Hills
+    "roppongi": _in_minato("roppongi", (2360.0, 1720.0, 4110.0, 3470.0), "13103_minato-ku_2023", boxes=(
+        *_squares((2860, 2720), (3360, 2720), (2360, 2970), size=500), (3110, 2150, 3610, 2720), (2860, 1720, 3110, 2220),
+        (2610, 1970, 2860, 2470), (2860, 2220, 3110, 2720), (3610, 2220, 3860, 2720), (2610, 2470, 2860, 2970),
+        (3860, 2470, 4110, 2970), (2860, 3220, 3360, 3470), (3360, 3220, 3860, 3470))),
+    # Azabu-Juban, the embassies' hills and Hiroo
+    "azabu": _in_minato("azabu", (1110.0, 3470.0, 3860.0, 4970.0), "13103_minato-ku_2023", "13113_shibuya-ku_2023", boxes=(
+        *_squares(*((x, z) for z in (3470, 3970, 4470) for x in (1860, 2360, 2860)), (3360, 3470), size=500),
+        (1110, 3470, 1360, 3720), (1360, 3470, 1860, 3720), (3360, 3970, 3860, 4220))),
+    # Tokyo Tower, Zojoji and Atago
+    "shiba": _in_minato("shiba", (3860.0, 2720.0, 4860.0, 4220.0), "13103_minato-ku_2023", boxes=(
+        *_squares((4360, 2720), (3860, 3220), (4360, 3220), (3860, 3720), (4360, 3720), size=500),
+        *_squares((3860, 2970)), (4110, 2720, 4360, 3220))),
+    # Shimbashi, Shiodome and Hamamatsucho to the piers of Takeshiba
+    "shimbashi": _in_minato("shimbashi", (4780.0, 2220.0, 5860.0, 4220.0), "13103_minato-ku_2023", "13102_chuo-ku_2023", boxes=(
+        *_squares((5110, 2220), *((x, z) for z in (2720, 3220, 3720) for x in (4860, 5360)), size=500),
+        (4780, 2220, 5110, 2720))),
+    # Mita, Tamachi and Shibaura
+    "mita": _in_minato("mita", (3360.0, 4220.0, 5860.0, 5470.0), "13103_minato-ku_2023", boxes=(
+        *_squares(*((x, z) for z in (4220, 4720) for x in range(3360, 5860, 500)), size=500),
+        *((x, 5220, x + 500, 5470) for x in range(3360, 5860, 500)))),
+    # Shirokane and Shirokanedai with the old forest of its museum
+    "shirokane": _in_minato("shirokane", (1360.0, 4970.0, 3360.0, 6450.0),
+                            "13103_minato-ku_2023", "13109_shinagawa-ku_2023", "13110_meguro-ku_2023", "13113_shibuya-ku_2023", boxes=(
+        *_squares((1860, 4970), (2360, 4970), (2860, 4970), (1360, 5470), (1860, 5470), (2360, 5470), size=500),
+        (1610, 5220, 1860, 5470), (1360, 5970, 1860, 6220), (1860, 5970, 2360, 6220), (2360, 5970, 2860, 6450))),
+    # Takanawa, Sengakuji and both sides of Shinagawa Station: beside and below it lies the way to Haneda
+    "shinagawa": _in_minato("shinagawa", (2668.0, 5470.0, 4360.0, 7450.0), "13103_minato-ku_2023", "13109_shinagawa-ku_2023", boxes=(
+        *_squares((2860, 5470), (3360, 5470), (3860, 5470), (2668, 6450), (3418, 6450), size=500),
+        *((x, 5970, x + 500, 6450) for x in (2860, 3360, 3860)), (3918, 6450, 4360, 6950), (2918, 6950, 3168, 7450),
+        (3668, 6950, 4168, 7450), (4168, 6950, 4360, 7450))),
+    # Konan's quays, the Rainbow Bridge and Odaiba
+    "odaiba": _in_minato("odaiba", (4360.0, 5470.0, 7360.0, 7470.0), "13103_minato-ku_2023", "13109_shinagawa-ku_2023",
+                         "13108_koto-ku_2023", boxes=(
+        *_squares(*((x, z) for z in (5470, 5970, 6470, 6970) for x in range(4360, 7360, 500)), size=500),)),
     # the lines themselves, under all of those and beyond (metro_line.py): they have no streets
     "metro": _along_marunouchi("metro", (-700.0, -900.0, 5950.0, 2000.0)),
     "ginza_line": _along_ginza("ginza_line", (-300.0, -3000.0, 9200.0, 3700.0)),
@@ -153,3 +195,5 @@ CHUO = _AREA.overture == ROOT / "data" / "chuo" / "overture"
 # Or above the Marunouchi Line, or the Ginza Line?
 MARUNOUCHI = _AREA.overture == ROOT / "data" / "marunouchi" / "overture"
 GINZA = _AREA.overture == ROOT / "data" / "ginza" / "overture"
+# Or one of the parts of Minato City that no line has?
+MINATO = _AREA.overture == ROOT / "data" / "minato" / "overture"

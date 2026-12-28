@@ -31,13 +31,13 @@ class WalkGrid:
             return int(self.labels[j, i])
         return -1
 
-    def nearest_main(self, x: float, z: float) -> tuple[float, float]:
-        """Closest point that is connected to the rest of the city."""
+    def nearest_main(self, x: float, z: float, home: tuple = ()) -> tuple[float, float]:
+        """Closest point that is connected to the rest of the city, or is on one of the components `home`."""
         i, j = int((x - self.x0) / CELL), int((z - self.z0) / CELL)
         for radius in (8, 40, 200, 1000):
             top, left = max(j - radius, 0), max(i - radius, 0)
             window = self.labels[top:j + radius + 1, left:i + radius + 1]
-            rows, cols = np.nonzero(window == self.main)
+            rows, cols = np.nonzero(np.isin(window, (self.main, *home)))
             if len(rows):
                 best = np.argmin((rows + top - j) ** 2 + (cols + left - i) ** 2)
                 return (self.x0 + (cols[best] + left + 0.5) * CELL, self.z0 + (rows[best] + top + 0.5) * CELL)

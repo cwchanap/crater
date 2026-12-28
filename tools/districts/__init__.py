@@ -11,11 +11,14 @@ import importlib
 import importlib.util
 
 from area import NAME
-from districts import akasaka, gaien, ginza, haneda, harajuku, iidabashi, kamata, kasumigaseki, ochanomizu, shibuya, shinjuku, tokaido, ueno
+from districts import (akasaka, azabu, gaien, ginza, haneda, harajuku, iidabashi, kamata, kasumigaseki, mita, nogizaka, ochanomizu, odaiba,
+                       roppongi, shiba, shibuya, shimbashi, shinagawa, shinjuku, shirokane, tokaido, ueno)
 
 DISTRICTS = {"west": [shinjuku, harajuku, shibuya], "ueno": [ueno], "tokaido": [tokaido], "kamata": [kamata],
              "haneda": [haneda], "gaien": [gaien], "iidabashi": [iidabashi], "ochanomizu": [ochanomizu],
-             "akasaka": [akasaka], "kasumigaseki": [kasumigaseki], "ginza": [ginza], "metro": [], "ginza_line": []}[NAME]
+             "akasaka": [akasaka], "kasumigaseki": [kasumigaseki], "ginza": [ginza], "nogizaka": [nogizaka],
+             "roppongi": [roppongi], "azabu": [azabu], "shiba": [shiba], "shimbashi": [shimbashi], "mita": [mita],
+             "shirokane": [shirokane], "shinagawa": [shinagawa], "odaiba": [odaiba], "metro": [], "ginza_line": []}[NAME]
 
 
 def _list(name: str) -> list:
@@ -35,16 +38,24 @@ KNOWN_HEIGHT = _table("KNOWN_HEIGHT")
 KNOWN_LOOK = _table("KNOWN_LOOK")
 PLATEAU_CLAMP = _list("PLATEAU_CLAMP")
 EXTRA_TOWERS = _list("EXTRA_TOWERS")
+UNSURVEYED = _list("UNSURVEYED")
 REPAINT = _list("REPAINT")
 NIGHTLIFE = _list("NIGHTLIFE")
 BAR_ALLEYS = _list("BAR_ALLEYS")
 
+HALLS = _list("HALLS")
+NAMED_HALLS = _list("NAMED_HALLS")
+
 CLOSED_FORESTS = _list("CLOSED_FORESTS")
+ESTATES = _list("ESTATES")
 PATH_WIDTHS = _table("PATH_WIDTHS")
 NARROW_STREETS = _table("NARROW_STREETS")
 NO_RAIL = _list("NO_RAIL")
 NO_LAWN = _list("NO_LAWN")
 WASTE_GROUND = _list("WASTE_GROUND")
+WATERS = _list("WATERS")
+OVERHEAD = _list("OVERHEAD")
+CLIMBS = _list("CLIMBS")
 SCRAMBLES = _list("SCRAMBLES")
 
 

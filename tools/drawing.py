@@ -30,6 +30,12 @@ class Frame:
         self.v = np.array((-self.u[1], self.u[0]))
         self.plain, self.matte, self.lit = (uv1(style, key, 4.0) for style in (PLAIN, ROOF, LIT))
 
+    @classmethod
+    def of(cls, mesh: Mesh, spec: dict, key: str) -> "Frame":
+        """The axes of a building at spec["middle"], with `t` running out of its front, which looks towards spec["facing"]."""
+        n = spec["facing"]
+        return cls(mesh, *spec["middle"], (n[1], -n[0]), key)
+
     def at(self, s: float, y: float, t: float) -> tuple[float, float, float]:
         x, z = self.o + self.u * s + self.v * t
         return (float(x), float(y), float(z))

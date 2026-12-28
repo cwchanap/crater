@@ -1,11 +1,13 @@
 """The expressways: decks on pillars over the streets (material and node `viaduct`).
 
-Only the carriageways themselves: ramps and links are left out, and so is what runs in a tunnel from end to end.
+Only the carriageways themselves, where they are level: ramps and links are left out, and so is what runs in a tunnel from
+end to end. The climb to the Rainbow Bridge is one of skyways.py.
 """
 import numpy as np
 import shapely
 
 from common import bounds_box, lines, near, overture, polygons
+from districts import CLIMBS
 from roadgraph import CARS
 from scramble import side_lines
 from streets import Road, crossing_lines, segments
@@ -26,13 +28,13 @@ LAMP_GAP = 22.0
 
 def centre_lines() -> list:
     """The carriageways of the expressways, merged end to end; a short dip in a tunnel is bridged over."""
-    found = []
+    found, level = [], bounds_box().difference(shapely.union_all([shapely.box(*box) for box in CLIMBS]))
     for row in overture("segment"):
         if row["class"] != "motorway" or row["subclass"] == "link" or row["geom"].geom_type != "LineString":
             continue
         buried = any("is_tunnel" in f["values"] and not f["between"] for f in row.get("road_flags") or [])
         if not buried:
-            found += lines(row["geom"].intersection(bounds_box()))
+            found += lines(row["geom"].intersection(level))
     merged = lines(shapely.line_merge(shapely.union_all(found)))
     return sorted(merged, key=lambda line: -line.length)
 
@@ -65,7 +67,7 @@ def occupied(slab, roads: list[Road], scrambles: list, lanes: list, buildings, r
     taken += [line.buffer(2.3, quad_segs=2) for line in crossings]
     taken += [line.buffer(0.9, quad_segs=2) for _, line in segments("road", ("footway", "pedestrian", "path", "steps"))]
     taken += [r.line.buffer(r.half, quad_segs=2) for r in roads if r.cls not in CARS and r.cls != "service"]
-    # _pier looks no further than a few metres past the edge of the deck
+    # pier() looks no further than a few metres past the edge of the deck
     area = shapely.union_all([*taken, near(buildings, slab, 10.0).buffer(1.2), rail_deck.buffer(0.3), *kept])
     shapely.prepare(area)
     return area
@@ -81,7 +83,7 @@ def _section(slab, p: np.ndarray, across: np.ndarray):
     return None
 
 
-def _pier(a: np.ndarray, b: np.ndarray, across: np.ndarray, taken) -> tuple[list, list] | None:
+def pier(a: np.ndarray, b: np.ndarray, across: np.ndarray, taken) -> tuple[list, list] | None:
     """(legs, ends of the beam) under the deck section from `a` to `b`: one pillar near the middle, or a portal frame
     with a leg at each side, whose beam covers both; None where neither has room."""
 
@@ -125,7 +127,7 @@ def piers(highways: list, slab, taken) -> tuple[list, list]:
             if any(np.linalg.norm(middle - other) < 0.6 * SPAN for other in middles):
                 last = s
                 continue
-            found = _pier(*section, across, taken)
+            found = pier(*section, across, taken)
             if found is None:
                 # try a little further on; after that, leave this span long and try again one span later
                 if s - last > SPAN + TRIES:

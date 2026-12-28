@@ -6,34 +6,52 @@ usage (PLATEAU's, if known).
 import numpy as np
 import shapely
 
-from common import APARTMENT, GLASS, HOUSE, OFFICE, PLAIN, SHOP, overture, plateau, polygons, primary_name, rng
+from common import APARTMENT, GLASS, HOME, HOUSE, OFFICE, PLAIN, SHOP, overture, plateau, polygons, primary_name, rng
 from districts import (BAR_ALLEYS, EXTRA_TOWERS, HAND_MODELLED, KNOWN_HEIGHT, KNOWN_LOOK, NIGHTLIFE, PLATEAU_CLAMP,
-                       PODIUM, REPAINT)
+                       PODIUM, REPAINT, UNSURVEYED)
 from districts.shinjuku import PASSAGE_HEADROOM, SHRINE
 from streets import DECK_TOP
 
 # Overture buildings with parts at least this tall (m) replace the PLATEAU footprints under them.
 TOWER = 55.0
+# What nobody has named a use for is a shed, a lavatory or a booth if it is lower (m) and smaller (m2) than this, and an
+# arcade or a hall if it is larger. Up to 9 m high it is a house, if it is no larger than the last.
+SHED, LARGEST_HOME = (4.6, 90.0), 200.0
+# the light panels of a station on the ways up in the air (skyways.py)
+STATION = (OFFICE, (212, 216, 219))
+# A bar has a street before its door: a small house farther from any (m) is only lived in.
+STREET_SIDE = 5.0
 # In the bar alleys everything up to this height (m) is a small mixed-use house, not a lit-up shop block.
 BAR_HEIGHT = 11.5
 # A building of KNOWN_HEIGHT keeps its PLATEAU footprint if that covers this much of its mapped outline.
 SURVEYED = 0.4
+# Where UNSURVEYED adds the mapped buildings that PLATEAU lacks: the smallest (m2), how much of one PLATEAU may have, and
+# those within how many metres, with the least and the most that they may say, give the height that the map does not.
+FILL_FROM, FILL_SHARE, NEIGHBOURS, FILL_HEIGHTS = 40.0, 0.3, 30.0, (6.0, 30.0)
 
-FLOOR_HEIGHT = {GLASS: 4.0, OFFICE: 3.6, APARTMENT: 3.0, SHOP: 3.4, HOUSE: 2.8, PLAIN: 4.0}
+FLOOR_HEIGHT = {GLASS: 4.0, OFFICE: 3.6, APARTMENT: 3.0, SHOP: 3.4, HOUSE: 2.8, PLAIN: 4.0, HOME: 2.8}
+# What a storey is high (m) in a building that is only known by their number; elsewhere 3.2.
+STOREY = {"業務施設": 4.3, "商業施設": 4.3, "宿泊施設": 3.5, "運輸倉庫施設": 5.0, "文教厚生施設": 3.8, "供給処理施設": 5.0, "官公庁施設": 4.0}
+# An annex has the storeys of its whole house in the survey: a footprint with less ground (m2) than this for each of them,
+# with what stands within some metres of it as a part of the same building, has only one.
+GROUND, BESIDE = 7.0, 2.0
 TINTS = {
     GLASS: [(118, 138, 164), (96, 116, 140), (140, 162, 178), (86, 100, 122), (146, 166, 170)],
     OFFICE: [(178, 172, 162), (160, 156, 150), (196, 188, 172), (142, 108, 90), (122, 96, 82), (214, 210, 202), (150, 150, 156)],
     APARTMENT: [(192, 174, 152), (164, 128, 106), (208, 200, 188), (140, 106, 92), (182, 182, 184), (174, 154, 130)],
     SHOP: [(172, 162, 152), (204, 196, 182), (132, 126, 122), (154, 112, 94), (220, 216, 212), (108, 110, 120), (186, 150, 130)],
     HOUSE: [(188, 178, 162), (162, 152, 142), (208, 202, 192), (124, 112, 106)],
+    HOME: [(214, 208, 198), (198, 188, 170), (176, 170, 162), (226, 222, 214), (152, 134, 118), (126, 120, 116), (188, 178, 162)],
+    PLAIN: [(196, 190, 178), (170, 166, 158), (148, 146, 142), (178, 164, 144)],
 }
 def in_nightlife(x: float, z: float) -> bool:
     return any(a <= x <= c and b <= z <= d for a, b, c, d in NIGHTLIFE)
 
 
-def _look(key: str, usage: str | None, height: float, centre) -> tuple[int, tuple]:
+def look_of(key: str, usage: str | None, height: float, footprint) -> tuple[int, tuple]:
+    """The style and the tint of a building's walls by what it is used for."""
     g = rng("look", key)
-    hot = in_nightlife(centre.x, centre.y)
+    hot = in_nightlife(footprint.centroid.x, footprint.centroid.y)
     if usage == "業務施設":
         style = GLASS if (height > 45 and g.random() < 0.7) or g.random() < 0.15 else OFFICE
         if hot and height < 36 and g.random() < 0.6:
@@ -43,7 +61,7 @@ def _look(key: str, usage: str | None, height: float, centre) -> tuple[int, tupl
     elif usage in ("宿泊施設", "共同住宅"):
         style = APARTMENT
     elif usage == "住宅":
-        style = SHOP if hot else HOUSE
+        style = SHOP if hot else HOME
     elif usage in ("店舗等併用住宅", "作業所併用住宅"):
         style = SHOP if hot else HOUSE
     elif usage in ("文教厚生施設", "官公庁施設", "運輸倉庫施設"):
@@ -54,15 +72,23 @@ def _look(key: str, usage: str | None, height: float, centre) -> tuple[int, tupl
         style = GLASS if g.random() < 0.6 else OFFICE
     elif hot:
         style = SHOP
+    elif height < SHED[0] and footprint.area < SHED[1]:
+        style = PLAIN
+    elif height < SHED[0] or (height < 9 and footprint.area > LARGEST_HOME):
+        style = OFFICE
     else:
-        style = HOUSE if height < 9 else (APARTMENT if g.random() < 0.55 else OFFICE)
+        style = g.choice((HOUSE, HOME, HOME)) if height < 9 else (APARTMENT if g.random() < 0.55 else OFFICE)
     return style, g.choice(TINTS.get(style, TINTS[OFFICE]))
 
 
 def _solid(geom, y0, y1, key, usage=None, name=None, look=None, floor=None, collide=True) -> dict:
-    style, tint = look or KNOWN_LOOK.get(name) or _look(key, usage, y1 - y0, geom.centroid)
+    style, tint = look or KNOWN_LOOK.get(name) or look_of(key, usage, y1 - y0, geom)
     return {"geom": geom, "y0": float(y0), "y1": float(y1), "style": style, "tint": tint,
             "floor": floor or FLOOR_HEIGHT[style], "name": name, "collide": collide and y0 == 0, "key": key, "usage": usage}
+
+
+def station(geom, y0: float, y1: float, key: str) -> dict:
+    return _solid(geom, y0, y1, key, look=STATION)
 
 
 def _repainted(footprint) -> tuple | None:
@@ -106,20 +132,37 @@ def _clamped(footprint, height: float) -> list[tuple]:
     return [(footprint, height)]
 
 
+def unmeasured_storeys(rows: list[dict]) -> dict[str, int]:
+    """The storeys of PLATEAU's buildings that nobody has measured, by their id."""
+    unmeasured = [row for row in rows if row["height"] < 2.5]
+    tree = shapely.STRtree([row["geom"] for row in unmeasured])
+    out = {}
+    for row in unmeasured:
+        beside = [unmeasured[i] for i in tree.query(row["geom"], predicate="dwithin", distance=BESIDE)]
+        ground = sum(other["geom"].area for other in beside if other["storeys"] == row["storeys"])
+        out[row["id"]] = max(row["storeys"], 1) if ground >= GROUND * row["storeys"] else 1
+    return out
+
+
 def _plateau_solids() -> list[dict]:
     alleys = shapely.union_all(BAR_ALLEYS)
     name_of = _mapped_names()
+    unmeasured = unmeasured_storeys(plateau())
     out = []
     for row in plateau():
+        storeys = unmeasured.get(row["id"], row["storeys"])
+        measured = storeys * STOREY.get(row["usage"], 3.2) if row["id"] in unmeasured else row["height"]
         for i, whole in enumerate(polygons(row["geom"], 9.0)):
-            measured = row["height"] if row["height"] >= 2.5 else max(row["storeys"], 1) * 3.2
             pieces = _clamped(whole, measured)
             for j, (geom, height) in enumerate(pieces):
                 floor = None
-                if row["storeys"] > 1 and 2.6 <= height / row["storeys"] <= 5.0:
-                    floor = round(height / row["storeys"], 2)
+                if storeys > 1 and 2.6 <= height / storeys <= 5.0:
+                    floor = round(height / storeys, 2)
                 key = f"{row['id']}/{i}" if len(pieces) == 1 else f"{row['id']}/{i}/{j}"
                 look = _repainted(geom)
+                if len(pieces) > 1 and not row["usage"] and not look:
+                    # the foot of a tower and what joins two halls are nobody's home
+                    look = (OFFICE, rng("foot", key).choice(TINTS[OFFICE]))
                 if height <= BAR_HEIGHT and alleys.contains(geom.representative_point()):
                     look = (HOUSE, rng("bar", key).choice(TINTS[HOUSE]))
                 out.append(_solid(geom, 0, height, key, row["usage"], name_of(geom), look, floor))
@@ -150,10 +193,31 @@ def _known_heights(solids: list[dict]) -> list[dict]:
     return [s for i, s in enumerate(solids) if i not in dropped] + added
 
 
+def _unsurveyed(solids: list[dict]) -> list[dict]:
+    """The mapped buildings within UNSURVEYED that PLATEAU has next to nothing of: newer ones, embassies, shrines. They are as
+    high as the map says, or else as the houses round them."""
+    footprints = np.array([s["geom"] for s in solids], dtype=object)
+    tree, places = shapely.STRtree(footprints), shapely.union_all([shapely.box(*box) for box in UNSURVEYED])
+    out = []
+    for building in overture("building") if UNSURVEYED else ():
+        outline = shapely.make_valid(building["geom"])
+        if outline.area < FILL_FROM or not places.contains(outline.centroid):
+            continue
+        beside = shapely.union_all(footprints[tree.query(outline, predicate="intersects")])
+        if beside.intersection(outline).area > FILL_SHARE * outline.area:
+            continue
+        near = [solids[i]["y1"] for i in tree.query(outline, predicate="dwithin", distance=NEIGHBOURS)]
+        height = building["height"] or float(np.clip(np.median(near), *FILL_HEIGHTS) if near else FILL_HEIGHTS[0])
+        rest = outline.difference(beside.buffer(0.1, join_style="mitre"))
+        out += [_solid(part, 0, height, f"{building['id']}/n{j}", name=primary_name(building))
+                for j, part in enumerate(polygons(rest, FILL_FROM / 2))]
+    return out
+
+
 def _tower_solids(building: dict, parts: list[dict], base: float) -> list[dict]:
     """Solids for one tower: parts where they rise, the rest of the outline at the body height."""
     name = primary_name(building)
-    look = KNOWN_LOOK.get(name) or _look(building["id"], "業務施設", base, building["geom"].centroid)
+    look = KNOWN_LOOK.get(name) or look_of(building["id"], "業務施設", base, building["geom"])
     solids, covered = [], shapely.Polygon()
     ground = sorted((p for p in parts if not p["min_height"] and p["height"]), key=lambda p: -p["height"])
     for n, part in enumerate(ground):
@@ -191,6 +255,7 @@ def load_solids() -> tuple[list[dict], dict]:
     for part in overture("building_part"):
         parts.setdefault(part["building_id"], []).append(part)
     solids = _known_heights(_plateau_solids())
+    solids += _unsurveyed(solids)
     footprints = shapely.STRtree([s["geom"] for s in solids])
     dropped, clipped = set(), {}
     towers, hand = [], {}
@@ -254,6 +319,18 @@ def carve_streets(solids: list[dict], street_lines: list[tuple]) -> list[dict]:
         rest = solid["geom"].difference(shapely.union_all(cuts))
         out += [{**solid, "geom": g, "key": f"{solid['key']}/c{j}"} for j, g in enumerate(polygons(rest, 9.0))]
     return out
+
+
+def close_bars(solids: list[dict], street_lines: list[tuple]) -> list[dict]:
+    """Small houses in gardens, behind temples and at the back of others are homes, not bars."""
+    streets = shapely.STRtree([line.buffer(half) for line, half in street_lines])
+    houses = [solid for solid in solids if solid["style"] == HOUSE]
+    footprints = np.array([solid["geom"] for solid in houses], dtype=object)
+    away = shapely.distance(footprints, streets.geometries[streets.nearest(footprints)]) if len(houses) and len(streets) else []
+    for solid, distance in zip(houses, away):
+        if distance > STREET_SIDE:
+            solid["style"], solid["tint"] = HOME, rng("home", solid["key"]).choice(TINTS[HOME])
+    return solids
 
 
 def place_on_deck(solids: list[dict], deck) -> list[dict]:

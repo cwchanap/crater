@@ -3,6 +3,7 @@
 Coordinates are game metres (x east, z south). Boxes are (min_x, min_z, max_x, max_z).
 """
 from area import AREAS as PARTS
+from districts import shinagawa
 
 ID, CODE, NAME, NAME_JA = "tokaido", "OT", "Old Tokaido", "旧東海道"
 BOX = PARTS[ID].bounds
@@ -29,6 +30,17 @@ LANDMARKS = [
     ("ryoma", "Statue of Sakamoto Ryoma", "坂本龍馬像", (3491, 10224), (3483, 10224), 4),
     ("suzugamori", "Suzugamori", "鈴ヶ森刑場跡", (3255, 10879), (3245, 10882), 6),
 ]
+
+# ---- buildings
+
+# the hotels and towers beside Shinagawa Station, which stand on both sides of the seam to its district
+KNOWN_HEIGHT = shinagawa.KNOWN_HEIGHT
+PLATEAU_CLAMP = [clamp for clamp in shinagawa.PLATEAU_CLAMP if 3168.0 < clamp[0][0] < 3668.0]
+
+# ---- ground
+
+# the canals of Shinagawa go on beside the old Tokaido
+WATERS = shinagawa.WATERS
 
 # ---- streets
 
