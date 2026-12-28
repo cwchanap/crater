@@ -4,6 +4,7 @@ on:
   pull_request:
   push:
     branches: [main]
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -51,6 +52,8 @@ jobs:
           disable_search: true
 
   e2e:
+    # Heavy: runs on every push to main and on manual runs, not on pull requests.
+    if: ${{ github.event_name != 'pull_request' }}
     name: E2E tests
     runs-on: ubuntu-latest
     steps:
