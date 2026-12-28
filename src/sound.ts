@@ -171,7 +171,7 @@ export class Sound {
     let inside = 0;
     let passing = 0;
     for (const { line, run, stop } of running) {
-      const { track, timetable, data, consist } = rail.lines[line];
+      const { track, timetable, data, consist, turns } = rail.lines[line];
       const aboard = rail.aboard?.line === line && rail.aboard.run === run.n;
       let level = 1;
       if (!aboard) {
@@ -188,16 +188,20 @@ export class Sound {
       const speed = smooth(0, 14, run.v);
       if (aboard) inside = speed;
       else passing = Math.max(passing, level * speed);
+      // a train that goes back stands with its doors open while it changes from one track to the other
+      const last = stop === data.stops.length - 1;
+      const opens = stop > 0 || data.after === undefined;
+      const shuts = !(last && turns);
       const arrival = timetable.when(stop, run.n);
-      if (crossed(arrival - 3)) this.play('brake', level * 0.2);
-      if (crossed(arrival + OPENS)) this.play('open', level * 0.3);
+      if (opens && crossed(arrival - 3)) this.play('brake', level * 0.2);
+      if (opens && crossed(arrival + OPENS)) this.play('open', level * 0.3);
       const closing = timetable.departs(stop, run.n) - SHUT - SWING;
-      if (crossed(closing - 5) && stop < data.stops.length - 1) {
+      if (crossed(closing - 5) && !last) {
         const melody = jingles[rail.data.stations[data.stops[stop].station].code];
         if (melody) this.play(melody, level * 0.18);
       }
-      if (crossed(closing - 1)) this.play('chime', level * 0.15);
-      if (crossed(closing)) this.play('close', level * 0.3);
+      if (shuts && crossed(closing - 1)) this.play('chime', level * 0.15);
+      if (shuts && crossed(closing)) this.play('close', level * 0.3);
       // At departure the timetable already points to the following stop.
       const previous = (run.next ?? data.stops.length) - 1;
       if (previous >= 0 && crossed(timetable.departs(previous, run.n))) this.play('depart', level * 0.22);

@@ -42,6 +42,33 @@ const { strips } = bounds;
 const grid = tileGrid(data);
 const readAsset = async (url: string) => new Response(new Uint8Array(readFileSync(url.slice(url.indexOf('data/')).split('?')[0])));
 
+describe('a platform of the west that gets its trains from a section', () => {
+  it.each([
+    ['8', '中央線 東京方面', 'for Tokyo'],
+    ['12', '中央線 降車専用', 'Arrivals only'],
+  ])('tells on all its signs what platform %s of the section does', async (number, ja, en) => {
+    const { data, railway, polygons } = await fixtureWorld();
+    const sign = railway.signs.find((s) => s.kind === 'platform' && s.platform === '5')!;
+    railway.signs.push({ ...sign, h: 0.55 }, { ...sign, kind: 'way', ja: '別線 海方面', en: 'for the Sea' });
+    const [hall] = data.signs;
+    data.signs.push({ ...hall, t: '別線 海方面' }, { ...hall, t: 'for the Sea' });
+    // the section's trains, at the platform of another line that the small city has
+    const section = structuredClone(ochanomizu) as unknown as TokyoTile;
+    const stops = section.railway!.tracks.flatMap((track) => track.stops);
+    for (const stop of stops) if ('at' in stop && stop.platform === number) Object.assign(stop, { at: 'south', platform: '5' });
+    const halls = data.signs.slice(-2);
+    addTokyo(data, polygons, [section], railway);
+    const signs = railway.signs.filter((s) => s.station === 1 && s.platform === '5' && s.en);
+    expect(signs.map((s) => [s.kind, s.ja, s.en])).toEqual([
+      ['platform', `5番線 ${ja}`, `5  ${en}`],
+      ['departures', `5番線 ${ja}`, `5  ${en}`],
+      ['way', ja, en],
+    ]);
+    expect(halls.map((s) => s.t)).toEqual([ja, en]);
+    expect(railway.others.filter((o) => o.station === 1)).toEqual([]);
+  });
+});
+
 describe('Tokyo Station', () => {
   it('keeps a map for every section, with the walking routes on the street maps and not on the light maps', () => {
     const contexts: FakeContext[] = [];

@@ -20,7 +20,7 @@ const GREY = '#9aa0aa';
 const YELLOW = '#ffd400';
 
 /** What stands in place of where the trains go where they end: they take nobody on there. */
-const ARRIVALS_ONLY = ['降車専用', 'Arrivals only'] as const;
+export const ARRIVALS_ONLY = ['降車専用', 'Arrivals only'] as const;
 
 type Station = RailwayData['stations'][number];
 

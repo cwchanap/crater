@@ -334,6 +334,8 @@ def place(index: int, district: str) -> dict:
     along, out = (b - a) / np.linalg.norm(b - a), np.asarray(gate["out"])
     foot = _stations()[index]["halls"][0]["flights"][0][1]
     at = a + along * min(lanes(a, b)[1], key=lambda t: abs(t - (foot - a) @ along))
-    return {"id": station["code"].lower(), "district": district, "name": station["name"], "nameJa": station["nameJa"],
+    # beside the gates of the Yamanote Line in the list of places
+    line, line_ja = (" · Chuo Line", " 中央線") if index in (KANDA, TOKYO) else ("", "")
+    return {"id": station["code"].lower(), "district": district, "name": station["name"] + line, "nameJa": station["nameJa"] + line_ja,
             "x": round(float(at[0]), 2), "z": round(float(at[1]), 2), "height": 5,
             "spawn": [*(round(float(v), 2) for v in at + out * 9), round(float(np.arctan2(*out)), 4)]}

@@ -148,3 +148,35 @@ it('plays the stop sequence once beside the train, skips distant trains and omit
   expect(listen(0, 500)).toEqual([]);
   expect(listen(1, 0)).toEqual(['brake', 'open', 'chime', 'close', 'depart']);
 });
+
+it('hears a train that goes back open and shut its doors once', () => {
+  const sound = new Sound();
+  const play = vi.spyOn(sound, 'play').mockImplementation(() => {});
+  Object.assign(sound, { context: {} });
+  const [there, other] = railway.tracks;
+  const [first, last] = there.stops;
+  const length = Math.abs(there.points[3] - there.points[1]);
+  // back along the same rails, from the platform where the train came in
+  const stops = [last, first].map((stop) => ({ ...stop, s: length - stop.s, doors: -stop.doors as 1 | -1 }));
+  const [x0, z0, x1, z1] = there.points;
+  const back = { ...other, id: 'back', points: [x1, z1, x0, z0], stops, after: 0, dwell: 30 };
+  const rail = new Railway({ ...railway, tracks: [there, back] }, {} as Places, 0, {} as Player, { pay: () => true, tell: () => {} });
+  const [came, goes] = rail.lines;
+  const [x, z] = came.track.at(last.s);
+  const leaves = goes.timetable.departs(0, 0);
+  for (const fps of [10, 60]) {
+    play.mockClear();
+    rail.clock = came.timetable.when(1, 0) - 4;
+    while (rail.clock < leaves + 1) {
+      const previousClock = rail.clock;
+      rail.clock += 1 / fps;
+      sound.trains(
+        rail,
+        rail.trains().filter(({ run }) => run.n === 0),
+        { x, z },
+        previousClock,
+      );
+    }
+    expect(play.mock.calls.map(([name]) => name)).toEqual(['brake', 'open', 'Yoyogi', 'chime', 'close', 'depart']);
+  }
+});
