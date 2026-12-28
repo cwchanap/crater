@@ -335,6 +335,7 @@ async function boot(): Promise<CraterDebug> {
   };
 
   const put = (x: number, z: number, yaw: number, sheet: number | null = null): void => {
+    sound.stopShots();
     railway.leave();
     player.teleport(x, z, yaw, ground(), sheet);
     settling = 0;
@@ -403,25 +404,24 @@ async function boot(): Promise<CraterDebug> {
     goTo(home, `${home.nameJa} ${home.number}`, `${home.name} ${home.number}`, move);
   const goUp = (home: Apartment): void =>
     goHome(home, () => {
-      sound.play('lift', 0.2);
-      sound.play('enter', 0.32, 1, 0.44);
       // the bike waits in the street
       rental.leave();
       mountOrNot();
       const { x, z, yaw } = homes.enter(home).arrival();
       put(x, z, yaw);
+      sound.play('lift', 0.2);
+      sound.play('enter', 0.32, 1, 0.44);
       rig.pitch = -0.04;
     });
   /** To the street before the building: facing its entrance, or with the back to it on the way out. */
   const goDown = (home: Apartment, out: boolean): void =>
     goHome(home, () => {
+      const { x, z, yaw } = doorstep(home, out ? 1.4 : 1.8);
       if (out) {
+        teleport(x, z, yaw + Math.PI);
         sound.play('exit');
         sound.play('lift', 0.2, 1, 0.32);
-      }
-      const { x, z, yaw } = doorstep(home, out ? 1.4 : 1.8);
-      if (out) teleport(x, z, yaw + Math.PI);
-      else stand(x, z, yaw, 3.5);
+      } else stand(x, z, yaw, 3.5);
       rig.pitch = 0.02;
     });
   const sleep = (): void => {

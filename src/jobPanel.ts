@@ -40,7 +40,7 @@ export class JobPanel {
   private after: () => void = () => {};
 
   /** `opening` hands the keyboard and mouse over to the dialog, `closed` takes them back. */
-  constructor(private readonly on: { opening(): void; closed(): void; sound(cue: 'scan' | 'coin' | 'pay' | 'drawer'): void }) {
+  constructor(private readonly on: { opening(): void; closed(): void; sound(cue: 'scan' | 'coin' | 'pay' | 'drawer' | 'click'): void }) {
     this.opened = sheetDialog(this.dialog);
     this.go.addEventListener('click', () => this.act());
     element('job-close').addEventListener('click', () => this.dialog.close());
@@ -180,15 +180,16 @@ export class JobPanel {
       make('div', { className }, make('span', {}, ja(japanese), ` ${english}`), make('span', {}, yen(amount)));
     const tray = make('button', { type: 'button', className: 'tray' });
     tray.addEventListener('click', () => {
+      if (!sale.tray.length) return;
       sale.tray.length = 0;
-      this.on.sound('coin');
+      this.on.sound('click');
       draw();
     });
     const drawer = CASH.map((value) => {
       const press = make('button', { type: 'button', ariaLabel: yen(value), className: value >= 1000 ? 'wide' : '' }, money(value));
       press.addEventListener('click', () => {
         sale.tray.push(value);
-        this.on.sound('coin');
+        this.on.sound(value >= 1000 ? 'click' : 'coin');
         draw();
       });
       return press;
