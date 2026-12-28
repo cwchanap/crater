@@ -4,7 +4,7 @@ import unittest
 import numpy as np
 import shapely
 
-from expressway import LEG, _pier
+from expressway import LEG, pier
 from landmarks_shibuya import parapet
 from meshes import Mesh
 
@@ -14,7 +14,7 @@ class Piers(unittest.TestCase):
         a, b, across = np.array((-8.0, 0.0)), np.array((8.0, 0.0)), np.array((1.0, 0.0))
         # the street under the deck is taken, up to just inside its edge and out to beyond it
         for street in (6.0, 8.0, 10.0):
-            legs, ends = _pier(a, b, across, shapely.box(-street, -5.0, street, 5.0))
+            legs, ends = pier(a, b, across, shapely.box(-street, -5.0, street, 5.0))
             for (x, _, _), end, edge in zip(legs, ends, (a, b)):
                 self.assertGreater(abs(x), street + LEG)
                 self.assertAlmostEqual(abs(end[0]), max(abs(x) + LEG, abs(edge[0])))

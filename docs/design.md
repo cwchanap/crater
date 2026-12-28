@@ -1,8 +1,8 @@
 # Crater: walkable Tokyo in the browser
 
 A hobby game built from open data. Walk from Shinjuku south through Yoyogi and Harajuku to Shibuya, or east via
-Yotsuya, along the Chuo Line or over the Marunouchi Line to Tokyo Station, and from there to Ueno, Shinagawa and Haneda
-Airport. Priorities, in order: it feels good to walk in, it looks like the place
+Yotsuya, along the Chuo Line or over the Marunouchi Line to Tokyo Station, and from there to Ueno, through all of Minato
+City with Odaiba, and to Shinagawa and Haneda Airport. Priorities, in order: it feels good to walk in, it looks like the place
 (dense, neon, towers in Nishi-Shinjuku, forest at Meiji Shrine, the Scramble Crossing), it is easy to extend to other
 districts, it is cheap to run (static files, no server). KISS and YAGNI apply everywhere: no ECS, no physics engine,
 no state library, no plugin system.
@@ -30,20 +30,32 @@ Shinjuku-dori and the station have rectangular bounds in west-to-east order. The
 as the western squares. Only the shared portion of two adjacent edges is open to walkers.
 
 `tools/ueno.py` builds the streets from Kanda to Ueno, `tools/haneda.py` those from Shinagawa to the airport,
-`tools/chuo_line.py` those along the Chuo Line from Sendagaya to Ochanomizu and `tools/marunouchi_streets.py` those from
-Akasaka to Ginza, the last three in three parts each, with the western city's own modules, run on another area (`tools/mapped.py`):
+`tools/chuo_line.py` those along the Chuo Line from Sendagaya to Ochanomizu, `tools/marunouchi_streets.py` those from
+Akasaka to Ginza and `tools/minato.py` the rest of Minato City, in three parts each and the last in nine, with the western
+city's own modules, run on another area (`tools/mapped.py`):
 `CRATER_AREA` picks it from `AREAS` in `tools/area.py`, and with it the districts (`tools/districts/ueno.py`) and the
-models made by hand (`monuments_ueno.py`, `landmarks_ueno.py`). An area can be a strip: `rows` says which tiles it has.
+models made by hand (`monuments_ueno.py`, `landmarks_ueno.py`). An area can be a strip: `rows` or `boxes` say which tiles it
+has. A house on a seam belongs to the area that its middle is in, and each side draws what lies on its own ground.
 None has signals, traffic, shops to walk into or underground,
 so each is a guide like the other eastern sections (`data/ueno/ueno.json`) and its tiles, of 500 m or 250 m. This is the
-way to add the next mapped part of Tokyo: an area, a district, and what its railway needs of `mapped.Line`.
+way to add the next mapped part of Tokyo: an area, a district, what its railway needs of `mapped.Line`, its name in
+`src/sections.ts` and its stop in `index.html`. `test/sections.test.ts` then walks it from end to end.
+
+Three things came with Minato City, for any area. Temples, shrines and graveyards are laid out by `tools/precincts.py` within
+the district's `HALLS`: halls under sweeping roofs, as many as a footprint takes, their courts, posts with their names, and
+rows of stones; `NAMED_HALLS` tells what the map does not. `tools/skyways.py` has the guideway of the Yurikamome, the monorail and
+the roads that climb to the Rainbow Bridge, which are level or slope between heights of our own, with their stations. And
+`tools/rainbow.py` is the bridge. One walks over it on a sheet, as on a platform of the railway, but an `open` one: the camera
+looks over its railings, and people in the street pass under it. `tools/sea.py` makes the bay and its far shore, one model that
+is always there and lies just under the tiles; over it the haze thins (`bay` of a district, `src/sky.ts`).
 
 The Marunouchi Line lies under many of these sections and is none of them: `data/marunouchi/line.json` has a box for each of its
-models, which `addMetro` puts in `tiles.under`. They stream like tiles, but no ground, sign or shop is ever theirs. Every
+models, which `addLine` puts in `tiles.under`. They stream like tiles, but no ground, sign or shop is ever theirs. Every
 builder of streets reads `street.json` (`tools/metro_street.py`) to leave its stairs open and to make their parapets solid;
 the models draw them. What is under the street has the material `metro` (`src/metro.ts`), which makes its own light.
 
-The street map and the light map stay in one piece per section (`src/cityMap.ts`): older iPhones cannot paint a canvas of
+The street map and the light map stay in one piece per section (`src/cityMap.ts`), fetched when its ground first comes into
+view and let go of when the player is far away: older iPhones cannot paint a canvas of
 more than 16.8 megapixels, which one picture of the whole city would pass. Maps draw the pieces in view, and the shaders
 get the light map as a square of 4 km round the player, painted anew every 500 m.
 
@@ -104,6 +116,8 @@ Rules:
   Sumitomo Building's atrium). A part without a height does not count. What is still wrong is listed in the district's
   file: a named building whose height is missing or wrong (`KNOWN_HEIGHT`), added from the map where PLATEAU has
   nothing, and a tower that LOD1 draws as wide as its podium, with its own outline (`PLATEAU_CLAMP`).
+- A building that nobody has measured gets the height of its storeys. The survey gives an annex the storeys of its whole
+  house, so a footprint too small for its number gets only one.
 - PLATEAU footprints mostly over the rail deck (platform roofs, station halls) sit ON the deck, no collision below. Over
   the Yamanote Line's tracks and platforms they are lifted or cut away ([railway.md](railway.md)).
 - In the bar alleys (Golden Gai, Omoide Yokocho, Nonbei Yokocho) low buildings are style 5, small mixed-use, at their
@@ -141,10 +155,10 @@ stairwell (its parapets are in `collision.json`), and a landmark below ground ca
   seed is in [0, 0.99). Styles: 0 roof, 1 glass office, 2 concrete/tile office, 3 apartments, 4 shop/entertainment,
   5 house/small mixed, 6 plain (no windows: decks, plant rooms, monuments), 7 lit trim (bulbs, lanterns, billboard
   panels: glows in its vertex colour, and `TEXCOORD_0.x` is the glow strength instead of a distance), 8 big screen (a
-  moving picture: `TEXCOORD_0` runs 0..1 across and up it, and `TEXCOORD_1.y` is its width over its height). No
-  normals: the chunks are shaded flat, and corners that share every attribute are welded, so the two sides of a thin
-  sheet stand a little apart. A face that looks down is drawn as a soffit with downlights, except in style 0, which
-  stays matte.
+  moving picture: `TEXCOORD_0` runs 0..1 across and up it, and `TEXCOORD_1.y` is its width over its height), 9 home (as
+  5, with front doors and garages where that has shops and bars). No normals: the chunks are shaded flat, and corners
+  that share every attribute are welded, so the two sides of a thin sheet stand a little apart. A face that looks down
+  is drawn as a soffit with downlights, except in style 0, which stays matte.
   Ground and infrastructure nodes, at most one per material name and tile: `sidewalk`, `road`, `marking`, `path`,
   `gravel` (the paths of Meiji Shrine's grounds), `park`, `water`, `rail_deck`, `rail_track`, `concourse` (floor under
   Shinjuku Station's part of the deck), `viaduct` (the expressways: slab, parapets and pillars, with `TEXCOORD_0` for the
@@ -191,7 +205,8 @@ stairwell (its parapets are in `collision.json`), and a landmark below ground ca
       { "bounds": {minX,maxX,minZ,maxZ},
         "attribution": [string],
         "tiles": { "size": 500, "names": ["<i>_<j>", ...] },                  // the files under tiles/
-        "districts": [{ "id","code","name","nameJa","box": [minX,minZ,maxX,maxZ] }],  // cover the bounds, north to south
+        "districts": [{ "id","code","name","nameJa","box": [minX,minZ,maxX,maxZ],     // cover the bounds, north to south
+                        "bay"?: [minX,minZ,maxX,maxZ] }],                     // open water, over which the haze is thinner
         "landmarks": [{ "id","district","name","nameJa","x","z","spawn": [x,z,yawRadians],"height","viewDistance"? }],
         "streets": [{ "name","nameEn"?, "points":[x,z,...] }],              // for the "where am I" label
         "areas": [{ "name","nameJa","x","z","r" }],                           // Kabukicho, Nishi-Shinjuku, ...

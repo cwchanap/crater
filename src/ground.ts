@@ -156,12 +156,14 @@ const DETAIL: Record<Surface, string> = {
   `,
   water: /* glsl */ `
     vec2 drift = vec2(uTime * 0.25, uTime * 0.17);
-    vec2 bump = vec2(vnoise(p * 0.8 + drift), vnoise(p * 0.8 - drift + 9.0)) - 0.5;
-    bump *= detail(1.2, foot);
+    // waves of a metre and the ripples on them, each gone before it can shimmer
+    vec2 waves = vec2(vnoise(p * 0.8 + drift), vnoise(p * 0.8 - drift + 9.0)) - 0.5;
+    vec2 ripples = vec2(vnoise(p * 2.9 - drift * 2.0), vnoise(p * 2.9 + drift * 2.0 + 5.0)) - 0.5;
+    vec2 bump = waves * 0.3 * detail(1.2, foot) + ripples * 0.45 * detail(0.35, foot);
     vec3 view = normalize(vWorld - cameraPosition);
-    vec3 mirrored = reflect(view, normalize(vec3(bump.x * 0.35, 1.0, bump.y * 0.35)));
+    vec3 mirrored = reflect(view, normalize(vec3(bump.x * 0.28, 1.0, bump.y * 0.28)));
     float fresnel = 0.05 + 0.95 * pow(1.0 - clamp(-view.y, 0.0, 1.0), 4.0);
-    surfaceEmit += mix(uSkyHorizon, uSkyZenith, smoothstep(0.0, 0.6, mirrored.y)) * fresnel;
+    surfaceEmit += mix(uSkyHorizon, uSkyZenith, smoothstep(0.0, 0.7, mirrored.y)) * fresnel * 0.85;
     surfaceEmit += wetStreaks(p + bump * 3.0, foot) * 2.0 * uNight;
   `,
   rail_deck: deck('vec3(0.25, 0.42, 0.05)'),

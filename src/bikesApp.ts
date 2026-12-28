@@ -47,6 +47,8 @@ export class BikesApp implements PhoneApp {
   readonly names = ['自転車', 'Bikes'] as const;
   readonly icon = 'bike';
   readonly colour = '#2467c9';
+  /** Draws the map that was opened last. */
+  private redraw = (): void => {};
 
   /** `goTo` leads to a station, and `goToBike` to the bike the player left in the street. */
   constructor(
@@ -58,7 +60,9 @@ export class BikesApp implements PhoneApp {
       goTo(station: BikeStation): void;
       goToBike(bike: RentedBike): void;
     },
-  ) {}
+  ) {
+    map.onLoad(() => this.redraw());
+  }
 
   open(phone: Phone): void {
     const { bike } = this.rental;
@@ -105,6 +109,7 @@ export class BikesApp implements PhoneApp {
       if (bike) say(left, this.farOff(bike));
       if (this.away(drawnAt) > MOVED) draw();
     });
+    this.redraw = draw;
     // it has a size from here on, and another when the window changes
     new ResizeObserver(draw).observe(canvas);
   }
@@ -192,7 +197,10 @@ export class BikesApp implements PhoneApp {
     const view = mapView(shown, width, height - HEADROOM, bounds, across);
     const px = (x: number): number => width / 2 + (x - view.x) * view.scale;
     const pz = (z: number): number => (height + HEADROOM) / 2 + (z - view.z) * view.scale;
-    this.map.draw(ctx, view.x - width / 2 / view.scale, view.z - (height + HEADROOM) / 2 / view.scale, view.scale);
+    ctx.save();
+    ctx.translate(width / 2, (height + HEADROOM) / 2);
+    this.map.draw(ctx, view.x, view.z, view.scale, Math.max(width, height + HEADROOM) / 2 / view.scale);
+    ctx.restore();
 
     const pins: Pin[] = [];
     // the nearer over the further, and the chosen one over all

@@ -151,8 +151,9 @@ export class City {
       this.standIns.set(name, [lay(ground(minX, minZ, Math.min(maxX, bounds.maxX), Math.min(maxZ, bounds.maxZ)))]);
     }
 
+    // the high buildings of every tile, which stand in for it until it is in, and the bay and its far shore, which always show
     for (const mesh of meshesOf(skyline)) {
-      this.place(mesh, 'building', 'skyline.glb');
+      this.place(mesh, (mesh.material as Material).name, 'skyline.glb');
       this.standIns.get(mesh.name.replace('skyline_', ''))?.push(mesh);
     }
     this.group.add(this.samples());

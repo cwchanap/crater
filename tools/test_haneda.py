@@ -7,6 +7,8 @@ from unittest import mock
 import numpy as np
 import shapely
 
+import common
+import streets
 import tiling
 from area import AREAS, ROOT
 
@@ -26,7 +28,7 @@ def solids(record: dict):
 
 class Seams(unittest.TestCase):
     def test_no_building_stands_in_two_parts(self):
-        built = [solids(guide("shinagawa/south.json")), *(solids(record) for record in GUIDES.values())]
+        built = [solids(guide("minato/shinagawa.json")), *(solids(record) for record in GUIDES.values())]
         for i, here in enumerate(built):
             for there in built[i + 1:]:
                 self.assertLess(here.intersection(there).area, 1)
@@ -46,18 +48,20 @@ class Strip(unittest.TestCase):
         x, z, _, _ = tiling.BOUNDS
         # one square, a wide one beside it that lies a little lower, and one apart from both
         self.boxes = {"0": (x, z, x + 250, z + 250), "1": (x + 250, z + 50, x + 650, z + 250), "2": (x + 900, z, x + 1000, z + 100)}
-        self.strip = mock.patch.object(tiling, "STRIP", self.boxes)
-        self.strip.start()
-        self.forget()
+        self.use(self.boxes)
+        self.addCleanup(self.forget)
+        self.addCleanup(mock.patch.stopall)
 
-    def tearDown(self):
-        self.strip.stop()
+    def use(self, boxes: dict):
+        for module in (tiling, common):
+            mock.patch.object(module, "STRIP", boxes).start()
         self.forget()
 
     @staticmethod
     def forget():
         tiling._boxes.cache_clear()
         tiling._chunks.cache_clear()
+        common.bounds_box.cache_clear()
 
     def test_cuts_what_reaches_past_its_tiles_without_losing_any_of_it(self):
         x, z, _, _ = tiling.BOUNDS
@@ -74,6 +78,14 @@ class Strip(unittest.TestCase):
         x, z, _, _ = tiling.BOUNDS
         xs, zs = tiling.seams()
         self.assertEqual(([v - x for v in xs], [v - z for v in zs]), ([250, 650, 900], [50, 100]))
+
+    def test_the_ground_between_its_tiles_is_left_to_whoever_has_it(self):
+        x, z, _, _ = tiling.BOUNDS
+        ring = [(i, j) for i in range(3) for j in range(3) if (i, j) != (1, 1)]
+        self.use({f"{i}_{j}": (x + 100 * i, z + 100 * j, x + 100 * (i + 1), z + 100 * (j + 1)) for i, j in ring})
+        layers = dict.fromkeys(streets.LAYER_ORDER, shapely.Polygon()) | {"sidewalk": common.bounds_box()}
+        ground = streets.partition(layers, shapely.Polygon())
+        self.assertEqual({name: sum(face.area for face in faces) for name, faces in ground.items() if faces}, {"sidewalk": 80000})
 
 
 class Way(unittest.TestCase):

@@ -750,10 +750,6 @@ body.touch #plate:has(#ride:not([hidden])) ~ #purse {
   width: min(1120px, 100%);
 }
 
-.sign .route {
-  margin: 16px 0 4px;
-}
-
 /* the line through the city and its stops (line.ts): --done of it is filled */
 .route {
   --done: 0;
@@ -828,6 +824,43 @@ body.touch #plate:has(#ride:not([hidden])) ~ #purse {
 
 .stop small {
   color: var(--muted);
+}
+
+/* its line in rows, drawn from stop to stop: many districts have no room side by side */
+.sign .route {
+  --badge: 38px;
+  --tall: 38px;
+  margin: 16px 0 4px;
+  grid-auto-flow: row;
+  grid-template-columns: repeat(12, 1fr);
+  row-gap: 10px;
+  overflow-x: clip;
+}
+
+.sign .route::before,
+.sign .route::after {
+  display: none;
+}
+
+.sign .stop b {
+  width: var(--badge);
+  height: var(--tall);
+}
+
+/* that of the first in a row goes to the edge of the sign */
+.sign .stop + .stop::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  top: calc(var(--tall) / 2 - 7px);
+  right: calc(50% + var(--badge) / 2);
+  width: calc(100% - var(--badge));
+  height: 14px;
+  background: #d9d6cc;
+}
+
+.sign .stop.on::before {
+  background: var(--line);
 }
 
 /* fast travel: the dark between two places (the fade is FADE in travel.ts) */
@@ -1399,62 +1432,30 @@ body.touch #plate:has(#ride:not([hidden])) ~ #purse {
   }
 }
 
-/* the whole line side by side on the title has no room for the English names on a small screen */
+/* the line on the title has no room for the English names on a small screen */
 @media (max-width: 900px), (max-height: 520px) {
   #title .stop small {
     display: none;
   }
 }
 
-/* a board too narrow for the badges side by side has the line in rows, drawn from stop to stop */
 @container sign (max-width: 720px) {
   .sign .route {
-    grid-auto-flow: row;
     grid-template-columns: repeat(8, 1fr);
-    row-gap: 10px;
   }
 
-  .sign .route::before,
-  .sign .route::after,
   .sign .stop small {
     display: none;
-  }
-
-  .sign .stop {
-    --badge: 38px;
-    --tall: 38px;
-  }
-
-  .sign .stop b {
-    width: var(--badge);
-    height: var(--tall);
-  }
-
-  .sign .stop + .stop::before {
-    content: '';
-    position: absolute;
-    z-index: -1;
-    top: calc(var(--tall) / 2 - 7px);
-    right: calc(50% + var(--badge) / 2);
-    width: calc(100% - var(--badge));
-    height: 14px;
-    background: #d9d6cc;
-  }
-
-  /* only as far as the edge of the sign */
-  .sign .stop:nth-child(8n + 1)::before {
-    width: calc(50% - var(--badge) / 2);
-  }
-
-  .sign .stop.on::before {
-    background: var(--line);
   }
 }
 
 @container sign (max-width: 440px) {
-  .sign .stop {
+  .sign .route {
     --badge: 23px;
     --tall: 34px;
+  }
+
+  .sign .stop {
     font-size: 9px;
   }
 
@@ -1553,14 +1554,28 @@ h1 {
   }
 }
 
-/* the button is in sight under a line in two rows too */
+/* the button is in sight under a line in three rows too */
 @media (max-height: 360px) {
   .kana {
     display: none;
   }
 
+  h1 {
+    font-size: 34px;
+  }
+
+  .latin {
+    font-size: 16px;
+  }
+
   #title .sign {
     padding: 8px 0 4px;
+  }
+
+  #title .route {
+    --tall: 28px;
+    margin-top: 8px;
+    row-gap: 4px;
   }
 }
 

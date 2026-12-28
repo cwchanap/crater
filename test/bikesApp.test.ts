@@ -17,7 +17,7 @@ const stations: BikeStation[] = [
 ];
 const bounds = { minX: -3000, maxX: 3000, minZ: -3000, maxZ: 3000 };
 const picture = { width: 512, height: 512 } as ImageBitmap;
-const map = new CityMap([{ bounds: bounds, image: picture, at: [0, 0, 512, 512] }]);
+const map = new CityMap([{ bounds, tiles: [bounds], picture }]);
 
 const screen = (): HTMLElement => element('phone-screen');
 const rows = (): string[] => [...screen().querySelectorAll('.stations .row')].map((row) => row.textContent!.replace(/\u00a0/g, ' '));
@@ -38,8 +38,8 @@ const goTo = vi.fn();
 const goToBike = vi.fn();
 const bike = (more: Partial<RentedBike>): RentedBike => ({ service: 'docomo', home: 0, x: 0, z: 0, yaw: 0, ridden: true, ...more });
 
-const phoneOf = (rental: Rental): Phone => {
-  const app = new BikesApp(rental, map, bounds, { player: () => ({ ...at, facing: 0 }), goTo, goToBike });
+const phoneOf = (rental: Rental, of = map): Phone => {
+  const app = new BikesApp(rental, of, bounds, { player: () => ({ ...at, facing: 0 }), goTo, goToBike });
   const on = { opening: () => {}, closed: () => {}, time: () => 'day' as const, place: () => ['新宿', 'Shinjuku'] as const };
   return new Phone([app], app, { purse: 5000 }, on);
 };
@@ -117,6 +117,14 @@ describe('the bikes app', () => {
     canvas().dispatchEvent(press);
     expect(chosen()).toBe('駅前');
     expect(pins().at(-1)!.number).toBe('3');
+  });
+
+  it('shows the city as soon as its picture has come in', async () => {
+    phone = phoneOf(rental, new CityMap([{ bounds, tiles: [bounds], picture: async () => picture }]));
+    open();
+    const painted = (): number => canvases.of(canvas()).of('drawImage').length;
+    expect(painted()).toBe(0);
+    await vi.waitFor(() => expect(painted()).toBe(1));
   });
 
   it('takes a press on pins over each other for the one on top, and a press beside them for the nearest', () => {

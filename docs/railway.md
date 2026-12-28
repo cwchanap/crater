@@ -127,8 +127,8 @@ are ¥155 for 1–3 km, ¥199 for 4–6 km and ¥209 for 7–10 km. Tokyo to Shi
 6.8 km to 7 km, so the fare is ¥209 in either direction. Only Ueno to Shinagawa is
 longer than 10 km: its ¥242 is worked out from the rate per kilometre in JR East's application for these fares.
 
-The whole section is planned once and written to `data/shinagawa/south.json`; `tools/shinagawa.py` draws it as far as
-Tokyo Station and `tools/ueno.py` north of there. It shares the western train and rail height. At startup
+The whole section is planned once and written to `data/shinagawa/line.json` by `tools/shinagawa.py`, which draws what lies in
+the tile of Tokyo Station. `tools/ueno.py` draws it north of there and `tools/yamanote.py` in Ginza and Minato City. It shares the western train and rail height. At startup
 `src/tokyo.ts` appends its stations, platforms, signs, fares and both tracks, adjusting indices.
 The timetable, route display and neighbouring station signs follow each track's own stops.
 
@@ -243,6 +243,7 @@ Metro's for an IC card since March 2026: ¥178 up to 6 km, ¥209 beyond. Under t
                    "points": [x, z, ...],                                     // its track, as far as the platform reaches
                    "heights"?: [y, ...] }],                                   // as a track's
       "sheets": [ ... ], "walks": [ ... ],                                      // as in station.json; "sheet" counts within this file
+                                                                               // "open": true is a way in the open: one sees over its walls
       "feet": [[x, z, ...], ...],                                              // where a flight takes the street's place
       "gates": [{ "station": index, "ja", "en", "line": [x, z, x, z], "out": [nx, nz],
                   "below"?: true,                                              // in the underground station, not in the street

@@ -131,7 +131,8 @@ export class Hud {
     ctx.translate(radius, radius);
     ctx.rotate(pose.heading);
     if (pose.below === null) {
-      this.map.draw(ctx, pose.x, pose.z, perMetre, size / perMetre);
+      // as far as its corners, whichever way it is turned
+      this.map.draw(ctx, pose.x, pose.z, perMetre, (radius * Math.SQRT2) / perMetre);
     } else {
       this.plan.draw(ctx, pose.below, pose.x, pose.z, perMetre);
     }

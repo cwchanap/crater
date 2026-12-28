@@ -167,6 +167,7 @@ export class BigMap {
     this.hand = new PanZoom(canvas, data.bounds, { change: () => this.draw(), tap: (x, y) => this.tap(x, y) });
     // the canvas changes its shape with the screen
     new ResizeObserver(() => this.resize()).observe(canvas);
+    map.onLoad(() => this.draw());
     canvas.addEventListener('keydown', (e) => {
       if (e.code === 'Enter' && !e.repeat) return this.nearest(canvas.clientWidth / 2, canvas.clientHeight / 2, KEY_REACH)?.tap();
       const way = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.code];
@@ -287,7 +288,10 @@ export class BigMap {
     const seen = ({ x, y }: Pixel): boolean => x > -REACH && y > -REACH && x < width + REACH && y < height + REACH;
     // from afar many pixels of the picture make one here, which would be noise without this
     ctx.imageSmoothingQuality = scale < PLACES ? 'high' : 'low';
-    this.map.draw(ctx, view.x - width / 2 / scale, view.z - height / 2 / scale, scale, Math.max(width, height) / scale);
+    ctx.save();
+    ctx.translate(width / 2, height / 2);
+    this.map.draw(ctx, view.x, view.z, scale, Math.max(width, height) / 2 / scale);
+    ctx.restore();
 
     if (scale < ROUTES) {
       ctx.strokeStyle = YELLOW;

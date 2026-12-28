@@ -44,6 +44,10 @@ const PALETTE = {
 /** The light in a tunnel, from all sides. */
 const LAMPS = new Color(0xe6e2d8);
 
+/** How much of the haze there is over open water, and m from it to where there is all of it. */
+const OVER_WATER = 0.55;
+const SHORE = 600;
+
 const SUN_DIRECTION = new Vector3(0.42, 0.72, 0.55).normalize();
 const SHADOW_HALF = 70;
 
@@ -56,6 +60,8 @@ export class Sky {
   private target = 1;
   private blend = 1;
   private lamps = false;
+  /** How thick the haze is where the player is, 1 in the city. */
+  private haze = 1;
   private readonly glow = { value: new Color() };
   private readonly sunDirection = { value: SUN_DIRECTION };
 
@@ -63,6 +69,8 @@ export class Sky {
     scene: Scene,
     private readonly uniforms: SharedUniforms,
     shadowSize: number,
+    /** The open water, as min x, min z, max x, max z. */
+    private readonly bay?: readonly [number, number, number, number],
   ) {
     const material = new ShaderMaterial({
       uniforms: { ...uniforms, uSkyGlow: this.glow, uSunDirection: this.sunDirection },
@@ -159,7 +167,7 @@ export class Sky {
     this.uniforms.uSkyZenith.value.lerpColors(day.zenith, night.zenith, t);
     this.glow.value.lerpColors(day.glow, night.glow, t);
     this.fog.color.copy(this.uniforms.uSkyHorizon.value);
-    this.fog.density = day.fog + (night.fog - day.fog) * t;
+    this.fog.density = (day.fog + (night.fog - day.fog) * t) * this.haze;
     this.hemi.color.lerpColors(day.hemiSky, night.hemiSky, t);
     this.hemi.groundColor.lerpColors(day.hemiGround, night.hemiGround, t);
     this.hemi.intensity = day.hemi + (night.hemi - day.hemi) * t;
@@ -180,6 +188,15 @@ export class Sky {
       const step = dt / 1.1;
       this.blend = this.target > this.blend ? Math.min(this.target, this.blend + step) : Math.max(this.target, this.blend - step);
       this.apply();
+    }
+    if (this.bay) {
+      const [minX, minZ, maxX, maxZ] = this.bay;
+      const away = Math.hypot(Math.max(minX - x, 0, x - maxX), Math.max(minZ - z, 0, z - maxZ));
+      const haze = OVER_WATER + (1 - OVER_WATER) * Math.min(1, away / SHORE);
+      if (haze !== this.haze) {
+        this.haze = haze;
+        this.apply();
+      }
     }
     // move in whole shadow texels so edges do not crawl as the player walks
     const texel = (SHADOW_HALF * 2) / this.sun.shadow.mapSize.x;

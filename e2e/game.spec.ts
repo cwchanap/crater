@@ -7,9 +7,10 @@ import { doorstep } from '../src/homes';
 import { yawFromDirection } from '../src/math';
 import { Places, type Spot } from '../src/places';
 import { SERVICES } from '../src/rental';
+import { LINES, SECTIONS } from '../src/sections';
 import { TILE_RANGE, tileAt, tileGrid, tilesWithin } from '../src/tiles';
 import { districtAt } from '../src/wayfinding';
-import type { StationData, WorldData } from '../src/world';
+import type { RailwayData, StationData, WorldData } from '../src/world';
 import { FIXTURE, readWorld } from './world';
 
 const R = 0.35;
@@ -105,6 +106,16 @@ async function listed(page: Page, { id, district }: WorldData['landmarks'][numbe
   return page.locator(PLACES).nth(landmarksOf(district).findIndex((l) => l.id === id));
 }
 
+/** The number that the game has for a track of a section or a line, the first or the `i`th after it: the west's come first. */
+function trackOf(name: string, i = 0): number {
+  const count = (railway?: Pick<RailwayData, 'tracks'>): number => railway?.tracks.length ?? 0;
+  const east = [...SECTIONS, ...LINES];
+  return east
+    .slice(0, east.indexOf(name))
+    .map((guide) => count(readWorld<{ railway?: RailwayData }>(`${guide}.json`, 'data').railway))
+    .reduce((sum, tracks) => sum + tracks, count(readWorld<RailwayData>('railway.json')) + i);
+}
+
 /** The place in the street that is furthest from where the walk starts. */
 function furthest(): WorldData['landmarks'][number] {
   const { landmarks } = readWorld<WorldData>('world.json');
@@ -184,6 +195,14 @@ async function checkNumbers(page: Page): Promise<void> {
   await expect.poll(lost, { message: `out of reach at ${JSON.stringify(page.viewportSize())}` }).toEqual([]);
 }
 
+/** Waits for the large map to end its glide: a tap stops it, and would miss what has moved since. Needs `readMap`. */
+async function mapRests(page: Page): Promise<void> {
+  await page.evaluate(async () => {
+    const { written } = window as unknown as { written: Record<string, [number, number]> };
+    for (let last = ''; last !== JSON.stringify(written); await new Promise(requestAnimationFrame)) last = JSON.stringify(written);
+  });
+}
+
 /** One tap on any number of a district's walk shows its card, also where that comes up under the finger, and does no more. */
 async function tapNumbers(page: Page, district: RegExp): Promise<void> {
   const tab = page.getByRole('tab', { name: district });
@@ -193,6 +212,7 @@ async function tapNumbers(page: Page, district: RegExp): Promise<void> {
     // puts the card before this away
     await tab.click();
     await expect(page.locator('#spot')).toBeHidden();
+    await mapRests(page);
     await checkNumbers(page);
     const label = (await item.locator('.number').textContent())!.trim();
     const [x, y] = await page.evaluate((n) => (window as unknown as { written: Record<string, [number, number]> }).written[n], label);
@@ -489,7 +509,7 @@ test('opens Places on the district the player is in, and travels from another ta
   };
 
   await page.keyboard.press('KeyM');
-  await expect(tabs).toHaveCount(districts.length + 13);
+  await expect(tabs).toHaveCount(districts.length + SECTIONS.length);
   await expectTab(start);
   await expect(tabs.nth(start)).toContainText('現在地');
   await page.keyboard.press('ArrowRight');
@@ -2002,9 +2022,10 @@ test('walks in Tokyo Station and travels back to the western map', async ({ page
   const origin = (await stats(page)).player;
   await page.keyboard.press('KeyM');
   await page.getByRole('tab', { name: /Tokyo Station/ }).click();
-  await expect(page.locator('#overview')).toHaveAttribute('aria-label', 'Map of Tokyo Station');
+  await expect(page.locator('#overview')).toHaveAttribute('aria-label', /Tokyo → Yurakucho/);
   await expect(page.locator('#attribution')).toContainText('Chiyoda 2025');
-  await pick(page, 0);
+  await page.getByRole('button', { name: /Tokyo Station · Marunouchi/ }).click();
+  await settled(page);
   const station = await stats(page);
   expect(station.tiles).toEqual(expect.arrayContaining(['sakurada', 'tokyo']));
   expect(station.signCount).toBeGreaterThan(0);
@@ -2136,20 +2157,27 @@ test('shows the nearest bike station on the minimap when it is due north, clear 
 test('visits all eleven Yamanote gates of the east and rides between Ueno and Shinagawa in both directions', async ({ page }) => {
   test.slow(); // Simulate the full timetable in both directions at 60 Hz.
   await enter(page);
-  const north = ['Ueno', 'Okachimachi', 'Akihabara', 'Kanda'];
-  const south = ['Tokyo', 'Yurakucho', 'Shimbashi', 'Hamamatsucho', 'Tamachi', 'Takanawa Gateway', 'Shinagawa'];
-  const names = [...north, ...south];
-  for (const name of names) {
+  const stations = [
+    ['ueno/ueno', /Ueno/, ['Ueno', 'Okachimachi', 'Akihabara', 'Kanda']],
+    ['shinagawa/line', /Tokyo Station/, ['Tokyo']],
+    ['shinagawa/line', /Ginza/, ['Yurakucho']],
+    ['minato/shimbashi', /Shimbashi/, ['Shimbashi', 'Hamamatsucho']],
+    ['minato/mita', /Mita/, ['Tamachi']],
+    ['minato/shinagawa', /Shinagawa/, ['Takanawa Gateway', 'Shinagawa']],
+  ] as const;
+  const stops = stations.flatMap(([guide, tab, names]) => names.map((name) => ({ guide, tab, name })));
+  const names: string[] = stops.map(({ name }) => name);
+  for (const { guide, tab, name } of stops) {
     await page.keyboard.press('KeyM');
-    await page.getByRole('tab', { name: north.includes(name) ? /Ueno/ : /Shinagawa/ }).click();
-    await expect(page.locator(PLACES)).toHaveCount(north.includes(name) ? 16 : 7);
-    const stops = await page.locator(`${PLACES} .en`).allTextContents();
+    await page.getByRole('tab', { name: tab }).click();
     // Tokyo and Kanda have gates of the Chuo Line too
-    const called = (station: string) => (['Tokyo', 'Kanda'].includes(station) ? `${station} · Yamanote Line` : station);
-    if (south.includes(name)) expect(stops).toEqual(south.map(called));
-    await pick(page, stops.indexOf(called(name)));
+    const called = ['Tokyo', 'Kanda'].includes(name) ? `${name} · Yamanote Line` : name;
+    await pick(page, (await page.locator(`${PLACES} .en`).allTextContents()).indexOf(called));
     await expect(page.locator('#plate')).toContainText(name);
     expect((await stats(page)).place).toBe('street');
+    // Where a walk starts or ends, one looks along the yellow line first: turn to the gates.
+    const { landmarks } = readWorld<Pick<WorldData, 'landmarks'>>(`${guide}.json`, 'data');
+    await page.evaluate((pose) => window.__crater.setPose(...pose), landmarks.find((l) => l.name === called)!.spawn);
     // Each destination faces an open ticket lane and the stair beyond it.
     await page.keyboard.down('ShiftLeft');
     await page.keyboard.down('KeyW');
@@ -2162,9 +2190,8 @@ test('visits all eleven Yamanote gates of the east and rides between Ueno and Sh
     await expect(page.locator('#plate')).toContainText(name);
   }
 
-  for (const line of [2, 3]) {
-    const order = line === 2 ? names : [...names].reverse();
-    await page.evaluate((line) => window.__crater.ride(line, 0, 4), line);
+  for (const order of [names, [...names].reverse()]) {
+    await page.evaluate((line) => window.__crater.ride(line, 0, 4), trackOf('shinagawa/line', order === names ? 0 : 1));
     await settled(page);
     await page.keyboard.down('KeyW');
     await step(page, 1.25);
@@ -2182,6 +2209,47 @@ test('visits all eleven Yamanote gates of the east and rides between Ueno and Sh
     await expect(page.locator('#plate')).toContainText(order.at(-1)!);
     await expect(page.locator('#plate')).toContainText('arrivals only');
   }
+});
+
+test('has streets and sights in every part of Minato, and a way up to the Rainbow Bridge', async ({ page }) => {
+  test.slow();
+  await enter(page);
+  for (const [name, section] of [
+    ['Nogizaka', 'nogizaka'],
+    ['Roppongi', 'roppongi'],
+    ['Azabu-Juban', 'azabu'],
+    ['Shiba Park', 'shiba'],
+    ['Shimbashi', 'shimbashi'],
+    ['Mita', 'mita'],
+    ['Shirokane', 'shirokane'],
+    ['Shinagawa', 'shinagawa'],
+    ['Odaiba', 'odaiba'],
+  ]) {
+    await page.keyboard.press('KeyM');
+    await page.getByRole('tab', { name: new RegExp(name) }).click();
+    const { landmarks } = readWorld<Pick<WorldData, 'landmarks'>>(`minato/${section}.json`, 'data');
+    // the last of its sights, not where the walk through it begins
+    const [sight] = landmarks.filter((l) => !l.id.startsWith('jy')).slice(-1);
+    await pick(page, (await page.locator(`${PLACES} .en`).allTextContents()).indexOf(sight.name));
+    const { player, tiles, signCount, place } = await stats(page);
+    expect(Math.hypot(player.x - sight.spawn[0], player.z - sight.spawn[1]), name).toBeLessThan(3);
+    expect(tiles.filter((tile) => tile.startsWith(`${section}_`)).length, name).toBeGreaterThan(0);
+    expect(signCount, name).toBeGreaterThan(0);
+    expect(place).toBe('street');
+  }
+
+  // from the foot of its ramp, near the beach of Odaiba
+  await page.evaluate(() => window.__crater.setPose(6788, 6080, 0.654));
+  await settled(page);
+  await page.keyboard.down('ShiftLeft');
+  await page.keyboard.down('KeyW');
+  await step(page, 7);
+  await page.keyboard.up('KeyW');
+  await page.keyboard.up('ShiftLeft');
+  const { player, place, camera } = await stats(page);
+  expect(place).toBe('rainbow_bridge');
+  expect(player.y).toBeGreaterThan(1.5);
+  expect(camera[1]).toBeGreaterThan(player.y + 1);
 });
 
 test('goes in at the Keikyu gates, down to the airport’s platforms, and rides from Kamata to either end', async ({ page }) => {
@@ -2213,9 +2281,9 @@ test('goes in at the Keikyu gates, down to the airport’s platforms, and rides 
   }
 
   const names = stations.map(([name]) => name);
-  for (const line of [4, 5]) {
-    const [, end] = (line === 4 ? names : [...names].reverse()).slice(1);
-    await page.evaluate((line) => window.__crater.ride(line, 1, 8, true), line);
+  for (const order of [names, [...names].reverse()]) {
+    const end = order.at(-1)!;
+    await page.evaluate((line) => window.__crater.ride(line, 1, 8, true), trackOf('keikyu/haneda', order === names ? 0 : 1));
     await settled(page);
     expect((await stats(page)).place).toBe('train');
     await expect(page.locator('#ride-line small')).toHaveCount(3);
@@ -2257,13 +2325,13 @@ test('goes in at the Chuo Line’s gates and rides the orange and the yellow tra
   }
 
   // `west` are its stops in Shinjuku and Yoyogi, which the fixture's city has no platforms for
-  for (const [line, end, count, west] of [
-    [6, 'Tokyo', 5, 1],
-    [8, 'Ochanomizu', 9, 2],
+  for (const [track, end, count, west, last] of [
+    [0, 'Tokyo', 5, 1, 3],
+    [2, 'Ochanomizu', 9, 2, 2],
   ] as const) {
     const stops = FIXTURE ? count - west : count;
-    const from = stops - (line === 6 ? 3 : 2);
-    await page.evaluate(([line, from]) => window.__crater.ride(line, from, 8, true), [line, from] as const);
+    const line = trackOf('chuo/ochanomizu', track);
+    await page.evaluate(([line, from]) => window.__crater.ride(line, from, 8, true), [line, stops - last] as const);
     await settled(page);
     expect((await stats(page)).place).toBe('train');
     await expect(page.locator('#ride-line small')).toHaveCount(stops);
@@ -2302,11 +2370,8 @@ test('goes down the stairs to the Marunouchi Line, and rides the red train to th
     await expect(page.locator('#plate')).toContainText(name);
   }
 
-  for (const [line, end] of [
-    [10, 'Tokyo'],
-    [11, 'Shinjuku'],
-  ] as const) {
-    await page.evaluate((line) => window.__crater.ride(line, 7, 8, true), line);
+  for (const [track, end] of ['Tokyo', 'Shinjuku'].entries()) {
+    await page.evaluate((line) => window.__crater.ride(line, 7, 8, true), trackOf('marunouchi/line', track));
     await settled(page);
     expect((await stats(page)).place).toBe('train');
     await expect(page.locator('#ride-line small')).toHaveCount(10);

@@ -38,6 +38,8 @@ export const UNDER = 0.4;
 const CLIMB = 0.6;
 /** m under the platform: from there down one is on a flight. */
 const LANDING = 0.3;
+/** m over the street: a way in the open that is higher is one to pass under. */
+const OVER_STREET = 4;
 /** The drawn steps of a stair stand up to this far over the floor walked on. */
 const TREADS = 0.35;
 /** No ceiling of the station comes nearer the street than this (CEILING_MAX in tools/station_mesh.py). */
@@ -128,6 +130,8 @@ export class Sheet {
   readonly top: number;
   /** A platform of the line over the street, or a stair up to one. */
   readonly raised: boolean;
+  /** Whether one sees over its walls, up its stairs too. */
+  readonly open: boolean;
   /** Nine numbers, three corners of x, y, z, per triangle. */
   private readonly corners: Float64Array;
   private readonly cells = new Map<number, number[]>();
@@ -140,6 +144,7 @@ export class Sheet {
   ) {
     this.id = data.id;
     this.headroom = data.headroom;
+    this.open = data.open ?? false;
     this.top = data.points.reduce((top, v, i) => (i % 3 === 1 && v > top ? v : top), -Infinity);
     this.raised = ofLine && this.top > STEP;
     this.collision = wallWorld(data, bounds, this.raised);
@@ -454,8 +459,9 @@ export class Places implements Ground {
       // someone who has just come down a flight has its steps behind them; a hall under the street is out of sight
       floor: (x, z) => {
         for (let i = this.line.from; i < this.sheets.length; i++) {
+          const { top, open } = this.sheets[i];
           const y = this.sheets[i].floorAt(x, z);
-          if (y !== null && y >= 0 && y < this.sheets[i].top - LANDING) return y + TREADS;
+          if (y !== null && y >= 0 && y < (open ? OVER_STREET : top - LANDING)) return y + TREADS;
         }
         return 0;
       },
@@ -510,8 +516,8 @@ export class Places implements Ground {
       for (let i = this.line.from; !found && i < this.sheets.length; i++) found = floorOf(this.sheets[i], x, z);
       return found;
     };
-    // the platform is the highest of the line's floors: below it one is on a stair
-    const onFlight = ground < own.top - LANDING;
+    // the platform is the highest of the line's floors: below it one is on a stair, between walls unless that is in the open
+    const onFlight = ground < own.top - LANDING && !own.open;
     // further up a flight, what hangs over its lower steps is behind the player, but still ahead of the camera
     const boards = this.boards.filter(([x0, z0, x1, z1, low]) => {
       const down = onFlight ? CLIMB * Math.hypot((x0 + x1) / 2 - at.x, (z0 + z1) / 2 - at.z) : 0;
@@ -532,7 +538,9 @@ export class Places implements Ground {
       },
       ceiling: (x, z) => {
         const seen = floorAt(x, z);
-        return seen ? seen.floor + seen.sheet.headroom - UNDER : Infinity;
+        if (seen) return seen.floor + seen.sheet.headroom - UNDER;
+        // beside a way in the open, what hangs over it still stands in the view from higher up
+        return own.open ? ground + own.headroom - UNDER : Infinity;
       },
       under: (...view) => this.underBoards(boards, ...view),
       cap: Infinity,

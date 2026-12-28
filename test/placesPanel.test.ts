@@ -56,7 +56,7 @@ const data: WorldData = {
   apartments: [],
 };
 const picture = { width: 1000, height: 2500 } as ImageBitmap;
-const map = new CityMap([{ bounds: data.bounds, image: picture, at: [0, 0, 1000, 2500] }]);
+const map = new CityMap([{ bounds: data.bounds, tiles: [data.bounds], picture }]);
 
 const at = (x: number, z: number, facing = 0): Parameters<PlacesPanel['show']>[0] => ({ x, z, facing, bike: null });
 const canvas = (): HTMLCanvasElement => element<HTMLCanvasElement>('overview');
@@ -261,6 +261,16 @@ describe('the list of places', () => {
     expect(panel.open).toBe(false);
   });
 
+  it('has its row of districts moved along by a mouse wheel, which turns only one way', () => {
+    panel.show(at(0, 0));
+    const line = element('districts');
+    line.dispatchEvent(new WheelEvent('wheel', { deltaY: 90 }));
+    expect(line.scrollLeft).toBe(90);
+    // a wheel or a finger that goes sideways moves it by itself
+    line.dispatchEvent(new WheelEvent('wheel', { deltaX: 40, deltaY: 5 }));
+    expect(line.scrollLeft).toBe(90);
+  });
+
   it('is back at its top when another district is chosen', () => {
     panel.show(at(0, 0));
     element('place-list').scrollTop = 40;
@@ -391,8 +401,8 @@ describe('the bike stations', () => {
     expect(selected()[0]).toBe('true');
     expect(listed()[0].slice(1)).toEqual(['境', 'Rental bikes · Docomo Bike Share', '10 m']);
     // and on the map as well, with the larger diamond: its top is 8 px over the station
-    const images = canvases.of(canvas()).of('drawImage');
-    const [, left, top, width, height] = images[images.length - 1].args as number[];
+    const { args, at: corner } = canvases.of(canvas()).of('drawImage').at(-1)!;
+    const [left, top, width, height] = [...corner, ...(args.slice(3) as number[])];
     const { minX, maxX, minZ, maxZ } = data.bounds;
     const x = left + ((south.x - minX) / (maxX - minX)) * width;
     const y = top + ((south.z - minZ) / (maxZ - minZ)) * height;
@@ -433,8 +443,8 @@ describe('the bike stations', () => {
 
   it('widen the map of a district to hold them', () => {
     tabs()[2].click();
-    const images = canvases.of(canvas()).of('drawImage');
-    const [, , top, , height] = images[images.length - 1].args as number[];
+    const { args, at: corner } = canvases.of(canvas()).of('drawImage').at(-1)!;
+    const [top, height] = [corner[1], args[4] as number];
     // where 北口, far north of the landmarks, is on the canvas
     const y = top + ((900 - data.bounds.minZ) / (data.bounds.maxZ - data.bounds.minZ)) * height;
     expect(y).toBeGreaterThan(0);

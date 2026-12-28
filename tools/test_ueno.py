@@ -46,7 +46,7 @@ class Guide(unittest.TestCase):
             self.assertGreater(shapely.distance(spots, way).min(), 1, kind)
 
     def test_leaves_the_boards_of_the_railway_to_the_line(self):
-        ueno, line = ({tuple(b) for b in guide(path)["boards"]} for path in ("ueno/ueno.json", "shinagawa/south.json"))
+        ueno, line = ({tuple(b) for b in guide(path)["boards"]} for path in ("ueno/ueno.json", "shinagawa/line.json"))
         self.assertFalse(ueno & line)
 
 

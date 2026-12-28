@@ -77,8 +77,8 @@ export const trackOf = ({ rail, train }: RailwayData, track: RailTrack): Track =
   new Track(track.points, track.heights ?? rail, (track.train ?? train).bogie);
 
 /**
- * The walls of the line's floors that are there to be seen. Those along a track are only the edge of a platform, which
- * the camera looks over.
+ * The walls of the line's floors that are there to be seen. Those along a track are only the edge of a platform, and those of
+ * a way in the open its railings, which the camera looks over.
  */
 function seenWalls(railway: RailwayData): Raised['seen'] {
   const near = railway.train.width / 2 + 0.6;
@@ -90,9 +90,10 @@ function seenWalls(railway: RailwayData): Raised['seen'] {
       const [tx, tz] = track.at(s);
       return Math.hypot(tx - x, tz - z) > near || Math.abs(track.height(s) - y) > OTHER_LEVEL;
     });
-  return railway.sheets.map(({ walls, wallFloors, headroom }) => {
+  return railway.sheets.map(({ walls, wallFloors, headroom, open }) => {
     const seen: number[][] = [];
     const floors: number[][] = [];
+    if (open) return { walls: seen, wallFloors: floors, headroom };
     walls.forEach((wall, n) => {
       for (let i = 0; i + 3 < wall.length; i += 2) {
         const level = (wallFloors[n][i / 2] + wallFloors[n][i / 2 + 1]) / 2;

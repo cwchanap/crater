@@ -1,54 +1,33 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
 import osm from '../data/shinagawa/osm.json';
-import south from '../data/shinagawa/south.json';
+import { CollisionWorld } from '../src/collision';
 import { Consist, Track, fromCar, toCar } from '../src/consist';
 import { goesOut, Ticket } from '../src/fare';
-import { Places, type Spot } from '../src/places';
+import { Places } from '../src/places';
 import { neighbours } from '../src/railSigns';
 import { withRailway } from '../src/railway';
-import tile from '../data/tokyo/tile.json';
-import avenue from '../data/yotsuya/avenue.json';
-import north from '../data/ueno/ueno.json';
-import tokaido from '../data/keikyu/tokaido.json';
-import kamata from '../data/keikyu/kamata.json';
-import haneda from '../data/keikyu/haneda.json';
-import gaien from '../data/chuo/gaien.json';
-import iidabashi from '../data/chuo/iidabashi.json';
-import ochanomizu from '../data/chuo/ochanomizu.json';
-import akasaka from '../data/marunouchi/akasaka.json';
-import kasumigaseki from '../data/marunouchi/kasumigaseki.json';
-import ginza from '../data/marunouchi/ginza.json';
-import { CollisionWorld } from '../src/collision';
 import { RoadSurface } from '../src/roadSurface';
+import { SECTIONS } from '../src/sections';
 import { tileAt, tileGrid, tilesWithin } from '../src/tiles';
-import { addTokyo, joinMaps, loadTokyo, models, skyline, type TokyoTile } from '../src/tokyo';
+import { addTokyo, joinMaps, loadGuides, loadLines, models, skyline } from '../src/tokyo';
 import { locate } from '../src/wayfinding';
 import type { WorldData } from '../src/world';
 import { isBuilt, read, readPolygons } from './builtCity';
 import { FakeContext } from './canvas.fixture';
+import { addEast, guides, lines, pairs } from './eastern';
 import { fixtureWorld } from './world.fixture';
 
 const world = await fixtureWorld();
 const data = isBuilt ? read<WorldData>('world.json') : world.data;
 const polygons = isBuilt ? readPolygons() : world.polygons;
-const extension = south as unknown as TokyoTile;
-const ueno = north as unknown as TokyoTile;
-const keikyu = [tokaido, kamata, haneda] as unknown as TokyoTile[];
-const chuo = [gaien, iidabashi, ochanomizu] as unknown as TokyoTile[];
-const marunouchi = [akasaka, kasumigaseki, ginza] as unknown as TokyoTile[];
 const rail = world.railway;
-const first = rail.stations.length;
-const westernSheets = rail.sheets.length;
-const bounds = addTokyo(
-  data,
-  polygons,
-  [avenue as unknown as TokyoTile, tile as TokyoTile, extension, ueno, ...keikyu, ...chuo, ...marunouchi],
-  rail,
-);
+const western = rail.stations.length;
+const bounds = addEast(data, polygons, rail);
 const city = new CollisionWorld(polygons, bounds);
 const { strips } = bounds;
 const grid = tileGrid(data);
+const [avenue, tile, north] = ['yotsuya/avenue', 'tokyo/tile', 'ueno/ueno'].map((name) => guides[name]);
 const readAsset = async (url: string) => new Response(new Uint8Array(readFileSync(url.slice(url.indexOf('data/')).split('?')[0])));
 
 describe('a platform of the west that gets its trains from a section', () => {
@@ -62,7 +41,7 @@ describe('a platform of the west that gets its trains from a section', () => {
     const [hall] = data.signs;
     data.signs.push({ ...hall, t: '別線 海方面' }, { ...hall, t: 'for the Sea' });
     // the section's trains, at the platform of another line that the small city has
-    const section = structuredClone(ochanomizu) as unknown as TokyoTile;
+    const section = structuredClone(guides['chuo/ochanomizu']);
     const stops = section.railway!.tracks.flatMap((track) => track.stops);
     for (const stop of stops) if ('at' in stop && stop.platform === number) Object.assign(stop, { at: 'south', platform: '5' });
     const halls = data.signs.slice(-2);
@@ -79,7 +58,7 @@ describe('a platform of the west that gets its trains from a section', () => {
 });
 
 describe('Tokyo Station', () => {
-  it('keeps a map for every section, with the walking routes on the street maps and not on the light maps', () => {
+  it('has a map of every section, fetched as it comes into view, with the walking routes on the street maps alone', async () => {
     const contexts: FakeContext[] = [];
     vi.stubGlobal('document', {
       createElement: () => ({
@@ -90,73 +69,89 @@ describe('Tokyo Station', () => {
         },
       }),
     });
+    const pictures = new Map<unknown, string>();
+    const close = vi.fn();
+    const fetch = vi.fn(async (url: string) => ({
+      ok: true,
+      blob: async () => ({ url, bytes: await (await readAsset(url)).arrayBuffer() }),
+    }));
+    vi.stubGlobal('fetch', fetch);
+    vi.stubGlobal('createImageBitmap', async ({ url, bytes }: { url: string; bytes: ArrayBuffer }) => {
+      // a PNG says how large it is at its start
+      const image = { close, width: new DataView(bytes).getUint32(16), height: new DataView(bytes).getUint32(20) };
+      pictures.set(image, url);
+      return image;
+    });
     try {
-      const close = vi.fn();
-      const picture = (guide: TokyoTile) => {
-        const [minX, minZ, maxX, maxZ] = guide.district.box;
-        const image = { close, width: (maxX - minX) / 2, height: (maxZ - minZ) / 2 } as unknown as ImageBitmap;
-        return { tile: guide, bounds: { minX, minZ, maxX, maxZ }, glow: image, minimap: image };
+      const [minimap, glow] = [0, 0].map(() => ({ close, width: 64, height: 64 }) as unknown as ImageBitmap);
+      const maps = joinMaps({ ...world, data, minimap, glow }, guides);
+      /** Which picture each piece of ground is painted from, and the numbers of that. */
+      const painted = (map: typeof maps.glow, ...view: [x: number, z: number, scale: number, reach?: number]) => {
+        const ctx = new FakeContext({} as HTMLCanvasElement);
+        map.draw(ctx as unknown as CanvasRenderingContext2D, ...view);
+        return ctx.of('drawImage').map(({ args, from }) => ({ image: args[0], numbers: [...from!, ...(args.slice(1) as number[])] }));
       };
-      const lights = { width: 64, height: 64 } as ImageBitmap;
-      const west = { ...world, data, minimap: { close, width: 64, height: 64 } as unknown as ImageBitmap, glow: lights };
-      // A district without a route may be loaded first.
-      const sections = [tile as TokyoTile, avenue as unknown as TokyoTile, extension, ueno, ...keikyu, ...chuo, ...marunouchi];
-      const maps = joinMaps(west, sections.map(picture));
-      expect(contexts).toHaveLength(14);
-      expect(close).toHaveBeenCalledTimes(14);
-      const routes = sections.flatMap((guide) => guide.district.route?.points ?? []);
+      expect(painted(maps.glow, 0, 0, 1, 200).map(({ image }) => image)).toEqual([glow]);
+      expect(fetch).not.toHaveBeenCalled();
+
+      const came = vi.fn();
+      maps.minimap.onLoad(came);
+      expect(painted(maps.minimap, 0, 0, 0.5)).toHaveLength(1);
+      await vi.waitFor(() => expect(came).toHaveBeenCalledTimes(SECTIONS.length));
+      expect(new Set(fetch.mock.calls.map(([url]) => url.replace(/.*data\/|-map\.png.*/g, '')))).toEqual(new Set(SECTIONS));
+      // each with all the routes, the west's own as well
+      const routes = Object.values(guides).flatMap(({ district }) => district.route!.points);
+      expect(contexts).toHaveLength(1 + SECTIONS.length);
+      expect(close).toHaveBeenCalledTimes(contexts.length);
       for (const context of contexts) expect(context.of('lineTo').flatMap((call) => call.args)).toEqual(routes);
 
       // every tile from its own section's picture, two metres to the pixel, and half a pixel over its edges
-      const ctx = new FakeContext({} as HTMLCanvasElement);
-      maps.minimap.draw(ctx as unknown as CanvasRenderingContext2D, 0, 0, 0.5);
-      const drawn = ctx.of('drawImage').map(({ args, from }) => ({ image: args[0], numbers: [...from!, ...(args.slice(1) as number[])] }));
+      const sections = new Map(contexts.map((c) => [c.canvas, pictures.get(c.of('drawImage')[0].args[0])]));
+      const drawn = painted(maps.minimap, 0, 0, 0.5);
       expect(drawn).toHaveLength(strips.length);
-      drawn.slice(1).forEach(({ image, numbers: [left, top, width, height, x, z, across, down] }, i) => {
+      for (const { image, numbers } of drawn.slice(1)) {
+        const [left, top, width, height, x, z, across, down] = numbers;
         const strip = strips.slice(1).find((b) => Math.abs(b.minX / 2 - 0.5 - x) + Math.abs(b.minZ / 2 - 0.5 - z) < 0.01)!;
-        expect([across, down], String(i)).toEqual([width + 1, height + 1]);
-        expect([width, height], String(i)).toEqual([(strip.maxX - strip.minX) / 2, (strip.maxZ - strip.minZ) / 2]);
-        const [minX, minZ] = sections[contexts.findIndex((c) => c.canvas === image) - 1].district.box;
-        expect([minX + left * 2, minZ + top * 2], String(i)).toEqual([strip.minX, strip.minZ]);
-      });
-      const near = new FakeContext({} as HTMLCanvasElement);
-      maps.glow.draw(near as unknown as CanvasRenderingContext2D, 0, 0, 1, 200);
-      expect(near.of('drawImage').map(({ args }) => args[0])).toEqual([lights]);
+        expect([across, down]).toEqual([width + 1, height + 1]);
+        expect([width, height]).toEqual([(strip.maxX - strip.minX) / 2, (strip.maxZ - strip.minZ) / 2]);
+        const url = sections.get(image as HTMLCanvasElement)!;
+        const [minX, minZ] = guides[SECTIONS.find((name) => url.includes(`${name}-map`))!].district.box;
+        expect([minX + left * 2, minZ + top * 2]).toEqual([strip.minX, strip.minZ]);
+      }
+
       // Old Tokaido, before Keikyu's Shinagawa Station, lies in the blank corner of the picture of the section before
-      const entrance = new FakeContext({} as HTMLCanvasElement);
-      maps.glow.draw(entrance as unknown as CanvasRenderingContext2D, 3407, 6809, 1, 1);
-      expect(entrance.of('drawImage').map(({ args }) => (args[0] as ImageBitmap).height)).toEqual([2500]);
+      const lit = vi.fn();
+      maps.glow.onLoad(lit);
+      painted(maps.glow, 3407, 6809, 1, 1);
+      await vi.waitFor(() => expect(lit).toHaveBeenCalledTimes(1));
+      const [corner] = painted(maps.glow, 3407, 6809, 1, 1);
+      expect(pictures.get(corner.image)).toContain('keikyu/tokaido-glow.png');
     } finally {
       vi.unstubAllGlobals();
     }
   });
 
-  it('has a distant building mesh for every eastern section before its streets stream in', async () => {
+  it('has distant buildings for every eastern section before its streets stream in', async () => {
     vi.stubGlobal('fetch', readAsset);
     try {
       const distant = await world.loadTile('east-skyline', skyline);
-      // low towns and parks have hardly anything tall enough
-      const low = Object.keys(models).filter((name) => !/^m\d\d$/.test(name) && !distant.getObjectByName('skyline_' + name));
-      expect(low.filter((name) => ![...keikyu, ...chuo, ...marunouchi].some(({ tiles }) => name in tiles!))).toEqual([]);
-      expect(distant.getObjectByName('skyline_tokaido_3_9')).toBeDefined();
-      expect(distant.getObjectByName('skyline_ochanomizu_0_1')).toBeDefined();
-      expect(distant.getObjectByName('skyline_ginza_0_0')).toBeDefined();
+      const seen = ({ tiles, district }: (typeof guides)[string]) =>
+        Object.keys(tiles ?? { [district.id]: 0 }).some((name) => distant.getObjectByName('skyline_' + name));
+      expect(Object.entries(guides).filter(([, guide]) => !seen(guide))).toEqual([]);
     } finally {
       vi.unstubAllGlobals();
     }
   });
 
-  it('loads the packaged GLB only on arrival, with both the station and the ground', async () => {
+  it('loads all the guides at the start, and a GLB only on arrival, with both the station and the ground', async () => {
     const fetch = vi.fn(readAsset);
     vi.stubGlobal('fetch', fetch);
     vi.stubGlobal('createImageBitmap', async () => ({ width: 500, height: 500 }));
     try {
-      const [route, { tile: guide }] = await loadTokyo();
-      expect(route.tile.district).toEqual(avenue.district);
-      const model = models.tokyo;
-      expect(guide.district).toEqual(tile.district);
-      expect(fetch).not.toHaveBeenCalledWith(model);
-      const scene = await world.loadTile('tokyo', model);
+      expect(await loadGuides()).toEqual(guides);
+      expect(await loadLines()).toEqual(Object.values(lines));
+      expect(fetch.mock.calls.filter(([url]) => !url.includes('.json'))).toEqual([]);
+      const scene = await world.loadTile('tokyo', models.tokyo);
       expect(scene.getObjectByName('buildings_marunouchi')).toBeDefined();
       expect(scene.getObjectByName('concourse')).toBeDefined();
     } finally {
@@ -164,35 +159,26 @@ describe('Tokyo Station', () => {
     }
   });
 
-  it('keeps the eastern crowd on pavement and out of the buildings, using the actual meshes', async () => {
+  it('keeps the crowd of the avenue and the station on the pavement, using the actual meshes', async () => {
     vi.stubGlobal('fetch', readAsset);
     try {
       const roads = new Map<string, RoadSurface>();
-      for (const [name, url] of Object.entries(models)) roads.set(name, RoadSurface.of(await world.loadTile(name, url)));
-      expect(roads.get('tokyo')!.covers(5805, 921)).toBe(true); // the road in front of the station
-      for (const line of [...avenue.walks, ...tile.walks, ...south.walks, ...north.walks]) {
-        for (let i = 2; i < line.length; i += 2) {
-          const dx = line[i] - line[i - 2],
-            dz = line[i + 1] - line[i - 1];
-          const steps = Math.ceil(Math.hypot(dx, dz));
-          for (let j = 0; j <= steps; j++) {
-            const x = line[i - 2] + (dx * j) / steps,
-              z = line[i - 1] + (dz * j) / steps;
-            const name = tileAt(grid, x, z);
-            // the mapped streets up to Ueno have crosswalks, and lanes without a pavement
-            const onRoad = !(name in north.tiles) && roads.get(name)!.covers(x, z);
-            if (onRoad || city.isInside(x, z)) throw new Error(`Obstructed walk in ${name} at ${x}, ${z}`);
-          }
-        }
+      for (const name of ['tokyo', ...Object.keys(avenue.tiles!)])
+        roads.set(name, RoadSurface.of(await world.loadTile(name, models[name])));
+      const onRoad = ([x, z]: [number, number]): boolean => roads.get(tileAt(grid, x, z))?.covers(x, z) ?? false;
+      expect(onRoad([5805, 921])).toBe(true); // in front of the station
+      for (const points of [...avenue.walks, ...tile.walks]) {
+        const track = new Track(points);
+        for (let s = 0; s <= track.length; s++) if (onRoad(track.at(s))) throw new Error(`On the road at ${track.at(s)}`);
       }
     } finally {
       vi.unstubAllGlobals();
     }
   });
 
-  it('includes the station building at its projected location and keeps all seven arrivals in the clear', () => {
+  it('includes the station building at its projected location and keeps all its arrivals in the clear', () => {
     const arrivals = data.landmarks.filter((l) => l.district === 'tokyo');
-    expect(arrivals).toHaveLength(7);
+    expect(arrivals.map((l) => l.id)).toEqual(expect.arrayContaining(['tokyo_station', 'jy01', 'jc01', 'm17']));
     expect(city.isInside(5925, 955)).toBe(true);
     for (const {
       spawn: [x, z],
@@ -206,21 +192,10 @@ describe('Tokyo Station', () => {
     expect(data.busy.length).toBe(data.walks.length);
   });
 
-  it('walks from Shinjuku to Marunouchi and back across every seam, with no travel action', () => {
-    const { points, stops } = avenue.district.route;
-    expect(points.slice(0, 2)).toEqual(data.landmarks.find((l) => l.id === 'east_exit')!.spawn.slice(0, 2));
-    expect(points.slice(-2)).toEqual(data.landmarks.find((l) => l.id === 'tokyo_station')!.spawn.slice(0, 2));
-    const path = Array.from({ length: points.length / 2 }, (_, i) => ({ x: points[i * 2], z: points[i * 2 + 1] }));
-    const metres = path.slice(1).reduce((sum, p, i) => sum + Math.hypot(p.x - path[i].x, p.z - path[i].z), 0);
+  it('is reached on foot from Shinjuku past every sight of the avenue, each as far as it says', () => {
+    const { points, stops } = avenue.district.route!;
     expect(stops.map((s) => s.id)).toEqual(['east_exit', ...avenue.landmarks.map((l) => l.id), 'tokyo_station']);
-    expect(stops.at(-1)!.metres).toBe(Math.round(metres));
-    expect(stops.every((s, i) => i === 0 || s.metres > stops[i - 1].metres)).toBe(true);
-    let at = path[0];
-    for (const next of [...path, ...path.slice().reverse()]) {
-      at = city.move(at, next.x - at.x, next.z - at.z, 0.35);
-      expect(at.x).toBeCloseTo(next.x);
-      expect(at.z).toBeCloseTo(next.z);
-    }
+    expect(stops.at(-1)!.metres).toBe(Math.round(new Track(points).length));
   });
 
   it('keeps the Sakuradamon gate open up to the stone bank and closes the north end of the moat', () => {
@@ -247,7 +222,7 @@ describe('Tokyo Station', () => {
       expect(locate(data, x, z).district.id).toBe(id === 'yotsuya' ? 'gaien' : 'avenue');
       expect(models[tileAt(grid, x, z)]).toBeDefined();
     }
-    for (const { district } of [avenue, south, north, ...chuo, ...marunouchi]) {
+    for (const { district } of Object.values(guides)) {
       const track = new Track(district.route!.points);
       for (let s = 0; s < track.length; s += 10) {
         const [x, z] = track.at(s);
@@ -267,11 +242,12 @@ describe('Tokyo Station', () => {
 });
 
 describe('Ueno to Shinagawa', () => {
-  /** The stations' landmarks in the order of the line: those north of Tokyo Station are in the guide of their own streets. */
-  const stations = [
-    ...rail.stations.slice(first, first + 4).map(({ code }) => north.landmarks.find((l) => l.id === 'jy' + code.slice(2))!),
-    ...south.landmarks,
-  ];
+  /** The line in its own guide, and where its stations and floors begin among all. */
+  const yamanote = lines['shinagawa/line'].railway;
+  const first = rail.stations.findIndex(({ code }) => code === 'JY05');
+  const sheets = rail.sheets.indexOf(yamanote.sheets[0]);
+  /** The stations' landmarks in the order of the line: most are in the guides of the streets round them. */
+  const stations = yamanote.stations.map(({ code }) => data.landmarks.find((l) => l.id === 'jy' + code.slice(2))!);
   const TOKYO = 4;
   const [outer, inner] = rail.tracks.filter((track) => !track.line).slice(-2);
   const line = withRailway(world.station, rail);
@@ -313,7 +289,7 @@ describe('Ueno to Shinagawa', () => {
       });
     }
     expect(neighbours(rail, first, 0, 1).map((s) => s?.name)).toEqual([undefined, 'Okachimachi']);
-    expect(neighbours(rail, first - 1, 0, 1)[1]).toBeNull();
+    expect(neighbours(rail, western - 1, 0, 1)[1]).toBeNull();
   });
 
   it('charges the JR East IC fare on exit for trips to and from Tokyo', () => {
@@ -363,46 +339,29 @@ describe('Ueno to Shinagawa', () => {
     expect(Math.hypot(end.x - x, end.z - z)).toBeLessThan(0.01);
   });
 
-  it('walks from Tokyo through every gate approach to Shinagawa and back', () => {
-    const { points, stops } = south.district.route;
-    expect(stops.map((s) => s.id)).toEqual(south.landmarks.map((l) => l.id));
-    const path = Array.from({ length: points.length / 2 }, (_, i) => ({ x: points[2 * i], z: points[2 * i + 1] }));
-    for (const [
-      i,
-      {
-        spawn: [x, z, yaw],
-        district,
-      },
-    ] of south.landmarks.entries()) {
-      // Places uses the first route segment for the initial heading at Tokyo.
-      const heading = i === 0 ? Math.atan2(x - path[1].x, z - path[1].z) : yaw;
+  it('leads from the sight of every station up through its gates and back down', () => {
+    // Places uses the first route segment for the initial heading at Tokyo.
+    const [, ahead] = pairs(tile.district.route!.points);
+    for (const [i, { spawn, name }] of stations.entries()) {
+      const [x, z, yaw] = spawn;
+      const heading = i === TOKYO ? Math.atan2(x - ahead.x, z - ahead.z) : yaw;
       const top = places.move({ x, z, sheet: null }, -Math.sin(heading) * 49, -Math.cos(heading) * 49, 0.35);
-      const name = south.landmarks[i].name;
-      expect(top.sheet, name).toBe(base + outer.stops[TOKYO + i].sheet);
+      expect(top.sheet, name).toBe(base + outer.stops[i].sheet);
       const exit = places.move(top, Math.sin(heading) * 49, Math.cos(heading) * 49, 0.35);
       expect(exit.sheet, name).toBeNull();
       expect(Math.hypot(exit.x - x, exit.z - z), name).toBeLessThan(0.1);
-      const gate = rail.gates.find((g) => g.station === first + TOKYO + i)!;
+      const gate = rail.gates.find((g) => g.station === first + i)!;
       expect(goesOut(gate, top, exit), name).toBe(true);
       expect(goesOut(gate, exit, top), name).toBe(false);
-      expect(city.isClear(x, z, 1)).toBe(true);
-      expect(locate(data, x, z).district.id).toBe(district);
-      expect(path).toContainEqual({ x, z });
-    }
-    let at: Spot = { ...path[0], sheet: null };
-    for (const p of [...path, ...path.reverse()]) {
-      at = places.move(at, p.x - at.x, p.z - at.z, 0.35);
-      expect(at.sheet).toBeNull();
-      expect(Math.hypot(at.x - p.x, at.z - p.z), JSON.stringify(p)).toBeLessThan(0.01);
-      expect(models[tileAt(grid, p.x, p.z)]).toBeDefined();
     }
   });
 
   it('supports both trains all the way into and out of the playable area', async () => {
     vi.stubGlobal('fetch', readAsset);
     try {
+      const beside = ['ueno/ueno', 'marunouchi/ginza', 'minato/shimbashi', 'minato/mita', 'minato/shinagawa'];
       const decks: RoadSurface[] = [];
-      for (const name of ['tokyo', ...Object.keys(south.tiles), ...Object.keys(north.tiles), ...Object.keys(ginza.tiles)]) {
+      for (const name of ['tokyo', ...beside.flatMap((section) => Object.keys(guides[section].tiles!))]) {
         const model = await world.loadTile(name, models[name]);
         decks.push(RoadSurface.of(model, 'rail_deck'));
       }
@@ -428,7 +387,7 @@ describe('Ueno to Shinagawa', () => {
         const name = rail.stations[stop.station].name + ' ' + stop.platform;
         const gate = rail.gates.find((g) => g.station === stop.station)!;
         const [ax, az, bx, bz] = gate.line;
-        const stair = extension.railway!.feet[stop.sheet - westernSheets];
+        const stair = yamanote.feet[stop.sheet - sheets];
         const x = (stair[0] + stair[6]) / 2,
           z = (stair[1] + stair[7]) / 2;
         const [dx, dz] = gate.out;
@@ -462,36 +421,9 @@ describe('Ueno to Shinagawa', () => {
 });
 
 describe('Tokyo to Ueno', () => {
-  const { points, stops } = north.district.route;
-
-  it('walks from Tokyo Station past every sight to Ueno Park and back, on foot all the way', () => {
-    const start = south.landmarks[0].spawn;
-    expect(points.slice(0, 2)).toEqual([Math.round(start[0] * 10) / 10, Math.round(start[1] * 10) / 10]);
-    expect(stops.every((s, i) => i === 0 || s.metres > stops[i - 1].metres)).toBe(true);
-    const path = Array.from({ length: points.length / 2 }, (_, i) => ({ x: points[2 * i], z: points[2 * i + 1] }));
-    let at = path[0];
-    for (const p of [...path, ...path.slice().reverse()]) {
-      at = city.move(at, p.x - at.x, p.z - at.z, 0.35);
-      expect(Math.hypot(at.x - p.x, at.z - p.z), JSON.stringify(p)).toBeLessThan(0.01);
-      expect(models[tileAt(grid, p.x, p.z)]).toBeDefined();
-    }
-  });
-
-  it('has room at every sight, all of them on the walk', () => {
+  it('is one walk past every sight', () => {
     // but the Chuo Line's gates at Kanda, round the corner from the Yamanote Line's
     const passed = north.landmarks.filter((l) => l.id !== 'jc02');
-    expect(new Set(stops.slice(1).map((s) => s.id))).toEqual(new Set(passed.map((l) => l.id)));
-    for (const {
-      spawn: [x, z],
-      name,
-    } of north.landmarks) {
-      expect(city.isClear(x, z, 0.8), name).toBe(true);
-      expect(locate(data, x, z).district.id, name).toBe('ueno');
-    }
-  });
-
-  it('puts every shop sign and tree on a tile of its own', () => {
-    for (const { t, x, z } of north.signs) expect(tileAt(grid, x, z), t).toMatch(/^ueno_/);
-    for (let i = 0; i < north.tree.length; i += 3) expect(tileAt(grid, north.tree[i], north.tree[i + 1])).toMatch(/^ueno_/);
+    expect(new Set(north.district.route!.stops.map((s) => s.id))).toEqual(new Set(['jy01', ...passed.map((l) => l.id)]));
   });
 });

@@ -51,7 +51,7 @@ import { StoreRooms, toWorld } from './storeRooms';
 import { Stores } from './stores';
 import { nextTask } from './task';
 import { TILE_RANGE, tileAt, tileGrid, Tiles, tilesWithin } from './tiles';
-import { addMetro, addTokyo, joinMaps, loadMetro, loadTokyo, models, skyline, trains as trainFiles } from './tokyo';
+import { addLine, addTokyo, joinMaps, loadLines, loadGuides, models, sea, skyline, trains as trainFiles } from './tokyo';
 import { Traffic } from './traffic';
 import { Trains } from './trains';
 import { HEADWAY } from './timetable';
@@ -170,24 +170,19 @@ async function boot(): Promise<CraterDebug> {
   const [posterUrl] = Object.values(import.meta.glob<string>('./posters.webp', { eager: true, query: '?url', import: 'default' }));
   const { world, bounds, maps, trainModels, posters } = await Promise.all([
     loadWorld('./world/', showProgress, firstTiles),
-    loadTokyo(),
-    loadMetro(),
+    loadGuides(),
+    loadLines(),
     // Keep the painted panels if the optional sheet fails to load or decode.
     posterUrl ? new TextureLoader().loadAsync(posterUrl).catch(() => undefined) : undefined,
   ])
-    .then(async ([world, east, metro, posters]) => {
+    .then(async ([world, guides, lines, posters]) => {
       status.textContent = 'Building the streets…';
-      const bounds = addTokyo(
-        world.data,
-        world.polygons,
-        east.map((e) => e.tile),
-        world.railway,
-      );
-      addMetro(world.data, world.railway, metro);
-      world.skyline.add(await world.loadTile('east-skyline', skyline));
+      const bounds = addTokyo(world.data, world.polygons, Object.values(guides), world.railway);
+      for (const line of lines) addLine(world.data, world.railway, line);
+      world.skyline.add(await world.loadTile('east-skyline', skyline), await world.loadTile('sea', sea));
       const load = async ([code, url]: [string, string]) => [code, await world.loadTile(`train-${code}`, url)] as const;
       const trainModels = Object.fromEntries(await Promise.all(Object.entries(trainFiles).map(load)));
-      return { world, bounds, maps: joinMaps(world, east), trainModels, posters };
+      return { world, bounds, maps: joinMaps(world, guides), trainModels, posters };
     })
     .catch((error: unknown) => {
       fail(`The city could not be loaded.\n${error instanceof Error ? error.message : String(error)}`, true);
@@ -212,7 +207,8 @@ async function boot(): Promise<CraterDebug> {
   const customers = new Customers(world.props, workplace);
   const dishes = new Dishes(world.stores);
   const underground = new Underground(world, places, uniforms, words, { people: phone ? 70 : 170, anisotropy });
-  const sky = new Sky(scene, uniforms, phone ? 1024 : 2048);
+  const bay = data.districts.find((district) => district.bay)?.bay;
+  const sky = new Sky(scene, uniforms, phone ? 1024 : 2048, bay);
   const player = new Player(world.character, uniforms);
   const props = new Props(world.props, data.props, uniforms, data.traffic);
   const traffic = new Traffic(data.traffic, data.walks);

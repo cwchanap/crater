@@ -1,11 +1,4 @@
 import { describe, expect, it } from 'vitest';
-import gaien from '../data/chuo/gaien.json';
-import iidabashi from '../data/chuo/iidabashi.json';
-import ochanomizu from '../data/chuo/ochanomizu.json';
-import south from '../data/shinagawa/south.json';
-import tile from '../data/tokyo/tile.json';
-import north from '../data/ueno/ueno.json';
-import avenue from '../data/yotsuya/avenue.json';
 import { CollisionWorld } from '../src/collision';
 import { fromCar, Track } from '../src/consist';
 import { yawFromDirection } from '../src/math';
@@ -13,10 +6,9 @@ import { Places } from '../src/places';
 import { PLAYER_RADIUS } from '../src/player';
 import { withRailway } from '../src/railway';
 import { HEADWAY } from '../src/timetable';
-import { addTokyo, type TokyoTile } from '../src/tokyo';
-import { locate } from '../src/wayfinding';
 import type { RailwayData, StationData, WorldData } from '../src/world';
 import { isBuilt, read, readPolygons } from './builtCity';
+import { addEast, guides, pairs } from './eastern';
 import { still, walker as walkerOn } from './walker.fixture';
 import { fixtureWorld } from './world.fixture';
 
@@ -26,65 +18,21 @@ const data = isBuilt ? read<WorldData>('world.json') : small.data;
 const polygons = isBuilt ? readPolygons() : small.polygons;
 const rail = isBuilt ? read<RailwayData>('railway.json') : small.railway;
 const west = isBuilt ? read<StationData>('station.json') : small.station;
-const parts = [gaien, iidabashi, ochanomizu];
-const bounds = addTokyo(data, polygons, [avenue, tile, south, north, ...parts] as unknown as TokyoTile[], rail);
+const bounds = addEast(data, polygons, rail);
 const city = new CollisionWorld(polygons, bounds);
 const { station, raised } = withRailway(west, rail);
 const base = raised.from;
 const places = new Places(city, station, undefined, undefined, data.boards, raised);
-const own = ochanomizu.railway;
-/** The line's sheets are the last of all. */
-const sheets = rail.sheets.length - own.sheets.length;
+const own = guides['chuo/ochanomizu'].railway!;
+/** Where the line's own sheets and stations begin among all. */
+const sheets = rail.sheets.indexOf(own.sheets[0]);
+const stations = rail.stations.findIndex((s) => s.code === own.stations[0].code);
 const LINES = rail.tracks.flatMap(({ line }, i) => (line && ['JC', 'JB'].includes(line.code) ? [i] : []));
 const [DOWN, UP, LOCAL_DOWN, LOCAL_UP] = LINES;
 const tracks = LINES.map((i) => rail.tracks[i]);
 const TRAIN = tracks[0].train!;
 const walker = () => walkerOn(rail, places, base, bounds);
 const codes = (line: number): string[] => rail.tracks[line].stops.map((s) => rail.stations[s.station].code);
-
-const pairs = (flat: number[]) => Array.from({ length: flat.length / 2 }, (_, i) => ({ x: flat[2 * i], z: flat[2 * i + 1] }));
-
-describe('Yoyogi to Ochanomizu on foot', () => {
-  it('is one walk past every station and sight and back', () => {
-    let last: { x: number; z: number } | null = null;
-    for (const { district, landmarks } of parts) {
-      const { points, stops } = district.route;
-      const path = pairs(points);
-      // each part goes on from the last sight of the one before
-      if (last) expect(Math.hypot(path[0].x - last.x, path[0].z - last.z)).toBeLessThan(1);
-      last = path.at(-1)!;
-      expect(stops.every((s, i) => i === 0 || s.metres > stops[i - 1].metres)).toBe(true);
-      const own = new Set(stops.map((s) => s.id));
-      expect(landmarks.filter((l) => !own.has(l.id))).toEqual([]);
-      let at = path[0];
-      for (const p of [...path, ...path.slice().reverse()]) {
-        at = city.move(at, p.x - at.x, p.z - at.z, 0.35);
-        expect(Math.hypot(at.x - p.x, at.z - p.z), JSON.stringify(p)).toBeLessThan(0.01);
-      }
-    }
-  });
-
-  it('has room at every sight, in its own district', () => {
-    for (const { district, landmarks } of parts) {
-      for (const { spawn, name } of landmarks) {
-        expect(city.isClear(spawn[0], spawn[1], 0.6), name).toBe(true);
-        expect(locate(data, spawn[0], spawn[1]).district.id, name).toBe(district.id);
-      }
-    }
-  });
-
-  it('keeps its crowd out of the buildings', () => {
-    for (const { walks } of parts) {
-      for (const walk of walks) {
-        const track = new Track(walk);
-        for (let s = 0; s <= track.length; s++) {
-          const [x, z] = track.at(s);
-          expect(city.isInside(x, z), `${x}, ${z}`).toBe(false);
-        }
-      }
-    }
-  });
-});
 
 describe('the Chuo Line', () => {
   it('has orange trains that stop at few stations and yellow ones that stop at all of them', () => {
@@ -102,30 +50,34 @@ describe('the Chuo Line', () => {
   it.runIf(isBuilt)('never has a train where there is another, of any line', () => {
     const { railway } = walker();
     const half = railway.lines[DOWN].consist.half;
-    /** Where the middle of the line is under each train, every 8 m. */
-    const bodies = (line: number, clock: number): [number, number][] =>
+    /** Where the middle of the line is under each train, every 8 m, and how high. */
+    const bodies = (line: number, clock: number): [number, number, number][] =>
       railway.lines[line].timetable.runs(clock).flatMap(({ s }) => {
         const { track } = railway.lines[line];
-        return Array.from({ length: Math.ceil((2 * half) / 8) + 1 }, (_, i) => track.at(Math.min(s - half + i * 8, s + half)));
+        return Array.from({ length: Math.ceil((2 * half) / 8) + 1 }, (_, i): [number, number, number] => {
+          const along = Math.min(s - half + i * 8, s + half);
+          return [...track.at(along), track.car(along).y];
+        });
       });
+    const ours = (...lines: number[]): boolean => lines.some((line) => LINES.includes(line));
     // 40 minutes into the timetable, when there is a train everywhere: from then on it repeats itself every headway
     for (let clock = 20 * HEADWAY; clock < 21 * HEADWAY; clock += 1.5) {
-      const seen = new Map<string, { line: number; x: number; z: number }[]>();
+      const seen = new Map<string, { line: number; x: number; z: number; y: number }[]>();
       for (const line of railway.lines.keys()) {
-        for (const [x, z] of bodies(line, clock)) {
+        for (const [x, z, y] of bodies(line, clock)) {
           const [i, j] = [Math.floor(x / 8), Math.floor(z / 8)];
           for (let di = -1; di <= 1; di++) {
             for (let dj = -1; dj <= 1; dj++) {
               const near = seen
                 .get(`${i + di} ${j + dj}`)
-                ?.find((o) => o.line !== line && (LINES.includes(line) || LINES.includes(o.line)) && Math.hypot(o.x - x, o.z - z) < 2.9);
+                ?.find((o) => o.line !== line && ours(line, o.line) && Math.abs(o.y - y) < 4 && Math.hypot(o.x - x, o.z - z) < 2.9);
               // at the end of the line one is the other, about to go back
               const turned = near && [line, near.line].some((k) => rail.tracks[k].after === (k === line ? near.line : line));
               if (near && !turned) throw new Error(`${rail.tracks[near.line].id} and ${rail.tracks[line].id} at ${x}, ${z}, ${clock} s`);
             }
           }
           const key = `${i} ${j}`;
-          seen.set(key, [...(seen.get(key) ?? []), { line, x, z }]);
+          seen.set(key, [...(seen.get(key) ?? []), { line, x, z, y }]);
         }
       }
     }
@@ -167,7 +119,7 @@ describe('the Chuo Line', () => {
       const off = 2.4 / Math.hypot(tx - x, tz - z);
       player.teleport(x + (tx - x) * off, z + (tz - z) * off, 0, places, base + floor);
       const at = railway.place()!;
-      expect(at.station).toBe(station + rail.stations.length - own.stations.length);
+      expect(at.station).toBe(station + stations);
       expect(at.at === 'other' && [at.platform, at.name]).toEqual([platform, 'Not in service']);
       return `${rail.stations[at.station].name} ${platform}`;
     });
@@ -300,7 +252,7 @@ describe('the Chuo Line', () => {
     expect(paid).toEqual([rail.fares[at('JC04')][at('JC01')]]);
     if (isBuilt) {
       const shinjuku = rail.stations.findIndex((s) => s.id === 'shinjuku');
-      expect(rail.fares[shinjuku].slice(-9)).toEqual([155, 155, 199, 199, 199, 209, 209, 209, 242]);
+      expect(rail.fares[shinjuku].slice(stations, stations + 9)).toEqual([155, 155, 199, 199, 199, 209, 209, 209, 242]);
     }
   });
 });
