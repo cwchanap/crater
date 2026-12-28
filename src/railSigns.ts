@@ -71,16 +71,17 @@ export function neighbours(
   const places = placesOf(data);
   const [x, z] = places[station];
   const along = (i: number): number => (places[i][0] - x) * tx + (places[i][1] - z) * tz;
-  const found: [Station | null, Station | null] = [null, null];
   for (const { stops } of data.tracks) {
     const index = stops.findIndex((s) => s.station === station && (s.code ?? data.stations[station].code) === code);
     if (index < 0) continue;
-    for (const stop of [stops[index - 1], stops[index + 1]]) {
-      if (stop) found[along(stop.station) < 0 ? 0 : 1] = data.stations[stop.station];
-    }
-    break;
+    const beside = [stops[index - 1], stops[index + 1]].flatMap((stop) => (stop ? [stop.station] : []));
+    if (!beside.length) return [null, null];
+    if (beside.length === 1) return along(beside[0]) < 0 ? [data.stations[beside[0]], null] : [null, data.stations[beside[0]]];
+    // the line may turn at the station, with both of them on one side of it
+    const [left, right] = beside.sort((a, b) => along(a) - along(b));
+    return [data.stations[left], data.stations[right]];
   }
-  return found;
+  return [null, null];
 }
 
 /** Writes `words` with their middle at (x, y), squeezed into `width` if need be. */

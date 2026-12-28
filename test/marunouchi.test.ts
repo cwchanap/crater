@@ -16,6 +16,7 @@ import { fromCar } from '../src/consist';
 import { yawFromDirection } from '../src/math';
 import { Places } from '../src/places';
 import { PLAYER_RADIUS } from '../src/player';
+import { neighbours } from '../src/railSigns';
 import { withRailway } from '../src/railway';
 import { tileAt, tileBounds, tileGrid } from '../src/tiles';
 import { addMetro, addTokyo, models, type Metro, type TokyoTile } from '../src/tokyo';
@@ -56,6 +57,14 @@ describe('the Marunouchi Line', () => {
     expect(back).toEqual([...there].reverse());
     expect(rail.tracks[EAST].line).toMatchObject({ code: 'M', color: '#f62e36' });
     expect(rail.tracks[EAST].train).toMatchObject({ cars: 6 });
+  });
+
+  it('names the stations on both sides of each, also where it turns', () => {
+    for (let i = at('M08'); i <= at('M17'); i++) {
+      const names = [...neighbours(rail, i, 1, 0), ...neighbours(rail, i, 0, 1)].map((s) => s?.code);
+      for (const j of [i - 1, i + 1]) if (rail.stations[j]?.code.startsWith('M')) expect(names).toContain(rail.stations[j].code);
+      if (i > at('M08') && i < at('M17')) expect(names).not.toContain(undefined);
+    }
   });
 
   it('charges as Tokyo Metro does', () => {
