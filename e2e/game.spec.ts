@@ -718,6 +718,7 @@ test('walks into a store from the street, shops at a shelf, pays at the till and
   // opened with the mouse, the keys still close it
   await use.click();
   await expect(dialog).toBeVisible();
+  await expect(dialog.locator('.sheet')).toHaveCSS('background-color', 'rgb(246, 244, 238)');
   await page.keyboard.press('KeyE');
   await back();
   await use.click();

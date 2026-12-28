@@ -16,7 +16,7 @@ const ROOM = 0.92;
 /** How much closer a press of the zoom button gets. */
 const STEP = 1.6;
 /** Pixels a finger or the mouse may stray for a press to be a tap. */
-const TAP = 6;
+const TAP = 8;
 /** ms */
 const GLIDE = 320;
 
@@ -25,8 +25,8 @@ export class PanZoom {
   /** Where the glide under way ends. */
   private target: View | null = null;
   private readonly fingers = new Map<number, { x: number; y: number }>();
-  /** How far they have strayed since the first of them landed; Infinity with more than one. */
-  private strayed = 0;
+  /** Where the press that may yet be a tap landed; null once it is a drag or a pinch. */
+  private press: { x: number; y: number } | null = null;
 
   constructor(
     private readonly canvas: HTMLCanvasElement,
@@ -36,14 +36,15 @@ export class PanZoom {
     canvas.addEventListener('pointerdown', (e) => {
       if (e.button !== 0) return;
       this.stop();
-      this.strayed = this.fingers.size ? Infinity : 0;
-      this.fingers.set(e.pointerId, { x: e.offsetX, y: e.offsetY });
+      const at = { x: e.offsetX, y: e.offsetY };
+      this.press = this.fingers.size ? null : { ...at };
+      this.fingers.set(e.pointerId, at);
       canvas.setPointerCapture(e.pointerId);
     });
     canvas.addEventListener('pointermove', (e) => this.drag(e));
     const lift = (e: PointerEvent): void => {
       if (!this.fingers.delete(e.pointerId)) return;
-      if (e.type === 'pointerup' && this.strayed <= TAP) on.tap(e.offsetX, e.offsetY);
+      if (e.type === 'pointerup' && this.press) on.tap(e.offsetX, e.offsetY);
     };
     canvas.addEventListener('pointerup', lift);
     canvas.addEventListener('pointercancel', lift);
@@ -123,6 +124,12 @@ export class PanZoom {
     this.target = null;
   }
 
+  /** Forgets the fingers too: once the map is gone they lift without it being told. */
+  letGo(): void {
+    this.stop();
+    this.fingers.clear();
+  }
+
   /** Zooms with what is at a point of the canvas staying there. */
   private zoomAt(x: number, y: number, factor: number): void {
     const { view, canvas } = this;
@@ -140,11 +147,11 @@ export class PanZoom {
   private drag(e: PointerEvent): void {
     const finger = this.fingers.get(e.pointerId);
     if (!finger) return;
+    if (this.press && Math.hypot(e.offsetX - this.press.x, e.offsetY - this.press.y) <= TAP) return;
+    this.press = null;
     const before = this.grip();
-    this.strayed += Math.hypot(e.offsetX - finger.x, e.offsetY - finger.y);
     finger.x = e.offsetX;
     finger.y = e.offsetY;
-    if (this.strayed <= TAP) return;
     const now = this.grip();
     const { x, z, scale } = this.view;
     this.view = this.allowed({ x: x - (now.x - before.x) / scale, z: z - (now.y - before.y) / scale, scale });

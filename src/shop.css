@@ -167,11 +167,18 @@ body.touch #use {
 }
 
 .shop .sheet {
+  display: flex;
+  flex-direction: column;
   max-height: calc(100dvh - 32px);
+  background: var(--paper);
   box-shadow: 0 12px 40px rgb(0 0 0 / 0.4);
 }
 
-.shop .sheet header {
+.shop header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 6px 6px 16px;
   background: var(--shop);
   color: #fff;
 }
@@ -184,6 +191,8 @@ body.touch #use {
 }
 
 .shop h2 span {
+  margin-right: 6px;
+  font-family: var(--ja);
   font-size: 20px;
 }
 

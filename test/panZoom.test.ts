@@ -56,6 +56,8 @@ describe('a map in the hand', () => {
     const { view } = hand;
     pointer('pointerdown', 1, 300, 100);
     pointer('pointermove', 1, 302, 101);
+    // a finger trembles
+    for (let i = 0; i < 10; i++) pointer('pointermove', 1, 300 + (i % 2) * 5, 101);
     pointer('pointerup', 1, 302, 101);
     expect(tapped.mock.calls).toEqual([[302, 101]]);
     expect(hand.view).toBe(view);
@@ -63,6 +65,17 @@ describe('a map in the hand', () => {
     pointer('pointerup', 1, 300, 100, 2);
     pointer('pointerdown', 1, 300, 100);
     pointer('pointercancel', 1, 300, 100);
+    expect(tapped).toHaveBeenCalledTimes(1);
+  });
+
+  it('forgets a drag that the map is taken away from', () => {
+    pointer('pointerdown', 1, 300, 100);
+    pointer('pointermove', 1, 350, 160);
+    hand.letGo();
+    pointer('pointerup', 1, 350, 160);
+    // or this would be the second finger of a pinch
+    pointer('pointerdown', 2, 300, 100);
+    pointer('pointerup', 2, 300, 100);
     expect(tapped).toHaveBeenCalledTimes(1);
   });
 
