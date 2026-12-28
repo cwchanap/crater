@@ -28,7 +28,8 @@ export class Track {
 
   turn(way: Way): void {
     const last = this.turns.at(-1) ?? this.way;
-    if (this.turns.length < 2 && way !== last && STEP[way][0] !== -STEP[last][0]) this.turns.push(way);
+    const back = STEP[way][0] === -STEP[last][0] && STEP[way][1] === -STEP[last][1];
+    if (this.turns.length < 2 && way !== last && !back) this.turns.push(way);
   }
 
   /** ms from one cell to the next. */

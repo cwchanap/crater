@@ -85,6 +85,14 @@ describe('Double Tickets', () => {
     expect([it.play.key!('KeyQ', false), doubleTickets.record.show(1234)]).toEqual([false, '1,234']);
   });
 
+  it('makes one move for a key that is held down', () => {
+    const it = playing(doubleTickets);
+    const slide = vi.spyOn(Tickets.prototype, 'slide');
+    it.play.key!('ArrowLeft', false);
+    expect(it.play.key!('ArrowLeft', true)).toBe(true);
+    expect(slide.mock.calls).toEqual([['left']]);
+  });
+
   it('is won at 2048, and goes on', () => {
     const it = playing(doubleTickets);
     vi.spyOn(Tickets.prototype, 'highest', 'get').mockReturnValue(2048);
@@ -210,6 +218,31 @@ describe('Sudoku', () => {
     it.press('Erase');
     expect(cells[a].textContent).toBe('');
     expect(it.play.key!('KeyQ', false)).toBe(false);
+  });
+
+  it('leaves the notes nearby alone when a number is taken back', () => {
+    const { it, cells, go, empty } = start(2);
+    const row = (i: number) => Math.floor(i / 9);
+    const [a, b] = empty.flatMap((i) => empty.filter((j) => j > i && row(i) === row(j)).map((j) => [i, j]))[0];
+    go(b);
+    it.keys('KeyN', 'Digit5', 'KeyN', 'Digit3');
+    go(a);
+    it.keys('KeyN', 'Digit3', 'KeyN');
+    go(b);
+    it.keys('Digit3');
+    // its own notes are there again, too
+    expect([cells[a].textContent, cells[b].textContent]).toEqual(['3', '5']);
+  });
+
+  it('writes once for a key that is held down', () => {
+    const { it, cells, go, empty } = start(2);
+    go(empty[0]);
+    it.keys('Digit3');
+    expect(it.play.key!('Digit3', true)).toBe(true);
+    expect(cells[empty[0]].textContent).toBe('3');
+    it.keys('KeyN');
+    it.play.key!('KeyN', true);
+    expect(it.controls.querySelector('[aria-pressed]')!.getAttribute('aria-pressed')).toBe('true');
   });
 
   it('gives a hint for thirty seconds', () => {

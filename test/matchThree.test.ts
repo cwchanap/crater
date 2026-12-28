@@ -355,4 +355,20 @@ describe('Fireworks', () => {
       expect(top === 300 ? x >= 200 : x <= 200).toBe(true);
     }
   });
+
+  it('has the far bank low wherever the board is beside the sky, in a field that is not wide too', () => {
+    const { all } = fakeCanvas();
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(474);
+    vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(400);
+    const it = playing(fireworks);
+    vi.spyOn(it.field.querySelector('.match')!, 'getBoundingClientRect').mockReturnValue(new DOMRect(88, 12, 378, 378));
+    it.run(20);
+    // the river, from the bank down
+    expect(
+      all
+        .at(-1)!
+        .calls.filter(({ op }) => op === 'fillRect')
+        .at(-1)!.args,
+    ).toEqual([0, 320, 474, 80]);
+  });
 });

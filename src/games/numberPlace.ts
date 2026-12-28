@@ -114,8 +114,8 @@ export const numberPlace: MiniGame = {
         notes[at] ^= 1 << (digit - 1);
       } else {
         written[at] = written[at] === digit ? 0 : digit;
-        if (digit) for (const j of PEERS[at]) notes[j] &= ~(1 << (digit - 1));
-        else notes[at] = 0;
+        if (written[at]) for (const j of PEERS[at]) notes[j] &= ~(1 << (digit - 1));
+        else if (!digit) notes[at] = 0;
       }
       show();
       time();
@@ -167,17 +167,19 @@ export const numberPlace: MiniGame = {
         seconds += ms / 1000;
         if (Math.floor(seconds) !== before) time();
       },
-      key(code) {
+      key(code, held) {
         const way = wayOf(code);
         const digit = /^(?:Digit|Numpad)([0-9])$/.exec(code)?.[1];
         if (way) {
           const [x, y] = [((at % 9) + STEP[way][0] + 9) % 9, (Math.floor(at / 9) + STEP[way][1] + 9) % 9];
           at = y * 9 + x;
           show();
-        } else if (digit) write(Number(digit));
-        else if (code === 'Backspace' || code === 'Delete') write(0);
-        else if (code === 'KeyN') toggle();
-        else return false;
+        } else if (digit) {
+          if (!held) write(Number(digit));
+        } else if (code === 'Backspace' || code === 'Delete') write(0);
+        else if (code === 'KeyN') {
+          if (!held) toggle();
+        } else return false;
         return true;
       },
     };

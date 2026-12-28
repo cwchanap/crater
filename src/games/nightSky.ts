@@ -31,18 +31,22 @@ export class NightSky {
     this.canvas.node.className = 'sky';
   }
 
+  /** Where the board is in the field. The sky is over it, or beside it with the phone on its side. */
+  private under(board: HTMLElement): { left: number; top: number; width: number; beside: boolean } {
+    const box = this.field.getBoundingClientRect();
+    const { left, top, width } = board.getBoundingClientRect();
+    return { left: left - box.left, top: top - box.top, width, beside: top - box.top < 60 };
+  }
+
   /** Sends up `count` shells of a kind from over the board, from `along` it (0 to 1). `power` is how many pieces went. */
   launch(kind: number, count: number, power: number, board: HTMLElement, along: number): void {
-    const box = this.field.getBoundingClientRect();
-    const from = board.getBoundingClientRect();
-    const [left, top] = [from.left - box.left, from.top - box.top];
-    // the sky is over the board, or beside it with the phone on its side
-    const beside = top < 60;
-    const up = beside ? box.height * 0.62 : top;
+    const { left, top, width, beside } = this.under(board);
+    const { height } = this.field.getBoundingClientRect();
+    const up = beside ? height * 0.62 : top;
     for (let i = 0; i < count; i++)
       this.rockets.push({
-        x: beside ? left * (0.15 + Math.random() * 0.7) : left + along * from.width + (Math.random() - 0.5) * 60 * i,
-        from: beside ? box.height * 0.8 : top,
+        x: beside ? left * (0.15 + Math.random() * 0.7) : left + along * width + (Math.random() - 0.5) * 60 * i,
+        from: beside ? height * 0.8 : top,
         top: up * (0.4 + Math.random() * 0.2),
         age: -i * 160,
         kind,
@@ -50,9 +54,9 @@ export class NightSky {
       });
   }
 
-  draw(ms: number): void {
+  draw(ms: number, board: HTMLElement): void {
     const { g, w, h } = this.canvas.begin();
-    skyline(g, w, h);
+    skyline(g, w, h, this.under(board).beside);
     g.lineCap = 'round';
     this.rockets = this.rockets.filter((r) => {
       r.age += ms;
