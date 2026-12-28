@@ -214,10 +214,9 @@ describe('the list of places', () => {
     expect(travel.mock.lastCall![0].spawn).toEqual([0, -900, 0]);
   });
 
-  it('goes on after a walk with the places beside it, but for a station it has already', () => {
+  it('goes on after a walk with the places beside it', () => {
     const guide = structuredClone(data);
     guide.districts[0].route = { name: 'Walk', caption: '', points: [0, -900, 0, 0], stops: [{ id: 'Gate', label: '1', metres: 0 }] };
-    guide.landmarks.push({ ...guide.landmarks[0], id: 'gate of another line' });
     new PlacesPanel(guide, map, { isRented: () => false }, { travel, visit, cycle }).show(at(0, -800));
     expect(listed()).toEqual([
       ['1', '門', 'Gate', '0 m'],

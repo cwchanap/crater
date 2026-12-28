@@ -136,9 +136,8 @@ export class PlacesPanel {
         const distance = metres < 1000 ? distanceText(metres) : `${(metres / 1000).toFixed(2)} km`;
         return { place, label, distance };
       });
-      // what lies off the walk, but not a station of the walk again for its other line
-      const names = new Set(stops.map(({ place }) => place.name));
-      const others = landmarks.filter((l) => l.district === id && !names.has(l.name));
+      // what lies off the walk
+      const others = landmarks.filter((l) => l.district === id && !route.stops.some((s) => s.id === l.id));
       const numbered = stops.filter(({ label }) => /^\d+$/.test(label)).length;
       return [...stops, ...others.map((place, i) => beside(place, numbered + i))];
     }
