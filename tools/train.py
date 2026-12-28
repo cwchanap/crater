@@ -67,6 +67,8 @@ LOOKS = {
     "KK": Look((190, 24, 40), (190, 24, 40), ((178, 40, 52), (150, 30, 44)), (BAND,), (240, 238, 230)),
     "JC": _silver((241, 90, 34), ((196, 92, 52), (168, 74, 42))),
     "JB": _silver((255, 212, 0), ((70, 116, 170), (54, 96, 146))),
+    # scarlet all round, with a white wave along the roof's edge in reality: a white line here
+    "M": Look((214, 24, 34), (214, 24, 34), ((176, 40, 52), (148, 30, 44)), ((3.12, 3.2),), (240, 238, 230)),
 }
 # where along a side its destination board is, over a window
 BOARD = 0.0 if len(DOORS) % 2 == 0 else -DOORS[-1] / 2

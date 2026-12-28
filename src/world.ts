@@ -187,7 +187,7 @@ export interface WorldData {
   bounds: Bounds;
   attribution: string[];
   /** The city model's squares, `size` metres wide: the files under tiles/. */
-  tiles: { size: number; names: string[]; strips?: Record<string, Bounds> };
+  tiles: { size: number; names: string[]; strips?: Record<string, Bounds>; under?: Record<string, Bounds> };
   /** In the order shown on the line. */
   districts: District[];
   landmarks: Landmark[];
@@ -336,6 +336,8 @@ export interface OtherPlatform {
   color: string;
   /** x, z, ... of its track, as far as the platform reaches. */
   points: number[];
+  /** As a RailTrack's. */
+  heights?: number[];
 }
 
 export interface RailSign {
@@ -369,6 +371,8 @@ export interface Gate {
   out: [number, number];
   /** One of the underground station, below the street. */
   below?: boolean;
+  /** One down on that of the line's own floors. */
+  sheet?: number;
 }
 
 export interface RailwayData {
