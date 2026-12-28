@@ -6,7 +6,7 @@ import { MatchBoard, type Cleared, type Power } from '../src/games/matchThree';
 import { MatchView } from '../src/games/matchView';
 import { mulberry32 } from '../src/math';
 import { fakeCanvas } from './canvas.fixture';
-import { drag, playing } from './games.fixture';
+import { drag, finger, playing } from './games.fixture';
 
 /** A board with these kinds of pieces, a digit each. */
 function laid(rows: string[], powers = false): MatchBoard {
@@ -149,7 +149,11 @@ describe('a match-three board on the screen', () => {
     // nor does anything come of a drag over the edge
     drag(tile(0), [0, 0], [-40, 0]);
     drag(tile(0), [0, 0], [0, -40]);
-    expect(view.busy).toBe(false);
+    // or of one that was called off
+    finger(tile(4), 'down', [0, 0]);
+    finger(tile(4), 'cancel', [0, 0]);
+    finger(tile(4), 'move', [40, 0]);
+    expect([view.busy, view.node.querySelector('.picked')]).toEqual([false, null]);
   });
 
   it('swaps by a tap on one and a tap on its neighbour', () => {
@@ -309,6 +313,17 @@ describe('Fireworks', () => {
     expect(it.results).toEqual([expect.objectContaining({ won: true, line: '0 points went up over the river.' })]);
     it.run(1000);
     expect(it.results).toHaveLength(1);
+  });
+
+  it('leaves no time for another move after one that came to nothing', () => {
+    const it = playing(fireworks);
+    it.run(59_900);
+    const corner = [...it.field.querySelectorAll<HTMLElement>('.tile')].find((node) => node.style.transform === 'translate(0%, 0%)')!;
+    drag(corner, [0, 0], [40, 0]);
+    it.run(160);
+    expect(it.results).toHaveLength(0);
+    it.run(20);
+    expect([it.results.length, it.stats.Points]).toEqual([1, '0']);
   });
 
   it('counts what goes up, more in a chain, and gives time back for four and five', () => {

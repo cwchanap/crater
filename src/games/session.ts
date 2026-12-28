@@ -24,6 +24,8 @@ export class Session {
   readonly page: HTMLElement;
   private readonly play: Play;
   private readonly figures = make('dl');
+  /** The board and the game's buttons, which are out of reach behind a card. */
+  private readonly table: HTMLElement[];
   private readonly told = make('p', { className: 'told', role: 'status' });
   private state: 'playing' | 'paused' | 'over' = 'playing';
   private card: HTMLElement | null = null;
@@ -45,12 +47,12 @@ export class Session {
     });
     back.innerHTML = pictogram('back');
     back.ariaLabel = 'All games';
+    this.table = [make('div', { className: 'floor' }, field, this.told), controls];
     this.page = make(
       'div',
       { className: 'app play', tabIndex: -1 },
       make('header', {}, back, make('h2', {}, ...both(game.names)), this.figures),
-      make('div', { className: 'floor' }, field, this.told),
-      controls,
+      ...this.table,
     );
     this.page.style.setProperty('--app', game.colour);
     this.page.addEventListener('keydown', (e) => this.key(e));
@@ -83,6 +85,7 @@ export class Session {
       button('pill', both(['つづける', 'Go on']), () => {
         this.state = 'playing';
         this.card?.remove();
+        for (const part of this.table) part.inert = false;
         this.focus();
       }),
     );
@@ -136,5 +139,8 @@ export class Session {
     const text = [make('h3', {}, ...both(words)), make('p', {}, line)];
     this.card = make('div', { className: 'card' }, make('div', {}, ...text, make('div', { className: 'pair' }, ...buttons)));
     this.page.append(this.card);
+    // before that, the keyboard leaves what it was on, or it would be lost to the page
+    this.page.focus({ preventScroll: true });
+    for (const part of this.table) part.inert = true;
   }
 }

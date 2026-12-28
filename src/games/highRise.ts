@@ -1,7 +1,7 @@
 /** High-Rise: a crane lets down parts of a building. A floor that is full lights up and is handed over. */
 import { make } from '../dom';
 import { highRiseCover } from './art';
-import { canvasIn, count, type MiniGame } from './miniGame';
+import { canvasIn, count, onFinger, type MiniGame } from './miniGame';
 import { Site } from './site';
 import { drawSite } from './siteView';
 
@@ -74,26 +74,21 @@ export const highRise: MiniGame = {
       press('Drop', '<path d="M12 3v12M6.5 10l5.5 5.5 5.5-5.5M5 20.5h14"/>', act.drop),
     );
     // a finger on the site: sideways moves the part, a tap turns it, a flick down drops it
-    let from: { x: number; y: number; moved: boolean } | null = null;
-    canvas.node.addEventListener('pointerdown', (e) => {
-      from = { x: e.clientX, y: e.clientY, moved: false };
-      canvas.node.setPointerCapture(e.pointerId);
-    });
-    canvas.node.addEventListener('pointermove', (e) => {
-      if (!from) return;
-      const step = 26;
-      for (let x = e.clientX - from.x; Math.abs(x) >= step; x = e.clientX - from.x) {
-        (x < 0 ? act.left : act.right)();
-        from.x += Math.sign(x) * step;
-        from.moved = true;
-      }
-    });
-    canvas.node.addEventListener('pointerup', (e) => {
-      if (!from) return;
-      const down = e.clientY - from.y;
-      if (down > 40 && down > Math.abs(e.clientX - from.x) * 1.5 && !from.moved) act.drop();
-      else if (!from.moved && Math.hypot(e.clientX - from.x, down) < 12) act.turn();
-      from = null;
+    let slid = false;
+    onFinger(canvas.node, {
+      down: () => (slid = false),
+      moved(x) {
+        const step = 26;
+        const steps = Math.trunc(x / step);
+        for (let i = 0; i < Math.abs(steps); i++) (x < 0 ? act.left : act.right)();
+        slid ||= steps !== 0;
+        return [steps * step, 0];
+      },
+      lifted(x, y) {
+        if (slid) return;
+        if (y > 40 && y > Math.abs(x) * 1.5) act.drop();
+        else if (Math.hypot(x, y) < 12) act.turn();
+      },
     });
     show();
     const KEYS: Record<string, () => unknown> = {

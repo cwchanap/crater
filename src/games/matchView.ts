@@ -1,7 +1,7 @@
 /** A match-three board on the screen: its pieces, how they move, and the finger or keys that swap them. */
 import { make } from '../dom';
 import type { Cleared, MatchBoard, Piece } from './matchThree';
-import { STEP, wayOf, type Way } from './miniGame';
+import { onFinger, STEP, wayGone, wayOf, type Way } from './miniGame';
 
 const MS = { swap: 170, clear: 210, fall: 300 };
 /** ms without a move until one is shown. */
@@ -172,31 +172,25 @@ export class MatchView {
 
   private listen(tile: HTMLElement, id: number): void {
     const cellOf = () => this.board.cells.findIndex((piece) => piece?.id === id);
-    let from: { x: number; y: number } | null = null;
-    tile.addEventListener('pointerdown', (e) => {
-      this.node.classList.remove('keys');
-      from = { x: e.clientX, y: e.clientY };
-      tile.setPointerCapture(e.pointerId);
-    });
-    tile.addEventListener('pointermove', (e) => {
-      if (!from) return;
-      const [x, y] = [e.clientX - from.x, e.clientY - from.y];
-      if (Math.max(Math.abs(x), Math.abs(y)) < tile.clientWidth * 0.4) return;
-      from = null;
-      const cell = cellOf();
-      const to = this.beside(cell, Math.abs(x) > Math.abs(y) ? (x < 0 ? 'left' : 'right') : y < 0 ? 'up' : 'down');
-      if (to !== null) this.try(cell, to);
-    });
-    tile.addEventListener('pointerup', () => {
-      if (!from) return;
-      from = null;
-      const cell = cellOf();
-      if (cell < 0) return;
-      this.at = cell;
-      const { pickedAt } = this;
-      if (pickedAt !== null && this.board.next(pickedAt, cell)) this.try(pickedAt, cell);
-      else this.pick(pickedAt === cell ? null : cell);
-      this.point();
+    onFinger(tile, {
+      down: () => this.node.classList.remove('keys'),
+      moved: (x, y) => {
+        const way = wayGone(x, y, tile.clientWidth * 0.4);
+        if (!way) return [0, 0];
+        const cell = cellOf();
+        const to = this.beside(cell, way);
+        if (to !== null) this.try(cell, to);
+        return null;
+      },
+      lifted: () => {
+        const cell = cellOf();
+        if (cell < 0) return;
+        this.at = cell;
+        const { pickedAt } = this;
+        if (pickedAt !== null && this.board.next(pickedAt, cell)) this.try(pickedAt, cell);
+        else this.pick(pickedAt === cell ? null : cell);
+        this.point();
+      },
     });
   }
 }
