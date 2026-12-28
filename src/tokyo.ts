@@ -200,7 +200,6 @@ function addRailway(west: RailwayData, halls: Sign[], east: SectionRailway) {
   west.feet.push(...east.feet);
   west.doors = [...(west.doors ?? []), ...(east.doors ?? [])];
   west.walks.push(...east.walks.map((w) => ({ ...w, sheet: w.sheet + sheets })));
-  west.others.push(...east.others.map((o) => ({ ...o, station: o.station + stations, sheet: o.sheet + sheets })));
   west.gates.push(
     ...east.gates.map((g) => ({ ...g, station: g.station + stations, ...(g.sheet !== undefined && { sheet: g.sheet + sheets }) })),
   );
@@ -275,7 +274,7 @@ export function addMetro(data: WorldData, railway: RailwayData, metro: Metro): v
   data.tiles.names.push(...Object.keys(metro.tiles));
   data.landmarks.push(...metro.landmarks);
   if (!data.attribution.includes(metro.attribution)) data.attribution.push(metro.attribution);
-  addRailway(railway, metro.railway);
+  addRailway(railway, data.signs, metro.railway);
 }
 
 /** The maps of all sections for the game to draw from, with the walking routes on the street map. */

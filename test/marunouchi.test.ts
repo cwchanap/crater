@@ -92,6 +92,10 @@ describe('the Marunouchi Line', () => {
     expect(rail.tracks[EAST].train).toMatchObject({ cars: 6 });
   });
 
+  it('keeps the two platforms of the Ginza Line at Akasaka-mitsuke, once each', () => {
+    expect(rail.others.filter(({ code }) => code === 'G05').map(({ platform }) => platform)).toEqual(['1', '3']);
+  });
+
   it('names the stations on both sides of each, also where it turns', () => {
     for (let i = at('M08'); i <= at('M17'); i++) {
       const names = [...neighbours(rail, i, 1, 0), ...neighbours(rail, i, 0, 1)].map((s) => s?.code);
