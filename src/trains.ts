@@ -22,9 +22,11 @@ import {
   SRGBColorSpace,
   Vector3,
   type Material,
+  type Texture,
 } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { Consist } from './consist';
+import { carPosters } from './railSigns';
 import { ARRIVING, type Line, type Train } from './railway';
 import { patchMaterial, ROOM_GLSL, type SharedUniforms } from './shading';
 import { FONT } from './signs';
@@ -328,6 +330,7 @@ export class Trains {
     private readonly consist: Consist,
     uniforms: SharedUniforms,
     anisotropy: number,
+    posters?: Texture,
   ) {
     const { spec } = consist;
     this.tracks = lines.filter((line) => line.consist === consist).map((line) => line.data);
@@ -351,6 +354,14 @@ export class Trains {
     });
     this.near = cars('car', 'cab', NEAR_CARS);
     this.far = cars('car_far', 'cab_far', FAR_CARS);
+    if (posters) {
+      const material = new MeshBasicMaterial({ map: posters });
+      for (const name of ['car', 'cab'] as const) {
+        const batch = new Batch(carPosters(name === 'cab'), material, NEAR_CARS);
+        this.near[name].push(['cabin', batch]);
+        this.group.add(batch.mesh);
+      }
+    }
 
     // one leaf, moved to the middle of its doorway: each place gets it from there
     const leaf = trianglesOf(node('door'));

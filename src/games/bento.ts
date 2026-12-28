@@ -1,6 +1,6 @@
 /** Bento Box: each level is an order to be filled in so many moves. */
 import { make } from '../dom';
-import { FOOD, bentoCover } from './art';
+import { FOOD, bentoCover, pieceImage } from './art';
 import { MatchBoard, type Power } from './matchThree';
 import { MatchView } from './matchView';
 import { count as many, type MiniGame } from './miniGame';
@@ -29,7 +29,7 @@ const POWER: Record<Power, string> = {
   column: '<g class="power"><path d="M17.5 1 15.5 39M24.5 1 23 39"/></g>',
   square: '<g class="power wasabi"><path d="M27 38c-3-2-2-5 0-6-1-3 2-6 5-5 3-1 6 2 5 5 3 1 3 5 0 6z"/></g>',
 };
-const picture = (food: Food, power?: Power): string => `<svg viewBox="0 0 40 40">${FOOD[food]}${power ? POWER[power] : ''}</svg>`;
+const picture = (food: Food, power?: Power): string => pieceImage(FOOD[food], power ? POWER[power] : '');
 
 export const bento: MiniGame = {
   id: 'bento',

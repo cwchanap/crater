@@ -42,7 +42,7 @@ export interface MiniGame {
   readonly id: string;
   readonly names: Words;
   readonly colour: string;
-  /** An SVG picture, 160 by 104. */
+  /** Cover image URL, cropped to fit the page. */
   readonly cover: string;
   /** How it is played, by touch and with keys. */
   readonly how: string;

@@ -1,4 +1,4 @@
-/** Require the DVC sound pack and the complete city before deploying. */
+/** Require the DVC sound pack, posters and complete city before deploying. */
 import { readFileSync, statSync } from 'node:fs';
 import { START_FILES } from '../src/worldFiles.ts';
 
@@ -52,6 +52,7 @@ need(
   sounds.map((name) => `${name}.mp3`),
   'src/sfx/',
 );
+need(['posters.webp'], 'src/');
 need(Object.keys(START_FILES));
 const tiles = tileNames();
 if (!Array.isArray(tiles) || !tiles.length) stop(`${WORLD}world.json is cut off or names no tiles`);

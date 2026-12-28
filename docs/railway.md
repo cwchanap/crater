@@ -281,3 +281,11 @@ either side of it, and slides them apart along Z). Panels meant to change are no
 to 1 across and up each: `screen` (over every door, inside), `dest` (the destination, on the sides) and `dest_front` (on
 the front of `cab`). Faces that are only seen from inside have the material `cabin`, which the car's own lamps light at
 night. The windows are open. At most 700 kB.
+
+### Posters
+
+`src/posters.webp` (DVC) is a single texture for the Yamanote Line. Its first four rows each hold three
+512 × 136 prints for the car windows. The last row holds six 256 × 336 prints for the platforms. Keep this layout
+when replacing the art. `carPosters` in `src/railSigns.ts` fits the panels made by `_boards` in `tools/train.py`;
+if their positions change, move the prints with them. Each platform print hangs beside a station name board.
+Without the texture the trains keep their painted panels and the stations show just their signs.

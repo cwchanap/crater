@@ -3,7 +3,7 @@
  * the platforms, the gates and the ways, lettered once on canvas; and the departure boards, each on a canvas of its own
  * that is drawn again only when what it says changes.
  */
-import { BufferAttribute, BufferGeometry, CanvasTexture, Group, Mesh, MeshBasicMaterial, SRGBColorSpace } from 'three';
+import { BufferAttribute, BufferGeometry, CanvasTexture, Group, Mesh, MeshBasicMaterial, SRGBColorSpace, type Texture } from 'three';
 import { ARRIVING, trackOf, type Line } from './railway';
 import { FONT } from './signs';
 import { shelve } from './stationSigns';
@@ -227,14 +227,18 @@ class Quads {
     this.index.push(base, base + 1, base + 2, base, base + 2, base + 3);
   }
 
-  mesh(map: CanvasTexture): Mesh {
+  geometry(): BufferGeometry {
     const geometry = new BufferGeometry()
       .setAttribute('position', new BufferAttribute(new Float32Array(this.position), 3))
       .setAttribute('uv', new BufferAttribute(new Float32Array(this.uv), 2))
       .setAttribute('color', new BufferAttribute(new Float32Array(this.color), 3))
       .setIndex(this.index);
     geometry.computeBoundingSphere();
-    return new Mesh(geometry, new MeshBasicMaterial({ map, vertexColors: true }));
+    return geometry;
+  }
+
+  mesh(map: Texture): Mesh {
+    return new Mesh(this.geometry(), new MeshBasicMaterial({ map, vertexColors: true }));
   }
 }
 
@@ -265,6 +269,56 @@ function hang(quads: Quads, sign: RailSign, uv: number[]): void {
   }
 }
 
+/** The DVC poster sheet: four rows of three wide ads above one row of six upright ones.
+ * Stay inside each picture so the neighbouring colours don't bleed across its edges. */
+function posterUV(x: number, y: number, w: number, h: number): number[] {
+  return [(x + 2) / 1536, 1 - (y + h - 2) / 880, (x + w - 2) / 1536, 1 - (y + 2) / 880];
+}
+
+/** The window panels of the Yamanote model (tools/train.py, _boards), just inside its painted faces.
+ * The cab takes the place of the last window. Reverse the order of the corners across the aisle. */
+export function carPosters(cab: boolean): BufferGeometry {
+  const quads = new Quads();
+  let i = 0;
+  for (const side of [-1, 1]) {
+    const x = side * 1.365;
+    for (const z of [-9.27, -6.38, -5.33, -1.44, -0.39, 3.5, 4.55, 8.44]) {
+      if (cab && z > 8) continue;
+      const end = z + (Math.abs(z) > 8 ? 0.83 : 0.9);
+      const [a, b] = side > 0 ? [z, end] : [end, z];
+      quads.add(
+        [
+          [x, 3.15, a],
+          [x, 3.15, b],
+          [x, 3.39, b],
+          [x, 3.39, a],
+        ],
+        posterUV((i % 3) * 512, Math.floor(i / 3) * 136, 512, 136),
+        1,
+      );
+      i = (i + 1) % 12;
+    }
+  }
+  return quads.geometry();
+}
+
+/** A two-sided print fixed to the right edge of each Yamanote name board, clear of the walkway below. */
+function platformPosters(data: RailwayData, map: Texture): Mesh {
+  const quads = new Quads();
+  let i = 0;
+  for (const sign of data.signs) {
+    if (sign.kind !== 'name' || !(sign.code ?? data.stations[sign.station].code).startsWith('JY')) continue;
+    const [tx, tz] = rightOf(sign);
+    const w = 0.64;
+    const h = 0.84;
+    const offset = (sign.w + w) / 2;
+    const print = { ...sign, w, h, x: sign.x + tx * offset, z: sign.z + tz * offset, y: sign.y + (h - sign.h) / 2 };
+    hang(quads, print, posterUV(i * 256, 544, 256, 336));
+    i = (i + 1) % 6;
+  }
+  return quads.mesh(map);
+}
+
 /** A departure board, and what it says now. */
 interface Board {
   line: number;
@@ -283,7 +337,9 @@ export class RailSigns {
   constructor(
     private readonly data: RailwayData,
     anisotropy: number,
+    posters?: Texture,
   ) {
+    if (posters) this.group.add(platformPosters(data, posters));
     const standing = data.signs
       .filter((sign) => sign.kind !== 'departures')
       .map((sign) => ({ sign: told(data, sign), x: 0, y: 0, w: Math.round(sign.w * DENSITY), h: Math.round(sign.h * DENSITY), page: 0 }));
