@@ -89,6 +89,19 @@ describe('the grid', () => {
     expect(tileAt(at, 3, 520)).toBe('1_1');
     expect(tileAt(at, -1001, -700)).toBe('0_0');
   });
+
+  it('names the strip a point is in, wherever it lies across the squares, and on a shared edge the first', () => {
+    const strips = {
+      long: { minX: 130, maxX: 870, minZ: -40, maxZ: 60 },
+      beside: { minX: 870, maxX: 1000, minZ: -40, maxZ: 60 },
+    };
+    const at = tileGrid({ bounds: { minX: 0, maxX: 100, minZ: 0, maxZ: 100 }, tiles: { size: 100, names: [], strips } });
+    for (const x of [130, 200, 550, 869]) for (const z of [-40, 0, 60]) expect(tileAt(at, x, z)).toBe('long');
+    expect(tileAt(at, 870, 0)).toBe('long');
+    expect(tileAt(at, 1000, 60)).toBe('beside');
+    expect(tileAt(at, 129, 0)).toBe('0_0');
+    expect(tileAt(at, 500, 61)).toBe('0_0');
+  });
 });
 
 describe('which tiles are there', () => {
