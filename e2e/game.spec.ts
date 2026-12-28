@@ -1867,14 +1867,17 @@ test('goes in at the Chuo Line’s gates and rides the orange and the yellow tra
     await expect(page.locator('#plate')).toContainText(name);
   }
 
-  for (const [line, from, end, count] of [
-    [6, 2, 'Tokyo', 5],
-    [8, 7, 'Ochanomizu', 9],
+  // `west` are its stops in Shinjuku and Yoyogi, which the fixture's city has no platforms for
+  for (const [line, end, count, west] of [
+    [6, 'Tokyo', 5, 1],
+    [8, 'Ochanomizu', 9, 2],
   ] as const) {
+    const stops = FIXTURE ? count - west : count;
+    const from = stops - (line === 6 ? 3 : 2);
     await page.evaluate(([line, from]) => window.__crater.ride(line, from, 8, true), [line, from] as const);
     await settled(page);
     expect((await stats(page)).place).toBe('train');
-    await expect(page.locator('#ride-line small')).toHaveCount(count);
+    await expect(page.locator('#ride-line small')).toHaveCount(stops);
     for (let i = 0; i < 90 && (await page.locator('#next-en').textContent()) !== 'Now at ' + end; i++) await step(page, 5);
     await expect(page.locator('#next-en')).toHaveText('Now at ' + end);
     await settled(page);
