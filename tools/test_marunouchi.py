@@ -7,6 +7,7 @@ import numpy as np
 import shapely
 
 import metro_street
+from metro_stairs import Stair
 from station_walls import Opening, Piece
 
 
@@ -49,6 +50,14 @@ class Doors(unittest.TestCase):
         self.assertTrue(self.gate.takes(piece(3.0, -6.0)))
         self.assertFalse(self.gate.takes(piece(7.0, -6.0)))
         self.assertFalse(self.gate.takes(piece(3.0, -2.0)))
+
+
+class Stairs(unittest.TestCase):
+    def test_the_way_in_is_no_wider_than_the_steps(self):
+        """What is wider leaves a slit between them and the wall."""
+        stair = Stair((3.0, 4.0), (0.6, 0.8), 3.0, -12.0, -6.0, -9.0)
+        self.assertAlmostEqual(stair.edge(stair.run).length, stair.width)
+        self.assertAlmostEqual(stair.edge(0).distance(shapely.Point(stair.foot)), 0)
 
 
 class Street(unittest.TestCase):

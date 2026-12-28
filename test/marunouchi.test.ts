@@ -12,7 +12,7 @@ import tile from '../data/tokyo/tile.json';
 import north from '../data/ueno/ueno.json';
 import avenue from '../data/yotsuya/avenue.json';
 import { CollisionWorld } from '../src/collision';
-import { fromCar } from '../src/consist';
+import { fromCar, Track } from '../src/consist';
 import { yawFromDirection } from '../src/math';
 import { Places } from '../src/places';
 import { PLAYER_RADIUS } from '../src/player';
@@ -49,6 +49,39 @@ function walk(from: { x: number; z: number; sheet: number | null }, [dx, dz]: nu
   for (let s = 0; s < metres; s += 0.1) here = places.move(here, dx * 0.1, dz * 0.1, PLAYER_RADIUS);
   return here;
 }
+
+describe('the streets over the Marunouchi Line', () => {
+  const districts = [akasaka, kasumigaseki, ginza];
+
+  it('have a walk past their sights and back, with room at every one', () => {
+    for (const { district, landmarks } of districts) {
+      const { points } = district.route;
+      const path = Array.from({ length: points.length / 2 }, (_, i) => ({ x: points[2 * i], z: points[2 * i + 1] }));
+      let here = path[0];
+      for (const p of [...path, ...path.slice().reverse()]) {
+        here = city.move(here, p.x - here.x, p.z - here.z, PLAYER_RADIUS);
+        expect(Math.hypot(here.x - p.x, here.z - p.z), `${district.id} ${JSON.stringify(p)}`).toBeLessThan(0.01);
+      }
+      for (const { spawn, name } of landmarks) {
+        expect(city.isClear(spawn[0], spawn[1], 0.6), name).toBe(true);
+        expect(locate(data, spawn[0], spawn[1]).district.id, name).toBe(district.id);
+      }
+    }
+  });
+
+  it('keep their crowd out of the buildings and the stairs', () => {
+    for (const { walks } of districts) {
+      for (const points of walks) {
+        const track = new Track(points);
+        for (let s = 0; s <= track.length; s++) {
+          const [x, z] = track.at(s);
+          expect(city.isInside(x, z), `${x}, ${z}`).toBe(false);
+          expect(places.inHole(x, z), `${x}, ${z}`).toBe(false);
+        }
+      }
+    }
+  });
+});
 
 describe('the Marunouchi Line', () => {
   it('runs from Shinjuku to Tokyo and back through ten stations with its own red train', () => {

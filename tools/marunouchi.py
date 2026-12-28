@@ -95,7 +95,7 @@ STOPS = [
     Stop("MetroTokyo", "M17", "Tokyo", "東京", (5820.9, 889.3), "island", ("2", "1"),
          (Entrance(-1, 24.0, 1, -27.0), Entrance(1, 24.0, -1, 27.0))),
 ]
-SHINJUKU, YOTSUYA, AKASAKA = 0, 4, 5
+YOTSUYA, AKASAKA = 4, 5
 # Tokyo Metro's kilometres from Ogikubo, and its fares with an IC card since March 2026: yen up to so many km
 KM = [7.6, 7.9, 8.6, 9.5, 10.5, 11.8, 12.7, 13.4, 14.4, 15.5]
 FARES = ((0, 0), (6, 178), (11, 209))
@@ -426,7 +426,8 @@ class Station:
             first = len(points) // 3
             points += [round(float(v), 3) for x, z in corners for v in (x, door.level, z)]
             triangles += [first + i for k in range(1, len(corners) - 1) for i in (0, k, k + 1)]
-            ways = shapely.union(shapely.LineString(door.gate).buffer(SILL + 0.1, cap_style="flat").buffer(0.02), stair.edge(stair.run).buffer(0.1))
+            sill = shapely.LineString(door.gate).buffer(SILL + 0.1, cap_style="flat").buffer(0.02)
+            ways = shapely.union(sill, stair.edge(stair.run).buffer(0.1, cap_style="flat"))
             standing = [np.asarray(p.exterior.coords) for p in machines(*(np.asarray(p, float) for p in door.gate))]
             for line in [np.asarray(part.coords) for part in lines(ground.exterior.difference(ways)) if part.length > 0.05] + standing:
                 walls.append(line.round(2).ravel().tolist())

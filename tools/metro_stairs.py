@@ -51,7 +51,7 @@ class Stair:
         return shapely.Polygon([self.at(s0, -half), self.at(s1, -half), self.at(s1, half), self.at(s0, half)])
 
     def edge(self, s: float):
-        half = self.width / 2 + 0.05
+        half = self.width / 2
         return shapely.LineString([self.at(s, -half), self.at(s, half)])
 
     @property
@@ -94,11 +94,6 @@ class Stair:
         """(the line [x, z, x, z], the floor at either end) of the walls on both its sides."""
         return [([*self.at(0, k * self.width / 2), *self.at(self.run, k * self.width / 2)], [self.low, self.high])
                 for k in (-1, 1)]
-
-    def record(self) -> dict:
-        """What Blender needs of it."""
-        return {"foot": np.round(self.foot, 3).tolist(), "u": self.u.round(5).tolist(), "width": self.width, "low": self.low,
-                "high": self.high, "roof": self.roof, "run": self.run, "open": self.open, "well": self.well, "kind": self.kind}
 
 
 def ground(plan, up: list[Stair], down: list[Stair]):
