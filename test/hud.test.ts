@@ -105,7 +105,7 @@ beforeEach(() => {
   visit = vi.fn();
   cycle = vi.fn();
   // the first apartment is the player's
-  hud = new Hud(data, map, travel, station, halls, railway, { isRented: (home) => home === data.apartments[0] }, visit, cycle);
+  hud = new Hud(data, map, travel, station, halls, railway, { isRented: (home) => home === data.apartments[0] }, visit, cycle, vi.fn());
 });
 
 afterEach(() => {

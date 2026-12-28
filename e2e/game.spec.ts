@@ -461,6 +461,64 @@ test('opens Places on the district the player is in, and travels from another ta
   await expect(page.locator('#places')).toBeHidden();
 });
 
+test('drags and zooms the map, finds a place on it and goes there', async ({ page }) => {
+  await page.setViewportSize({ width: 1000, height: 640 });
+  await enter(page);
+  await page.keyboard.press('KeyM');
+  const map = page.locator('#overview');
+  const box = (await map.boundingBox())!;
+  // most of the screen, and all of what the header leaves without the list
+  expect(box.width * box.height).toBeGreaterThan(0.55 * 1000 * 640);
+  await page.locator('#map-list').click();
+  await expect(page.locator('#place-list')).toBeHidden();
+  expect((await map.boundingBox())!.width).toBe(1000);
+  await page.locator('#map-list').click();
+  await expect(page.locator('#place-list')).toBeVisible();
+
+  const picture = (): Promise<string> => map.evaluate((canvas) => (canvas as HTMLCanvasElement).toDataURL());
+  /** Waits for a glide to end. */
+  const still = async (): Promise<string> => {
+    let last = '';
+    await expect.poll(async () => last === (last = await picture())).toBe(true);
+    return last;
+  };
+  const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+  const opened = await still();
+  await page.mouse.move(x, y);
+  await page.mouse.wheel(0, -200);
+  const closer = await still();
+  expect(closer).not.toBe(opened);
+  await page.mouse.down();
+  await page.mouse.move(x + 120, y - 60, { steps: 4 });
+  await page.mouse.up();
+  expect(await still()).not.toBe(closer);
+  // a drag picks nothing
+  await expect(page.locator('#spot')).toBeHidden();
+
+  // out to the whole city and back to the player
+  await page.locator('#map-city').click();
+  await still();
+  await page.locator('#map-me').click();
+  await still();
+  const { player } = await stats(page);
+  const at = readWorld<WorldData>('world.json').landmarks.reduce((a, b) =>
+    Math.hypot(b.x - player.x, b.z - player.z) < Math.hypot(a.x - player.x, a.z - player.z) ? b : a,
+  );
+  const scale = Math.min(box.width, box.height) / 1800;
+  // numbers near the player are moved aside, so look round the place for it
+  const card = page.locator('#spot');
+  for (let i = 0; i < 16 && !(await card.filter({ hasText: at.name }).isVisible()); i++) {
+    const angle = (i * Math.PI) / 8;
+    await page.mouse.click(x + (at.x - player.x) * scale + 26 * Math.sin(angle), y + (at.z - player.z) * scale - 26 * Math.cos(angle));
+  }
+  await expect(card).toContainText(at.name);
+  await card.getByRole('button', { name: 'Go there' }).click();
+  await expect(page.locator('#places')).toBeHidden();
+  await settled(page);
+  const { player: arrived } = await stats(page);
+  expect(Math.hypot(arrived.x - at.spawn[0], arrived.z - at.spawn[1])).toBeLessThan(20);
+});
+
 test('gives the keyboard back to the game after the panel and HUD buttons are used', async ({ page }) => {
   await enter(page);
   const places = page.locator('#places');
@@ -1667,6 +1725,43 @@ test.describe('on a touch screen', () => {
     await expect(page.locator('#use')).toContainText('See the apartment for rent');
     await expect(page.locator('#hint')).toBeHidden();
     await checkApart(page, ['#use', ...TOUCH_HUD], ['#purse', '#hint', '#map-key']);
+  });
+
+  test('has the map, its buttons and its list apart on every phone, and zooms it with two fingers', async ({ page }) => {
+    await page.goto('./');
+    await page.locator('#start').tap();
+    for (const [width, height] of [
+      [390, 844],
+      [320, 568],
+      [568, 320],
+      [480, 320],
+      [667, 260],
+    ]) {
+      await page.setViewportSize({ width, height });
+      await page.locator('#btn-places').tap();
+      await checkApart(page, ['#districts', '#map-list', '.zoom', '#credits', '.sheet .places', '#places-close']);
+      for (const button of await page.locator('.sheet .map button:visible').all()) await expect(button).toBeInViewport({ ratio: 1 });
+      const map = (await page.locator('#overview').boundingBox())!;
+      expect(map.height, `${width} x ${height}`).toBeGreaterThan(height * 0.4);
+      await page.locator('#places-close').tap();
+    }
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.locator('#btn-places').tap();
+    const { x, y, width, height } = (await page.locator('#overview').boundingBox())!;
+    const picture = (): Promise<string> => page.locator('#overview').evaluate((c) => (c as HTMLCanvasElement).toDataURL());
+    const before = await picture();
+    const cdp = await page.context().newCDPSession(page);
+    const fingers = (type: string, apart: number): Promise<unknown> =>
+      cdp.send('Input.dispatchTouchEvent', {
+        type,
+        touchPoints: type === 'touchEnd' ? [] : [-1, 1].map((side, id) => ({ id, x: x + width / 2 + side * apart, y: y + height / 2 })),
+      } as Parameters<typeof cdp.send<'Input.dispatchTouchEvent'>>[1]);
+    await fingers('touchStart', 30);
+    for (const apart of [50, 70, 90]) await fingers('touchMove', apart);
+    await fingers('touchEnd', 90);
+    expect(await picture()).not.toBe(before);
+    // the page itself has not zoomed
+    expect(await page.evaluate(() => window.visualViewport!.scale)).toBe(1);
   });
 
   test('opens the apps of the phone by their names too, however low the screen is', async ({ page }) => {

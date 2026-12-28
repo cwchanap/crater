@@ -25,6 +25,7 @@ const POINT: Record<string, number> = {
   roundRect: 0,
   strokeRect: 0,
   fillText: 1,
+  strokeText: 1,
   drawImage: 1,
 };
 
@@ -131,6 +132,9 @@ export class FakeContext {
   }
   fillText(text: string, x: number, y: number, maxWidth?: number): void {
     this.record('fillText', text, x, y, maxWidth);
+  }
+  strokeText(text: string, x: number, y: number): void {
+    this.record('strokeText', text, x, y);
   }
   /** Latin letters 0.6 em wide, everything else 1 em. */
   measureText(text: string): { width: number } {

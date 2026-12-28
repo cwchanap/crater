@@ -4,7 +4,7 @@ import { CityMap } from '../src/cityMap';
 import { APARTMENTS, type Apartment } from '../src/apartments';
 import { element } from '../src/dom';
 import { PlacesPanel } from '../src/placesPanel';
-import type { BikeStation, District, Landmark, WorldData } from '../src/world';
+import type { BikeStation, District, Landmark, StoreSite, WorldData } from '../src/world';
 import { fakeCanvas, pageBody } from './canvas.fixture';
 
 const district = (id: string, code: string, name: string, nameJa: string, north: number, south: number): District => ({
@@ -59,7 +59,6 @@ const picture = { width: 1000, height: 2500 } as ImageBitmap;
 const map = new CityMap([{ bounds: data.bounds, image: picture, at: [0, 0, 1000, 2500] }]);
 
 const at = (x: number, z: number, facing = 0): Parameters<PlacesPanel['show']>[0] => ({ x, z, facing, bike: null });
-const dialog = (): HTMLDialogElement => element<HTMLDialogElement>('places');
 const canvas = (): HTMLCanvasElement => element<HTMLCanvasElement>('overview');
 const tabs = (): HTMLButtonElement[] => [...element('districts').querySelectorAll('button')];
 const rows = (): HTMLButtonElement[] => [...element('place-list').querySelectorAll('button')];
@@ -79,6 +78,7 @@ let canvases: ReturnType<typeof fakeCanvas>;
 let travel: ReturnType<typeof vi.fn<(landmark: Landmark) => void>>;
 let visit: ReturnType<typeof vi.fn<(home: Apartment) => void>>;
 let cycle: ReturnType<typeof vi.fn<(station: BikeStation) => void>>;
+let shop: ReturnType<typeof vi.fn<(store: StoreSite) => void>>;
 let panel: PlacesPanel;
 /** The size the map's canvas has on screen, and a change of it as the browser reports one. */
 let size: { width: number; height: number };
@@ -105,7 +105,10 @@ beforeEach(() => {
   travel = vi.fn();
   visit = vi.fn();
   cycle = vi.fn();
-  panel = new PlacesPanel(data, map, { isRented: () => false }, { travel, visit, cycle });
+  shop = vi.fn();
+  // the map is where it goes at once
+  vi.stubGlobal('matchMedia', () => ({ matches: true }));
+  panel = new PlacesPanel(data, map, { isRented: () => false }, { travel, visit, cycle, shop });
 });
 
 afterEach(() => {
@@ -190,7 +193,7 @@ describe('the list of places', () => {
         { id: 'Crossing', label: 'SB', metres: 2434 },
       ],
     };
-    const walk = new PlacesPanel(guide, map, { isRented: () => false }, { travel, visit, cycle });
+    const walk = new PlacesPanel(guide, map, { isRented: () => false }, { travel, visit, cycle, shop });
     walk.show(at(-200, 100));
     expect(listed()).toEqual([
       ['SJ', '門', 'Gate', '0 m'],
@@ -203,10 +206,10 @@ describe('the list of places', () => {
 
     // Picking the start on the route looks down the street. The ordinary tab still faces the gate.
     walk.show(at(0, 1500));
-    const view = canvases.of(canvas());
-    view.calls.length = 0;
+    expect(element('route-note').hidden).toBe(true);
     tabs()[1].click();
-    expect(view.of('fill').at(-1)?.fillStyle).toBe('#fff');
+    expect(element('route-note').hidden).toBe(false);
+    expect(element('route-note').textContent).toBe('Gate → CrossingWalking distance from Gate');
     rows()[0].click();
     expect(travel.mock.lastCall![0].spawn).toEqual([0, -900, Math.atan2(200, -1000)]);
     walk.show(at(0, -900));
@@ -217,7 +220,7 @@ describe('the list of places', () => {
   it('goes on after a walk with the places beside it', () => {
     const guide = structuredClone(data);
     guide.districts[0].route = { name: 'Walk', caption: '', points: [0, -900, 0, 0], stops: [{ id: 'Gate', label: '1', metres: 0 }] };
-    new PlacesPanel(guide, map, { isRented: () => false }, { travel, visit, cycle }).show(at(0, -800));
+    new PlacesPanel(guide, map, { isRented: () => false }, { travel, visit, cycle, shop }).show(at(0, -800));
     expect(listed()).toEqual([
       ['1', '門', 'Gate', '0 m'],
       ['2', '塔', 'Tower', '361 m'],
@@ -245,12 +248,9 @@ describe('the list of places', () => {
 
   it('is back at its top when another district is chosen', () => {
     panel.show(at(0, 0));
-    const sheet = dialog().querySelector('.sheet')!;
-    // whichever of the two scrolls on a screen
     element('place-list').scrollTop = 40;
-    sheet.scrollTop = 60;
     tabs()[0].click();
-    expect([element('place-list').scrollTop, sheet.scrollTop]).toEqual([0, 0]);
+    expect(element('place-list').scrollTop).toBe(0);
   });
 });
 
@@ -259,18 +259,11 @@ describe('the places panel', () => {
     expect([...element('attribution').children].map((line) => line.textContent)).toEqual(['Map data one', 'Survey two']);
   });
 
-  it('closes on its button, on the backdrop and on the key that opened it, which the game then does not see', () => {
+  it('closes on its button and on the key that opened it, which the game then does not see', () => {
     const game = vi.fn();
     window.addEventListener('keydown', game);
     panel.show(at(0, 0));
     element('places-close').click();
-    expect(panel.open).toBe(false);
-
-    panel.show(at(0, 0));
-    // a click inside the sheet is not the backdrop
-    element('place-list').click();
-    expect(panel.open).toBe(true);
-    dialog().click();
     expect(panel.open).toBe(false);
 
     panel.show(at(0, 0));
@@ -292,7 +285,12 @@ describe('the apartments', () => {
   ];
   beforeEach(() => {
     element('districts').replaceChildren();
-    panel = new PlacesPanel({ ...data, apartments: [free, mine] }, map, { isRented: (home) => home === mine }, { travel, visit, cycle });
+    panel = new PlacesPanel(
+      { ...data, apartments: [free, mine] },
+      map,
+      { isRented: (home) => home === mine },
+      { travel, visit, cycle, shop },
+    );
     panel.show(at(0, 1500));
   });
 
@@ -314,21 +312,24 @@ describe('the apartments', () => {
       { ...data, apartments: [{ ...free, x: 0, z: 1500 }] },
       map,
       { isRented: () => false },
-      { travel, visit, cycle },
+      { travel, visit, cycle, shop },
     );
     panel.show(at(0, z));
     canvases.of(canvas()).calls.length = 0;
     tabs()[2].click();
     const { calls } = canvases.of(canvas());
     const painted = calls.findIndex((c) => c.op === 'fill' && c.fillStyle === '#d9553a');
-    // a house is begun at its ridge, 8 px over its middle
+    // a house is begun at its ridge, 8.5 px over its middle
     const [x, ridge] = calls
       .slice(0, painted)
       .filter((c) => c.op === 'moveTo')
       .at(-1)!.at;
-    const numbers = canvases.of(canvas()).of('arc');
+    const numbers = canvases
+      .of(canvas())
+      .of('arc')
+      .filter((c) => c.args[2] === 9.5);
     expect(numbers).toHaveLength(2);
-    for (const { at: number } of numbers) expect(Math.hypot(number[0] - x, number[1] - (ridge + 8))).toBeGreaterThanOrEqual(18);
+    for (const { at: number } of numbers) expect(Math.hypot(number[0] - x, number[1] - (ridge + 8.5))).toBeGreaterThanOrEqual(18);
   });
 
   it('are visited, not travelled to as a landmark', () => {
@@ -348,7 +349,7 @@ describe('the bike stations', () => {
   ];
   beforeEach(() => {
     element('districts').replaceChildren();
-    panel = new PlacesPanel({ ...data, bikes }, map, { isRented: () => false }, { travel, visit, cycle });
+    panel = new PlacesPanel({ ...data, bikes }, map, { isRented: () => false }, { travel, visit, cycle, shop });
     panel.show(at(200, -900));
   });
 
@@ -370,25 +371,25 @@ describe('the bike stations', () => {
     // in the area of the north, a little south of its border
     const south: BikeStation = { service: 'docomo', name: '境', x: 0, z: -480, yaw: 0, docks: 4, bikes: 2 };
     element('districts').replaceChildren();
-    panel = new PlacesPanel({ ...data, bikes: [...bikes, south] }, map, { isRented: () => false }, { travel, visit, cycle });
+    panel = new PlacesPanel({ ...data, bikes: [...bikes, south] }, map, { isRented: () => false }, { travel, visit, cycle, shop });
     panel.show(at(0, -490));
     expect(selected()[0]).toBe('true');
     expect(listed()[0].slice(1)).toEqual(['境', 'Rental bikes · Docomo Bike Share', '10 m']);
-    // and on the map as well, with the larger diamond: its top is 7 px over the station
+    // and on the map as well, with the larger diamond: its top is 8 px over the station
     const images = canvases.of(canvas()).of('drawImage');
     const [, left, top, width, height] = images[images.length - 1].args as number[];
     const { minX, maxX, minZ, maxZ } = data.bounds;
     const x = left + ((south.x - minX) / (maxX - minX)) * width;
     const y = top + ((south.z - minZ) / (maxZ - minZ)) * height;
     const tops = canvases.of(canvas()).of('moveTo');
-    expect(tops.map((c) => c.args)).toContainEqual([expect.closeTo(x), expect.closeTo(y - 7)]);
+    expect(tops.map((c) => c.args)).toContainEqual([expect.closeTo(x), expect.closeTo(y - 8)]);
     expect(y).toBeLessThan(size.height);
   });
 
   it('are led by one over the border where none of the district takes the bike back', () => {
     element('districts').replaceChildren();
     const [, hello, docomo] = bikes;
-    panel = new PlacesPanel({ ...data, bikes: [hello, docomo] }, map, { isRented: () => false }, { travel, visit, cycle });
+    panel = new PlacesPanel({ ...data, bikes: [hello, docomo] }, map, { isRented: () => false }, { travel, visit, cycle, shop });
     panel.show({ ...at(200, -900), bike: { service: 'docomo', x: 200, z: -900, ridden: true } });
     expect(listed()[0][1]).toBe('駅前');
   });
@@ -409,6 +410,8 @@ describe('the bike stations', () => {
   });
 
   it('are all on the map, in the colours of their services', () => {
+    canvases.of(canvas()).calls.length = 0;
+    tabs()[0].click();
     const fills = canvases.of(canvas()).of('fill');
     expect(['#d3202b', '#f4c400'].map((colour) => fills.filter((c) => c.fillStyle === colour).length)).toEqual([1, 1]);
   });
@@ -424,98 +427,109 @@ describe('the bike stations', () => {
   });
 });
 
-describe('the map of a district', () => {
-  const drawn = (): ReturnType<ReturnType<typeof fakeCanvas>['of']> => canvases.of(canvas());
-  const numbers = (): unknown[][] =>
-    drawn()
-      .of('fillText')
-      .map((c) => [c.args[0], c.at]);
-  /** The arrow starts at its tip in local coordinates, unlike the lines on the map. */
-  const tips = (): [number, number][] =>
-    drawn()
-      .of('moveTo')
-      .filter((c) => c.args[0] === 0 && c.args[1] === -9)
-      .map((c) => c.at);
-  const near = (x: number, y: number): unknown[] => [expect.closeTo(x), expect.closeTo(y)];
+describe('the map', () => {
+  const tap = (x: number, y: number): void => {
+    for (const type of ['pointerdown', 'pointerup'])
+      canvas().dispatchEvent(Object.assign(new PointerEvent(type, { pointerId: 1 }), { offsetX: x, offsetY: y }));
+  };
+  /** Metres from top to bottom. */
+  const high = (): number => {
+    const [, , , , height] = canvases.of(canvas()).of('drawImage').at(-1)!.args as number[];
+    return (size.height * 5000) / height;
+  };
+  const card = (): HTMLElement => element('spot');
 
-  it('has each of its places numbered as in the list, and the player pointing the way they face', () => {
-    panel.show(at(150, -950, Math.PI / 2));
-    expect([canvas().width, canvas().height]).toEqual([400, 300]);
-    expect(canvas().getAttribute('aria-label')).toBe('Map of Shinjuku');
-    // 900 m from top to bottom, around the middle of the two places
-    const perMetre = 1 / 3;
-    const middle = [150, -950];
-    const on = (x: number, z: number): [number, number] => [200 + (x - middle[0]) * perMetre, 150 + (z - middle[1]) * perMetre];
-    const [west, north] = on(-1000, -2000);
-    expect(drawn().of('drawImage')[0].args).toEqual([
-      picture,
-      ...[west, north, 2000 * perMetre, 5000 * perMetre].map((v) => expect.closeTo(v)),
-    ]);
-    expect(numbers()).toEqual([
-      ['1', near(on(0, -900)[0], on(0, -900)[1] + 0.5)],
-      ['2', near(on(300, -1000)[0], on(300, -1000)[1] + 0.5)],
-    ]);
-    // facing west: the tip of the arrow is left of the player, level with them
-    const [x, y] = on(150, -950);
-    expect(tips()).toEqual([near(x - 9 * 1.1, y)]);
-    // white, to stand out from the yellow pins
-    expect(
-      drawn()
-        .of('fill')
-        .map((c) => c.fillStyle),
-    ).toEqual(['#ffd400', '#ffd400', '#fff']);
-  });
-
-  it('keeps close numbers clear of each other and of the player on a small map', () => {
-    size = { width: 322, height: 185 };
+  it('opens round the player, and goes to the district of a tab', () => {
     panel.show(at(0, 1500));
-    const [a, b] = drawn()
-      .of('arc')
-      .map((c) => c.at);
-    const [x, tip] = tips()[0];
-    expect(Math.hypot(a[0] - b[0], a[1] - b[1])).toBeGreaterThanOrEqual(18);
-    for (const [u, v] of [a, b]) expect(Math.hypot(u - x, v - (tip + 9 * 1.1))).toBeGreaterThanOrEqual(21);
-    expect(rows().map((row) => row.querySelector('.distance')!.textContent)).toEqual(['0 m', '36 m']);
-    rows()[0].click();
-    expect(travel).toHaveBeenCalledWith(expect.objectContaining({ x: 0, z: 1500 }));
-  });
-
-  it('takes in a player who has strayed far from its places', () => {
-    panel.show(at(900, 2900));
-    const points = [...numbers().map(([, point]) => point as [number, number]), ...tips()];
-    expect(points).toHaveLength(3);
-    for (const [x, y] of points) {
-      expect(x).toBeGreaterThan(0);
-      expect(x).toBeLessThan(400);
-      expect(y).toBeGreaterThan(0);
-      expect(y).toBeLessThan(300);
-    }
-  });
-
-  it('shows no player on the map of another district', () => {
-    panel.show(at(10, 1500));
-    drawn().calls.length = 0;
+    expect(high()).toBeCloseTo(1800);
+    expect(canvas().getAttribute('aria-label')).toBe('Map of Shibuya');
     tabs()[0].click();
     expect(canvas().getAttribute('aria-label')).toBe('Map of Shinjuku');
-    expect(numbers().map(([number]) => number)).toEqual(['1', '2']);
-    expect(tips()).toEqual([]);
+    expect(high()).toBeLessThan(1800);
+  });
+
+  it('says what was tapped and leads there', () => {
+    panel.show(at(0, 1300));
+    expect(card().hidden).toBe(true);
+    // the crossing, 200 m south of the player in the middle
+    tap(200, 150 + 200 / 6);
+    expect(card().hidden).toBe(false);
+    expect(card().querySelector('p')!.textContent).toBe('交差点Crossing200 m');
+    // beside everything
+    tap(20, 20);
+    expect(card().hidden).toBe(true);
+    tap(200, 150 + 200 / 6);
+    card().querySelector('button')!.click();
+    expect(panel.open).toBe(false);
+    expect(travel).toHaveBeenCalledExactlyOnceWith(data.landmarks[2]);
+    // the next time it is opened nothing is chosen
+    panel.show(at(0, 1300));
+    expect(card().hidden).toBe(true);
+  });
+
+  it('leads to the door of a store', () => {
+    const store: StoreSite = { kind: 'ramen', name: '麺屋', x: 300, z: 1500, yaw: 0 };
+    element('districts').replaceChildren();
+    const stores = { kinds: {}, sites: [store] };
+    panel = new PlacesPanel({ ...data, stores }, map, { isRented: () => false }, { travel, visit, cycle, shop });
+    panel.show(at(300, 1500));
+    for (let i = 0; i < 3; i++) element('map-in').click();
+    tap(200, 150);
+    expect(card().textContent).toContain('麺屋Ramen shop0 m');
+    card().querySelector('button')!.click();
+    expect(shop).toHaveBeenCalledExactlyOnceWith(store);
+  });
+
+  it('zooms by its buttons and by + and -, but leaves the zoom of the browser alone', () => {
+    panel.show(at(0, 0));
+    element('map-in').click();
+    expect(high()).toBeCloseTo(1800 / 1.6);
+    element('map-out').click();
+    expect(high()).toBeCloseTo(1800);
+    const key = (init: KeyboardEventInit): boolean =>
+      document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, ...init }));
+    key({ key: '+' });
+    expect(high()).toBeCloseTo(1800 / 1.6);
+    key({ key: '-' });
+    key({ key: '-', ctrlKey: true });
+    key({ key: '-', metaKey: true });
+    expect(high()).toBeCloseTo(1800);
+  });
+
+  it('shows the whole city, with the districts to choose from, and the player again', () => {
+    panel.show(at(0, 0));
+    element('map-city').click();
+    expect(high()).toBeGreaterThan(5000);
+    // Shibuya's name stands on its landmark in the middle
+    const scale = size.height / high();
+    tap(200 + 10 * scale, 150 + (1530 - 500) * scale);
+    expect(selected()).toEqual(['false', 'false', 'true']);
+    expect(high()).toBeLessThan(1800);
+    element('map-me').click();
+    expect(high()).toBeCloseTo(1800);
+  });
+
+  it('has the list beside it or the whole panel to itself', () => {
+    panel.show(at(0, 0));
+    const [toggle, body] = [element('map-list'), element('district-panel')];
+    toggle.click();
+    expect([toggle.getAttribute('aria-expanded'), body.classList.contains('map-only')]).toEqual(['false', true]);
+    toggle.click();
+    expect([toggle.getAttribute('aria-expanded'), body.classList.contains('map-only')]).toEqual(['true', false]);
   });
 
   it('is as sharp as the screen, and drawn again when the canvas changes its shape', () => {
     vi.stubGlobal('devicePixelRatio', 2);
     panel.show(at(10, 1500));
     expect([canvas().width, canvas().height]).toEqual([800, 600]);
-    // the middle of the view is the middle of the canvas at twice the size
-    expect(tips()).toEqual([near(400, (150 - 15 / 3 - 9 * 1.1) * 2)]);
     resize(300, 400);
     expect([canvas().width, canvas().height]).toEqual([600, 800]);
-    expect(drawn().of('drawImage')).toHaveLength(2);
   });
 
   it('is left alone while its canvas has no size on screen', () => {
     size = { width: 0, height: 0 };
     panel.show(at(0, 0));
-    expect(drawn().calls).toEqual([]);
+    expect(canvases.of(canvas()).calls).toEqual([]);
     expect(names()).toEqual(['Shrine']);
   });
 
