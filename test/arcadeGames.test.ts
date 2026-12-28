@@ -155,7 +155,7 @@ function drive(it: ReturnType<typeof playing>, spy: { current?: track.Track }, p
   const KEY = { left: 'ArrowLeft', right: 'KeyD', up: 'KeyW', down: 'ArrowDown' };
   for (let i = 0; i < 5000 && !it.results.length && Number(it.stats.Passengers) < passengers; i++) {
     const { cars, passenger, way } = spy.current!;
-    const [dx, dy] = [passenger.x - cars[0].x, passenger.y - cars[0].y];
+    const [dx, dy] = [passenger!.x - cars[0].x, passenger!.y - cars[0].y];
     const want: Way = dx && way !== (dx > 0 ? 'left' : 'right') ? (dx > 0 ? 'right' : 'left') : dy > 0 ? 'down' : 'up';
     it.keys(KEY[want]);
     it.run(20);
@@ -189,6 +189,28 @@ describe('Long Train', () => {
     ]);
     it.run(1000);
     expect(it.results).toHaveLength(1);
+  });
+
+  it('is won once the train fills the town', () => {
+    const spy: { current?: track.Track } = {};
+    vi.spyOn(track.Track.prototype, 'turn').mockImplementationOnce(function (this: track.Track) {
+      spy.current = this;
+    });
+    const it = playing(longTrain);
+    it.keys('ArrowUp');
+    const town = spy.current!;
+    const cells = Array.from({ length: track.COLUMNS * track.ROWS }, (_, i) => ({
+      x: i % track.COLUMNS,
+      y: Math.floor(i / track.COLUMNS),
+    }));
+    // all of it but the cell before the train, where the last passenger waits
+    town.passenger = { x: 5, y: 7 };
+    town.cars = [{ x: 4, y: 7 }, ...cells.filter(({ x, y }) => y !== 7 || (x !== 4 && x !== 5))];
+    it.run(400);
+    expect(it.results).toEqual([
+      { won: true, words: ['満員御礼', 'Full house'], line: 'The train fills the whole town, with 1 passenger aboard.' },
+    ]);
+    expect(it.scores).toEqual([1]);
   });
 
   it('turns by a swipe in that moment', () => {

@@ -8,7 +8,7 @@ well-known games they are like.
   chopsticks, which clear a line; five or a corner leave wasabi, which clears a square. An order filled unlocks the next.
 - **Fireworks** three in a line against the clock. There are no orders and no powers: sixty seconds, time back for four and five,
   and more points in a chain. What goes is sent up over the river.
-- **Long Train** a snake. Each passenger adds a car, and every fifth a building, and speed.
+- **Long Train** a snake. Each passenger adds a car, and every fifth a building, and speed. It is won when the town is full.
 - **High-Rise** falling blocks, on a site of 8 by 12, with parts of one to five rooms. Light shows where the part comes down.
 - **Double Tickets** two alike become one of twice the number, up to 2048 and on.
 - **Sudoku** three levels, with notes and hints. Each puzzle is made on the spot (in a few ms) and has one solution.

@@ -40,13 +40,15 @@ export function drawTrack(
       g.fillRect((x + i) * s, (y + j) * s, s * 0.22, s * 0.17);
   }
   const p = track.passenger;
-  const hop = Math.abs(Math.sin(time / 260)) * s * 0.1;
-  round(g, p.x * s + 1, p.y * s + 1, s - 2, s - 2, 4, '#ffd400');
-  g.fillStyle = '#16181d';
-  g.beginPath();
-  g.arc((p.x + 0.5) * s, (p.y + 0.3) * s - hop, s * 0.16, 0, 7);
-  g.fill();
-  round(g, (p.x + 0.28) * s, (p.y + 0.48) * s - hop, s * 0.44, s * 0.38, s * 0.14, '#16181d');
+  if (p) {
+    const hop = Math.abs(Math.sin(time / 260)) * s * 0.1;
+    round(g, p.x * s + 1, p.y * s + 1, s - 2, s - 2, 4, '#ffd400');
+    g.fillStyle = '#16181d';
+    g.beginPath();
+    g.arc((p.x + 0.5) * s, (p.y + 0.3) * s - hop, s * 0.16, 0, 7);
+    g.fill();
+    round(g, (p.x + 0.28) * s, (p.y + 0.48) * s - hop, s * 0.44, s * 0.38, s * 0.14, '#16181d');
+  }
   // the cars, each between where it was and where it is
   const at = track.cars.map((c, i) => {
     const b = before[i] ?? c;

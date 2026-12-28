@@ -77,13 +77,22 @@ export const longTrain: MiniGame = {
           spared = false;
           before = [...track.cars];
           const came = track.go();
-          if (came === 'boarded') {
+          if (came === 'boarded' || came === 'full') {
             stage.score(track.boarded);
             if (track.boarded % PER_STATION === 0) {
               const [ja, en] = stationOf(track.boarded);
               stage.tell([`${ja}に到着`, `Now at ${en}`]);
             }
             show();
+          }
+          if (came === 'full') {
+            over = true;
+            before = [...track.cars];
+            stage.over({
+              won: true,
+              words: ['満員御礼', 'Full house'],
+              line: `The train fills the whole town, with ${count(track.boarded, 'passenger')} aboard.`,
+            });
           } else if (came === 'crash') {
             over = true;
             stage.over({
