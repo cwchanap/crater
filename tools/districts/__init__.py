@@ -15,7 +15,7 @@ from districts import akasaka, gaien, ginza, haneda, harajuku, iidabashi, kamata
 
 DISTRICTS = {"west": [shinjuku, harajuku, shibuya], "ueno": [ueno], "tokaido": [tokaido], "kamata": [kamata],
              "haneda": [haneda], "gaien": [gaien], "iidabashi": [iidabashi], "ochanomizu": [ochanomizu],
-             "akasaka": [akasaka], "kasumigaseki": [kasumigaseki], "ginza": [ginza], "metro": []}[NAME]
+             "akasaka": [akasaka], "kasumigaseki": [kasumigaseki], "ginza": [ginza], "metro": [], "ginza_line": []}[NAME]
 
 
 def _list(name: str) -> list:

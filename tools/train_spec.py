@@ -1,26 +1,24 @@
 """The sizes of the train (docs/railway.md): the Yamanote Line's E235, or by the area (area.py) the Keikyu Line's red 1000
-series or the Marunouchi Line's 2000 series, both of shorter and narrower cars with three doors a side. For the plan of the
-platforms, the model in Blender, the checks and what the game is told of its inside.
+series, the Marunouchi Line's 2000 series or the Ginza Line's 1000 series, all three of shorter and narrower cars with three
+doors a side. For the plan of the platforms, the model in Blender, the checks and what the game is told of its inside.
 
 A car's frame: origin on the rails' top in the middle of the car, +Z the way the train goes, +X to its left. All in m.
 """
 import math
 
-from area import KEIKYU, METRO
+from area import KEIKYU, NAME
 
-CARS, CAR_LENGTH, WIDTH, HEIGHT = ((8, 18.0, 2.83, 3.62) if KEIKYU else (6, 18.0, 2.78, 3.48) if METRO
-                                   else (11, 20.0, 2.95, 3.62))
-# has it the shorter cars?
-SHORT = KEIKYU or METRO
+# how many cars, m of each, its width and its height, and m/s between the stations, which on the Keikyu Line are far apart
+CARS, CAR_LENGTH, WIDTH, HEIGHT, TOP = (
+    (8, 18.0, 2.83, 3.62, 33) if KEIKYU else (6, 18.0, 2.78, 3.48, 21) if NAME == "metro"
+    else (6, 16.0, 2.55, 3.46, 18) if NAME == "ginza_line" else (11, 20.0, 2.95, 3.62, 25))
 # a car's body is shorter than the car: the gangways fill the rest
 BODY = CAR_LENGTH - 0.5
-# the floor over the rails, and the middles of the four doorways, the same on both sides
-DOORS = (-5.9, 0.0, 5.9) if SHORT else (-7.41, -2.47, 2.47, 7.41)
+# the floor over the rails, and the middles of the doorways, the same on both sides
+DOORS = {16.0: (-5.2, 0.0, 5.2), 18.0: (-5.9, 0.0, 5.9), 20.0: (-7.41, -2.47, 2.47, 7.41)}[CAR_LENGTH]
 FLOOR, DOOR_WIDTH, DOOR_HEIGHT = 1.13, 1.3, 1.95
 # the bogies this far before and behind the middle are on the track
-BOGIE = 6.0 if SHORT else 7.0
-# m/s at which it runs between its stations: the Keikyu Line's are far apart
-TOP = 33 if KEIKYU else 21 if METRO else 25
+BOGIE = CAR_LENGTH / 2 - 3.0
 # m over the floor to the ceiling inside
 CEILING = 2.3
 # the gap between car and platform at a straight track

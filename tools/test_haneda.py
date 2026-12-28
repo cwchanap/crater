@@ -31,10 +31,10 @@ class Seams(unittest.TestCase):
             for there in built[i + 1:]:
                 self.assertLess(here.intersection(there).area, 1)
 
-    def test_each_part_has_the_tiles_of_its_rows(self):
+    def test_each_part_has_its_tiles(self):
         for name, record in GUIDES.items():
             area = AREAS[name]
-            wanted = shapely.union_all([shapely.box(x0, z, x1, z + area.tile) for z, (x0, x1) in area.rows.items()])
+            wanted = shapely.union_all([shapely.box(*box) for box in area.strip.values()])
             got = shapely.union_all([shapely.box(*box) for box in record["tiles"].values()])
             self.assertLess(wanted.symmetric_difference(got).area, 1, name)
 
@@ -43,21 +43,37 @@ class Strip(unittest.TestCase):
     """An area that has only some of the tiles of its bounds."""
 
     def setUp(self):
-        x, z = tiling.BOUNDS[:2]
-        self.rows = {int(z + k * tiling.TILE): (x + (2 - k) * tiling.TILE, x + (3 - k) * tiling.TILE) for k in range(3)}
-        self.built = mock.patch.object(tiling, "BUILT", self.rows)
-        self.built.start()
-        tiling.tiles.cache_clear()
+        x, z, _, _ = tiling.BOUNDS
+        # one square, a wide one beside it that lies a little lower, and one apart from both
+        self.boxes = {"0": (x, z, x + 250, z + 250), "1": (x + 250, z + 50, x + 650, z + 250), "2": (x + 900, z, x + 1000, z + 100)}
+        self.strip = mock.patch.object(tiling, "STRIP", self.boxes)
+        self.strip.start()
+        self.forget()
 
     def tearDown(self):
-        self.built.stop()
-        tiling.tiles.cache_clear()
+        self.strip.stop()
+        self.forget()
+
+    @staticmethod
+    def forget():
+        tiling._boxes.cache_clear()
+        tiling._chunks.cache_clear()
 
     def test_cuts_what_reaches_past_its_tiles_without_losing_any_of_it(self):
-        x, z = tiling.BOUNDS[:2]
-        side = 3 * tiling.TILE
-        got = sum(piece.area for _, piece in tiling.cut(shapely.box(x, z, x + side, z + side)))
-        self.assertAlmostEqual(got, 3 * tiling.TILE ** 2, delta=1)
+        x, z, _, _ = tiling.BOUNDS
+        got = tiling.cut(shapely.box(x, z, x + 1000, z + 1000))
+        self.assertEqual({tile: round(piece.area) for tile, piece in got}, {"0": 62500, "1": 80000, "2": 10000})
+
+    def test_a_point_is_in_the_tile_around_it_or_in_the_nearest(self):
+        x, z, _, _ = tiling.BOUNDS
+        for (dx, dz), tile in {(10, 10): "0", (250, 60): "1", (300, 10): "1", (260, 10): "0", (800, 90): "2", (5000, 0): "2"}.items():
+            self.assertEqual(tiling.tile_of(x + dx, z + dz), tile, (dx, dz))
+            self.assertEqual(tiling.chunk_of(x + dx, z + dz), tile, (dx, dz))
+
+    def test_the_ground_is_cut_along_every_edge_between_them(self):
+        x, z, _, _ = tiling.BOUNDS
+        xs, zs = tiling.seams()
+        self.assertEqual(([v - x for v in xs], [v - z for v in zs]), ([250, 650, 900], [50, 100]))
 
 
 class Way(unittest.TestCase):

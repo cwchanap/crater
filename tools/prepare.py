@@ -26,7 +26,7 @@ import streets
 import traffic
 import walks
 import tiling
-from area import BOUNDS, CHUNK, OUT, TILE, WORK
+from area import BOUNDS, OUT, TILE, WORK
 from common import PARAPET_HEIGHT, PLAIN, polygons, rings, write_atomic, write_json
 from grid import WalkGrid
 from districts import district_modules
@@ -219,7 +219,7 @@ def main() -> None:
     towers_and_halls = [g for g, _ in standing]
     sites = stores.pick(edges, solids, towers_and_halls, obstacles + [aprons], grid)
     log("stores: " + ", ".join(f"{sum(s['kind'] is kind for s in sites)} {kind.id}" for kind in stores.KINDS.values()))
-    ground = streets.partition(layers, CHUNK, shapely.union_all([holes, metro_street.holes(), *(stores.floor(s) for s in sites)]))
+    ground = streets.partition(layers, shapely.union_all([holes, metro_street.holes(), *(stores.floor(s) for s in sites)]))
     log("ground layers")
     # everything a sign could stick into: courtyards count as filled, as in collision.json; roofs may carry a parapet
     in_the_way = [(shapely.Polygon(s["geom"].exterior), s["y0"], s["y1"] + 0.9) for s in solids]
@@ -287,7 +287,7 @@ def main() -> None:
     world = {
         "bounds": {"minX": BOUNDS[0], "maxX": BOUNDS[2], "minZ": BOUNDS[1], "maxZ": BOUNDS[3]},
         "attribution": guide.ATTRIBUTION,
-        "tiles": {"size": TILE, "names": [tiling.tile_name(tile) for tile in tiling.tiles()]},
+        "tiles": {"size": TILE, "names": tiling.tiles()},
         "districts": guide.districts(),
         "landmarks": marks,
         "streets": streets.street_names(roads),

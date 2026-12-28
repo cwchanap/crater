@@ -99,7 +99,7 @@ def inspect(name: str) -> dict:
 
 @functools.cache
 def inspect_tiles() -> list[dict]:
-    return inspect_all([f"tiles/{tiling.tile_name(tile)}.glb" for tile in tiling.tiles()])
+    return inspect_all([f"tiles/{tile}.glb" for tile in tiling.tiles()])
 
 
 def read_collision() -> tuple[list, np.ndarray]:
@@ -154,7 +154,7 @@ def check_ground(layers: dict) -> None:
 
 
 def check_tiles() -> None:
-    names = [tiling.tile_name(tile) for tile in tiling.tiles()]
+    names = tiling.tiles()
     world = json.loads((OUT / "world.json").read_text())
     check(world["tiles"] == {"size": TILE, "names": names}, f"world.json lists the {len(names)} tiles")
     files = sorted(p.name for p in (OUT / "tiles").iterdir())
@@ -176,7 +176,7 @@ def check_tiles() -> None:
     for tile, node in nodes:
         if match := re.fullmatch(r"buildings_(\d+)_(\d+)", node["name"]):
             chunks.append((tile, node))
-            if (int(match[1]) // split, int(match[2]) // split) != tile:
+            if f"{int(match[1]) // split}_{int(match[2]) // split}" != tile:
                 odd.append(node["name"])
         elif node["name"] not in GROUND_NODES:
             odd.append(node["name"])
@@ -201,7 +201,7 @@ def check_tiles() -> None:
     size = (OUT / "skyline.glb").stat().st_size
     check(size <= MAX_SKYLINE_BYTES, f"skyline.glb is {size / 1e6:.2f} MB")
     standing = {n["name"] for n in skyline["nodes"]}
-    high = {f"skyline_{tiling.tile_name(tile)}" for tile, n in chunks
+    high = {f"skyline_{tile}" for tile, n in chunks
             if n["primitives"][0]["attributes"]["POSITION"]["max"][1] > 30}
     check(high <= standing <= {f"skyline_{n}" for n in names},
           f"{len(standing)} skyline nodes, one for each of the {len(high)} tiles with high buildings and more")
@@ -1094,7 +1094,7 @@ def check_fronts(sites: list[dict]) -> None:
     # the building is left open over the shopfront, and is there above it
     rays = WORK / "rays.json"
     write_json(rays, open_rays + shut_rays)
-    tiles = [str(OUT / "tiles" / f"{tiling.tile_name(tile)}.glb") for tile in tiling.tiles()]
+    tiles = [str(OUT / "tiles" / f"{tile}.glb") for tile in tiling.tiles()]
     hit = json.loads(subprocess.run(["bun", str(ROOT / "tools" / "rays.mjs"), str(rays), *tiles],
                                     check=True, capture_output=True, text=True).stdout)
     through, solid = sum(hit[:len(open_rays)]), sum(hit[len(open_rays):])

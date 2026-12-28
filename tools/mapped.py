@@ -26,7 +26,7 @@ import scatter
 import streets
 import tiling
 import walks
-from area import BOUNDS, CHUNK, NAME, ROOT, WORK
+from area import BOUNDS, NAME, ROOT, WORK
 from common import bounds_box, polygons, rings, write_atomic, write_json
 from districts import DISTRICTS, district_modules
 from footpath import Footpath
@@ -76,8 +76,8 @@ class Area:
     extra: dict = field(default_factory=dict)  # what else the guide says
 
 
-def tile_id(tile: tuple[int, int]) -> str:
-    return f"{NAME}_{tiling.tile_name(tile)}"
+def tile_id(tile: str) -> str:
+    return f"{NAME}_{tile}"
 
 
 def across_the_seams(neighbours: list[Path], window) -> list[tuple]:
@@ -177,7 +177,7 @@ def surroundings(area: Area):
     named = streets.street_names(roads)
     print("props: " + ", ".join(f"{k} {len(v) // 3}" for k, v in props.items()))
 
-    ground = streets.partition(layers, CHUNK, shapely.union(line.holes, under))
+    ground = streets.partition(layers, shapely.union(line.holes, under))
     city = {
         "buildings": building_records(solids, []),
         "layers": {name: [rings(face) for face in faces] for name, faces in ground.items()},
@@ -249,5 +249,5 @@ def build(area: Area) -> None:
     build_world.build_viaduct(parts, city)
     parts.export(WORK / "tiles")
     for tile in tiling.tiles():
-        source, target = WORK / "tiles" / f"{tiling.tile_name(tile)}.glb", area.dest / f"{tile_id(tile)}.glb"
+        source, target = WORK / "tiles" / f"{tile}.glb", area.dest / f"{tile_id(tile)}.glb"
         subprocess.run(["bun", "tools/compress.mjs", source, target], cwd=ROOT, check=True)
