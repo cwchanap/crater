@@ -320,7 +320,7 @@ the city is there), `scene` (model and materials), `facade` and `ground` (their 
 docs/station.md), `underground` (the station in the running game, drawn by `station` and `stationSigns`), `player`,
 `camera`, `collision`, `roadSurface`, `crowd` (draws the `walkers`), `vehicles` (draws the `traffic`, which runs on
 the `network`), `lights`, `sky` (day/night), `post` (bloom), `quality`, `input` (keyboard/mouse + touch), `hud` (with
-`plan`, the minimap below ground, and `placesPanel`), `wayfinding` (which area, street and district one is in), `line`
+`plan`, the minimap below ground, and `placesPanel` with its `bigMap`, which `panZoom` moves), `wayfinding` (which area, street and district one is in), `line`
 (the line with a stop for each district, on the title, the Places panel and the travel board), `travel` (the dark
 between two places), `notices` (the prompt and what has just happened), `dom`, `task` and `math`, for the stores `stores`
 (with `storeRooms`, `storeModel` and `storeLabels`), `shop` (with `goods`) and `shopPanel` (with `packs`), for the restaurants among
@@ -349,7 +349,10 @@ docs/games.md).
   out of its reach show at its rim up to 1 km away), fast travel from a Places panel with a tab for each district,
   controls hint, attribution. One is in the area one is deepest inside, whichever district lists it, and the code is
   that district's. The circles approximate neighborhoods. A landmark named like an area has its arrival point inside it.
-  The Places map shifts crowded numbers away from the player and connects them to the original pins. District tabs
+  The Places map fills the screen. It opens on the 1.8 km round the player, is dragged and zoomed from single stores
+  out to the whole city, and shows more the closer one gets: names of districts, then places, bike stations, apartments
+  and areas, then names of places, and last the stores (the thresholds are at the top of `bigMap.ts`). What is tapped on it says what
+  it is and leads there. Crowded numbers are shifted away from the player and connected to the original pins. District tabs
   give straight-line distances to landmarks. The tabs of the eastern sections show distance along their yellow routes,
   and choosing its first stop faces the player down the walk. The title's stops are written out
   in `index.html`, as it shows before `world.json` is there.

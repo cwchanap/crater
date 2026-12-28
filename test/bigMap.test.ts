@@ -1,0 +1,164 @@
+// @vitest-environment happy-dom
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { BigMap, type Chosen, type Spot } from '../src/bigMap';
+import { CityMap } from '../src/cityMap';
+import type { District, Landmark } from '../src/world';
+import { fakeCanvas, type Call } from './canvas.fixture';
+
+const bounds = { minX: -5000, maxX: 5000, minZ: -5000, maxZ: 5000 };
+const image = { width: 100, height: 100 } as ImageBitmap;
+const map = new CityMap([{ bounds, image, at: [0, 0, 100, 100] }]);
+const district = (id: string, name: string, x: number, route?: District['route']): District => ({
+  id,
+  name,
+  nameJa: id,
+  code: id,
+  box: [x - 1000, -1000, x + 1000, 1000],
+  route,
+});
+const landmark = (name: string, x: number, z: number, of: string): Landmark => ({
+  id: name,
+  name,
+  nameJa: name,
+  x,
+  z,
+  district: of,
+  spawn: [x, z, 0],
+  height: 1,
+});
+const landmarks = [landmark('Gate', 0, 0, 'A'), landmark('Tower', 10, 0, 'A'), landmark('Port', 3000, 0, 'B')];
+const route = { name: 'Walk', caption: '', points: [0, 0, 3000, 0], stops: [] };
+const data = {
+  bounds,
+  districts: [district('A', 'Alpha', 0), district('B', 'Beta', 3000, route), district('C', 'Gamma', -3000)],
+  areas: [{ name: 'Old Town', nameJa: '旧市街', x: 200, z: 200, r: 100 }],
+  landmarks,
+};
+const spot = (kind: Spot['kind'], about: string, x: number, z: number, more: Partial<Spot> = {}): Spot => ({
+  kind,
+  about,
+  nameJa: about,
+  x,
+  z,
+  go: vi.fn(),
+  ...more,
+});
+const places = landmarks.map(({ name, x, z }) => spot('landmark', name, x, z));
+const [near, far] = [spot('bikes', 'near', 0, 300, { colour: '#111111' }), spot('bikes', 'far', 0, 400, { colour: '#222222' })];
+const store = spot('store', 'store', -200, 0, { colour: '#333333' });
+const homes = [spot('home', 'for rent', -300, 200), spot('home', 'mine', -400, -300, { rented: true })];
+const chosen: Chosen = {
+  labels: new Map([places[0], places[1]].map((p, i) => [p, String(i + 1)])),
+  homes: [],
+  station: near,
+  all: landmarks.slice(0, 2),
+};
+const player = { x: 0, z: 0, facing: 0, bike: null };
+
+let canvas: HTMLCanvasElement;
+let big: BigMap;
+let calls: () => Call[];
+let pick: ReturnType<typeof vi.fn<(spot: Spot | null) => void>>;
+let choose: ReturnType<typeof vi.fn<(district: number) => void>>;
+
+beforeEach(() => {
+  vi.stubGlobal('matchMedia', () => ({ matches: true }));
+  const canvases = fakeCanvas();
+  canvas = document.createElement('canvas');
+  Object.defineProperties(canvas, { clientWidth: { value: 600 }, clientHeight: { value: 600 } });
+  pick = vi.fn();
+  choose = vi.fn();
+  big = new BigMap(canvas, map, data, { pick, choose });
+  calls = () => {
+    // the last picture only
+    const all = canvases.of(canvas).calls;
+    return all.slice(all.map((c) => c.op).lastIndexOf('fillRect'));
+  };
+  big.open(player, [...places, near, far, store, ...homes]);
+  big.choose(chosen, false);
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
+
+const texts = (): unknown[] => calls().flatMap((c) => (c.op === 'fillText' ? [c.args[0]] : []));
+const colours = (): string[] => calls().flatMap((c) => (c.op === 'fill' ? [c.fillStyle] : []));
+const where = (text: string): [number, number] => calls().find((c) => c.op === 'fillText' && c.args[0] === text)!.at;
+const tap = (x: number, y: number): void => {
+  for (const type of ['pointerdown', 'pointerup'])
+    canvas.dispatchEvent(Object.assign(new PointerEvent(type, { pointerId: 1 }), { offsetX: x, offsetY: y }));
+};
+
+it('shows more the closer one gets: districts, then places and their areas, then stores', () => {
+  // 1800 m across: places by number, stations, homes and names, but no stores
+  expect(texts()).toEqual(expect.arrayContaining(['1', '2', 'Gate', '旧市街', 'Old Town']));
+  expect(texts()).not.toContain('Alpha');
+  expect(colours()).toEqual(expect.arrayContaining(['#111111', '#222222', '#d9553a', '#8fc31f']));
+  expect(colours()).not.toContain('#333333');
+
+  big.zoom(2);
+  expect(colours()).toContain('#333333');
+
+  big.toCity();
+  expect(texts()).toEqual(expect.arrayContaining(['Alpha', 'Beta', 'Gamma']));
+  expect(texts()).not.toContain('1');
+  // of the rest one's own home only
+  expect(colours()).toContain('#8fc31f');
+  for (const colour of ['#111111', '#222222', '#333333', '#d9553a']) expect(colours()).not.toContain(colour);
+});
+
+it('keeps the numbers clear of each other and of the player, and where they are while the map is dragged', () => {
+  const [a, b] = [where('1'), where('2')];
+  expect(Math.hypot(a[0] - b[0], a[1] - b[1])).toBeGreaterThanOrEqual(21);
+  for (const [x, y] of [a, b]) expect(Math.hypot(x - 300, y - 300)).toBeGreaterThanOrEqual(23);
+  canvas.dispatchEvent(new KeyboardEvent('keydown', { code: 'ArrowRight' }));
+  expect(where('1')).toEqual([expect.closeTo(a[0] - 80), expect.closeTo(a[1])]);
+  expect(where('2')).toEqual([expect.closeTo(b[0] - 80), expect.closeTo(b[1])]);
+  canvas.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyQ' }));
+  expect(where('1')[0]).toBeCloseTo(a[0] - 80);
+});
+
+it('has the places of a long district numbered on the view of its tab, however far off that is', () => {
+  const ends = [spot('landmark', 'North', 0, -4900), spot('landmark', 'South', 0, 4900)];
+  big.open(player, ends);
+  big.choose({ labels: new Map(ends.map((p, i) => [p, String(i + 1)])), homes: [], station: null, all: ends }, true);
+  expect(texts()).toEqual(expect.arrayContaining(['1', '2']));
+});
+
+it('finds what is under a finger: the nearest mark, a name of a district from afar, or nothing', () => {
+  tap(...where('2'));
+  expect(pick).toHaveBeenLastCalledWith(places[1]);
+  // 300 m south, a third of a pixel to the metre
+  tap(303, 397);
+  expect(pick).toHaveBeenLastCalledWith(near);
+  tap(550, 60);
+  expect(pick).toHaveBeenLastCalledWith(null);
+  big.toCity();
+  tap(...where('Beta'));
+  expect(choose).toHaveBeenCalledExactlyOnceWith(1);
+});
+
+it('rings what is picked', () => {
+  const rings = (): number => calls().filter((c) => c.op === 'arc' && c.args[2] === 12).length;
+  expect(rings()).toBe(0);
+  big.pick(near);
+  expect(rings()).toBe(1);
+});
+
+it('shows the bike the player left, and not the one they ride', () => {
+  const bike = { service: 'docomo', x: 100, z: 0, ridden: false } as const;
+  const ring = (): number => calls().filter((c) => c.op === 'arc' && c.args[2] === 6).length;
+  big.open({ ...player, bike }, []);
+  expect(ring()).toBe(1);
+  big.open({ ...player, bike: { ...bike, ridden: true } }, []);
+  expect(ring()).toBe(0);
+});
+
+it('draws the walks where the picture has them too thin to see', () => {
+  const lines = (): number => calls().filter((c) => c.op === 'lineTo' && Math.abs(c.at[0] - 300 - 1000) < 1).length;
+  expect(lines()).toBe(1);
+  big.zoom(1);
+  expect(calls().some((c) => c.op === 'lineTo' && c.at[0] > 1500)).toBe(false);
+});

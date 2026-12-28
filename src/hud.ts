@@ -13,7 +13,7 @@ import { RidePlate } from './ridePlate';
 import { SERVICES, type RentedBike } from './rental';
 import type { TimeOfDay } from './sky';
 import { drawArrow, drawDiamond, drawHouse, drawRing, locate } from './wayfinding';
-import type { BikeStation, Landmark, RailwayData, StationData, WorldData } from './world';
+import type { BikeStation, Landmark, RailwayData, StationData, StoreSite, WorldData } from './world';
 
 const MAP_METRES = 120;
 /** Halls are small beside streets, so the plan below ground is drawn closer. */
@@ -66,12 +66,13 @@ export class Hud {
     private readonly homes: Pick<Homes, 'isRented'>,
     visit: (home: Apartment) => void,
     cycle: (station: BikeStation) => void,
+    shop: (store: StoreSite) => void,
   ) {
     this.line = new RidePlate(railway);
     // on a small screen the purse stands under the plate, however tall that is with what it carries
     const plate = element('plate');
     new ResizeObserver(() => element('hud').style.setProperty('--plate', `${plate.offsetHeight}px`)).observe(plate);
-    this.panel = new PlacesPanel(data, map, homes, { travel, visit, cycle });
+    this.panel = new PlacesPanel(data, map, homes, { travel, visit, cycle, shop });
     this.plan = new StationPlan(station.sheets);
   }
 

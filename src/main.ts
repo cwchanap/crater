@@ -14,6 +14,7 @@ import { Dining } from './dining';
 import { Dishes } from './dishes';
 import { element } from './dom';
 import { Entrances } from './entrances';
+import { TRADES } from './goods';
 import { doorstep, Homes } from './homes';
 import { GamesApp } from './gamesApp';
 import { HomesApp } from './homesApp';
@@ -452,7 +453,7 @@ async function boot(): Promise<CraterDebug> {
   const goToStore = (site: StoreSite): void => {
     const [x0, x1] = data.stores.kinds[site.kind].door;
     const [x, z] = toWorld(site, (x0 + x1) / 2, 1.6);
-    goTo(site, site.name, 'Convenience store', () => {
+    goTo(site, site.name, TRADES[site.kind].en, () => {
       stand(x, z, site.yaw, 3.5);
       rig.pitch = -0.06;
     });
@@ -474,7 +475,7 @@ async function boot(): Promise<CraterDebug> {
       rig.pitch = -0.25;
     });
   };
-  const hud = new Hud({ ...data, bounds }, maps.minimap, travel, line.station, places, world.railway, homes, visit, cycle);
+  const hud = new Hud({ ...data, bounds }, maps.minimap, travel, line.station, places, world.railway, homes, visit, cycle, goToStore);
 
   const setTime = (time: TimeOfDay, instant = false): void => {
     sky.set(time, instant);

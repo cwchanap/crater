@@ -7,7 +7,7 @@ and the apps:
 - **Homes** the player's apartments and those for rent. One goes in, goes to the door, or moves out. Moving out asks once and
   pays nothing back. Renting stays at the door ([apartments.md](apartments.md)).
 - **Bag** what was bought in the stores. B opens it directly.
-- **Map** the Places panel.
+- **Map** the Places panel, with the map of the whole city.
 - **Bikes** the rental bike stations round the player, with the bikes left at each, and the player's own ride
   ([bikes.md](bikes.md)).
 - **Jobs** what is at the bank, what the player has worked, and the nearest stores to work in ([jobs.md](jobs.md)).

@@ -1,0 +1,405 @@
+/**
+ * The city on the Places panel: what is drawn at which scale, and what a tap on it finds. From afar it names the districts;
+ * closer in come the places, bike stations and apartments; closest the stores and the names of it all.
+ */
+import type { CityMap } from './cityMap';
+import { PanZoom } from './panZoom';
+import { SERVICES } from './rental';
+import { drawArrow, drawDiamond, drawHouse, drawRing, mapView } from './wayfinding';
+import type { Area, District, WorldData } from './world';
+
+/** Something on the map that one can go to. */
+export interface Spot {
+  kind: 'landmark' | 'home' | 'bikes' | 'store';
+  x: number;
+  z: number;
+  nameJa: string;
+  /** Its English name, or what it is. */
+  about: string;
+  /** Of a bike station or a store. */
+  colour?: string;
+  rented?: boolean;
+  go(): void;
+}
+
+interface Player {
+  x: number;
+  z: number;
+  facing: number;
+  bike: { service: keyof typeof SERVICES; x: number; z: number; ridden: boolean } | null;
+}
+
+/** What the chosen tab has: its places with their labels in the list, and the bike station that leads it. */
+export interface Chosen {
+  labels: ReadonlyMap<Spot, string>;
+  homes: readonly Spot[];
+  station: Spot | null;
+  /** All that its view takes in. */
+  all: readonly { x: number; z: number }[];
+}
+
+interface Pixel {
+  x: number;
+  y: number;
+}
+
+/** m across the shorter side of the map when it opens. */
+const AROUND = 1800;
+/** Pixels per metre from which each kind of thing is there. */
+const PLACES = 0.12;
+const NAMES = 0.3;
+const STORES = 0.5;
+/** Closer than this the route painted on the map's own picture is wide enough to see. */
+const ROUTES = 0.4;
+
+/** Pixels at the side of the map that its buttons stand on. */
+const SIDE = 60;
+const BADGE_RADIUS = 9.5;
+/** How far (CSS pixels) the middle of a number stays from that of the player's arrow, and of a house. */
+const OFF_PLAYER = 24;
+const OFF_HOUSE = 20;
+/** How far off its middle a mark may be tapped. */
+const REACH = 22;
+const PAPER = '#f6f4ee';
+const INK = '#16181d';
+const YELLOW = '#ffd400';
+const NIGHT = '#0b0e1a';
+
+/**
+ * The closest free spot for each number, in list order. The arrow and the houses are fixed: `taken`, each with the room it
+ * needs. It goes by where things are to each other only, so that no number moves about while the map is dragged.
+ */
+function badges(pins: Pixel[], taken: (Pixel & { room: number })[]): Pixel[] {
+  const placed: Pixel[] = [];
+  function place({ x, y }: Pixel): Pixel {
+    for (let radius = 0; radius <= 80; radius += 2) {
+      for (let i = 0; i < (radius ? 16 : 1); i++) {
+        const angle = (i * Math.PI) / 8;
+        const u = x + radius * Math.sin(angle);
+        const v = y - radius * Math.cos(angle);
+        if (taken.some((t) => Math.hypot(u - t.x, v - t.y) < t.room)) continue;
+        if (placed.every((p) => Math.hypot(u - p.x, v - p.y) >= 22)) return { x: u, y: v };
+      }
+    }
+    return { x, y };
+  }
+  for (const pin of pins) placed.push(place(pin));
+  return placed;
+}
+
+/** Writes names where there is room for them, the first come first. */
+class Labels {
+  private readonly boxes: [left: number, top: number, right: number, bottom: number][] = [];
+
+  constructor(private readonly ctx: CanvasRenderingContext2D) {}
+
+  /** Keeps a square round a mark free. */
+  keep(x: number, y: number, size: number): void {
+    this.boxes.push([x - size, y - size, x + size, y + size]);
+  }
+
+  /** The lines one below the other, the first with its top at `y`. Returns whether there was room. */
+  write(x: number, y: number, lines: readonly (readonly [text: string, size: number, weight: number])[], colour: string): boolean {
+    const { ctx } = this;
+    const font = (size: number, weight: number): string => `${weight} ${size}px system-ui, sans-serif`;
+    const wide = Math.max(
+      ...lines.map(([text, size, weight]) => {
+        ctx.font = font(size, weight);
+        return ctx.measureText(text).width;
+      }),
+    );
+    const high = lines.reduce((sum, [, size]) => sum + size * 1.25, 0);
+    const [left, top, right, bottom] = [x - wide / 2 - 3, y, x + wide / 2 + 3, y + high];
+    if (this.boxes.some((b) => left < b[2] && right > b[0] && top < b[3] && bottom > b[1])) return false;
+    this.boxes.push([left, top, right, bottom]);
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.lineJoin = 'round';
+    ctx.lineWidth = 3.5;
+    ctx.strokeStyle = '#0b0e1acc';
+    ctx.fillStyle = colour;
+    let line = y;
+    for (const [text, size, weight] of lines) {
+      ctx.font = font(size, weight);
+      ctx.strokeText(text, x, line + size * 0.62);
+      ctx.fillText(text, x, line + size * 0.62);
+      line += size * 1.25;
+    }
+    return true;
+  }
+}
+
+export class BigMap {
+  private readonly hand: PanZoom;
+  private spots: readonly Spot[] = [];
+  private chosen: Chosen = { labels: new Map(), homes: [], station: null, all: [{ x: 0, z: 0 }] };
+  private player: Player = { x: 0, z: 0, facing: 0, bike: null };
+  /** The one tapped last, with a ring round it. */
+  private picked: Spot | null = null;
+  /** What was drawn where, the topmost last. */
+  private marks: (Pixel & { tap(): void })[] = [];
+
+  /** `pick` is told what was tapped, or null for a tap beside everything; `choose` the number of a district. */
+  constructor(
+    private readonly canvas: HTMLCanvasElement,
+    private readonly map: CityMap,
+    private readonly data: Pick<WorldData, 'bounds' | 'districts' | 'areas' | 'landmarks'>,
+    private readonly on: { pick(spot: Spot | null): void; choose(district: number): void },
+  ) {
+    this.hand = new PanZoom(canvas, data.bounds, { change: () => this.draw(), tap: (x, y) => this.tap(x, y) });
+    // the canvas changes its shape with the screen
+    new ResizeObserver(() => this.hand.jump()).observe(canvas);
+    canvas.addEventListener('keydown', (e) => {
+      const way = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.code];
+      if (!way) return;
+      e.preventDefault();
+      this.hand.pan(way[0] * 80, way[1] * 80);
+    });
+  }
+
+  /** Opens on the streets round the player. */
+  open(player: Player, spots: readonly Spot[]): void {
+    this.player = player;
+    this.spots = spots;
+    this.picked = null;
+    this.chosen = { labels: new Map(), homes: [], station: null, all: [player] };
+    this.hand.jump(this.around());
+  }
+
+  close(): void {
+    this.hand.stop();
+  }
+
+  /** Numbers the places of a tab, and goes there if asked to. */
+  choose(chosen: Chosen, go: boolean): void {
+    this.chosen = chosen;
+    if (go) this.hand.glide(this.fit());
+    else this.draw();
+  }
+
+  pick(spot: Spot | null): void {
+    if (spot === this.picked) return;
+    this.picked = spot;
+    this.draw();
+  }
+
+  zoom(steps: number): void {
+    this.hand.zoom(steps);
+  }
+
+  toPlayer(): void {
+    this.hand.glide(this.around());
+  }
+
+  toCity(): void {
+    const { minX, maxX, minZ, maxZ } = this.data.bounds;
+    this.hand.glide({ x: (minX + maxX) / 2, z: (minZ + maxZ) / 2, scale: 0 });
+  }
+
+  private around(): { x: number; z: number; scale: number } {
+    const { x, z } = this.player;
+    return { x, z, scale: Math.min(this.canvas.clientWidth, this.canvas.clientHeight) / AROUND };
+  }
+
+  /** The view that holds all of the chosen tab. */
+  private fit(): { x: number; z: number; scale: number } {
+    const { clientWidth, clientHeight } = this.canvas;
+    // clear of the buttons at the side
+    return mapView(this.chosen.all, Math.max(clientWidth - 2 * SIDE, 1), clientHeight, this.data.bounds);
+  }
+
+  private tap(x: number, y: number): void {
+    const away = (mark: Pixel): number => Math.hypot(mark.x - x, mark.y - y);
+    // of those as near as each other the one that is seen, which was drawn last
+    const nearest = this.marks.reduce<BigMap['marks'][number] | null>((a, b) => (a && away(a) < away(b) ? a : b), null);
+    if (nearest && away(nearest) <= REACH) nearest.tap();
+    else this.on.pick(null);
+  }
+
+  private draw(): void {
+    const { canvas } = this;
+    const { clientWidth: width, clientHeight: height } = canvas;
+    const ctx = canvas.getContext('2d');
+    if (!ctx || !width || !height) return;
+    const ratio = window.devicePixelRatio;
+    if (canvas.width !== Math.round(width * ratio)) canvas.width = Math.round(width * ratio);
+    if (canvas.height !== Math.round(height * ratio)) canvas.height = Math.round(height * ratio);
+    ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+    ctx.fillStyle = NIGHT;
+    ctx.fillRect(0, 0, width, height);
+
+    const { view } = this.hand;
+    const { scale } = view;
+    const px = (x: number): number => width / 2 + (x - view.x) * scale;
+    const pz = (z: number): number => height / 2 + (z - view.z) * scale;
+    const at = ({ x, z }: { x: number; z: number }): Pixel => ({ x: px(x), y: pz(z) });
+    /** On the canvas, or so little beside it that part of it shows. */
+    const seen = ({ x, y }: Pixel): boolean => x > -REACH && y > -REACH && x < width + REACH && y < height + REACH;
+    // from afar many pixels of the picture make one here, which would be noise without this
+    ctx.imageSmoothingQuality = scale < PLACES ? 'high' : 'low';
+    this.map.draw(ctx, view.x - width / 2 / scale, view.z - height / 2 / scale, scale, Math.max(width, height) / scale);
+
+    if (scale < ROUTES) {
+      ctx.strokeStyle = YELLOW;
+      ctx.lineWidth = 2;
+      ctx.lineJoin = 'round';
+      for (const { route } of this.data.districts) {
+        if (!route) continue;
+        ctx.beginPath();
+        for (let i = 0; i < route.points.length; i += 2) ctx.lineTo(px(route.points[i]), pz(route.points[i + 1]));
+        ctx.stroke();
+      }
+    }
+
+    this.marks = [];
+    const labels = new Labels(ctx);
+    const { chosen, picked, player } = this;
+    // a district too long for its places to be this far apart still has them all on the view its tab goes to
+    const near = scale >= Math.min(PLACES, this.fit().scale * 0.98);
+    const pins = scale >= PLACES;
+    const ring = ({ x, y }: Pixel, radius: number): void => {
+      ctx.beginPath();
+      ctx.arc(x, y, radius, 0, Math.PI * 2);
+      ctx.strokeStyle = PAPER;
+      ctx.lineWidth = 3;
+      ctx.stroke();
+    };
+    /** Draws one, if it is in view, and minds where. */
+    const mark = (spot: Spot, size: number, paint: (x: number, y: number) => void, place = at(spot)): void => {
+      if (!seen(place)) return;
+      paint(place.x, place.y);
+      if (spot === picked) ring(place, size + 5);
+      labels.keep(place.x, place.y, size);
+      this.marks.push({ ...place, tap: () => this.on.pick(spot) });
+    };
+    const dot = (radius: number) => (x: number, y: number) => {
+      ctx.beginPath();
+      ctx.arc(x, y, radius, 0, Math.PI * 2);
+      ctx.fillStyle = YELLOW;
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 1.5;
+      ctx.fill();
+      ctx.stroke();
+    };
+    const all = (kind: Spot['kind']): Spot[] => this.spots.filter((spot) => spot.kind === kind);
+
+    if (scale >= STORES) {
+      for (const store of all('store')) {
+        mark(store, 5, (x, y) => {
+          ctx.beginPath();
+          ctx.rect(x - 4.5, y - 4.5, 9, 9);
+          ctx.fillStyle = store.colour!;
+          ctx.strokeStyle = PAPER;
+          ctx.lineWidth = 1.5;
+          ctx.fill();
+          ctx.stroke();
+        });
+      }
+    }
+    for (const station of all('bikes')) {
+      const first = station === chosen.station;
+      // the one in the list stands out
+      if (pins || (first && near)) mark(station, 7, (x, y) => drawDiamond(ctx, x, y, first ? 8 : 5.5, station.colour!, first ? 2 : 1));
+    }
+    const landmarks = all('landmark');
+    if (pins) for (const place of landmarks) if (!chosen.labels.has(place)) mark(place, 6, dot(4.5));
+    for (const home of all('home')) {
+      // one's own is worth finding from afar
+      if (pins || home.rented || (near && chosen.homes.includes(home)))
+        mark(home, 9, (x, y) => drawHouse(ctx, x, y, 8.5, Boolean(home.rented)));
+    }
+    if (near) this.drawNumbers(ctx, at, mark);
+
+    if (player.bike && !player.bike.ridden) {
+      const bike = at(player.bike);
+      drawRing(ctx, bike.x, bike.y, 6, SERVICES[player.bike.service].colour);
+    }
+    const me = at(player);
+    // white, to stand out from the pins
+    drawArrow(ctx, me.x, me.y, -player.facing, 1.3, '#fff');
+    labels.keep(me.x, me.y, 12);
+
+    if (scale < PLACES) this.drawDistricts(labels, at);
+    if (scale >= NAMES) {
+      const first = (spot: Spot): number => Number(chosen.labels.has(spot));
+      for (const spot of [...landmarks].sort((a, b) => first(b) - first(a))) {
+        const place = at(spot);
+        if (seen(place)) labels.write(place.x, place.y + 12, [[spot.about, 12, 700]], YELLOW);
+      }
+    }
+    if (scale >= PLACES) for (const area of this.data.areas) this.drawArea(labels, area, at(area), seen);
+  }
+
+  /** The numbers of the list, moved apart where they crowd, with a line to where each belongs. */
+  private drawNumbers(
+    ctx: CanvasRenderingContext2D,
+    at: (place: { x: number; z: number }) => Pixel,
+    mark: (spot: Spot, size: number, paint: (x: number, y: number) => void, place?: Pixel) => void,
+  ): void {
+    const spots = [...this.chosen.labels.keys()];
+    const pins = spots.map(at);
+    const taken = this.chosen.homes.map((home) => ({ ...at(home), room: OFF_HOUSE }));
+    taken.push({ ...at(this.player), room: OFF_PLAYER });
+    const numbers = badges(pins, taken);
+    // the lines first, so that they never cross a number
+    ctx.strokeStyle = YELLOW;
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    numbers.forEach(({ x, y }, i) => {
+      if (Math.hypot(pins[i].x - x, pins[i].y - y) <= BADGE_RADIUS) return;
+      ctx.moveTo(pins[i].x, pins[i].y);
+      ctx.lineTo(x, y);
+    });
+    ctx.stroke();
+    numbers.forEach((number, i) => {
+      const paint = (x: number, y: number): void => {
+        ctx.fillStyle = YELLOW;
+        ctx.strokeStyle = INK;
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.arc(x, y, BADGE_RADIUS, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = INK;
+        ctx.font = '700 12px system-ui, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(this.chosen.labels.get(spots[i])!, x, y + 0.5);
+      };
+      mark(spots[i], BADGE_RADIUS, paint, number);
+    });
+  }
+
+  /** From afar each district is its name, which leads there. */
+  private drawDistricts(labels: Labels, at: (place: { x: number; z: number }) => Pixel): void {
+    this.data.districts.forEach((district, i) => {
+      const middle = at(this.middleOf(district));
+      const lines = [
+        [district.nameJa, 14, 700],
+        [district.name, 10, 600],
+      ] as const;
+      // over or under its place where the player or another name is on it
+      if ([-14, 12, -44].some((down) => labels.write(middle.x, middle.y + down, lines, PAPER)))
+        this.marks.push({ ...middle, tap: () => this.on.choose(i) });
+    });
+  }
+
+  /** The landmark in the midst of a district's: the middle of its box may lie outside the streets there are. */
+  private middleOf({ id, box }: District): { x: number; z: number } {
+    const own = this.data.landmarks.filter((l) => l.district === id);
+    if (!own.length) return { x: (box[0] + box[2]) / 2, z: (box[1] + box[3]) / 2 };
+    const x = own.reduce((sum, l) => sum + l.x, 0) / own.length;
+    const z = own.reduce((sum, l) => sum + l.z, 0) / own.length;
+    const away = (l: { x: number; z: number }): number => Math.hypot(l.x - x, l.z - z);
+    return own.reduce((a, b) => (away(b) < away(a) ? b : a));
+  }
+
+  private drawArea(labels: Labels, { nameJa, name }: Area, { x, y }: Pixel, seen: (place: Pixel) => boolean): void {
+    if (!seen({ x, y })) return;
+    const lines = [
+      [nameJa, 13, 700],
+      [name, 10, 600],
+    ] as const;
+    labels.write(x, y - 14, lines, '#c9cede');
+  }
+}
