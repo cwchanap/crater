@@ -150,6 +150,40 @@ async function checkApart(page: Page, shown: string[], maybe: string[] = []): Pr
   }
 }
 
+/** Has the large map tell what it writes where, from the start of the page on. */
+async function readMap(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    const written: Record<string, [number, number]> = {};
+    Object.assign(window, { written });
+    const { fillRect, fillText } = CanvasRenderingContext2D.prototype;
+    const large = (ctx: CanvasRenderingContext2D): boolean => (ctx.canvas as HTMLCanvasElement).id === 'overview';
+    CanvasRenderingContext2D.prototype.fillRect = function (...args) {
+      // each picture starts with its ground
+      if (large(this)) for (const text of Object.keys(written)) delete written[text];
+      fillRect.apply(this, args);
+    };
+    CanvasRenderingContext2D.prototype.fillText = function (...args) {
+      if (large(this)) written[args[0]] = [args[1], args[2]];
+      fillText.apply(this, args);
+    };
+  });
+}
+
+/** Every number of the list is on the large map too, with nothing over it that would take the tap. Needs `readMap`. */
+async function checkNumbers(page: Page): Promise<void> {
+  const labels = (await page.locator('#place-list .number').allTextContents()).map((label) => label.trim()).filter(Boolean);
+  expect(labels.length).toBeGreaterThan(1);
+  const lost = (): Promise<string[]> =>
+    page.evaluate((all) => {
+      const { written } = window as unknown as { written: Record<string, [number, number]> };
+      const map = document.getElementById('overview')!;
+      const { x, y } = map.getBoundingClientRect();
+      return all.filter((n) => !written[n] || document.elementFromPoint(x + written[n][0], y + written[n][1]) !== map);
+    }, labels);
+  // the map may still glide
+  await expect.poll(lost, { message: `out of reach at ${JSON.stringify(page.viewportSize())}` }).toEqual([]);
+}
+
 /** The parts of the HUD that a finger always has. */
 const TOUCH_HUD = ['#plate', '#minimap-button', '#tools', '#btn-run', '#btn-jump'];
 
@@ -1729,6 +1763,7 @@ test.describe('on a touch screen', () => {
   });
 
   test('has the map, its buttons and its list apart on every phone, and zooms it with two fingers', async ({ page }) => {
+    await readMap(page);
     await page.goto('./');
     await page.locator('#start').tap();
     for (const [width, height] of [
@@ -1751,6 +1786,12 @@ test.describe('on a touch screen', () => {
       await checkApart(page, [...parts, '#spot']);
       await page.keyboard.press('Tab');
       await expect(page.locator('#spot .go')).toBeFocused();
+      // each number of a walk is under the finger, with the list and without it
+      await page.getByRole('tab').last().click();
+      await checkNumbers(page);
+      await page.locator('#map-list').tap();
+      await checkNumbers(page);
+      await page.locator('#map-list').tap();
       for (const button of await page.locator('.sheet .map button:visible').all()) await expect(button).toBeInViewport({ ratio: 1 });
       const map = (await page.locator('#overview').boundingBox())!;
       expect(map.height, `${width} x ${height}`).toBeGreaterThan(height * 0.4);

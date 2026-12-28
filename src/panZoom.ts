@@ -62,6 +62,11 @@ export class PanZoom {
     );
   }
 
+  /** The view there is once a glide under way has ended. A new object whenever the map is moved. */
+  get aim(): View {
+    return this.target ?? this.view;
+  }
+
   /** The scale at which the whole city is on the map. */
   get furthest(): number {
     const { minX, maxX, minZ, maxZ } = this.bounds;
@@ -110,7 +115,7 @@ export class PanZoom {
 
   /** A press of a zoom button: `steps` closer, or further off if negative. */
   zoom(steps: number): void {
-    const from = this.target ?? this.view;
+    const from = this.aim;
     this.glide({ ...from, scale: from.scale * STEP ** steps });
   }
 
