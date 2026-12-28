@@ -17,7 +17,8 @@ export class Track {
   cars: Cell[] = [4, 3, 2].map((x) => ({ x, y: 7 }));
   way: Way = 'right';
   buildings: Cell[] = [];
-  passenger: Cell;
+  /** None once the town is full. */
+  passenger: Cell | undefined;
   boarded = 0;
   private readonly turns: Way[] = [];
 
@@ -42,20 +43,20 @@ export class Track {
     );
   }
 
-  /** One cell on. What came of it: a passenger may have boarded, or there was something in the way. */
-  go(): 'on' | 'boarded' | 'crash' {
+  /** One cell on. What came of it: a passenger may have boarded, the last one there is room for too, or there was something in the way. */
+  go(): 'on' | 'boarded' | 'full' | 'crash' {
     if (this.blocked) return 'crash';
     this.way = this.turns.shift() ?? this.way;
     const to = this.ahead(this.way);
     this.cars.unshift(to);
-    if (!same(to, this.passenger)) {
+    if (!this.passenger || !same(to, this.passenger)) {
       this.cars.pop();
       return 'on';
     }
     this.boarded++;
     if (this.boarded % PER_STATION === 0) this.build();
     this.passenger = this.free();
-    return 'boarded';
+    return this.passenger ? 'boarded' : 'full';
   }
 
   private ahead(way: Way): Cell {
@@ -69,8 +70,8 @@ export class Track {
     );
   }
 
-  private free(): Cell {
-    return pick(this.open(), this.random);
+  private free(): Cell | undefined {
+    return pick<Cell | undefined>(this.open(), this.random);
   }
 
   /** One more building, never at the edge, beside another or right before the train: so nothing is ever closed off. */
