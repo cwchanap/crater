@@ -1,5 +1,15 @@
 // @vitest-environment happy-dom
-import { BoxGeometry, Group, Matrix4, Mesh, MeshStandardMaterial, Texture, Vector3, type InstancedMesh } from 'three';
+import {
+  BoxGeometry,
+  Group,
+  Matrix4,
+  Mesh,
+  MeshStandardMaterial,
+  Texture,
+  Vector3,
+  type MeshBasicMaterial,
+  type InstancedMesh,
+} from 'three';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { INNER, NORTH } from '../e2e/fixtureRailway';
 import { createSharedUniforms } from '../src/shading';
@@ -17,11 +27,11 @@ beforeAll(async () => {
 beforeEach(() => void fakeCanvas());
 afterEach(() => vi.restoreAllMocks());
 
-function line() {
+function line(posters?: Texture) {
   const { railway } = world;
   const lines = linesOf(railway);
   const [{ consist, track }] = lines;
-  const trains = new Trains(world.train, railway, lines, consist, createSharedUniforms(new Texture(), world.data.bounds), 1);
+  const trains = new Trains(world.train, railway, lines, consist, createSharedUniforms(new Texture(), world.data.bounds), 1, posters);
   /** A train of the inner line standing with its middle at the northern station. */
   const standing = (doors = 0, eta = 0): Train => ({
     line: 0,
@@ -72,6 +82,17 @@ describe('the trains drawn', () => {
     expect(panels[0]).toBe(trains.drawn[0]);
     expect(panels[1]).toBe(trains.drawn[0]);
     expect(panels[2]).toBeLessThanOrEqual(2);
+  });
+
+  it('shows the poster sheet on each nearby car, including the cab, and skips the distant stand-ins', () => {
+    const posters = new Texture();
+    const { trains, standing, meshes } = line(posters);
+    const prints = meshes.filter((mesh) => (mesh.material as MeshBasicMaterial).map === posters);
+    trains.update([standing()], ...view(NORTH - 90, 1));
+    expect(trains.drawn[1]).toBeGreaterThan(0);
+    expect(prints.map((mesh) => mesh.count)).toEqual([trains.drawn[0] - 1, 1]);
+    trains.update([standing()], ...view(NORTH - 200, 1));
+    expect(prints.map((mesh) => mesh.count)).toEqual([0, 0]);
   });
 
   it('slide the doors of the platform side only', () => {
