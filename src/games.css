@@ -263,28 +263,31 @@
   stroke-linecap: round;
   stroke-linejoin: round;
 }
+/* a notice comes over the clock, or under the figures with the phone on its side: never over the board, where the game goes on */
 #phone .told {
   position: absolute;
-  z-index: 2;
+  z-index: 6;
   left: 50%;
-  top: 16px;
+  top: 2px;
   transform: translate(-50%, -12px);
-  padding: 7px 18px;
+  padding: 3px 18px;
   border-radius: 14px;
   background: var(--paper);
-  border-bottom: 5px solid var(--line);
+  color: var(--ink);
+  border-bottom: 4px solid var(--line);
+  box-shadow: 0 2px 8px rgb(22 24 29 / 0.35);
   text-align: center;
   white-space: nowrap;
-  font: 700 17px/1.2 var(--ja);
+  font: 700 16px/1.15 var(--ja);
   opacity: 0;
+  pointer-events: none;
   transition:
     opacity 0.2s,
     transform 0.2s;
-  pointer-events: none;
 }
 #phone .told small {
   display: block;
-  font: 700 13px var(--latin);
+  font: 700 12px/1.15 var(--latin);
 }
 #phone .told.shown {
   opacity: 1;
@@ -778,6 +781,7 @@
     grid-template: auto 1fr / 168px 1fr;
   }
   #phone .play > header {
+    position: relative;
     grid-area: 1 / 1;
     flex-wrap: wrap;
     padding: 8px 10px 8px 4px;
@@ -795,6 +799,15 @@
     justify-content: space-between;
     text-align: left;
     gap: 8px;
+  }
+  #phone .told {
+    top: 100%;
+    width: 160px;
+    padding: 3px 0;
+    font-size: 13px;
+  }
+  #phone .told small {
+    font-size: 11px;
   }
   #phone .floor {
     grid-area: 1 / 2 / 3 / 3;
@@ -818,6 +831,7 @@
     padding: 6px 10px 26px;
   }
   #phone .controls:not(.digits) {
+    align-content: end;
     grid-auto-flow: row;
     grid-template-columns: 1fr 1fr;
   }
@@ -853,9 +867,12 @@
     flex-wrap: nowrap;
     padding: 0 0 0 12px;
   }
-  #phone .night .fit {
-    height: calc(100% - 22px);
-    margin: 8px 8px 8px auto;
+  /* in a field that is wider than high the sky is beside the board, with a strip of it left for the rockets */
+  @container (min-aspect-ratio: 1) {
+    #phone .night .fit {
+      height: min(100cqh - 22px, 100cqw - 76px);
+      margin: 8px 8px 8px auto;
+    }
   }
   #phone .card {
     padding: 12px;

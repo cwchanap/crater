@@ -1410,6 +1410,10 @@ test('has every game whole on the phone, however low the window', async ({ page 
     [800, 450],
     [568, 320],
     [480, 320],
+    [480, 360],
+    [512, 432],
+    [560, 520],
+    [512, 540],
   ];
   /** What of these is not all within the phone's screen. */
   const cut = (selector: string): Promise<string[]> =>
@@ -1422,6 +1426,28 @@ test('has every game whole on the phone, however low the window', async ({ page 
       });
     }, selector);
   const parts = '.play h2, .play dd, .leave, .match, .order, .tickets, .numbers, .controls button';
+  /** What a notice as long as they get would hide of the game, if it came now. Its words fit into it, too. */
+  const hidden = (): Promise<string[]> =>
+    phone.evaluate((dialog) => {
+      const told = dialog.querySelector<HTMLElement>('.told')!;
+      told.style.transition = 'none';
+      told.classList.add('shown');
+      told.innerHTML = '<span lang="ja">高輪ゲートウェイに到着</span><small>Now at Takanawa Gateway</small>';
+      const notice = told.getBoundingClientRect();
+      const words = [...told.children].map((line) => {
+        const range = document.createRange();
+        range.selectNodeContents(line);
+        return range.getBoundingClientRect().width;
+      });
+      if (Math.max(...words) > notice.width - 8) return ['its own words'];
+      return [...dialog.querySelectorAll('.match, .order, .tickets, .field canvas:not(.sky), .controls button, .play dd')].flatMap(
+        (part) => {
+          const { left, top, right, bottom } = part.getBoundingClientRect();
+          const apart = left >= notice.right || right <= notice.left || top >= notice.bottom || bottom <= notice.top;
+          return apart ? [] : [part.className || part.tagName];
+        },
+      );
+    });
   for (const game of games) {
     await phone.locator('.game').filter({ hasText: game }).click();
     for (const [width, height] of sizes) {
@@ -1433,6 +1459,11 @@ test('has every game whole on the phone, however low the window', async ({ page 
       await page.setViewportSize({ width, height });
       await step(page, 0.05);
       expect(await cut(parts), `${game} at ${width} by ${height}`).toEqual([]);
+      // nobody is told anything in Sudoku, whose buttons take up the room
+      if (game !== 'Sudoku') {
+        expect(await hidden(), `behind a notice of ${game} at ${width} by ${height}`).toEqual([]);
+        expect(await cut('.told'), `a notice of ${game} at ${width} by ${height}`).toEqual([]);
+      }
       const board = await phone.locator('.field :is(.match, canvas:not(.sky), .tickets, .numbers)').boundingBox();
       expect(Math.min(board!.width, board!.height), `the board of ${game} at ${width} by ${height}`).toBeGreaterThan(180);
     }

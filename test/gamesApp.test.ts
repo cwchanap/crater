@@ -99,6 +99,10 @@ describe('the Games app', () => {
     expect(told.classList.contains('shown')).toBe(true);
     phone.update(1);
     expect(told.classList.contains('shown')).toBe(false);
+    // not over the card at the end
+    stage.tell(['すごい', 'Great']);
+    stage.over({ won: true, words: ['終', 'Over'], line: 'Done.' });
+    expect(told.classList.contains('shown')).toBe(false);
   });
 
   it('gives the game its keys, but not those of the phone, of the browser or of a button', () => {
@@ -187,6 +191,13 @@ describe('the Games app', () => {
     expect(document.activeElement!.className).toBe('app play');
     phone.update(1);
     expect(document.activeElement!.textContent).toBe('もう一度Play again');
+    // whoever has gone to a button by then stays there
+    press('Play again');
+    end();
+    const other = [...screen().querySelectorAll<HTMLElement>('.card button')].find((node) => node.textContent!.includes('All games'))!;
+    other.focus();
+    for (let i = 0; i < 10; i++) phone.update(0.1);
+    expect(document.activeElement).toBe(other);
     for (const scores of [[30], []]) {
       press('Play again');
       end(...scores);

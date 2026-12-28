@@ -21,7 +21,7 @@ gone when the page is left, but the best results are kept in the browser (`crate
 ## How it fits together
 
 - `src/gamesApp.ts` the app: the list, and the page before a game with its rules and levels.
-- `src/games/session.ts` one go at a game: the page round it, with the figures over the board, the pause and the end.
+- `src/games/session.ts` one go at a game: the page round it, with the figures over the board, the notices (never over the board), the pause and the end.
 - `src/games/records.ts` the best results.
 - `src/games/miniGame.ts` what a game is to the app (`MiniGame`), what it gets from it (`Stage`), and what the games share, such as
   swipes and a sharp canvas.

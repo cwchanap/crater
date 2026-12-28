@@ -18,7 +18,7 @@ export interface Stage {
   /** Under the board, or beside it with the phone on its side. Empty takes no room. */
   readonly controls: HTMLElement;
   stats(...stats: Stat[]): void;
-  /** A line over the board for a moment. */
+  /** A notice for a moment, at the top of the phone or, with the phone on its side, under the figures. */
   tell(words: Words): void;
   /** What the player has come to so far, for the best. Told as it comes, it is kept even if the game is never finished. */
   score(score: number): void;

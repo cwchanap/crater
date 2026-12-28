@@ -4,7 +4,7 @@ import type { Words } from '../notices';
 import { both, button, ja } from '../phone';
 import type { MiniGame, Play, Result, Stage } from './miniGame';
 
-/** ms that a line stays over the board. */
+/** ms that a notice stays. */
 const TOLD = 1500;
 /** ms before the keyboard is on the card at the end, so that a key still being hit for the game does not press it. */
 const CALM = 800;
@@ -26,6 +26,7 @@ export class Session {
   private readonly figures = make('dl');
   /** The board and the game's buttons, which are out of reach behind a card. */
   private readonly table: HTMLElement[];
+  /** The notice, out of the way of the board: what is on it goes on meanwhile. */
   private readonly told = make('p', { className: 'told', role: 'status' });
   private state: 'playing' | 'paused' | 'over' = 'playing';
   private card: HTMLElement | null = null;
@@ -47,11 +48,11 @@ export class Session {
     });
     back.innerHTML = pictogram('back');
     back.ariaLabel = 'All games';
-    this.table = [make('div', { className: 'floor' }, field, this.told), controls];
+    this.table = [make('div', { className: 'floor' }, field), controls];
     this.page = make(
       'div',
       { className: 'app play', tabIndex: -1 },
-      make('header', {}, back, make('h2', {}, ...both(game.names)), this.figures),
+      make('header', {}, back, make('h2', {}, ...both(game.names)), this.figures, this.told),
       ...this.table,
     );
     this.page.style.setProperty('--app', game.colour);
@@ -71,7 +72,8 @@ export class Session {
 
   frame(ms: number): void {
     if (this.hush > 0 && (this.hush -= ms) <= 0) this.told.classList.remove('shown');
-    if (this.calm > 0 && (this.calm -= ms) <= 0) this.focus();
+    // unless the player has gone to a button themselves by then
+    if (this.calm > 0 && (this.calm -= ms) <= 0 && document.activeElement === this.page) this.focus();
     if (this.state !== 'paused') this.play.frame?.(ms);
   }
 
@@ -139,6 +141,7 @@ export class Session {
     const text = [make('h3', {}, ...both(words)), make('p', {}, line)];
     this.card = make('div', { className: 'card' }, make('div', {}, ...text, make('div', { className: 'pair' }, ...buttons)));
     this.page.append(this.card);
+    this.told.classList.remove('shown');
     // before that, the keyboard leaves what it was on, or it would be lost to the page
     this.page.focus({ preventScroll: true });
     for (const part of this.table) part.inert = true;
