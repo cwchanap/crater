@@ -94,7 +94,9 @@ async function pick(page: Page, index: number): Promise<void> {
 const tabOf = (id: string): number => readWorld<WorldData>('world.json').districts.findIndex((d) => d.id === id);
 
 const landmarksOf = (district: string): WorldData['landmarks'] =>
-  readWorld<WorldData>('world.json').landmarks.filter((l) => l.district === district);
+  [readWorld<WorldData>('world.json'), readWorld<WorldData>('line.json', 'data/marunouchi')]
+    .flatMap(({ landmarks }) => landmarks)
+    .filter((l) => l.district === district);
 
 /** Shows the tab of a landmark's district in the open places panel, and returns its button there. */
 async function listed(page: Page, { id, district }: WorldData['landmarks'][number]): Promise<Locator> {
@@ -432,7 +434,7 @@ test('opens Places on the district the player is in, and travels from another ta
   };
 
   await page.keyboard.press('KeyM');
-  await expect(tabs).toHaveCount(districts.length + 10);
+  await expect(tabs).toHaveCount(districts.length + 13);
   await expectTab(start);
   await expect(tabs.nth(start)).toContainText('現在地');
   await page.keyboard.press('ArrowRight');
