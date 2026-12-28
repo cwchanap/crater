@@ -11,6 +11,7 @@ and the apps:
 - **Bikes** the rental bike stations round the player, with the bikes left at each, and the player's own ride
   ([bikes.md](bikes.md)).
 - **Jobs** what is at the bank, what the player has worked, and the nearest stores to work in ([jobs.md](jobs.md)).
+- **Games** six small games ([games.md](games.md)).
 
 The hour is 14:00 by day and 21:00 by night, as the game has only the two. Not there: bills, paying rent from the phone, and
 the character holding it.
@@ -22,7 +23,7 @@ icon (a pictogram of `index.html`), its colour (dark enough for white text), and
 
 - fills the screen with `phone.show(title, content, refresh)`, for each of its pages. `appPage`, `heading`, `button` and
   `both` make the parts that look the same everywhere. `refresh` may be left out. It is called each frame while the page is
-  shown, for what changes meanwhile: aboard a train the distances do;
+  shown, with the seconds since the last, for what changes meanwhile: aboard a train the distances do;
 - calls `phone.close()` before anything that happens in the city, such as a trip.
 
 Add it to the list given to `new Phone` in `main.ts`; that is also where it gets what it needs of the game, as callbacks.

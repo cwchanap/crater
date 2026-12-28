@@ -51,7 +51,7 @@ export class Phone {
   private readonly opened: () => void;
   /** The app on the screen, null for the home screen. */
   private app: PhoneApp | null = null;
-  private refresh: (() => void) | undefined;
+  private refresh: ((dt: number) => void) | undefined;
 
   /**
    * `bag` is the app that B opens. `on.opening` hands the keyboard and mouse over to the phone and `on.closed` takes them
@@ -92,16 +92,16 @@ export class Phone {
     this.focus();
   }
 
-  /** To be called each frame: a train goes on with the phone out. */
-  update(): void {
-    if (this.isOpen) this.refresh?.();
+  /** To be called each frame, `dt` seconds after the last: a train goes on with the phone out, and so does a game on it. */
+  update(dt = 0): void {
+    if (this.isOpen) this.refresh?.(dt);
   }
 
   /**
    * Fills the screen. `title` is what it is called to those who do not see it, and `refresh` brings what changes on the way,
-   * such as distances, up to date.
+   * such as distances, up to date, given the seconds that have gone by.
    */
-  show(title: string, content: HTMLElement, refresh?: () => void): void {
+  show(title: string, content: HTMLElement, refresh?: (dt: number) => void): void {
     this.screen.replaceChildren(content);
     this.refresh = refresh;
     this.dialog.setAttribute('aria-label', title);

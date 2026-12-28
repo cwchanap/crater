@@ -15,6 +15,7 @@ import { Dishes } from './dishes';
 import { element } from './dom';
 import { Entrances } from './entrances';
 import { doorstep, Homes } from './homes';
+import { GamesApp } from './gamesApp';
 import { HomesApp } from './homesApp';
 import { Hud, type Pose } from './hud';
 import { Input, onPress, type Action } from './input';
@@ -549,7 +550,7 @@ async function boot(): Promise<CraterDebug> {
       hud.togglePlaces(pose());
     },
   };
-  const handset = new Phone([homesApp, bagApp, mapApp, bikesApp, jobsApp], bagApp, shop, {
+  const handset = new Phone([homesApp, bagApp, mapApp, bikesApp, jobsApp, new GamesApp()], bagApp, shop, {
     ...takeOver,
     time: () => sky.time,
     place: () => whereabouts(player.position),
@@ -761,7 +762,7 @@ async function boot(): Promise<CraterDebug> {
     const seen = { lens: rig.camera.position, player: player.position, firstPerson: rig.firstPerson };
     customers.update(dt, work.duty, work.site, work.behind ? null : seen);
     shiftHud.update(work.shift, work.marks, rig.camera);
-    handset.update();
+    handset.update(dt);
     glow.follow(player.position.x, player.position.z, uniforms.uGlowRect.value);
     sky.update(dt, player.position.x, player.position.z);
     props.update(player.position.x, player.position.z);

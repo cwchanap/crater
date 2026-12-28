@@ -1,0 +1,267 @@
+// @vitest-environment happy-dom
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { BagApp } from '../src/bagApp';
+import { element } from '../src/dom';
+import { GAMES } from '../src/games/games';
+import type { MiniGame, Play, Stage } from '../src/games/miniGame';
+import { Records } from '../src/games/records';
+import { GamesApp } from '../src/gamesApp';
+import { Phone } from '../src/phone';
+import { Shop } from '../src/shop';
+import { pageBody } from './canvas.fixture';
+
+/** A game that does nothing by itself: the test plays it by its stage. */
+const fake = (id: string, more: Partial<MiniGame> = {}) => {
+  const started: { stage: Stage; choice: number; frame: ReturnType<typeof vi.fn<(ms: number) => void>> }[] = [];
+  const game: MiniGame = {
+    id,
+    names: [`${id}日本`, id],
+    colour: '#123456',
+    cover: '<svg></svg>',
+    how: `How ${id} goes.`,
+    keys: 'Some keys',
+    record: { label: 'Best', show: (best) => `<${best}>` },
+    play(stage, choice): Play {
+      const frame = vi.fn<(ms: number) => void>();
+      started.push({ stage, choice, frame });
+      stage.controls.append(Object.assign(document.createElement('button'), { textContent: 'Act' }));
+      stage.stats(['Points', '0']);
+      return { frame, key: (code) => code === 'KeyW' || code === 'Space' };
+    },
+    ...more,
+  };
+  return { game, started };
+};
+
+const screen = (): HTMLElement => element('phone-screen');
+const text = (): string => (screen().textContent ?? '').replace(/\s+/g, ' ').trim();
+const buttons = (): HTMLButtonElement[] => [...screen().querySelectorAll('button')];
+const press = (words: string): void => {
+  const found = buttons().filter((b) => (b.ariaLabel ?? b.textContent)!.includes(words));
+  if (!found.length) throw new Error(`no button "${words}" among: ${buttons().map((b) => b.ariaLabel ?? b.textContent)}`);
+  found[0].click();
+};
+const key = (code: string, on: Element = document.activeElement!, more: KeyboardEventInit = {}): KeyboardEvent => {
+  const e = new KeyboardEvent('keydown', { code, bubbles: true, cancelable: true, ...more });
+  on.dispatchEvent(e);
+  return e;
+};
+
+let kept: Record<string, string>;
+let phone: Phone;
+const storage = () => ({ getItem: (k: string) => kept[k] ?? null, setItem: (k: string, v: string) => void (kept[k] = v) });
+const takeOut = (...games: MiniGame[]): void => {
+  document.body.innerHTML = pageBody();
+  const shop = new Shop(storage);
+  const bag = new BagApp(shop);
+  const app = new GamesApp(games, new Records(storage));
+  phone = new Phone([app, bag], bag, shop, { opening: vi.fn(), closed: vi.fn(), time: () => 'day', place: () => ['新宿', 'Shinjuku'] });
+  phone.takeOut();
+  press('Games');
+};
+beforeEach(() => (kept = {}));
+
+describe('the Games app', () => {
+  it('lists the games, tells how one is played, and starts it with the keyboard in it', () => {
+    const { game, started } = fake('One');
+    takeOut(game, fake('Two').game);
+    expect(text()).toBe('ゲームGamesOne日本OneNot played yetTwo日本TwoNot played yet');
+    press('One');
+    expect(text()).toBe('One日本OneHow One goes.Some keys.あそぶPlay');
+    press('All games');
+    press('One');
+    expect(started).toHaveLength(0);
+    press('Play');
+    expect([started.length, element('phone').getAttribute('aria-label')]).toEqual([1, 'One']);
+    expect(document.activeElement!.className).toBe('app play');
+    // the seconds of the city are the game's ms
+    phone.update(0.016);
+    expect(started[0].frame).toHaveBeenLastCalledWith(16);
+  });
+
+  it('has the figures over the board, and says something for a moment', () => {
+    const { game, started } = fake('One');
+    takeOut(game);
+    press('One');
+    press('Play');
+    const { stage } = started[0];
+    const figures = screen().querySelector('dl')!;
+    expect(figures.textContent).toBe('Points0');
+    const [before] = figures.children;
+    stage.stats(['Points', '0']);
+    expect(figures.children[0]).toBe(before);
+    stage.stats(['Points', '7'], ['Left', '2']);
+    expect(figures.textContent).toBe('Points7Left2');
+    stage.tell(['すごい', 'Great']);
+    const told = screen().querySelector('.told')!;
+    expect([told.textContent, told.classList.contains('shown')]).toEqual(['すごいGreat', true]);
+    phone.update(1);
+    expect(told.classList.contains('shown')).toBe(true);
+    phone.update(1);
+    expect(told.classList.contains('shown')).toBe(false);
+  });
+
+  it('gives the game its keys, but not those of the phone, of the browser or of a button', () => {
+    const { game } = fake('One');
+    takeOut(game);
+    press('One');
+    press('Play');
+    expect(key('KeyW').defaultPrevented).toBe(true);
+    expect(key('KeyW', document.activeElement!, { ctrlKey: true }).defaultPrevented).toBe(false);
+    const act = buttons().find((b) => b.textContent === 'Act')!;
+    vi.spyOn(act, 'matches').mockReturnValue(true);
+    expect(key('Space', act).defaultPrevented).toBe(false);
+    expect(key('KeyW', act).defaultPrevented).toBe(true);
+    // and a finger on the button does not take the keyboard to it
+    const down = new Event('pointerdown', { bubbles: true, cancelable: true });
+    act.dispatchEvent(down);
+    expect(down.defaultPrevented).toBe(true);
+    key('KeyP');
+    expect(phone.isOpen).toBe(false);
+  });
+
+  it('waits when the phone is put away, and goes on where it was', () => {
+    const { game, started } = fake('One');
+    takeOut(game);
+    press('One');
+    press('Play');
+    phone.close();
+    phone.update(1);
+    phone.takeOut();
+    press('Games');
+    expect(text()).toContain('一時停止中PausedThe game waited for you.');
+    expect(document.activeElement!.textContent).toBe('つづけるGo on');
+    phone.update(1);
+    expect(started[0].frame).not.toHaveBeenCalled();
+    expect(key('KeyW').defaultPrevented).toBe(false);
+    press('Go on');
+    expect(text()).not.toContain('Paused');
+    phone.update(1);
+    expect([started.length, started[0].frame.mock.calls.length]).toEqual([1, 1]);
+  });
+
+  it('keeps several games under way, and starts one anew', () => {
+    const [one, two] = [fake('One'), fake('Two')];
+    takeOut(one.game, two.game);
+    for (const name of ['One', 'Two']) {
+      press(name);
+      press('Play');
+      press('All games');
+    }
+    expect(text()).toContain('OnePaused · go on');
+    expect(text()).toContain('TwoPaused · go on');
+    press('One');
+    press('Start again');
+    expect([one.started.length, two.started.length]).toEqual([2, 1]);
+    expect(text()).not.toContain('The game waited');
+    // left for the list, it is the list that comes back
+    press('All games');
+    phone.close();
+    phone.takeOut();
+    press('Games');
+    expect(text()).toContain('ゲームGames');
+  });
+
+  it('keeps the best result, and says so', () => {
+    const { game, started } = fake('One');
+    takeOut(game);
+    press('One');
+    press('Play');
+    const end = (score?: number): void => started.at(-1)!.stage.over({ won: false, words: ['終', 'Over'], line: 'Done.', score });
+    end(40);
+    expect(text()).toContain('終OverDone. That is your best yet.');
+    expect(document.activeElement!.textContent).toBe('もう一度Play again');
+    // what still moves on the board goes on under the card, but the keys are done with
+    phone.update(0.1);
+    expect(started[0].frame).toHaveBeenCalledOnce();
+    expect(key('KeyW').defaultPrevented).toBe(false);
+    for (const score of [30, undefined]) {
+      press('Play again');
+      end(score);
+      expect(text()).not.toContain('best yet');
+    }
+    press('All games');
+    expect(text()).toContain('OneBest <40>');
+    press('One');
+    expect(text()).toContain('OneBest <40>How');
+    // after the page was left, too
+    takeOut(game);
+    expect(text()).toContain('OneBest <40>');
+  });
+
+  it('goes on from level to level, as far as they are unlocked', () => {
+    const { game, started } = fake('Levels', {
+      next: ['次', 'Next one'],
+      choices: (best) => [0, 1, 2].map((i) => ({ label: String(i + 1), locked: i > (best(i) ?? 0) })),
+    });
+    takeOut(game);
+    press('Levels');
+    const levels = () => buttons().filter((b) => b.classList.contains('level'));
+    expect(levels().map((b) => [b.disabled, b.classList.contains('next')])).toEqual([
+      [false, true],
+      [true, false],
+      [true, false],
+    ]);
+    levels()[0].click();
+    const won = (score: number) => started.at(-1)!.stage.over({ won: true, words: ['勝', 'Won'], line: 'Well.', score });
+    won(1);
+    expect(text()).toContain('WonWell.ほか');
+    press('Next one');
+    expect(started.at(-1)!.choice).toBe(1);
+    won(2);
+    press('Next one');
+    won(3);
+    expect(text()).toContain('もう一度Play again');
+    press('All games');
+    press('Levels');
+    expect(levels().map((b) => b.disabled)).toEqual([false, false, false]);
+  });
+
+  it('has a best for each choice where they are of a kind, the lowest of them in the list', () => {
+    const { game, started } = fake('Timed', {
+      record: { label: 'Best', show: String, lower: true, each: true },
+      choices: (best) => ['Easy', 'Hard'].map((label, i) => ({ label, small: `${best(i) ?? 'none'}` })),
+    });
+    takeOut(game);
+    press('Timed');
+    expect(text()).toContain('EasynoneHardnone');
+    press('Hard');
+    const over = (score: number) => started.at(-1)!.stage.over({ won: true, words: ['勝', 'Won'], line: 'Well.', score });
+    over(90);
+    press('Play again');
+    over(95);
+    expect(text()).not.toContain('best yet');
+    press('All games');
+    press('Timed');
+    press('Easy');
+    over(60);
+    expect(text()).toContain('best yet');
+    press('All games');
+    expect(text()).toContain('TimedBest 60');
+    press('Timed');
+    expect(text()).toContain('Easy60Hard90');
+  });
+
+  it('is played without a record where nothing can be kept', () => {
+    const { game } = fake('One');
+    const records = new Records(() => {
+      throw new Error('not allowed');
+    });
+    expect([records.get(game), records.keep(game, 0, 5), records.get(game)]).toEqual([undefined, true, 5]);
+    expect([records.keep(game, 0, 5), records.keep(fake('Two').game, 0, 0)]).toEqual([false, false]);
+    kept['crater.games'] = '{broken';
+    expect(new Records(storage).get(game)).toBeUndefined();
+  });
+
+  it('has the six games, each with all that the pages show', () => {
+    expect(GAMES.map(({ names }) => names[1])).toEqual(['Bento Box', 'Fireworks', 'Long Train', 'High-Rise', 'Double Tickets', 'Sudoku']);
+    expect(new Set(GAMES.map(({ id }) => id)).size).toBe(6);
+    takeOut(...GAMES);
+    for (const { names, how, keys } of GAMES) {
+      press(names[1]);
+      expect(text()).toContain(`${names[0]}${names[1]}${how}${keys}.`);
+      expect(screen().querySelector('.cover svg')).not.toBeNull();
+      press('All games');
+    }
+  });
+});

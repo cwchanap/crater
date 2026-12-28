@@ -242,7 +242,7 @@ stop.
 - `src/` the game, one module per concern. `main.ts` wires them together.
 - `docs/` how the parts fit: `design.md`, the station (`station.md`), the walk-in stores
   (`stores.md`), the rental bikes (`bikes.md`), the Yamanote Line (`railway.md`), the apartments to rent
-  (`apartments.md`) and the player's phone (`phone.md`).
+  (`apartments.md`), the player's phone (`phone.md`) and the games on it (`games.md`).
 - `tools/` the data and Blender pipeline.
 - `test/` unit tests.
 - `e2e/` end-to-end tests and the generated world they fall back on.
