@@ -5,6 +5,7 @@ import subprocess
 import urllib.request
 
 import maps
+import metro_street
 import numpy as np
 import shapely as sh
 from area import BOUNDS, ROOT, WORK
@@ -13,6 +14,7 @@ from common import (
     OFFICE,
     PLAIN,
     SHOP,
+    lines,
     polygons,
     project,
     rings,
@@ -354,6 +356,9 @@ def main():
         "water": water,
         "sidewalk": window.difference(sh.union_all([road, path, park, water])),
     }
+    metro = metro_street.plan(window)
+    stairs = sh.union_all([m.clear for m in metro])
+    layers = {name: area.difference(metro_street.holes(window)) for name, area in layers.items()}
     clear = ROUTE.buffer(14, join_style="mitre").union(road).union(water).union(bank)
     footprints = list(buildings(window, clear.union(causeway)))
     # Keep the gate approach open without creating a shortcut through the palace grounds.
@@ -365,6 +370,8 @@ def main():
     # Leave trunks clear of the stonework even after coordinates are rounded to decimetres.
     stone = sh.union_all([bank, *(p for p, _ in footprints)])
     trees, lamps, signs, walks = signs_and_props(ROUTE, window, park.difference(stone).buffer(-0.5), road, guide)
+    trees, lamps = (metro_street.scattered(props, stairs) for props in (trees, lamps))
+    walks = [rounded_line(p.coords) for w in walks for p in lines(sh.LineString(np.reshape(w, (-1, 2))).difference(stairs)) if p.length > 8]
     for name, bounds in TILES.items():
         model(name, bounds, footprints, layers, lambda part: scenery(part, guide, bank))
     areas, marks = [], []
@@ -398,7 +405,7 @@ def main():
     ]
     bounds = window.bounds
     empty = sh.Polygon()
-    solid = footprints + gate_walls + [(p, 4.5) for p in polygons(bank)]
+    solid = footprints + gate_walls + [s for m in metro for s in m.solids] + [(p, 4.5) for p in polygons(bank)]
     walls = solid + [(p, 0.1) for p in polygons(water)]
     write_json(
         DEST / "avenue.json",
@@ -427,7 +434,7 @@ def main():
         DEST / "avenue-map.png",
         maps.minimap({**layers, "gravel": empty}, empty, solid, empty, bounds=bounds),
     )
-    write_atomic(DEST / "avenue-glow.png", maps.glow(lamps, signs, [], [], empty, None, [], bounds=bounds))
+    write_atomic(DEST / "avenue-glow.png", maps.glow(lamps + metro_street.lamps(window), signs, [], [], empty, None, [], bounds=bounds))
 
 
 if __name__ == "__main__":

@@ -13,6 +13,7 @@ import guide
 import handmade
 import kerbs
 import maps
+import metro_street
 import monuments
 import places
 import railway
@@ -142,7 +143,7 @@ def main() -> None:
     log(f"{len(solids)} solids after streets, deck and passage, {len(lifted)} lifted over the railway")
     site = handmade.Site(solids, roads, deck, shapely.union_all([cut, aprons, holes]))
     made = [m for module in district_modules("monuments") for m in module.plan(site)]
-    made += line.monuments + railway.solid_ground(line, site) + railway.structures(line, lifted, deck)
+    made += metro_street.plan() + line.monuments + railway.solid_ground(line, site) + railway.structures(line, lifted, deck)
     write_json(OUT / "railway.json", line.data)
     solids = handmade.make_way(solids, made)
     made_solids = [solid for m in made for solid in m.solids]
@@ -194,7 +195,7 @@ def main() -> None:
                   for piece in without_holes(pond.simplify(0.35))]
     # nobody walks or plants anything on a stairwell; its parapets are thin, and go into collision.json as they are
     fences = [(p, PARAPET_HEIGHT) for p in under.parapets]
-    obstacles = [g for g, _ in collision + fences] + under.holes
+    obstacles = [g for g, _ in collision + fences] + under.holes + polygons(metro_street.holes())
     obstacle_union = shapely.union_all([footprint, *obstacles, shrine_eaves, holes.buffer(1.0, join_style="mitre"),
                                         aprons, *kept_clear])
 
@@ -218,7 +219,7 @@ def main() -> None:
     towers_and_halls = [g for g, _ in standing]
     sites = stores.pick(edges, solids, towers_and_halls, obstacles + [aprons], grid)
     log("stores: " + ", ".join(f"{sum(s['kind'] is kind for s in sites)} {kind.id}" for kind in stores.KINDS.values()))
-    ground = streets.partition(layers, CHUNK, shapely.union_all([holes, *(stores.floor(s) for s in sites)]))
+    ground = streets.partition(layers, CHUNK, shapely.union_all([holes, metro_street.holes(), *(stores.floor(s) for s in sites)]))
     log("ground layers")
     # everything a sign could stick into: courtyards count as filled, as in collision.json; roofs may carry a parapet
     in_the_way = [(shapely.Polygon(s["geom"].exterior), s["y0"], s["y1"] + 0.9) for s in solids]
@@ -319,14 +320,14 @@ def main() -> None:
         "torii": torii,
         "shrine": shrine,
         "gyoen_gate": gyoen_gate,
-        "monuments": [m.record for m in made],
+        "monuments": [m.record for m in made if m.model],
         "wells": [rings(well)[0] for well in line.wells],
         "canopy": [rings(w) for w in wood],
     })
     write_json(OUT / "collision.json", {"polygons": collision_rows(collision, fences, sites)})
     write_json(OUT / "world.json", world)
     screens = [screen for m in made for screen in m.spec.get("screens", ())]
-    lit = props["lamp"] + [v for x, z in under_lamps for v in (x, z, 0.0)]
+    lit = props["lamp"] + [v for x, z in under_lamps for v in (x, z, 0.0)] + metro_street.lamps()
     write_atomic(OUT / "glow.png", maps.glow(lit, signs, screens, edges, layers["concourse"], buildings.in_nightlife, sites))
     footprints = [(sol["geom"], sol["y1"]) for sol in ground_solids] + standing
     floors = shapely.union_all([m.floor for m in made if m.floor is not None])
