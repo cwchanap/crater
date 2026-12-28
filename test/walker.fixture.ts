@@ -24,7 +24,9 @@ function character(): Group {
 export function walker(rail: RailwayData, places: Places, base: number, bounds: Bounds) {
   const player = new Player(character(), createSharedUniforms(new Texture(), bounds));
   const paid: number[] = [];
-  const railway = new Railway(rail, places, base, player, { pay: (yen) => paid.push(yen) > 0, tell: () => {} });
+  const told: string[] = [];
+  const says = { pay: (yen: number) => paid.push(yen) > 0, tell: ([, en]: [string, string]) => void told.push(en) };
+  const railway = new Railway(rail, places, base, player, says);
   let elapsed = 0;
   let heading = 0;
   const run = (seconds: number, intent: MoveIntent = still, yaw?: number): void => {
@@ -43,5 +45,5 @@ export function walker(rail: RailwayData, places: Places, base: number, bounds: 
     player.teleport(at.x, at.z, at.yaw, places, at.sheet);
     return at.yaw;
   };
-  return { player, railway, paid, run, wait };
+  return { player, railway, paid, told, run, wait };
 }

@@ -191,7 +191,8 @@ function panelAtlas(
         ctx.fillRect(0, 0, CELL_W, 10);
         ctx.textAlign = 'left';
         const lead = state === 'next' ? ['次は', 'Next: '] : state === 'arriving' ? ['まもなく', 'Arriving: '] : ['ただいま', ''];
-        text(`${lead[0]} ${nameJa}`, 14, 45, 36, '#ffffff', 236);
+        // clear of the way out beside it
+        text(`${lead[0]} ${nameJa}`, 14, 45, 36, '#ffffff', 214);
         text(`${lead[1]}${name}`, 14, 78, 20, '#b9c2cf', 236);
         ctx.textAlign = 'right';
         const left = stop.doors < 0;

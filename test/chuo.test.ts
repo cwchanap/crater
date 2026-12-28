@@ -108,7 +108,7 @@ describe('the Chuo Line', () => {
         const { track } = railway.lines[line];
         return Array.from({ length: Math.ceil((2 * half) / 8) + 1 }, (_, i) => track.at(Math.min(s - half + i * 8, s + half)));
       });
-    // a day into the timetable, when every train is on its way
+    // 40 minutes into the timetable, when there is a train everywhere: from then on it repeats itself every headway
     for (let clock = 20 * HEADWAY; clock < 21 * HEADWAY; clock += 1.5) {
       const seen = new Map<string, { line: number; x: number; z: number }[]>();
       for (const line of railway.lines.keys()) {
@@ -144,6 +144,16 @@ describe('the Chuo Line', () => {
       expect(Math.hypot(a[0] - b[0], a[1] - b[1])).toBeLessThan(0.5);
       expect(goes.timetable.when(0, 5)).toBeCloseTo(came.timetable.departs(came.data.stops.length - 1, 5));
     }
+  });
+
+  it('asks whoever walks at a train that is about to go back to wait a moment', () => {
+    const { railway, told, run, wait } = walker();
+    const yaw = wait(LOCAL_DOWN, rail.tracks[LOCAL_DOWN].stops.length - 1);
+    run(2, { ...still, y: 1 }, yaw);
+    expect(railway.aboard).toBeNull();
+    expect(told).toEqual(['This train goes back for Shinjuku: get on in a moment']);
+    run(20, { ...still, y: 1 });
+    expect(railway.aboard?.line).toBe(LOCAL_UP);
   });
 
   it('has a way from the street through the gates to every platform', () => {
