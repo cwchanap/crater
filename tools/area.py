@@ -96,6 +96,8 @@ AREAS |= {
     # Yurakucho and Ginza: its north edge is the south edge of the Tokyo Station tile
     "ginza": _along_marunouchi("ginza", (5110.0, 1470.0, 6360.0, 2220.0), "13101_chiyoda-ku_2023", "13102_chuo-ku_2023",
                                rows={1470: (5110, 6360), 1720: (5110, 6360), 1970: (5110, 6360)}),
+    # the line itself, under all of those and beyond (marunouchi_line.py): it has no streets
+    "metro": _along_marunouchi("metro", (-700.0, -900.0, 5950.0, 2000.0), rows={}),
 }
 NAME = os.environ.get("CRATER_AREA", "west")
 _AREA = AREAS[NAME]
@@ -119,3 +121,5 @@ KEIKYU = _AREA.overture == ROOT / "data" / "keikyu" / "overture"
 CHUO = _AREA.overture == ROOT / "data" / "chuo" / "overture"
 # Or above the Marunouchi Line?
 MARUNOUCHI = _AREA.overture == ROOT / "data" / "marunouchi" / "overture"
+# Or the line itself?
+METRO = NAME == "metro"

@@ -48,6 +48,8 @@ import kasumigasekiData from '../data/marunouchi/kasumigaseki.json?url';
 import ginzaGlow from '../data/marunouchi/ginza-glow.png';
 import ginzaMap from '../data/marunouchi/ginza-map.png';
 import ginzaData from '../data/marunouchi/ginza.json?url';
+import metroData from '../data/marunouchi/line.json?url';
+import metroTrain from '../data/marunouchi/metro.glb?url';
 import avenueGlow from '../data/yotsuya/avenue-glow.png';
 import avenueMap from '../data/yotsuya/avenue-map.png';
 import avenueData from '../data/yotsuya/avenue.json?url';
@@ -64,7 +66,7 @@ import type { District, OtherPlatform, RailLine, RailStop, RailTrack, RailwayDat
 
 export { skyline };
 /** The trains of the lines that are not the west's, by the letters of their stations' numbers. */
-export const trains: Record<string, string> = { KK: keikyuTrain, JC: rapidTrain, JB: localTrain };
+export const trains: Record<string, string> = { KK: keikyuTrain, JC: rapidTrain, JB: localTrain, M: metroTrain };
 /** Models that are the squares of a grid are found by their names: ueno_0_0.glb, gaien_3_4.glb and so on. */
 const squares = Object.entries(
   import.meta.glob<string>(['../data/ueno/*.glb', '../data/keikyu/*_*.glb', '../data/chuo/*_*.glb', '../data/marunouchi/*_*.glb'], {
@@ -72,6 +74,10 @@ const squares = Object.entries(
     import: 'default',
     eager: true,
   }),
+);
+/** Those of the line under the streets: m08.glb and so on, by the numbers of its stations. */
+const stations = Object.entries(
+  import.meta.glob<string>('../data/marunouchi/m[0-9]*.glb', { query: '?url', import: 'default', eager: true }),
 );
 export const models: Record<string, string> = {
   gyoen,
@@ -86,7 +92,7 @@ export const models: Record<string, string> = {
   takanawa,
   shinagawa,
   konan,
-  ...Object.fromEntries(squares.map(([path, url]) => [path.replace(/^.*\/|\.glb$/g, ''), url])),
+  ...Object.fromEntries([...squares, ...stations].map(([path, url]) => [path.replace(/^.*\/|\.glb$/g, ''), url])),
 };
 
 /** A stop of a section's track: at a station of its own, or `at` one of the west's, on a platform that had no trains yet. */
@@ -112,18 +118,28 @@ export interface TokyoTile extends Pick<WorldData, 'landmarks' | 'areas' | 'stre
   lamp: number[];
 }
 
+/** A line under the streets of other sections: its models, by the boxes they lie in, and its stations as places to go to. */
+export interface Metro extends Pick<TokyoTile, 'attribution' | 'landmarks'> {
+  tiles: Record<string, District['box']>;
+  railway: SectionRailway;
+}
+
 /** The boxes of a section's tiles by their names. */
 const boxesOf = ({ tiles, district }: TokyoTile): Record<string, District['box']> => tiles ?? { [district.id]: district.box };
 
 const boundsOf = ([minX, minZ, maxX, maxZ]: District['box']): Bounds => ({ minX, minZ, maxX, maxZ });
 
+async function asset(url: string): Promise<Response> {
+  const response = await fetch(url);
+  if (!response.ok) throw new Error(`Tokyo: HTTP ${response.status}`);
+  return response;
+}
+
+/** The guide of the line under the streets. */
+export const loadMetro = async (): Promise<Metro> => (await asset(metroData)).json();
+
 /** Fetch guides and maps at startup. Each model streams in as the player approaches. */
 export async function loadTokyo() {
-  const asset = async (url: string) => {
-    const response = await fetch(url);
-    if (!response.ok) throw new Error(`Tokyo: HTTP ${response.status}`);
-    return response;
-  };
   const image = async (url: string) => createImageBitmap(await (await asset(url)).blob());
   const load = async (guide: string, map: string, lights: string) => {
     const [tile, minimap, glow] = await Promise.all([
@@ -183,7 +199,10 @@ function addRailway(west: RailwayData, halls: Sign[], east: SectionRailway) {
   west.sheets.push(...east.sheets);
   west.feet.push(...east.feet);
   west.walks.push(...east.walks.map((w) => ({ ...w, sheet: w.sheet + sheets })));
-  west.gates.push(...east.gates.map((g) => ({ ...g, station: g.station + stations })));
+  west.others.push(...east.others.map((o) => ({ ...o, station: o.station + stations, sheet: o.sheet + sheets })));
+  west.gates.push(
+    ...east.gates.map((g) => ({ ...g, station: g.station + stations, ...(g.sheet !== undefined && { sheet: g.sheet + sheets }) })),
+  );
   west.signs.push(...east.signs.map((s) => ({ ...s, station: s.station + stations })));
   // Nothing between disconnected services: fast travel clears a ticket before entering the other section.
   const fares = west.stations.slice(0, stations).map(({ id }) => through[id] ?? east.stations.map(() => 0));
@@ -247,6 +266,15 @@ export function addTokyo(data: WorldData, polygons: number[][], tiles: TokyoTile
     maxZ: Math.max(...regions.map((b) => b.maxZ)),
     strips: regions,
   };
+}
+
+/** Puts a line under the streets of all of them: its stations are places to go to, but the ground above is not its own. */
+export function addMetro(data: WorldData, railway: RailwayData, metro: Metro): void {
+  data.tiles.under = Object.fromEntries(Object.entries(metro.tiles).map(([name, box]) => [name, boundsOf(box)]));
+  data.tiles.names.push(...Object.keys(metro.tiles));
+  data.landmarks.push(...metro.landmarks);
+  if (!data.attribution.includes(metro.attribution)) data.attribution.push(metro.attribution);
+  addRailway(railway, metro.railway);
 }
 
 /** The maps of all sections for the game to draw from, with the walking routes on the street map. */

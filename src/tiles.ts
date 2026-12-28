@@ -16,6 +16,8 @@ export interface TileGrid {
   strips?: WorldData['tiles']['strips'];
   /** The names of the strips by the squares of `size` they touch: everyone in the streets asks for theirs in every frame. */
   touching?: ReadonlyMap<string, readonly string[]>;
+  /** What lies under the city, and is not any tile's ground. */
+  under?: WorldData['tiles']['under'];
 }
 
 /** m from the player: tiles nearer than `near` are loaded, those further than `far` dropped. */
@@ -72,7 +74,8 @@ export function tileAt(grid: TileGrid, x: number, z: number): string {
 
 /** The strips east of Shinjuku have their own extents outside the regular grid. */
 export function tileBounds(grid: TileGrid, name: string): Bounds {
-  if (grid.strips?.[name]) return grid.strips[name];
+  const own = grid.strips?.[name] ?? grid.under?.[name];
+  if (own) return own;
   const [i, j] = name.split('_').map(Number);
   const minX = grid.minX + i * grid.size;
   const minZ = grid.minZ + j * grid.size;

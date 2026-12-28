@@ -18,6 +18,7 @@ import { createBuildingMaterial, prepareBuildingGeometry } from './facade';
 import { createGroundMaterial, SURFACES } from './ground';
 import { RoadSurface } from './roadSurface';
 import { drawOnce, patchMaterial, type SharedUniforms } from './shading';
+import { createMetroMaterial } from './metro';
 import { tileAt, tileBounds, tileGrid, type TileGrid } from './tiles';
 import type { WorldData } from './world';
 
@@ -125,6 +126,7 @@ export class City {
 
   constructor(skyline: Group, data: Pick<WorldData, 'bounds' | 'tiles'>, uniforms: SharedUniforms, words: Texture) {
     this.materials.set('building', createBuildingMaterial(uniforms, words));
+    this.materials.set('metro', createMetroMaterial(uniforms));
     for (const surface of SURFACES) this.materials.set(surface, createGroundMaterial(surface, uniforms));
 
     const soil = new MeshLambertMaterial({ color: 0x23252a, polygonOffset: true, polygonOffsetFactor: 4, polygonOffsetUnits: 16 });
@@ -139,10 +141,11 @@ export class City {
       return mesh;
     };
     this.grid = tileGrid(data);
-    const { names, strips } = this.grid;
+    const { names, strips, under = {} } = this.grid;
     // bare earth out to the haze, so the edge of the data is never a cliff into the sky
     lay(earthAround([data.bounds, ...Object.values(strips ?? {})], 2500));
     for (const name of names) {
+      if (name in under) continue;
       const { minX, minZ, maxX, maxZ } = tileBounds(this.grid, name);
       const bounds = strips?.[name] ?? data.bounds;
       this.standIns.set(name, [lay(ground(minX, minZ, Math.min(maxX, bounds.maxX), Math.min(maxZ, bounds.maxZ)))]);
@@ -203,7 +206,7 @@ export class City {
   private place(mesh: Mesh, kind: string, file: string): void {
     const material = this.materials.get(kind);
     if (!material) throw new Error(`${file}: unknown material "${kind}"`);
-    if (kind === 'building') prepareBuildingGeometry(mesh.geometry);
+    if (kind === 'building' || kind === 'metro') prepareBuildingGeometry(mesh.geometry);
     mesh.material = material;
     this.shade(mesh, kind);
     mesh.matrixWorld.decompose(mesh.position, mesh.quaternion, mesh.scale);
@@ -214,7 +217,7 @@ export class City {
 
   private shade(mesh: Mesh, kind: string): void {
     mesh.castShadow = kind === 'building' || CASTS_SHADOW.includes(kind);
-    mesh.receiveShadow = true;
+    mesh.receiveShadow = kind !== 'metro';
   }
 
   /**

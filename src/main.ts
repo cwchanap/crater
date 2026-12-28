@@ -50,7 +50,7 @@ import { StoreRooms, toWorld } from './storeRooms';
 import { Stores } from './stores';
 import { nextTask } from './task';
 import { TILE_RANGE, tileAt, tileGrid, Tiles, tilesWithin } from './tiles';
-import { addTokyo, joinMaps, loadTokyo, models, skyline, trains as trainFiles } from './tokyo';
+import { addMetro, addTokyo, joinMaps, loadMetro, loadTokyo, models, skyline, trains as trainFiles } from './tokyo';
 import { Traffic } from './traffic';
 import { Trains } from './trains';
 import { HEADWAY } from './timetable';
@@ -165,8 +165,12 @@ async function boot(): Promise<CraterDebug> {
     const [x, z] = startOf(data);
     return tilesWithin(tileGrid(data), x, z, range.near);
   };
-  const { world, bounds, maps, trainModels } = await Promise.all([loadWorld('./world/', showProgress, firstTiles), loadTokyo()])
-    .then(async ([world, east]) => {
+  const { world, bounds, maps, trainModels } = await Promise.all([
+    loadWorld('./world/', showProgress, firstTiles),
+    loadTokyo(),
+    loadMetro(),
+  ])
+    .then(async ([world, east, metro]) => {
       status.textContent = 'Building the streets…';
       const bounds = addTokyo(
         world.data,
@@ -174,6 +178,7 @@ async function boot(): Promise<CraterDebug> {
         east.map((e) => e.tile),
         world.railway,
       );
+      addMetro(world.data, world.railway, metro);
       world.skyline.add(await world.loadTile('east-skyline', skyline));
       const load = async ([code, url]: [string, string]) => [code, await world.loadTile(`train-${code}`, url)] as const;
       const trainModels = Object.fromEntries(await Promise.all(Object.entries(trainFiles).map(load)));

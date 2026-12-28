@@ -17,7 +17,7 @@ import type { World } from './world';
 const STATION_FROM_STREET = 32;
 const CITY_FROM_BELOW = 30;
 /** m under the street from where the line is in its tunnel, and nothing is to be seen of the sky. */
-const TUNNEL = 3;
+const TUNNEL = 4.5;
 /** How brightly the room's lamps light people, relative to their colour. */
 const ON_PEOPLE = 0.72;
 /** What is seen where nothing is drawn, down below. */

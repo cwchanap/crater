@@ -82,7 +82,7 @@ export const trackOf = ({ rail, train }: RailwayData, track: RailTrack): Track =
  */
 function seenWalls(railway: RailwayData): Raised['seen'] {
   const near = railway.train.width / 2 + 0.6;
-  const others = railway.others.map((other) => new Track(other.points, railway.rail));
+  const others = railway.others.map((other) => new Track(other.points, other.heights ?? railway.rail));
   const tracks = [...railway.tracks.map((track) => trackOf(railway, track)), ...others];
   const clear = (x: number, y: number, z: number): boolean =>
     tracks.every((track) => {
@@ -158,13 +158,14 @@ export class Railway {
       });
       this.lines.push({ data: line, track, consist, timetable, turns });
     }
-    this.others = data.others.map((other) => ({ ...other, track: new Track(other.points, data.rail) }));
+    this.others = data.others.map((other) => ({ ...other, track: new Track(other.points, other.heights ?? data.rail) }));
     this.ticket = new Ticket(data.fares);
   }
 
-  /** Whether the player is on the level a gate is on: in the underground station, or by the street and no higher. */
-  private level({ below = false }: Gate): boolean {
+  /** Whether the player is on the level a gate is on: on its floor, in the underground station, or by the street and no higher. */
+  private level({ below = false, sheet: floor }: Gate): boolean {
     const { ground, sheet } = this.player;
+    if (floor !== undefined) return sheet === this.base + floor;
     return below === (sheet !== null && sheet < this.base) && ground < this.data.rail / 2;
   }
 
@@ -419,6 +420,11 @@ export class Railway {
     const gate = this.data.gates.find((gate) => this.level(gate) && segmentDistance(x, z, ...gate.line) < NEAR_GATE);
     if (gate) return { at: 'gate', station: gate.station, ja: gate.ja, en: gate.en };
     if (player.sheet === null || player.sheet < this.base) return null;
+    // all over a floor that has gates
+    const [here] = this.data.gates
+      .filter((g) => g.sheet !== undefined && this.level(g))
+      .sort((a, b) => segmentDistance(x, z, ...a.line) - segmentDistance(x, z, ...b.line));
+    if (here) return { at: 'gate', station: here.station, ja: here.ja, en: here.en };
     // the side of the platform whose track is the nearer
     const sheet = player.sheet - this.base;
     const far = (track: Track): number => {
