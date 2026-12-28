@@ -4,7 +4,7 @@
  * z back towards its tail, 0 in the middle of the middle car. It is the world's convention, so walking in it needs no
  * other sums; a car's own frame, as railway.json gives the train, has x to the left and z forward.
  */
-import { CollisionWorld } from './collision';
+import { boxAround, CollisionWorld, within, type Bounds } from './collision';
 import { angleDelta, clamp, smooth } from './math';
 import { wallWorld } from './places';
 import type { TrainSpec } from './world';
@@ -15,6 +15,8 @@ const BOGIE = 7;
 const BLEND = 0.8;
 /** m that the frame reaches past the sides of a car: the step between the doorway and the platform. */
 const PORCH = 1.5;
+/** How many pieces of a track make a stretch of it. */
+const STRETCH = 32;
 
 /**
  * A car on the track: the world x, z of its middle and the unit vector of the way it goes, the height of the rails under
@@ -32,6 +34,8 @@ export interface CarPose {
 export class Track {
   /** Metres along the track at each of its points. */
   private readonly along: number[] = [0];
+  /** The track in stretches, each from one of its points to another, with the box round it. */
+  private readonly stretches: ({ from: number; to: number } & Bounds)[] = [];
   readonly length: number;
 
   constructor(
@@ -44,6 +48,10 @@ export class Track {
       this.along.push(this.along[this.along.length - 1] + Math.hypot(points[i] - points[i - 2], points[i + 1] - points[i - 1]));
     }
     this.length = this.along[this.along.length - 1];
+    for (let from = 0; from + 1 < this.along.length; from += STRETCH) {
+      const to = Math.min(from + STRETCH, this.along.length - 1);
+      this.stretches.push({ from, to, ...boxAround(points.slice(from * 2, to * 2 + 2)) });
+    }
   }
 
   /** The points on either side of `s` metres along, and how far from the first to the second it is. */
@@ -74,14 +82,22 @@ export class Track {
 
   /** Metres along at the point nearest to (x, z). */
   nearest(x: number, z: number): number {
-    let best = Infinity;
-    let s = 0;
-    for (let i = 0; i + 1 < this.along.length; i++) {
-      const [ax, az] = [this.points[i * 2], this.points[i * 2 + 1]];
-      const [dx, dz] = [this.points[i * 2 + 2] - ax, this.points[i * 2 + 3] - az];
-      const t = clamp(((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1), 0, 1);
-      const d = (x - ax - dx * t) ** 2 + (z - az - dz * t) ** 2;
-      if (d < best) [best, s] = [d, this.along[i] + (this.along[i + 1] - this.along[i]) * t];
+    return this.passing(x, z, Infinity) ?? 0;
+  }
+
+  /** The same if the track passes within `reach` m of (x, z), else null: that is soon told of one far away. */
+  passing(x: number, z: number, reach: number): number | null {
+    let best = reach ** 2;
+    let s: number | null = null;
+    for (const stretch of this.stretches) {
+      if (!within(stretch, x, z, reach)) continue;
+      for (let i = stretch.from; i < stretch.to; i++) {
+        const [ax, az] = [this.points[i * 2], this.points[i * 2 + 1]];
+        const [dx, dz] = [this.points[i * 2 + 2] - ax, this.points[i * 2 + 3] - az];
+        const t = clamp(((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1), 0, 1);
+        const d = (x - ax - dx * t) ** 2 + (z - az - dz * t) ** 2;
+        if (d < best) [best, s] = [d, this.along[i] + (this.along[i + 1] - this.along[i]) * t];
+      }
     }
     return s;
   }

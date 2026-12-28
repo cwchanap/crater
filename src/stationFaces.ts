@@ -2,7 +2,8 @@
  * What the station's shaders need to know about its triangles beyond their positions: how high above the floor a wall
  * stands and where along it, and where steps have their edges.
  */
-import type { Places } from './places';
+import { within } from './collision';
+import type { Places, Sheet } from './places';
 
 /** The unit normal of the triangle starting at vertex v, towards the side it winds counter-clockwise from. */
 function normalAt(p: Float32Array, v: number): [number, number, number] {
@@ -276,10 +277,10 @@ export const PLAIN = 1000;
  * The floor that a wall reaching from `bottom` to `top` stands on, at (x, z). Where floors lie over one another: the
  * highest one the wall starts from, else the lowest one it reaches above.
  */
-function floorBelow(places: Places, x: number, z: number, bottom: number, top: number): number | null {
+function floorBelow(sheets: readonly Sheet[], x: number, z: number, bottom: number, top: number): number | null {
   let from: number | null = null;
   let lowest: number | null = null;
-  for (const sheet of places.sheets) {
+  for (const sheet of sheets) {
     const floor = sheet.floorAt(x, z, BESIDE);
     if (floor === null || floor > top - 0.1) continue;
     if (floor <= bottom + 0.6 && (from === null || floor > from)) from = floor;
@@ -325,8 +326,11 @@ export function followFloor(places: Places, positions: Float32Array): { position
     const top = Math.max(...corners.map((c) => c[1]));
     const from = Math.min(...corners.map((c) => c[3]));
     const to = Math.max(...corners.map((c) => c[3]));
+    // the floors that come near this triangle: the city has over a hundred
+    const reach = to - from + AHEAD + BESIDE;
+    const near = places.sheets.filter(({ box }) => within(box, corners[0][0], corners[0][2], reach));
     const under = (s: number): number | null => {
-      const look = (ahead: number) => floorBelow(places, fz * s + fx * (offset + ahead), -fx * s + fz * (offset + ahead), bottom, top);
+      const look = (ahead: number) => floorBelow(near, fz * s + fx * (offset + ahead), -fx * s + fz * (offset + ahead), bottom, top);
       // a survey face may be wound the wrong way round
       return look(AHEAD) ?? look(-AHEAD);
     };

@@ -25,6 +25,19 @@ describe('the track', () => {
     expect(straight.nearest(1, 50)).toBe(0);
   });
 
+  it('passes near a place or does not, whichever stretch of it is the nearest', () => {
+    for (const s of [0, 60, 200, 330, 390]) {
+      const [x, z] = curve.at(s);
+      // 3 m towards the middle of the curve
+      const [inX, inZ] = [x + ((-200 - x) / 200) * 3, z - (z / 200) * 3];
+      expect(curve.nearest(inX, inZ)).toBeCloseTo(s, 1);
+      expect(curve.passing(inX, inZ, 3.1)).toBe(curve.nearest(inX, inZ));
+      expect(curve.passing(inX, inZ, 2.9)).toBeNull();
+    }
+    expect(straight.passing(30, -700, 29)).toBeNull();
+    expect(straight.passing(30, -700, 31)).toBeCloseTo(700);
+  });
+
   it('lays a car on the chord between its bogies', () => {
     const pose = curve.car(100);
     const [x, z] = curve.at(100);

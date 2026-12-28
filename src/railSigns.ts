@@ -1,9 +1,11 @@
 /**
  * The signs of the line's stations (docs/railway.md): the name boards with the stations either side, the numbers of
  * the platforms, the gates and the ways, lettered once on canvas; and the departure boards, each on a canvas of its own
- * that is drawn again only when what it says changes.
+ * that is drawn again only when what it says changes. Those of a station hang there only while the player is near: the
+ * canvases of all of them together are more than a phone has room for.
  */
 import { BufferAttribute, BufferGeometry, CanvasTexture, Group, Mesh, MeshBasicMaterial, SRGBColorSpace, type Texture } from 'three';
+import { boxAround, within, type Bounds } from './collision';
 import { ARRIVING, trackOf, type Line } from './railway';
 import { FONT } from './signs';
 import { shelve } from './stationSigns';
@@ -13,6 +15,9 @@ import type { RailSign, RailwayData } from './world';
 const DENSITY = 200;
 const PAGE = 2048;
 const BACK = 0.02;
+/** m from a station's signs at which they are hung, and further off, at which they are taken down. */
+const NEAR = 400;
+const GONE = 500;
 const DARK = '#15171b';
 const WHITE = '#f4f4ef';
 const INK = '#17181c';
@@ -44,18 +49,6 @@ function told(data: RailwayData, sign: RailSign): RailSign {
   return { ...sign, ja: sign.ja?.replace(track.nameJa, ja), en: sign.en?.replace(track.name, en) };
 }
 
-/** Where each station is: at the first stop there is at it. */
-function placesOf(data: RailwayData): [x: number, z: number][] {
-  const tracks = data.tracks.map((t) => ({ track: trackOf(data, t), stops: t.stops }));
-  return data.stations.map((_, station) => {
-    for (const { track, stops } of tracks) {
-      const stop = stops.find((s) => s.station === station);
-      if (stop) return track.at(stop.s);
-    }
-    return [0, 0];
-  });
-}
-
 /**
  * The stations next to `station` on the line, to the left and to the right of whoever reads a board there whose
  * rightwards is (tx, tz). Follow one service so the end of one section never points to the start of another: that on which
@@ -68,18 +61,22 @@ export function neighbours(
   tz: number,
   code = data.stations[station].code,
 ): [left: Station | null, right: Station | null] {
-  const places = placesOf(data);
-  const [x, z] = places[station];
-  const along = (i: number): number => (places[i][0] - x) * tx + (places[i][1] - z) * tz;
-  for (const { stops } of data.tracks) {
+  for (const line of data.tracks) {
+    const { stops } = line;
     const index = stops.findIndex((s) => s.station === station && (s.code ?? data.stations[station].code) === code);
     if (index < 0) continue;
-    const beside = [stops[index - 1], stops[index + 1]].flatMap((stop) => (stop ? [stop.station] : []));
+    const track = trackOf(data, line);
+    const [x, z] = track.at(stops[index].s);
+    const beside = [stops[index - 1], stops[index + 1]].flatMap((stop) => {
+      if (!stop) return [];
+      const [nextX, nextZ] = track.at(stop.s);
+      return [{ next: data.stations[stop.station], along: (nextX - x) * tx + (nextZ - z) * tz }];
+    });
     if (!beside.length) return [null, null];
-    if (beside.length === 1) return along(beside[0]) < 0 ? [data.stations[beside[0]], null] : [null, data.stations[beside[0]]];
+    if (beside.length === 1) return beside[0].along < 0 ? [beside[0].next, null] : [null, beside[0].next];
     // the line may turn at the station, with both of them on one side of it
-    const [left, right] = beside.sort((a, b) => along(a) - along(b));
-    return [data.stations[left], data.stations[right]];
+    const [left, right] = beside.sort((a, b) => a.along - b.along);
+    return [left.next, right.next];
   }
   return [null, null];
 }
@@ -237,7 +234,7 @@ class Quads {
     return geometry;
   }
 
-  mesh(map: Texture): Mesh {
+  mesh(map: Texture): Mesh<BufferGeometry, MeshBasicMaterial> {
     return new Mesh(this.geometry(), new MeshBasicMaterial({ map, vertexColors: true }));
   }
 }
@@ -348,26 +345,71 @@ interface Board {
   says: string;
 }
 
+/** The signs of a station, and what hangs there while they are up. */
+interface StationSigns {
+  signs: RailSign[];
+  box: Bounds;
+  lettered: { meshes: Mesh<BufferGeometry, MeshBasicMaterial>[]; boards: Board[] } | null;
+}
+
 export class RailSigns {
   readonly group = new Group();
-  private readonly boards: Board[] = [];
+  private readonly stations: StationSigns[];
 
   constructor(
     private readonly data: RailwayData,
-    anisotropy: number,
+    private readonly anisotropy: number,
     posters?: Texture,
   ) {
     if (posters) this.group.add(platformPosters(data, posters));
-    const standing = data.signs
+    this.stations = data.stations.flatMap((_, station) => {
+      const signs = data.signs.filter((sign) => sign.station === station);
+      return signs.length ? [{ signs, box: boxAround(signs.flatMap(({ x, z }) => [x, z])), lettered: null }] : [];
+    });
+  }
+
+  /** Hangs the signs of the stations near (x, z), and takes down those far away. True if it hung any. */
+  hang(x: number, z: number): boolean {
+    let hung = false;
+    for (const station of this.stations) {
+      if (!within(station.box, x, z, GONE)) this.takeDown(station);
+      else if (!station.lettered && within(station.box, x, z, NEAR)) {
+        station.lettered = this.letter(station.signs);
+        hung = true;
+      }
+    }
+    return hung;
+  }
+
+  /** Brings the departure boards up to `clock`. */
+  update(lines: readonly Line[], clock: number): void {
+    for (const { lettered } of this.stations) {
+      for (const board of lettered?.boards ?? []) {
+        const next = lines[board.line].timetable.arrivals(board.stop, clock, 2).map((eta) => until(eta, board.last));
+        const says = next.join();
+        if (says === board.says) continue;
+        board.says = says;
+        this.draw(board, next);
+        board.map.needsUpdate = true;
+      }
+    }
+  }
+
+  private letter(signs: readonly RailSign[]): StationSigns['lettered'] {
+    const { data, anisotropy } = this;
+    const meshes: Mesh<BufferGeometry, MeshBasicMaterial>[] = [];
+    const boards: Board[] = [];
+    const standing = signs
       .filter((sign) => sign.kind !== 'departures')
       .map((sign) => ({ sign: told(data, sign), x: 0, y: 0, w: Math.round(sign.w * DENSITY), h: Math.round(sign.h * DENSITY), page: 0 }));
     const pages = shelve(standing);
     for (let page = 0; page < pages; page++) {
-      const [canvas, ctx] = canvasOf(PAGE, PAGE);
+      const arts = standing.filter((art) => art.page === page);
+      // no taller than what is on it
+      const height = Math.max(...arts.map(({ y, h }) => y + h));
+      const [canvas, ctx] = canvasOf(PAGE, height);
       const quads = new Quads();
-      for (const art of standing) {
-        if (art.page !== page) continue;
-        const { sign, x, y, w, h } = art;
+      for (const { sign, x, y, w, h } of arts) {
         ctx.save();
         ctx.translate(x, y);
         ctx.beginPath();
@@ -375,12 +417,12 @@ export class RailSigns {
         ctx.clip();
         face(ctx, data, sign, w, h);
         ctx.restore();
-        hang(quads, sign, [x / PAGE, 1 - (y + h) / PAGE, (x + w) / PAGE, 1 - y / PAGE]);
+        hang(quads, sign, [x / PAGE, 1 - (y + h) / height, (x + w) / PAGE, 1 - y / height]);
       }
-      this.group.add(quads.mesh(textureOf(canvas, anisotropy)));
+      meshes.push(quads.mesh(textureOf(canvas, anisotropy)));
     }
 
-    for (const sign of data.signs) {
+    for (const sign of signs) {
       if (sign.kind !== 'departures') continue;
       const found = data.tracks.flatMap((track, line) =>
         track.stops.map(({ station, platform }, stop) => ({ line, stop, station, platform, last: stop === track.stops.length - 1 })),
@@ -393,21 +435,21 @@ export class RailSigns {
       const map = textureOf(canvas, anisotropy);
       const quads = new Quads();
       hang(quads, sign, [0, 0, 1, 1]);
-      this.group.add(quads.mesh(map));
-      this.boards.push({ line: here.line, stop: here.stop, last: here.last, ctx, map, says: '' });
+      meshes.push(quads.mesh(map));
+      boards.push({ line: here.line, stop: here.stop, last: here.last, ctx, map, says: '' });
     }
+    if (meshes.length) this.group.add(...meshes);
+    return { meshes, boards };
   }
 
-  /** Brings the departure boards up to `clock`. */
-  update(lines: readonly Line[], clock: number): void {
-    for (const board of this.boards) {
-      const next = lines[board.line].timetable.arrivals(board.stop, clock, 2).map((eta) => until(eta, board.last));
-      const says = next.join();
-      if (says === board.says) continue;
-      board.says = says;
-      this.draw(board, next);
-      board.map.needsUpdate = true;
+  private takeDown(station: StationSigns): void {
+    for (const mesh of station.lettered?.meshes ?? []) {
+      this.group.remove(mesh);
+      mesh.geometry.dispose();
+      mesh.material.map?.dispose();
+      mesh.material.dispose();
     }
+    station.lettered = null;
   }
 
   private draw({ line, stop, last, ctx }: Board, next: readonly [string, string][]): void {

@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { MeshBasicMaterial, Texture, Vector3, type Mesh } from 'three';
+import { MeshBasicMaterial, Texture, Vector3, type BufferGeometry, type Mesh } from 'three';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import yamanote from '../data/shinagawa/line.json';
 import { railway } from '../e2e/fixtureRailway';
@@ -15,6 +15,13 @@ afterEach(() => vi.restoreAllMocks());
 
 const lines = linesOf(railway);
 
+/** The signs of a line as they hang for a player between its two stations, who is near both. */
+function hung(data = railway): RailSigns {
+  const signs = new RailSigns(data, 1);
+  signs.hang(70, 300);
+  signs.update(lines, 0);
+  return signs;
+}
 const written = (): string[] => canvases.all.flatMap((context) => context.of('fillText').map((call) => call.args[0] as string));
 
 describe('how long until a train', () => {
@@ -89,14 +96,38 @@ describe('railway posters', () => {
 
 describe('the signs of the line', () => {
   it('are lettered with the names, numbers and ways of their stations', () => {
-    new RailSigns(railway, 1);
+    hung();
     for (const words of ['試験上', 'Test Lower', 'JY', '18', '3', '出口', 'Exit', '試験改札', 'Test Gate']) {
       expect(written()).toContain(words);
     }
   });
 
+  it('show each what is lettered for it, and all of that', () => {
+    const standing = railway.signs.filter((s) => s.kind !== 'departures');
+    const meshes = hung({ ...railway, signs: standing }).group.children as Mesh<BufferGeometry, MeshBasicMaterial>[];
+    const boxes = meshes.flatMap(({ geometry, material }) => {
+      const canvas = material.map!.image as HTMLCanvasElement;
+      const lettered = canvases.of(canvas).of('rect');
+      const uv = geometry.getAttribute('uv');
+      const box = (corner: number): number[] => {
+        // the corners from the bottom left
+        const [left, bottom, right, top] = [uv.getX(corner), uv.getY(corner), uv.getX(corner + 2), uv.getY(corner + 2)];
+        return [left * canvas.width, (1 - top) * canvas.height, (right - left) * canvas.width, (top - bottom) * canvas.height].map(
+          Math.round,
+        );
+      };
+      expect(uv.count).toBe(lettered.length * 8);
+      return lettered.map(({ at, args }, i) => {
+        const drawn = [...at, args[2], args[3]];
+        expect([box(i * 8), box(i * 8 + 4)]).toEqual([drawn, drawn]);
+        return drawn;
+      });
+    });
+    expect(boxes).toHaveLength(standing.length);
+  });
+
   it('say arrivals only on the numbers and ways of the platforms where the trains end', () => {
-    new RailSigns(railway, 1);
+    hung({ ...railway, signs: railway.signs.filter((s) => s.kind !== 'departures') });
     const standing = written();
     for (const { name, nameJa, stops } of railway.tracks) {
       const [first, last] = stops;
@@ -111,7 +142,7 @@ describe('the signs of the line', () => {
   });
 
   it('of another line have its colour, number and next stations', () => {
-    new RailSigns(railway, 1);
+    hung();
     for (const words of ['5', '別線 海方面', 'for the Sea', 'JC', '05', '◀ 山 Hills', '海 Sea ▶']) expect(written()).toContain(words);
   });
 
@@ -122,7 +153,7 @@ describe('the signs of the line', () => {
 
   it('show a way only to whoever it faces, and plain black behind', () => {
     const way = railway.signs.find((s) => s.kind === 'way' && !s.platform)!;
-    const [mesh] = new RailSigns({ ...railway, signs: [way] }, 1).group.children as Mesh[];
+    const [mesh] = hung({ ...railway, signs: [way] }).group.children as Mesh[];
     const color = mesh.geometry.getAttribute('color');
     expect(color.getX(0)).toBeGreaterThan(0.9);
     // the four corners of its back
@@ -130,8 +161,7 @@ describe('the signs of the line', () => {
   });
 
   it('hang so that either side can be seen', () => {
-    const signs = new RailSigns(railway, 1);
-    for (const mesh of signs.group.children as Mesh[]) {
+    for (const mesh of hung().group.children as Mesh[]) {
       const position = mesh.geometry.getAttribute('position');
       const index = mesh.geometry.index!;
       const normals = new Set<string>();
@@ -145,9 +175,8 @@ describe('the signs of the line', () => {
   });
 
   it('tell the next two trains on their departure boards, drawn again only when that changes', () => {
-    const signs = new RailSigns(railway, 1);
-    const boards = canvases.all.slice(-railway.signs.filter((s) => s.kind === 'departures').length);
-    const count = (): number => boards.reduce((sum, context) => sum + context.of('fillText').length, 0);
+    const signs = hung();
+    const count = (): number => written().length;
     const versions = (): number =>
       (signs.group.children as Mesh[]).reduce((sum, m) => sum + (m.material as MeshBasicMaterial).map!.version, 0);
     signs.update(lines, 100);
@@ -167,8 +196,36 @@ describe('the signs of the line', () => {
     expect(written()).toContain('Arrivals only');
   });
 
+  it('hang at a station only while the player is near', () => {
+    const signs = new RailSigns(railway, 1);
+    const at = (z: number): Mesh[] => {
+      signs.hang(70, z);
+      return [...signs.group.children] as Mesh[];
+    };
+    expect(signs.group.children).toHaveLength(0);
+    // the second station is 480 m away here, too far to come and near enough to stay
+    const first = at(170);
+    expect(first.length).toBeGreaterThan(0);
+    const both = at(300);
+    expect(both.length).toBeGreaterThan(first.length);
+    expect(at(170)).toEqual(both);
+
+    const gone: unknown[] = [];
+    for (const { geometry, material } of both as Mesh<BufferGeometry, MeshBasicMaterial>[]) {
+      for (const held of [geometry, material, material.map!]) held.addEventListener('dispose', () => gone.push(held));
+    }
+    expect(at(-2000)).toHaveLength(0);
+    expect(gone).toHaveLength(both.length * 3);
+    expect(at(170)).toHaveLength(first.length);
+  });
+
+  it('say when some have been hung, so that they go to the GPU even where they are out of sight', () => {
+    const signs = new RailSigns(railway, 1);
+    expect([170, 170, 300, 300, 170, -2000, 170].map((z) => signs.hang(70, z))).toEqual([true, false, true, false, false, false, true]);
+  });
+
   it('leave out a departure board that no platform answers to', () => {
     const lost = { ...railway, signs: [{ ...railway.signs.find((s) => s.kind === 'departures')!, platform: '9' }] };
-    expect(new RailSigns(lost, 1).group.children).toHaveLength(0);
+    expect(hung(lost).group.children).toHaveLength(0);
   });
 });

@@ -13,6 +13,23 @@ export interface Bounds {
   maxZ: number;
 }
 
+/** The box round points given as x, z, x, z, ..., or as x, y, z, ... with a `size` of 3. */
+export function boxAround(points: ArrayLike<number>, size: 2 | 3 = 2): Bounds {
+  const box = { minX: Infinity, maxX: -Infinity, minZ: Infinity, maxZ: -Infinity };
+  for (let i = 0; i < points.length; i += size) {
+    const [x, z] = [points[i], points[i + size - 1]];
+    box.minX = Math.min(box.minX, x);
+    box.maxX = Math.max(box.maxX, x);
+    box.minZ = Math.min(box.minZ, z);
+    box.maxZ = Math.max(box.maxZ, z);
+  }
+  return box;
+}
+
+/** Whether (x, z) is in the box made wider by `reach` on every side. */
+export const within = (b: Bounds, x: number, z: number, reach: number): boolean =>
+  b.minX - x <= reach && b.minZ - z <= reach && b.maxX - x >= -reach && b.maxZ - z >= -reach;
+
 export function distanceToBounds(b: Bounds, x: number, z: number): number {
   return Math.hypot(Math.max(b.minX - x, 0, x - b.maxX), Math.max(b.minZ - z, 0, z - b.maxZ));
 }
