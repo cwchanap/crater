@@ -1740,7 +1740,17 @@ test.describe('on a touch screen', () => {
     ]) {
       await page.setViewportSize({ width, height });
       await page.locator('#btn-places').tap();
-      await checkApart(page, ['#districts', '#map-list', '.zoom', '#credits', '.sheet .places', '#places-close']);
+      const parts = ['#districts', '#map-list', '.zoom', '#credits', '.sheet .places', '#places-close'];
+      await checkApart(page, parts);
+      // and with the card of a place, whose button is the next stop of the keyboard
+      await expect(async () => {
+        await page.locator('#overview').press('+');
+        await page.keyboard.press('Enter');
+        await expect(page.locator('#spot')).toBeVisible({ timeout: 500 });
+      }).toPass();
+      await checkApart(page, [...parts, '#spot']);
+      await page.keyboard.press('Tab');
+      await expect(page.locator('#spot .go')).toBeFocused();
       for (const button of await page.locator('.sheet .map button:visible').all()) await expect(button).toBeInViewport({ ratio: 1 });
       const map = (await page.locator('#overview').boundingBox())!;
       expect(map.height, `${width} x ${height}`).toBeGreaterThan(height * 0.4);
