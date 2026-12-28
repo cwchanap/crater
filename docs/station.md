@@ -91,7 +91,9 @@ street at the top of an open stair. Landmarks in `world.json` may carry `"sheet"
 
 A wall stops only those whose floor is within 1 m of the one it stands on: levels cross in plan, and a flight passing
 over or under a wall of another level goes free. To the camera it is as high as its sheet's `headroom`. What the model would draw in the way there, up to 2 m over the floor,
-is cut away (`Passages` in `tools/station_walls.py`). `test/walk.test.ts` walks the built files with the game's own code:
+is cut away (`Passages` in `tools/station_walls.py`). The two ways to the Marunouchi Line's gates
+are cut through the promenade's walls the same way (`Opening` there; where they are stands in `PROMENADE` of
+`tools/marunouchi.py`, and [railway.md](railway.md) says what lies behind). `test/walk.test.ts` walks the built files with the game's own code:
 out and back in by every exit, onto every sheet.
 
 ## In the game

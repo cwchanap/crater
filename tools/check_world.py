@@ -21,6 +21,7 @@ import check_station
 import maps
 import relief
 import scramble
+import metro_street
 import stores
 import tiling
 from area import BOUNDS, CHUNK, OUT, ROOT, TILE, WORK
@@ -120,7 +121,8 @@ def check_ground(layers: dict) -> None:
     triangles = np.concatenate(list(layers.values()))
     tree = shapely.STRtree(triangles)
     x0, z0, x1, z1 = BOUNDS
-    wells = shapely.union_all(check_station.holes(check_station.read()))
+    # the Marunouchi Line's stairs are open in it too
+    wells = shapely.union_all([*check_station.holes(check_station.read()), metro_street.holes()])
     # the middle of a stairwell, well inside its rim
     inner = wells.buffer(-0.1, join_style="mitre")
     covered = sum(shapely.intersection(t, inner).area for t in triangles[tree.query(inner, predicate="intersects")])

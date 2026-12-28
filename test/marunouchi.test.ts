@@ -121,7 +121,20 @@ describe('the Marunouchi Line', () => {
       expect(through, name).toBe(true);
       railway.ticket.board((gate.station + 1) % rail.stations.length);
       run(2, { ...still, y: 1 }, yawFromDirection(...gate.out));
-      expect(paid.length, name).toBeLessThanOrEqual(1);
+      expect(paid.length, name).toBe(1);
+    }
+  });
+
+  it.runIf(isBuilt)('is reached from the passages of Shinjuku through both of its gates, and left by them', () => {
+    for (const { en, line: gate, out } of rail.gates.filter((g) => g.below && g.sheet !== undefined)) {
+      const [ax, az, bx, bz] = gate;
+      const found = [0.2, 0.3, 0.4].map((k) => {
+        const [x, z] = [ax + (bx - ax) * k + out[0] * 2, az + (bz - az) * k + out[1] * 2];
+        const sheet = places.sheets.findIndex((s) => s.floorAt(x, z) !== null);
+        const down = walk({ x, z, sheet }, [-out[0], -out[1]], 22);
+        return places.floor(down.sheet, down.x, down.z) < -11.9 && walk(down, out, 24).sheet === sheet;
+      });
+      expect(found, en).toContain(true);
     }
   });
 

@@ -124,8 +124,9 @@ export class PlacesPanel {
   private stops() {
     const { id, route } = this.data.districts[this.chosen];
     const { landmarks } = this.data;
+    const beside = (place: Landmark, i: number) => ({ place, label: String(i + 1), distance: this.away(place) });
     if (route) {
-      return route.stops.map(({ id, label, metres }) => {
+      const stops = route.stops.map(({ id, label, metres }) => {
         let place = landmarks.find((l) => l.id === id)!;
         // At the start of a walk face along the first leg, leaving the landmark's own view intact.
         if (metres === 0) {
@@ -135,14 +136,13 @@ export class PlacesPanel {
         const distance = metres < 1000 ? distanceText(metres) : `${(metres / 1000).toFixed(2)} km`;
         return { place, label, distance };
       });
+      // what lies off the walk, but not a station of the walk again for its other line
+      const names = new Set(stops.map(({ place }) => place.name));
+      const others = landmarks.filter((l) => l.district === id && !names.has(l.name));
+      const numbered = stops.filter(({ label }) => /^\d+$/.test(label)).length;
+      return [...stops, ...others.map((place, i) => beside(place, numbered + i))];
     }
-    return landmarks
-      .filter((l) => l.district === id)
-      .map((place, i) => ({
-        place,
-        label: String(i + 1),
-        distance: this.away(place),
-      }));
+    return landmarks.filter((l) => l.district === id).map(beside);
   }
 
   /** How far something is from the player, as the crow flies. */

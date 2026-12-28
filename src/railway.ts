@@ -162,10 +162,10 @@ export class Railway {
     this.ticket = new Ticket(data.fares);
   }
 
-  /** Whether the player is on the level a gate is on: on its floor, in the underground station, or by the street and no higher. */
+  /** Whether the player is on the level a gate is on: on its floor, in the underground station before it, or by the street and no higher. */
   private level({ below = false, sheet: floor }: Gate): boolean {
     const { ground, sheet } = this.player;
-    if (floor !== undefined) return sheet === this.base + floor;
+    if (floor !== undefined && (!below || sheet === this.base + floor)) return sheet === this.base + floor;
     return below === (sheet !== null && sheet < this.base) && ground < this.data.rail / 2;
   }
 

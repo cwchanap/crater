@@ -371,7 +371,7 @@ export interface Gate {
   out: [number, number];
   /** One of the underground station, below the street. */
   below?: boolean;
-  /** One down on that of the line's own floors. */
+  /** One down on that of the line's own floors, or with `below` one between the two. */
   sheet?: number;
 }
 
