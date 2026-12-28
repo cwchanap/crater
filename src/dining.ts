@@ -39,8 +39,8 @@ const STILL: MoveIntent = { x: 0, y: 0, run: false, jump: false };
 export class Dining {
   /** The meals that are paid for, by the restaurant that owes them. */
   private readonly tickets = new Map<number, Meal>();
-  /** Where the player sits. */
-  private place: { store: number; stand: StoreSpot; seat: StoreSeat; yaw: number } | null = null;
+  /** Where the player sits, and the meal that is for them there. */
+  private place: { store: number; meal: Meal; stand: StoreSpot; seat: StoreSeat; yaw: number } | null = null;
   private course: Course = 'waiting';
   /** s since the course began. */
   private time = 0;
@@ -76,7 +76,7 @@ export class Dining {
   get prompt(): Words | null {
     if (this.place) {
       if (this.course === 'done') return ['ごちそうさま', 'Get up'];
-      return this.course === 'served' ? ['いただきます', `Eat the ${this.owed(this.place.store)!.en.toLowerCase()}`] : null;
+      return this.course === 'served' ? ['いただきます', `Eat the ${this.place.meal.en.toLowerCase()}`] : null;
     }
     if (!this.free) return null;
     return ['席にすわる', this.owed(this.inside) ? 'Take a seat with your ticket' : 'Take a seat'];
@@ -86,7 +86,7 @@ export class Dining {
   use(): boolean {
     if (!this.prompt) return false;
     if (!this.place) this.sit();
-    else if (this.course === 'served') this.go('eating');
+    else if (this.course === 'served') this.eat();
     else this.rise();
     return true;
   }
@@ -96,7 +96,7 @@ export class Dining {
     const meal = this.owed(store);
     if (!meal) return this.on.tell(['先に食券をお求めください', 'Buy a meal ticket at the machine by the door first.']);
     const seat = stand.seat!;
-    this.place = { store, stand, seat, yaw: this.rooms.data.sites[store].yaw + (seat.yaw * Math.PI) / 180 };
+    this.place = { store, meal, stand, seat, yaw: this.rooms.data.sites[store].yaw + (seat.yaw * Math.PI) / 180 };
     this.settle();
     this.go('waiting');
     this.on.sat(this.place.yaw, seat.yaw < 0 && seat.z > -BY_DOOR ? -1 : 1);
@@ -114,18 +114,17 @@ export class Dining {
     this.time = 0;
   }
 
+  /** Takes the first bite, which is what the ticket is spent on. */
+  private eat(): void {
+    this.tickets.delete(this.place!.store);
+    this.save();
+    this.go('eating');
+  }
+
   /** Gets up. The ticket is still good if the meal has not been touched. */
   private rise(): void {
     const { store, stand } = this.place!;
     this.player.rise(...toWorld(this.rooms.data.sites[store], stand.x, stand.z));
-    this.leave();
-  }
-
-  private leave(): void {
-    if (this.course === 'eating' || this.course === 'done') {
-      this.tickets.delete(this.place!.store);
-      this.save();
-    }
     this.place = null;
   }
 
@@ -169,8 +168,11 @@ export class Dining {
     this.inside = inside;
     this.free = spot?.kind === 'seat' ? spot : null;
     if (!this.place) return;
-    // taken elsewhere, as on a trip
-    if (!this.player.seated) return this.leave();
+    if (!this.player.seated) {
+      // taken elsewhere, as on a trip
+      this.place = null;
+      return;
+    }
     this.time += dt;
     if (this.course === 'waiting' && this.time >= COOKING) {
       this.go('served');
@@ -188,12 +190,12 @@ export class Dining {
   /** What stands before the player. */
   get dish(): Dish | null {
     if (!this.place || this.course === 'waiting') return null;
-    const { store, seat, yaw } = this.place;
+    const { store, meal, seat, yaw } = this.place;
     const [x, y, z] = seat.dish;
     const [wx, wz] = toWorld(this.rooms.data.sites[store], x, z);
     // each bite is gone from the dish as the hand leaves it
     const bites = this.time / BITE;
     const eaten = this.course === 'eating' ? (Math.floor(bites) + clamp((bites % 1) * 4, 0, 1)) / BITES : 0;
-    return { meal: this.owed(store)!.id, at: [wx, y, wz], yaw, left: this.course === 'done' ? 0 : 1 - eaten };
+    return { meal: meal.id, at: [wx, y, wz], yaw, left: this.course === 'done' ? 0 : 1 - eaten };
   }
 }
