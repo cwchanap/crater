@@ -42,12 +42,14 @@ export class PanZoom {
       canvas.setPointerCapture(e.pointerId);
     });
     canvas.addEventListener('pointermove', (e) => this.drag(e));
-    const lift = (e: PointerEvent): void => {
-      if (!this.fingers.delete(e.pointerId)) return;
-      if (e.type === 'pointerup' && this.press) on.tap(e.offsetX, e.offsetY);
-    };
+    const lift = (e: PointerEvent): void => void this.fingers.delete(e.pointerId);
     canvas.addEventListener('pointerup', lift);
     canvas.addEventListener('pointercancel', lift);
+    // Not as the finger lifts: the click comes after that, and would land on whatever a tap has put under the finger.
+    canvas.addEventListener('click', (e) => {
+      if (this.press) on.tap(e.offsetX, e.offsetY);
+      this.press = null;
+    });
     canvas.addEventListener(
       'wheel',
       (e) => {
@@ -133,6 +135,7 @@ export class PanZoom {
   letGo(): void {
     this.stop();
     this.fingers.clear();
+    this.press = null;
   }
 
   /** Zooms with what is at a point of the canvas staying there. */

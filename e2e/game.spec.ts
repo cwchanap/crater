@@ -184,6 +184,25 @@ async function checkNumbers(page: Page): Promise<void> {
   await expect.poll(lost, { message: `out of reach at ${JSON.stringify(page.viewportSize())}` }).toEqual([]);
 }
 
+/** One tap on any number of a district's walk shows its card, also where that comes up under the finger, and does no more. */
+async function tapNumbers(page: Page, district: RegExp): Promise<void> {
+  const tab = page.getByRole('tab', { name: district });
+  await tab.click();
+  const items = page.locator('#place-list li', { has: page.locator('.number', { hasText: /\w/ }) });
+  for (const item of await items.all()) {
+    // puts the card before this away
+    await tab.click();
+    await expect(page.locator('#spot')).toBeHidden();
+    await checkNumbers(page);
+    const label = (await item.locator('.number').textContent())!.trim();
+    const [x, y] = await page.evaluate((n) => (window as unknown as { written: Record<string, [number, number]> }).written[n], label);
+    const map = (await page.locator('#overview').boundingBox())!;
+    await page.touchscreen.tap(map.x + x, map.y + y);
+    await expect(page.locator('#places')).toBeVisible();
+    await expect(page.locator('#spot b')).toHaveText((await item.locator('[lang=ja]').first().textContent())!);
+  }
+}
+
 /** The parts of the HUD that a finger always has. */
 const TOUCH_HUD = ['#plate', '#minimap-button', '#tools', '#btn-run', '#btn-jump'];
 
@@ -1814,6 +1833,25 @@ test.describe('on a touch screen', () => {
     expect(await picture()).not.toBe(before);
     // the page itself has not zoomed
     expect(await page.evaluate(() => window.visualViewport!.scale)).toBe(1);
+  });
+
+  test('shows a place on the map with one tap, and goes there with a second one on its card', async ({ page }) => {
+    await readMap(page);
+    await page.goto('./');
+    await page.locator('#start').tap();
+    await page.evaluate(() => window.__crater.stop());
+    for (const [width, height] of [
+      [390, 844],
+      [480, 320],
+    ]) {
+      await page.setViewportSize({ width, height });
+      await page.locator('#btn-places').tap();
+      await tapNumbers(page, /Haneda/);
+      await page.locator('#spot .go').tap();
+      await expect(page.locator('#places')).toBeHidden();
+      await settled(page);
+      await expect(page.locator('#plate')).toContainText('Haneda');
+    }
   });
 
   test('opens the apps of the phone by their names too, however low the screen is', async ({ page }) => {

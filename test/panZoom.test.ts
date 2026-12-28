@@ -11,6 +11,11 @@ let tapped: ReturnType<typeof vi.fn<(x: number, y: number) => void>>;
 const pointer = (type: string, id: number, x: number, y: number, button = 0): void => {
   canvas.dispatchEvent(Object.assign(new PointerEvent(type, { pointerId: id, button }), { offsetX: x, offsetY: y }));
 };
+/** Lifts a finger as a browser has it, which makes a click of it, also after a drag. */
+const lift = (id: number, x: number, y: number): void => {
+  pointer('pointerup', id, x, y);
+  pointer('click', id, x, y);
+};
 const wheel = (deltaY: number, x: number, y: number, more: WheelEventInit = {}): WheelEvent => {
   const event = Object.assign(new WheelEvent('wheel', { deltaY, cancelable: true, ...more }), { offsetX: x, offsetY: y });
   canvas.dispatchEvent(event);
@@ -43,7 +48,7 @@ describe('a map in the hand', () => {
     const at = under(300, 100);
     pointer('pointerdown', 1, 300, 100);
     pointer('pointermove', 1, 350, 160);
-    pointer('pointerup', 1, 350, 160);
+    lift(1, 350, 160);
     expect(under(350, 160)).toEqual(close(at));
     expect(tapped).not.toHaveBeenCalled();
     // let go
@@ -59,6 +64,9 @@ describe('a map in the hand', () => {
     // a finger trembles
     for (let i = 0; i < 10; i++) pointer('pointermove', 1, 300 + (i % 2) * 5, 101);
     pointer('pointerup', 1, 302, 101);
+    // what a tap puts under the finger must not get the click
+    expect(tapped).not.toHaveBeenCalled();
+    pointer('click', 1, 302, 101);
     expect(tapped.mock.calls).toEqual([[302, 101]]);
     expect(hand.view).toBe(view);
     pointer('pointerdown', 1, 300, 100, 2);
@@ -72,10 +80,10 @@ describe('a map in the hand', () => {
     pointer('pointerdown', 1, 300, 100);
     pointer('pointermove', 1, 350, 160);
     hand.letGo();
-    pointer('pointerup', 1, 350, 160);
+    lift(1, 350, 160);
     // or this would be the second finger of a pinch
     pointer('pointerdown', 2, 300, 100);
-    pointer('pointerup', 2, 300, 100);
+    lift(2, 300, 100);
     expect(tapped).toHaveBeenCalledTimes(1);
   });
 
@@ -87,11 +95,11 @@ describe('a map in the hand', () => {
     pointer('pointermove', 2, 600, 200);
     expect(hand.view.scale).toBeCloseTo(1);
     expect(under(400, 200)).toEqual(close(at));
-    pointer('pointerup', 2, 600, 200);
+    lift(2, 600, 200);
     const held = under(200, 200);
     pointer('pointermove', 1, 240, 210);
     expect(under(240, 210)).toEqual(close(held));
-    pointer('pointerup', 1, 240, 210);
+    lift(1, 240, 210);
     expect(tapped).not.toHaveBeenCalled();
   });
 

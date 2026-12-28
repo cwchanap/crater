@@ -102,7 +102,7 @@ const texts = (): unknown[] => calls().flatMap((c) => (c.op === 'fillText' ? [c.
 const colours = (): string[] => calls().flatMap((c) => (c.op === 'fill' ? [c.fillStyle] : []));
 const where = (text: string): [number, number] => calls().find((c) => c.op === 'fillText' && c.args[0] === text)!.at;
 const tap = (x: number, y: number): void => {
-  for (const type of ['pointerdown', 'pointerup'])
+  for (const type of ['pointerdown', 'pointerup', 'click'])
     canvas.dispatchEvent(Object.assign(new PointerEvent(type, { pointerId: 1 }), { offsetX: x, offsetY: y }));
 };
 
