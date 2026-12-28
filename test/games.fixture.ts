@@ -1,0 +1,57 @@
+/** The page round a game, without the Games app: what the game tells it is kept to look at. */
+import { vi } from 'vitest';
+import type { MiniGame, Play, Result, Stage, Stat } from '../src/games/miniGame';
+import { mulberry32 } from '../src/math';
+import type { Words } from '../src/notices';
+
+export interface Playing {
+  play: Play;
+  field: HTMLElement;
+  controls: HTMLElement;
+  /** The figures over the board by their labels. */
+  stats: Record<string, string>;
+  told: string[];
+  results: Result[];
+  /** Lets so many ms go by, in frames. */
+  run(ms: number): void;
+  keys(...codes: string[]): void;
+  /** Presses one of the game's buttons. */
+  press(label: string): void;
+}
+
+/** Starts a game on its own, with the same luck for the same seed until vi.restoreAllMocks(). */
+export function playing(game: MiniGame, choice = 0, seed = 1): Playing {
+  vi.spyOn(Math, 'random').mockImplementation(mulberry32(seed));
+  const it: Playing = {
+    play: {},
+    field: document.createElement('div'),
+    controls: document.createElement('div'),
+    stats: {},
+    told: [],
+    results: [],
+    run(ms) {
+      for (let left = ms; left > 0; left -= 20) it.play.frame?.(Math.min(left, 20));
+    },
+    keys: (...codes) => codes.forEach((code) => it.play.key!(code, false)),
+    press: (label) => [...it.controls.querySelectorAll('button')].find((button) => button.ariaLabel === label)!.click(),
+  };
+  document.body.replaceChildren(it.field, it.controls);
+  const stage: Stage = {
+    field: it.field,
+    controls: it.controls,
+    stats: (...stats: Stat[]) => (it.stats = Object.fromEntries(stats)),
+    tell: (words: Words) => void it.told.push(words[1]),
+    over: (result) => void it.results.push(result),
+  };
+  it.play = game.play(stage, choice);
+  return it;
+}
+
+/** A finger on `node` that goes from one point to the next and is lifted. */
+export function drag(node: Element, ...points: (readonly [x: number, y: number])[]): void {
+  const send = (type: string, [clientX, clientY]: readonly [number, number]) =>
+    node.dispatchEvent(new PointerEvent(type, { clientX, clientY, pointerId: 1, bubbles: true }));
+  send('pointerdown', points[0]);
+  for (const point of points.slice(1)) send('pointermove', point);
+  send('pointerup', points.at(-1)!);
+}

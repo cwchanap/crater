@@ -16,7 +16,17 @@ export interface Call {
 }
 
 /** Where among its arguments each call has its x. */
-const POINT: Record<string, number> = { moveTo: 0, lineTo: 0, arc: 0, rect: 0, fillRect: 0, strokeRect: 0, fillText: 1, drawImage: 1 };
+const POINT: Record<string, number> = {
+  moveTo: 0,
+  lineTo: 0,
+  arc: 0,
+  rect: 0,
+  fillRect: 0,
+  roundRect: 0,
+  strokeRect: 0,
+  fillText: 1,
+  drawImage: 1,
+};
 
 export class FakeContext {
   readonly calls: Call[] = [];
@@ -96,6 +106,18 @@ export class FakeContext {
   }
   rect(x: number, y: number, w: number, h: number): void {
     this.record('rect', x, y, w, h);
+  }
+  roundRect(x: number, y: number, w: number, h: number, r: number): void {
+    this.record('roundRect', x, y, w, h, r);
+  }
+  quadraticCurveTo(cx: number, cy: number, x: number, y: number): void {
+    this.record('quadraticCurveTo', cx, cy, x, y);
+  }
+  clearRect(x: number, y: number, w: number, h: number): void {
+    this.record('clearRect', x, y, w, h);
+  }
+  createLinearGradient(): { addColorStop(): void } {
+    return { addColorStop: () => {} };
   }
   fillRect(x: number, y: number, w: number, h: number): void {
     this.record('fillRect', x, y, w, h);

@@ -1,0 +1,867 @@
+/* the games: their list, the page before a game and the page round it (gamesApp.ts) */
+#phone .games {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(136px, 1fr));
+  gap: 14px 12px;
+  padding: 14px;
+}
+#phone .game {
+  display: block;
+  width: 100%;
+  text-align: left;
+  border-radius: 16px;
+}
+#phone .game i {
+  display: block;
+  position: relative;
+  aspect-ratio: 160 / 104;
+  border-radius: 16px;
+  overflow: hidden;
+}
+#phone .game i svg,
+#phone .cover svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+#phone .game > span {
+  display: block;
+  padding: 7px 4px 0;
+  font: 700 16px/1.2 var(--ja);
+}
+#phone .game small {
+  display: block;
+  font: 700 13px var(--latin);
+}
+#phone .game em {
+  display: block;
+  padding: 2px 4px 4px;
+  font-style: normal;
+  font-size: 12px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+#phone .game:hover i {
+  filter: brightness(1.07);
+}
+#phone .under-way em {
+  width: fit-content;
+  margin: 4px 0 0 4px;
+  padding: 2px 8px;
+  border-radius: 9px;
+  background: var(--exit);
+  color: var(--ink);
+  font-weight: 700;
+}
+
+/* before a game */
+#phone .cover {
+  flex: none;
+  position: relative;
+  height: 218px;
+}
+#phone .cover::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto;
+  height: 64px;
+  background: linear-gradient(rgb(5 7 16 / 0.6), rgb(5 7 16 / 0));
+}
+#phone .lobby h2 {
+  padding: 16px 18px 0;
+  font: 700 25px/1.2 var(--ja);
+}
+#phone .lobby h2 small {
+  display: block;
+  font: 700 15px var(--latin);
+}
+#phone .lobby p {
+  padding: 8px 18px 0;
+  font-size: 14px;
+  line-height: 1.5;
+}
+#phone .lobby .with-keys {
+  font-size: 13px;
+  color: var(--muted);
+}
+.touch #phone .with-keys {
+  display: none;
+}
+#phone .foot {
+  padding: 10px 14px 34px;
+}
+#phone .foot > .pill {
+  width: 100%;
+}
+#phone .levels {
+  display: grid;
+  gap: 8px;
+}
+#phone .levels.many {
+  grid-template-columns: repeat(6, 1fr);
+}
+#phone .level {
+  min-height: 48px;
+  padding: 0 16px;
+  border-radius: 14px;
+  background: #e2dfd3;
+  font: 700 16px var(--ja);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+#phone .level small {
+  font: 700 13px var(--latin);
+}
+#phone .many .level {
+  padding: 0;
+  justify-content: center;
+  font: 700 17px var(--latin);
+}
+#phone .level:hover,
+#phone .level.next {
+  background: var(--exit);
+}
+#phone .level:disabled {
+  background: #e9e6db;
+  color: #a5a398;
+  cursor: default;
+}
+
+/* a game */
+#phone .play {
+  position: relative;
+  outline: none;
+  background: var(--paper);
+  user-select: none;
+  -webkit-user-select: none;
+}
+#phone .play > header {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 40px 14px 7px 6px;
+}
+#phone .leave {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 44px;
+}
+#phone .leave svg {
+  width: 18px;
+  height: 18px;
+}
+#phone .app .leave:focus-visible {
+  outline-color: #fff;
+}
+#phone .play h2 {
+  font: 700 17px/1.15 var(--ja);
+  white-space: nowrap;
+}
+#phone .play h2 span {
+  margin: 0;
+  font-size: 21px;
+}
+#phone .play h2 small {
+  display: block;
+  font: 700 12px var(--latin);
+}
+#phone .play dl {
+  margin-left: auto;
+  display: flex;
+  gap: 16px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+#phone .play dt {
+  font-size: 11px;
+}
+#phone .play dd {
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 1.15;
+  white-space: nowrap;
+}
+#phone .floor {
+  position: relative;
+  container-type: size;
+  flex: 1;
+  min-height: 0;
+}
+#phone .field {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  touch-action: none;
+  display: flex;
+  flex-direction: column;
+  background: #2d4a7c radial-gradient(circle, rgb(246 244 238 / 0.55) 1.6px, transparent 2px) 0 0 / 18px 18px;
+}
+#phone .field canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+}
+/* the biggest board of its shape that there is room for */
+#phone .fit {
+  flex: 1;
+  min-height: 0;
+  margin: 10px;
+  container-type: size;
+  display: grid;
+  place-items: center;
+}
+#phone .controls {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  gap: 8px;
+  padding: 10px 12px 30px;
+  touch-action: manipulation;
+}
+/* without buttons the board has the screen to its end, under the bar */
+#phone .controls:empty {
+  display: none;
+}
+#phone-screen:has(.controls:empty) + #phone-bar {
+  color: #fff;
+}
+#phone .floor:has(+ .controls:empty) .fit {
+  margin-bottom: 30px;
+}
+#phone .floor:has(+ .controls:empty) canvas:not(.sky) {
+  height: calc(100% - 24px);
+}
+#phone .controls button {
+  min-height: 48px;
+  border-radius: 14px;
+  background: #e2dfd3;
+  font-size: 22px;
+  font-weight: 700;
+}
+#phone .controls button:active {
+  background: var(--exit);
+}
+#phone .controls svg {
+  width: 26px;
+  height: 26px;
+  vertical-align: middle;
+}
+#phone .controls svg:not(.pictogram) {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+#phone .told {
+  position: absolute;
+  z-index: 2;
+  left: 50%;
+  top: 16px;
+  transform: translate(-50%, -12px);
+  padding: 7px 18px;
+  border-radius: 14px;
+  background: var(--paper);
+  border-bottom: 5px solid var(--line);
+  text-align: center;
+  white-space: nowrap;
+  font: 700 17px/1.2 var(--ja);
+  opacity: 0;
+  transition:
+    opacity 0.2s,
+    transform 0.2s;
+  pointer-events: none;
+}
+#phone .told small {
+  display: block;
+  font: 700 13px var(--latin);
+}
+#phone .told.shown {
+  opacity: 1;
+  transform: translate(-50%, 0);
+}
+#phone .card {
+  position: absolute;
+  z-index: 4;
+  inset: 0;
+  display: grid;
+  align-items: center;
+  padding: 44px 16px 24px;
+  background: rgb(5 7 16 / 0.6);
+  animation: show 0.25s;
+}
+@keyframes show {
+  from {
+    opacity: 0;
+  }
+}
+#phone .card > div {
+  padding: 20px 14px 14px;
+  border-radius: 24px;
+  background: var(--paper);
+  text-align: center;
+}
+#phone .card h3 {
+  display: block;
+  padding: 0;
+  font: 700 15px var(--latin);
+  color: var(--ink);
+}
+#phone .card h3 span {
+  display: block;
+  font: 700 23px/1.25 var(--ja);
+}
+#phone .card h3 small {
+  font-size: 15px;
+}
+#phone .card p {
+  padding: 8px 6px 16px;
+  font-size: 14px;
+  line-height: 1.45;
+}
+#phone .card .pair {
+  display: flex;
+  gap: 10px;
+}
+
+/* the two match-three games */
+#phone .match {
+  position: relative;
+  aspect-ratio: var(--columns) / var(--rows);
+  width: min(100cqw, 100cqh * var(--columns) / var(--rows));
+}
+#phone .tile,
+#phone .cursor {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: calc(100% / var(--columns));
+  height: calc(100% / var(--rows));
+}
+#phone .tile {
+  cursor: pointer;
+  touch-action: none;
+  transition: transform 0.17s ease-out;
+}
+#phone .tile span {
+  display: block;
+  height: 100%;
+  padding: 7%;
+  transition:
+    transform 0.2s,
+    opacity 0.2s;
+}
+#phone .tile svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+#phone .tile.gone span {
+  transform: scale(0.2);
+  opacity: 0;
+}
+#phone .tile.picked span {
+  transform: scale(1.16);
+  filter: drop-shadow(0 0 5px #fff);
+}
+#phone .tile.made span {
+  animation: made 0.3s;
+}
+#phone .tile.hint span {
+  animation: hint 0.5s 2;
+}
+@keyframes made {
+  from {
+    transform: scale(1.5);
+  }
+}
+@keyframes hint {
+  30% {
+    transform: rotate(-12deg) scale(1.1);
+  }
+  70% {
+    transform: rotate(12deg) scale(1.1);
+  }
+}
+#phone .cursor {
+  display: none;
+  z-index: 1;
+  border: 3px solid var(--exit);
+  border-radius: 10px;
+  pointer-events: none;
+}
+#phone .keys .cursor {
+  display: block;
+}
+#phone .cursor.on {
+  background: rgb(255 212 0 / 0.3);
+}
+#phone .order {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+  padding: 10px 10px 0;
+}
+#phone .order span {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 52px;
+  padding: 3px 9px 3px 5px;
+  border-radius: 12px;
+  background: var(--paper);
+  font-size: 17px;
+  font-variant-numeric: tabular-nums;
+}
+#phone .order svg {
+  width: 30px;
+  height: 30px;
+  padding: 3px;
+  border-radius: 8px;
+  background: #241514;
+}
+#phone .order .filled {
+  background: #cfe89f;
+}
+#phone .lacquer .match {
+  width: min(100cqw - 20px, (100cqh - 20px) * var(--columns) / var(--rows));
+  border-radius: 4px;
+  background: #241514;
+  background-image:
+    linear-gradient(90deg, rgb(255 255 255 / 0.07) 1px, transparent 1px), linear-gradient(rgb(255 255 255 / 0.07) 1px, transparent 1px);
+  background-size: calc(100% / var(--columns)) calc(100% / var(--rows));
+  box-shadow:
+    0 0 0 2px #d9a441,
+    0 0 0 10px #a8321f,
+    0 8px 18px 9px rgb(5 7 16 / 0.4);
+  clip-path: inset(-10px -30px -30px round 14px);
+}
+#phone .power path {
+  fill: none;
+  stroke: #ffe27a;
+  stroke-width: 3;
+  stroke-linecap: round;
+  paint-order: stroke;
+  filter: drop-shadow(0 0 1px #16181d) drop-shadow(0 0 1px #16181d);
+}
+#phone .power.wasabi path {
+  fill: #b9e04a;
+  stroke: #f6ffd6;
+  stroke-width: 1.5;
+}
+#phone .night {
+  background: #0a0f2c;
+}
+#phone .night .fit {
+  flex: none;
+  position: relative;
+  height: min(74cqh, 100cqw - 16px);
+  aspect-ratio: 1;
+  margin: auto auto 8px;
+}
+#phone .river .match {
+  border-radius: 12px;
+  background: rgb(8 12 40 / 0.62);
+  clip-path: inset(0 round 12px);
+}
+#phone .fuse {
+  position: relative;
+  z-index: 1;
+  height: 6px;
+  background: rgb(246 244 238 / 0.2);
+}
+#phone .fuse i {
+  display: block;
+  height: 100%;
+  background: var(--exit);
+}
+#phone .town {
+  background: #6d9440;
+}
+
+/* tickets */
+#phone .gate {
+  background: #0a5453;
+}
+#phone .tickets {
+  position: relative;
+  aspect-ratio: 1;
+  width: min(100cqw, 100cqh);
+  display: grid;
+  grid-template: repeat(4, 1fr) / repeat(4, 1fr);
+  border-radius: 14px;
+  background: #063e3d;
+  container-type: inline-size;
+}
+#phone .tickets > i {
+  margin: 5px;
+  border-radius: 8px;
+  background: rgb(246 244 238 / 0.09);
+}
+#phone .ticket {
+  position: absolute;
+  z-index: 1;
+  left: 0;
+  top: 0;
+  width: 25%;
+  height: 25%;
+  padding: 5px;
+  transition: transform 0.12s ease-out;
+}
+#phone .ticket.under {
+  z-index: 0;
+}
+#phone .ticket span {
+  --band: #5d6068;
+  display: grid;
+  place-items: center;
+  height: 100%;
+  padding-top: 13%;
+  color: var(--ink);
+  background: linear-gradient(var(--band) 24%, #fbf8ea 0);
+  /* punched at both sides, as at the gate */
+  mask:
+    radial-gradient(circle at 0 60%, transparent 9%, #000 10%) left / 51% 100% no-repeat,
+    radial-gradient(circle at 100% 60%, transparent 9%, #000 10%) right / 51% 100% no-repeat;
+  border-radius: 5px;
+}
+#phone .ticket b {
+  font-size: 9.5cqw;
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
+}
+#phone .ticket[data-digits='3'] b {
+  font-size: 8.6cqw;
+}
+#phone .ticket[data-digits='4'] b {
+  font-size: 7.4cqw;
+}
+#phone .ticket[data-digits='5'] b {
+  font-size: 6cqw;
+}
+#phone .ticket.new span {
+  animation: new 0.16s 0.07s backwards;
+}
+#phone .ticket.made span {
+  animation: joined 0.22s;
+}
+@keyframes new {
+  from {
+    transform: scale(0.3);
+    opacity: 0;
+  }
+}
+@keyframes joined {
+  50% {
+    transform: scale(1.14);
+  }
+}
+#phone .ticket[data-worth='4'] span {
+  --band: #8b6f47;
+}
+#phone .ticket[data-worth='8'] span {
+  --band: #6fa516;
+}
+#phone .ticket[data-worth='16'] span {
+  --band: #0c9a8a;
+}
+#phone .ticket[data-worth='32'] span {
+  --band: #2f7fd0;
+}
+#phone .ticket[data-worth='64'] span {
+  --band: #7a4fc0;
+}
+#phone .ticket[data-worth='128'] span {
+  --band: #d9304f;
+  background: linear-gradient(var(--band) 24%, #ffe3e6 0);
+}
+#phone .ticket[data-worth='256'] span {
+  --band: #e56a17;
+  background: linear-gradient(var(--band) 24%, #ffe6cc 0);
+}
+#phone .ticket[data-worth='512'] span {
+  --band: #16181d;
+  background: linear-gradient(var(--band) 24%, #ffd400 0);
+}
+#phone .ticket[data-worth='1024'] span {
+  color: #fff;
+  background: linear-gradient(#ffd400 24%, #2f7fd0 0);
+}
+#phone .ticket[data-worth='2048'] span {
+  color: #fff;
+  background: linear-gradient(#ffd400 24%, #b32462 0);
+}
+#phone .ticket[data-worth='4096'] span {
+  color: #ffd400;
+  background: linear-gradient(#ffd400 24%, #16181d 0);
+}
+
+/* numbers */
+#phone .field:has(.numbers) {
+  background: #cfc8e2;
+}
+#phone .numbers {
+  aspect-ratio: 1;
+  width: min(100cqw, 100cqh);
+  display: grid;
+  grid-template: repeat(9, 1fr) / repeat(9, 1fr);
+  gap: 1px;
+  padding: 2px;
+  border-radius: 6px;
+  background: var(--ink);
+  container-type: inline-size;
+}
+#phone .numbers div {
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-width: 0;
+  min-height: 0;
+  background: #fbfaf5;
+  color: #4a34a0;
+  font-size: 6.6cqw;
+  font-weight: 700;
+  cursor: pointer;
+}
+#phone .numbers div:nth-child(3n):not(:nth-child(9n)) {
+  margin-right: 1.5px;
+}
+#phone .numbers div:nth-child(n + 19):nth-child(-n + 27),
+#phone .numbers div:nth-child(n + 46):nth-child(-n + 54) {
+  margin-bottom: 1.5px;
+}
+#phone .numbers .given {
+  color: var(--ink);
+}
+#phone .numbers .near {
+  background: #ebe7f5;
+}
+#phone .numbers .same {
+  background: #cdbff2;
+}
+#phone .numbers .at {
+  background: var(--exit);
+}
+#phone .numbers .wrong {
+  color: #c4161c;
+  text-decoration: underline;
+}
+#phone .numbers small {
+  position: absolute;
+  inset: 1px;
+  display: grid;
+  grid-template: repeat(3, 1fr) / repeat(3, 1fr);
+  place-items: center;
+  font-size: 3.3cqw;
+  line-height: 1;
+  color: #4b4e57;
+}
+#phone .numbers small i {
+  font-style: normal;
+}
+#phone .digits {
+  grid-auto-flow: row;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 6px;
+}
+#phone .digits button {
+  min-height: 46px;
+}
+#phone .digits small {
+  display: block;
+  font-size: 11px;
+}
+#phone .digits button:has(small) {
+  background: #d9d2ea;
+}
+#phone .digits button[aria-pressed='true'] {
+  background: var(--exit);
+}
+#phone .digits svg {
+  display: block;
+  margin: auto;
+  width: 18px;
+  height: 18px;
+}
+#phone .digits span {
+  display: block;
+  height: 19px;
+  line-height: 0;
+}
+#phone .digits button:disabled {
+  opacity: 0.3;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #phone :is(.hint, .made, .new) span,
+  #phone .card {
+    animation: none;
+  }
+}
+
+/* the phone turns on its side for the games where there is not the height for them */
+@media (max-height: 520px) {
+  #phone:has(.games, .lobby, .play) {
+    width: min(660px, 100vw - 32px);
+  }
+  #phone:has(.lobby, .play) .status {
+    display: none;
+  }
+  #phone .games {
+    grid-template-columns: repeat(3, 1fr);
+    padding: 12px 18px;
+  }
+  #phone .lobby {
+    display: grid;
+    grid-template: 1fr auto / 42% 1fr;
+  }
+  #phone .lobby .cover {
+    grid-area: 1 / 1 / 3 / 2;
+    height: auto;
+    min-height: 0;
+  }
+  #phone .lobby .cover svg {
+    position: absolute;
+  }
+  #phone .lobby .back {
+    top: 12px;
+  }
+  #phone .lobby .scroll {
+    padding-bottom: 4px;
+  }
+  #phone .lobby h2 {
+    padding-top: 12px;
+    font-size: 21px;
+  }
+  #phone .lobby p {
+    padding-top: 5px;
+    font-size: 13px;
+    line-height: 1.4;
+  }
+  #phone .foot {
+    padding: 6px 14px 26px;
+  }
+  #phone .levels:not(.many) {
+    grid-template-columns: repeat(3, 1fr);
+    gap: 6px;
+  }
+  #phone .levels:not(.many) .level {
+    display: block;
+    padding: 0 2px;
+    font-size: 13px;
+  }
+  #phone .levels:not(.many) small {
+    display: block;
+    font-size: 11px;
+  }
+  #phone .levels.many {
+    gap: 5px;
+  }
+  #phone .many .level {
+    min-height: 38px;
+    border-radius: 10px;
+  }
+
+  #phone .play {
+    display: grid;
+    grid-template: auto 1fr / 168px 1fr;
+  }
+  #phone .play > header {
+    grid-area: 1 / 1;
+    flex-wrap: wrap;
+    padding: 8px 10px 8px 4px;
+  }
+  #phone .leave {
+    width: 32px;
+  }
+  #phone .play h2 span {
+    font-size: 18px;
+  }
+  #phone .play dl {
+    width: 100%;
+    margin: 0;
+    padding-left: 10px;
+    justify-content: space-between;
+    text-align: left;
+    gap: 8px;
+  }
+  #phone .floor {
+    grid-area: 1 / 2 / 3 / 3;
+  }
+  #phone .floor:has(+ .controls:empty) .fit {
+    margin-bottom: 10px;
+  }
+  #phone .floor:has(+ .controls:empty) canvas:not(.sky) {
+    height: 100%;
+  }
+  /* the bar and the game's buttons are under its name */
+  #phone .play:has(.controls:empty) {
+    background: var(--app);
+  }
+  #phone:has(.play) #phone-bar {
+    left: 93px;
+  }
+  #phone .controls {
+    grid-area: 2 / 1;
+    align-content: center;
+    padding: 6px 10px 26px;
+  }
+  #phone .controls:not(.digits) {
+    grid-auto-flow: row;
+    grid-template-columns: 1fr 1fr;
+  }
+  #phone .controls:not(.digits) :nth-child(2) {
+    order: 1;
+  }
+  #phone .controls:not(.digits) :nth-child(4) {
+    order: 2;
+  }
+  #phone .digits {
+    grid-template-columns: repeat(4, 1fr);
+    gap: 4px;
+    padding: 4px 8px 24px;
+  }
+  #phone .digits button {
+    min-height: 0;
+    height: min(46px, 13.5vh);
+    font-size: 19px;
+    border-radius: 10px;
+  }
+  #phone .digits button:has(small) {
+    order: 1;
+  }
+  #phone .digits small {
+    font-size: 11px;
+    line-height: 1.1;
+  }
+  #phone .field:has(.order) {
+    flex-direction: row;
+  }
+  #phone .order {
+    flex-direction: column;
+    flex-wrap: nowrap;
+    padding: 0 0 0 12px;
+  }
+  #phone .night .fit {
+    height: calc(100% - 22px);
+    margin: 8px 8px 8px auto;
+  }
+  #phone .card {
+    padding: 12px;
+    justify-content: center;
+  }
+  #phone .card > div {
+    max-width: 380px;
+  }
+}
+@media (max-width: 560px) and (max-height: 520px) {
+  #phone:has(.games, .lobby, .play) {
+    width: 100vw;
+  }
+}

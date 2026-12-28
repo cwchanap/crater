@@ -1326,6 +1326,116 @@ test('boards a train, rides it to the end of the line, and pays on the way out',
   await expect(page.locator('#toast')).toContainText('Paid ¥155, Test Upper to Test Lower');
 });
 
+test('plays games on the phone, which wait while it is away', async ({ page }) => {
+  await enter(page);
+  const phone = page.locator('#phone');
+  const figure = (label: string): Locator => phone.locator('.play dl div').filter({ hasText: label }).locator('dd');
+  const before = await stats(page);
+  await page.keyboard.press('KeyP');
+  await phone.getByRole('button', { name: 'Games' }).click();
+  await expect(phone.locator('.game')).toHaveCount(6);
+
+  // with the keys, which are the game's and not the walker's
+  await phone.locator('.game').filter({ hasText: 'Fireworks' }).click();
+  await phone.getByRole('button', { name: 'Play' }).click();
+  await step(page, 1.5);
+  await expect(figure('Seconds')).toHaveText('59');
+  await page.keyboard.down('KeyW');
+  await step(page, 1);
+  await page.keyboard.up('KeyW');
+  expect((await stats(page)).player).toEqual(before.player);
+  await page.keyboard.press('KeyP');
+  await expect(phone).toBeHidden();
+  await step(page, 5);
+  await page.keyboard.press('KeyP');
+  await phone.getByRole('button', { name: 'Games' }).click();
+  await expect(phone.locator('.card')).toContainText('Paused');
+  await step(page, 5);
+  await expect(figure('Seconds')).toHaveText('58');
+  await page.keyboard.press('Enter');
+  await expect(phone.locator('.card')).toBeHidden();
+  await step(page, 60);
+  await expect(phone.locator('.card')).toContainText('The show is over');
+  await phone.getByRole('button', { name: 'All games' }).last().click();
+
+  // with the mouse: the game itself shows a move after a while
+  await phone.locator('.game').filter({ hasText: 'Bento Box' }).click();
+  await phone.getByRole('button', { name: '1', exact: true }).click();
+  await step(page, 6.1);
+  const [from, to] = await Promise.all([0, 1].map((i) => phone.locator('.tile.hint').nth(i).boundingBox()));
+  const middle = (box: typeof from): [number, number] => [box!.x + box!.width / 2, box!.y + box!.height / 2];
+  await page.mouse.move(...middle(from));
+  await page.mouse.down();
+  await page.mouse.move(...middle(to), { steps: 4 });
+  await page.mouse.up();
+  await expect(figure('Moves left')).toHaveText('15');
+  await step(page, 4);
+  await expect(phone.locator('.tile')).toHaveCount(56);
+  await phone.getByRole('button', { name: 'All games' }).click();
+  await expect(phone.locator('.game').filter({ hasText: 'Bento Box' })).toContainText('Paused');
+
+  // to its end, and the best time is still there the next day
+  await phone.locator('.game').filter({ hasText: 'Sudoku' }).click();
+  await phone.getByRole('button', { name: 'Easy' }).click();
+  const empty = Number(await figure('Still empty').textContent());
+  for (let left = empty; left > 0; left--) {
+    await phone.locator('.numbers > div').filter({ hasNotText: /\d/ }).first().click();
+    await phone.getByRole('button', { name: 'Hint' }).click();
+  }
+  await expect(phone.locator('.card')).toContainText('Solved!');
+  // half a minute for each hint
+  const time = `${Math.floor(empty / 2)}:${empty % 2 ? '30' : '00'}`;
+  await page.reload();
+  await page.locator('#start').click();
+  await page.keyboard.press('KeyP');
+  await phone.getByRole('button', { name: 'Games' }).click();
+  await expect(phone.locator('.game').filter({ hasText: 'Sudoku' })).toContainText(`Best time ${time}`);
+});
+
+test('has every game whole on the phone, however low the window', async ({ page }) => {
+  await enter(page);
+  const phone = page.locator('#phone');
+  await page.keyboard.press('KeyP');
+  await phone.getByRole('button', { name: 'Games' }).click();
+  const games = await phone.locator('.game small').allTextContents();
+  expect(games).toHaveLength(6);
+  const sizes = [
+    [1280, 760],
+    [390, 844],
+    [360, 560],
+    [800, 450],
+    [568, 320],
+    [480, 320],
+  ];
+  /** What of these is not all within the phone's screen. */
+  const cut = (selector: string): Promise<string[]> =>
+    phone.evaluate((dialog, parts) => {
+      const screen = dialog.querySelector('#phone-screen')!.getBoundingClientRect();
+      return [...dialog.querySelectorAll(parts)].flatMap((part) => {
+        const { left, top, right, bottom, width } = part.getBoundingClientRect();
+        const within = left > screen.left - 1 && top > screen.top - 1 && right < screen.right + 1 && bottom < screen.bottom + 1;
+        return width && within ? [] : [part.className || part.tagName];
+      });
+    }, selector);
+  const parts = '.play h2, .play dd, .leave, .match, .order, .tickets, .numbers, .controls button';
+  for (const game of games) {
+    await phone.locator('.game').filter({ hasText: game }).click();
+    for (const [width, height] of sizes) {
+      await page.setViewportSize({ width, height });
+      expect(await cut('.back, .foot button'), `${game} before it starts, at ${width} by ${height}`).toEqual([]);
+    }
+    await phone.locator('.foot button').first().click();
+    for (const [width, height] of sizes) {
+      await page.setViewportSize({ width, height });
+      await step(page, 0.05);
+      expect(await cut(parts), `${game} at ${width} by ${height}`).toEqual([]);
+      const board = await phone.locator('.field :is(.match, canvas:not(.sky), .tickets, .numbers)').boundingBox();
+      expect(Math.min(board!.width, board!.height), `the board of ${game} at ${width} by ${height}`).toBeGreaterThan(180);
+    }
+    await phone.locator('.leave').click();
+  }
+});
+
 test('shows the home that the keyboard comes to first, in a window as low as a phone held sideways', async ({ page }) => {
   await page.setViewportSize({ width: 568, height: 320 });
   await enter(page);

@@ -1,0 +1,110 @@
+/**
+ * The phone's app for small games (docs/games.md): the list of them, and a page for each with how to play it. The game itself is
+ * played on the page of a session (games/session.ts).
+ */
+import { GAMES } from './games/games';
+import type { MiniGame } from './games/miniGame';
+import { Records } from './games/records';
+import { Session } from './games/session';
+import { make, pictogram } from './dom';
+import { appPage, both, button, ja, type Phone, type PhoneApp } from './phone';
+
+export class GamesApp implements PhoneApp {
+  readonly names = ['ゲーム', 'Games'] as const;
+  readonly icon = 'game';
+  readonly colour = '#b32462';
+  /** Games that are under way, to go on with. */
+  private readonly sessions = new Map<MiniGame, Session>();
+  /** The game that was on the screen last, if it was not left. */
+  private last: MiniGame | null = null;
+
+  constructor(
+    private readonly games: readonly MiniGame[] = GAMES,
+    private readonly records = new Records(),
+  ) {}
+
+  open(phone: Phone): void {
+    const session = this.last && this.sessions.get(this.last);
+    if (this.last && session) this.resume(phone, this.last, session);
+    else this.list(phone);
+  }
+
+  private list(phone: Phone): void {
+    this.last = null;
+    const cards = this.games.map((game) => {
+      const session = this.sessions.get(game);
+      const best = this.records.get(game);
+      const small = session ? 'Paused · go on' : best === undefined ? 'Not played yet' : `${game.record.label} ${game.record.show(best)}`;
+      const card = button(
+        session ? 'game under-way' : 'game',
+        [make('i', { innerHTML: game.cover }), make('span', {}, ...both(game.names)), make('em', {}, small)],
+        () => (session ? this.resume(phone, game, session) : this.lobby(phone, game)),
+      );
+      return make('li', {}, card);
+    });
+    phone.show('Games', appPage(this, make('ul', { className: 'games' }, ...cards)));
+  }
+
+  /** How a game is played, and what to start with. */
+  private lobby(phone: Phone, game: MiniGame): void {
+    const best = this.records.get(game);
+    const back = button('back', [], () => this.list(phone));
+    back.innerHTML = pictogram('back');
+    back.ariaLabel = 'All games';
+    const about = [make('h2', {}, ...both(game.names))];
+    if (best !== undefined) about.push(make('p', { className: 'best' }, `${game.record.label} `, make('b', {}, game.record.show(best))));
+    about.push(make('p', {}, game.how), make('p', { className: 'with-keys' }, `${game.keys}.`));
+    const page = make(
+      'div',
+      { className: 'app lobby' },
+      back,
+      make('div', { className: 'cover', innerHTML: game.cover }),
+      make('div', { className: 'scroll' }, ...about),
+      make('div', { className: 'foot' }, this.starts(phone, game)),
+    );
+    phone.show(game.names[1], page);
+  }
+
+  /** The button to start with, or one for each choice there is. */
+  private starts(phone: Phone, game: MiniGame): HTMLElement {
+    const choices = game.choices?.((choice) => this.records.get(game, choice));
+    if (!choices) return button('pill', both(['あそぶ', 'Play']), () => this.start(phone, game, 0));
+    const buttons = choices.map(({ label, small, locked = false }, i) => {
+      const node = button('level', small ? [ja(label), make('small', {}, small)] : [label], () => this.start(phone, game, i));
+      node.disabled = locked;
+      return node;
+    });
+    // of levels that follow each other, the furthest is the one to go on with
+    if (game.next)
+      buttons
+        .filter((node) => !node.disabled)
+        .at(-1)
+        ?.classList.add('next');
+    return make('div', { className: game.next ? 'levels many' : 'levels' }, ...buttons);
+  }
+
+  private start(phone: Phone, game: MiniGame, choice: number): void {
+    const session = new Session(game, choice, {
+      start: (next) => this.start(phone, game, next),
+      leave: () => this.list(phone),
+      ended: ({ score }) => {
+        this.sessions.delete(game);
+        return score !== undefined && this.records.keep(game, choice, score);
+      },
+    });
+    this.sessions.set(game, session);
+    this.show(phone, game, session);
+  }
+
+  /** Back to a game that was left, which waits until the player goes on. */
+  private resume(phone: Phone, game: MiniGame, session: Session): void {
+    session.pause();
+    this.show(phone, game, session);
+  }
+
+  private show(phone: Phone, game: MiniGame, session: Session): void {
+    this.last = game;
+    phone.show(game.names[1], session.page, (dt) => session.frame(dt * 1000));
+    session.focus();
+  }
+}
