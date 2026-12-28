@@ -27,7 +27,7 @@ const rolls =
 let on: {
   opening: ReturnType<typeof vi.fn<() => void>>;
   closed: ReturnType<typeof vi.fn<() => void>>;
-  sound: ReturnType<typeof vi.fn<(cue: 'scan' | 'coin' | 'pay' | 'drawer') => void>>;
+  sound: ReturnType<typeof vi.fn<(cue: 'scan' | 'coin' | 'pay' | 'drawer' | 'click') => void>>;
 };
 let panel: JobPanel;
 beforeEach(() => {
@@ -97,12 +97,17 @@ describe('the till', () => {
     expect(on.sound).toHaveBeenLastCalledWith('drawer');
     expect(text()).toContain('Out of ¥1,000, please.');
     expect([text('job-note'), go().disabled]).toEqual(['On the tray¥0', true]);
+    on.sound.mockClear();
+    button('Tray, empty').click();
+    expect(on.sound).not.toHaveBeenCalled();
     button('¥1,000').click();
     expect(text('job-note')).toBe('On the tray¥1,000, too much');
     // the tray puts it all back
     button('Tray with ¥1,000. Put it all back.').click();
+    expect(on.sound.mock.calls.flat()).toEqual(['click', 'click']);
     expect(button('Tray, empty').textContent).toContain('goes on this tray');
     for (const coin of [500, 100, 50, 10, 10, 10, 5, 1, 1, 1, 1]) button(`¥${coin}`).click();
+    expect(on.sound.mock.calls.flat().filter((cue) => cue === 'coin')).toHaveLength(11);
     expect([text('job-note'), go().disabled]).toEqual(['On the tray¥689', false]);
     expect(button('Tray with ¥689. Put it all back.').textContent).toBe('5001005010×351×4');
     go().click();

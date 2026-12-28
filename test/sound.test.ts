@@ -116,6 +116,10 @@ it('honours a saved mute before loading files and keeps the same loops across mu
   document.dispatchEvent(new KeyboardEvent('keydown'));
   expect(resume).toHaveBeenCalledTimes(4);
   sound.play('basket');
+  sound.stopShots();
+  expect(stop).toHaveBeenCalledOnce();
+  stop.mockClear();
+  sound.play('basket');
   button.click();
   expect(stop).toHaveBeenCalledOnce();
   state = 'suspended';
@@ -123,7 +127,7 @@ it('honours a saved mute before loading files and keeps the same loops across mu
   expect(resume).toHaveBeenCalledTimes(4);
   sound.click();
   sound.play('basket');
-  expect(start).toHaveBeenCalledTimes(7);
+  expect(start).toHaveBeenCalledTimes(8);
   expect(localStorage.getItem('crater.sound')).toBe('off');
 });
 
@@ -227,7 +231,14 @@ it('announces the stop and correct door side in both directions, and only the ma
   const sound = new Sound();
   const play = vi.spyOn(sound, 'play').mockImplementation(() => {});
   Object.assign(sound, { context: {} });
-  const rail = new Railway(railway, {} as Places, 0, street, { pay: () => true, tell: () => {} });
+  const local = {
+    ...railway.tracks[0],
+    stops: railway.tracks[0].stops.map((stop, i) => ({ ...stop, code: i ? 'JB11' : 'JB10' })),
+  };
+  const rail = new Railway({ ...railway, tracks: [...railway.tracks, local] }, {} as Places, 0, street, {
+    pay: () => true,
+    tell: () => {},
+  });
   const place = vi.spyOn(rail, 'place');
   function listen(line: number, aboard: boolean) {
     play.mockClear();
@@ -247,4 +258,8 @@ it('announces the stop and correct door side in both directions, and only the ma
   place.mockReturnValue({ at: 'platform', line: 0, station: 1, platform: '3' });
   expect(listen(0, false)).toEqual(['approach', 'brake', 'open', 'closing']);
   expect(listen(1, false)).toEqual(['brake', 'open']);
+  // Chuo-Sobu shares the same station records with Yamanote in Shinjuku and Yoyogi.
+  place.mockReturnValue({ at: 'platform', line: 2, station: 1, platform: '3' });
+  expect(listen(2, false)).toEqual(['brake', 'open']);
+  expect(listen(2, true)).toEqual(['brake', 'open']);
 });

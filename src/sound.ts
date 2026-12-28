@@ -76,8 +76,7 @@ export class Sound {
       element('sound-state').textContent = this.enabled ? 'On' : 'Off';
       if (!this.enabled || document.hidden) {
         // Suspending the audio clock alone would replay old cues when sound returns.
-        for (const shot of this.shots) shot.stop();
-        this.shots.clear();
+        this.stopShots();
         void this.context?.suspend();
         return;
       }
@@ -155,6 +154,12 @@ export class Sound {
     this.playing.set(name, { source, volume, level: 0, rate: 1 });
   }
 
+  /** Drop active and scheduled cues on mute or fast travel. The ambience loops keep their own mix. */
+  stopShots(): void {
+    for (const shot of this.shots) shot.stop();
+    this.shots.clear();
+  }
+
   click(): void {
     this.play('click', 0.21);
   }
@@ -210,8 +215,8 @@ export class Sound {
       const shuts = !(last && turns);
       const arrival = timetable.when(stop, run.n);
       const closing = timetable.departs(stop, run.n) - SHUT - SWING;
-      const { station, doors } = data.stops[stop];
-      const melody = jingles[rail.data.stations[station].code];
+      const { station, doors, code } = data.stops[stop];
+      const melody = jingles[code ?? rail.data.stations[station].code];
       // The platform loudspeaker is audible even while the train is still out of earshot.
       const approach = opens && crossed(arrival - 13);
       const warning = shuts && crossed(closing - 12);
