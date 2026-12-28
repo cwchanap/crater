@@ -14,6 +14,8 @@ export interface TileGrid {
   rows: number;
   names: readonly string[];
   strips?: WorldData['tiles']['strips'];
+  /** The names of the strips by the squares of `size` they touch: everyone in the streets asks for theirs in every frame. */
+  touching?: ReadonlyMap<string, readonly string[]>;
 }
 
 /** m from the player: tiles nearer than `near` are loaded, those further than `far` dropped. */
@@ -39,14 +41,30 @@ export const tileGrid = ({ bounds, tiles }: Pick<WorldData, 'bounds' | 'tiles'>)
   columns: Math.ceil((bounds.maxX - bounds.minX) / tiles.size),
   rows: Math.ceil((bounds.maxZ - bounds.minZ) / tiles.size),
   ...tiles,
+  touching: touching(tiles),
 });
+
+const square = (x: number, z: number, size: number): string => `${Math.floor(x / size)}_${Math.floor(z / size)}`;
+
+function touching({ size, strips = {} }: WorldData['tiles']): Map<string, string[]> {
+  const squares = new Map<string, string[]>();
+  for (const [name, b] of Object.entries(strips)) {
+    for (let x = Math.floor(b.minX / size) * size; x <= b.maxX; x += size) {
+      for (let z = Math.floor(b.minZ / size) * size; z <= b.maxZ; z += size) {
+        const key = square(x, z, size);
+        squares.set(key, [...(squares.get(key) ?? []), name]);
+      }
+    }
+  }
+  return squares;
+}
 
 const cell = (metres: number, size: number, count: number): number => Math.min(Math.max(Math.floor(metres / size), 0), count - 1);
 
 /** The name of the square (x, z) is in, or of the nearest one for a point on the far edge or outside, as in tools/tiling.py. */
 export function tileAt(grid: TileGrid, x: number, z: number): string {
-  for (const name in grid.strips) {
-    const b = grid.strips[name];
+  for (const name of grid.touching?.get(square(x, z, grid.size)) ?? []) {
+    const b = tileBounds(grid, name);
     if (x >= b.minX && x <= b.maxX && z >= b.minZ && z <= b.maxZ) return name;
   }
   return `${cell(x - grid.minX, grid.size, grid.columns)}_${cell(z - grid.minZ, grid.size, grid.rows)}`;
