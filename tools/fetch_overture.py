@@ -14,16 +14,16 @@ import pyarrow.fs as fs
 import pyarrow.parquet as pq
 import shapely
 
-from area import AREAS, BBOX, OVERTURE, OVERTURE_RELEASE, ROWS
+from area import AREAS, BBOX, MARUNOUCHI, OVERTURE, OVERTURE_RELEASE, ROWS
 from common import primary_name, to_local
 
 BUCKET = "overturemaps-us-west-2/release"
 # degrees (about 200 m) kept around BBOX when clipping
 MARGIN = 0.002
 # m kept round a strip of tiles, and what is kept further off: an airport's ground, buildings of this area (m²), and the
-# tracks of the Chuo Line, which go on through other areas, with the platforms there
+# tracks of the lines that go on through other areas, with the platforms there
 STRIP_MARGIN, AIRFIELD, LARGE = 120.0, ("runway", "taxiway", "apron"), 8000.0
-THROUGH = ("中央本線", "JR中央線")
+THROUGH = ("Tokyo Metro Marunouchi Line", "Tokyo Metro Ginza Line") if MARUNOUCHI else ("中央本線", "JR中央線")
 # (theme, type): the columns the pipeline reads, besides the geometry
 LAYERS = {
     ("buildings", "building"): ["id", "names", "height"],

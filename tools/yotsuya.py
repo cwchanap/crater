@@ -35,9 +35,10 @@ TILES = {
     "gyoen": (BOUNDS[2], -20, 1860, 430),
     # between these two lies the way along the Chuo Line (tools/chuo_line.py)
     "yotsuya": (1860, -20, 2360, 720),
-    "kojimachi": (2860, 220, 3800, 900),
-    "hanzomon": (3800, 380, 4600, 1680),
-    "sakurada": (4600, 470, TOKYO[0], 1680),
+    # south of these lie Akasaka, Kasumigaseki and Ginza (tools/marunouchi_streets.py)
+    "kojimachi": (2860, 220, 3860, 900),
+    "hanzomon": (3860, 380, 4600, 1470),
+    "sakurada": (4600, 470, TOKYO[0], 1470),
 }
 # Hand-traced street axes in game metres. Stay on the public, outer bank of the moat.
 AVENUE = [

@@ -16,6 +16,9 @@ import haneda from '../data/keikyu/haneda.json';
 import gaien from '../data/chuo/gaien.json';
 import iidabashi from '../data/chuo/iidabashi.json';
 import ochanomizu from '../data/chuo/ochanomizu.json';
+import akasaka from '../data/marunouchi/akasaka.json';
+import kasumigaseki from '../data/marunouchi/kasumigaseki.json';
+import ginza from '../data/marunouchi/ginza.json';
 import { CollisionWorld } from '../src/collision';
 import { RoadSurface } from '../src/roadSurface';
 import { tileAt, tileGrid, tilesWithin } from '../src/tiles';
@@ -33,10 +36,16 @@ const extension = south as unknown as TokyoTile;
 const ueno = north as unknown as TokyoTile;
 const keikyu = [tokaido, kamata, haneda] as unknown as TokyoTile[];
 const chuo = [gaien, iidabashi, ochanomizu] as unknown as TokyoTile[];
+const marunouchi = [akasaka, kasumigaseki, ginza] as unknown as TokyoTile[];
 const rail = world.railway;
 const first = rail.stations.length;
 const westernSheets = rail.sheets.length;
-const bounds = addTokyo(data, polygons, [avenue as unknown as TokyoTile, tile as TokyoTile, extension, ueno, ...keikyu, ...chuo], rail);
+const bounds = addTokyo(
+  data,
+  polygons,
+  [avenue as unknown as TokyoTile, tile as TokyoTile, extension, ueno, ...keikyu, ...chuo, ...marunouchi],
+  rail,
+);
 const city = new CollisionWorld(polygons, bounds);
 const { strips } = bounds;
 const grid = tileGrid(data);
@@ -91,10 +100,10 @@ describe('Tokyo Station', () => {
       const lights = { width: 64, height: 64 } as ImageBitmap;
       const west = { ...world, data, minimap: { close, width: 64, height: 64 } as unknown as ImageBitmap, glow: lights };
       // A district without a route may be loaded first.
-      const sections = [tile as TokyoTile, avenue as unknown as TokyoTile, extension, ueno, ...keikyu, ...chuo];
+      const sections = [tile as TokyoTile, avenue as unknown as TokyoTile, extension, ueno, ...keikyu, ...chuo, ...marunouchi];
       const maps = joinMaps(west, sections.map(picture));
-      expect(contexts).toHaveLength(11);
-      expect(close).toHaveBeenCalledTimes(11);
+      expect(contexts).toHaveLength(14);
+      expect(close).toHaveBeenCalledTimes(14);
       const routes = sections.flatMap((guide) => guide.district.route?.points ?? []);
       for (const context of contexts) expect(context.of('lineTo').flatMap((call) => call.args)).toEqual(routes);
 
@@ -126,11 +135,12 @@ describe('Tokyo Station', () => {
     vi.stubGlobal('fetch', readAsset);
     try {
       const distant = await world.loadTile('east-skyline', skyline);
-      // the low towns along the Keikyu Line and the parks along the Chuo Line have hardly anything tall enough
+      // low towns and parks have hardly anything tall enough
       const low = Object.keys(models).filter((name) => !distant.getObjectByName('skyline_' + name));
-      expect(low.filter((name) => ![...keikyu, ...chuo].some(({ tiles }) => name in tiles!))).toEqual([]);
+      expect(low.filter((name) => ![...keikyu, ...chuo, ...marunouchi].some(({ tiles }) => name in tiles!))).toEqual([]);
       expect(distant.getObjectByName('skyline_tokaido_3_9')).toBeDefined();
       expect(distant.getObjectByName('skyline_ochanomizu_0_1')).toBeDefined();
+      expect(distant.getObjectByName('skyline_ginza_0_0')).toBeDefined();
     } finally {
       vi.unstubAllGlobals();
     }
@@ -237,7 +247,7 @@ describe('Tokyo Station', () => {
       expect(locate(data, x, z).district.id).toBe(id === 'yotsuya' ? 'gaien' : 'avenue');
       expect(models[tileAt(grid, x, z)]).toBeDefined();
     }
-    for (const { district } of [avenue, south, north, ...chuo]) {
+    for (const { district } of [avenue, south, north, ...chuo, ...marunouchi]) {
       const track = new Track(district.route!.points);
       for (let s = 0; s < track.length; s += 10) {
         const [x, z] = track.at(s);
@@ -392,7 +402,7 @@ describe('Ueno to Shinagawa', () => {
     vi.stubGlobal('fetch', readAsset);
     try {
       const decks: RoadSurface[] = [];
-      for (const name of ['tokyo', ...Object.keys(south.tiles), ...Object.keys(north.tiles)]) {
+      for (const name of ['tokyo', ...Object.keys(south.tiles), ...Object.keys(north.tiles), ...Object.keys(ginza.tiles)]) {
         const model = await world.loadTile(name, models[name]);
         decks.push(RoadSurface.of(model, 'rail_deck'));
       }
