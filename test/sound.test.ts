@@ -174,6 +174,16 @@ it('hears a train in its tunnel from the platform and not from the street, but o
   // from the hall between them it is fainter
   expect(loudest(-12.3, -5.6)).toBeGreaterThan(0);
   expect(loudest(-12.3, -5.6)).toBeLessThan(near);
+  // one platform over the other, as at Akasaka-mitsuke: each hears its own train well and the other's by half at most
+  const [upper, lower] = [-11.2, -16.8];
+  for (const [own, other] of [
+    [upper, lower],
+    [lower, upper],
+  ]) {
+    expect(loudest(own - 1.13, own)).toBe(near);
+    expect(loudest(other - 1.13, own)).toBeGreaterThan(0);
+    expect(loudest(other - 1.13, own)).toBeLessThan(near * 0.51);
+  }
   // Yotsuya, and a viaduct
   expect(loudest(-5.2, 0)).toBe(near);
   expect(loudest(6.16, 0)).toBe(near);

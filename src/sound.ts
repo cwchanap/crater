@@ -31,8 +31,10 @@ type Cue =
   | 'depart';
 const jingles: Record<string, Melody> = { JY17: 'Shinjuku', JY18: 'Yoyogi', JY19: 'Harajuku', JY20: 'Shibuya' };
 const preference = 'crater.sound';
-/** m below the ear, or below the street for someone over it, from which a train sounds fainter, and is not heard. */
-const MUFFLED = [5.5, 8] as const;
+/** m of ground between someone's floor and a train's platform from which it sounds fainter, and is not heard. */
+const MUFFLED = [4.2, 7] as const;
+/** m: how high a platform is over its rails. */
+const PLATFORM = 1.13;
 
 export class Sound {
   private context?: AudioContext;
@@ -183,9 +185,9 @@ export class Sound {
           const [x, z] = track.at(run.s + consist.middle(i));
           distance = Math.min(distance, Math.hypot(x - listener.x, z - listener.z));
         }
-        // the ground lies between the street, or the hall under it, and a train in its tunnel: not over Yotsuya's cutting
-        const under = Math.min(listener.y, 0) - track.height(run.s);
-        level = (1 - smooth(10, 80, distance)) * (1 - smooth(...MUFFLED, under));
+        // the floors under the street part a train from someone over it or under it: not so in Yotsuya's cutting
+        const ground = Math.abs(Math.min(listener.y, 0) - Math.min(track.height(run.s) + PLATFORM, 0));
+        level = (1 - smooth(10, 80, distance)) * (1 - smooth(...MUFFLED, ground));
         if (!level) continue;
         if (rail.aboard) level *= 0.18;
       }
