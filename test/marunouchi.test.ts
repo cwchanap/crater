@@ -1,3 +1,7 @@
+import { readFileSync } from 'node:fs';
+import { DoubleSide, Mesh, MeshBasicMaterial, Raycaster, Vector3 } from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { describe, expect, it } from 'vitest';
 import gaien from '../data/chuo/gaien.json';
 import iidabashi from '../data/chuo/iidabashi.json';
@@ -83,6 +87,40 @@ describe('the streets over the Marunouchi Line', () => {
   });
 });
 
+const EYES = 1.55;
+
+/** The eyes of someone at the foot and at the head of each of a sheet's stairs, which are its slopes. */
+function flights({ points, triangles }: { points: number[]; triangles: number[] }): [Vector3, Vector3][] {
+  const slopes: { corners: Map<string, Vector3>; normal: Vector3 }[] = [];
+  for (let t = 0; t < triangles.length; t += 3) {
+    const [a, b, c] = [0, 1, 2].map((k) => new Vector3().fromArray(points, 3 * triangles[t + k]));
+    const normal = b.clone().sub(a).cross(c.clone().sub(a)).normalize();
+    if (Math.abs(normal.y) > 0.99) continue;
+    const corners = new Map(
+      [a, b, c].map((v) => [
+        v
+          .toArray()
+          .map((x) => x.toFixed(2))
+          .join(),
+        v,
+      ]),
+    );
+    const edge = (s: (typeof slopes)[0]): boolean => [...corners.keys()].filter((k) => s.corners.has(k)).length === 2;
+    const other = slopes.find((s) => Math.abs(s.normal.dot(normal)) > 0.999 && edge(s));
+    if (other) corners.forEach((v, k) => other.corners.set(k, v));
+    else slopes.push({ corners, normal });
+  }
+  return slopes.map(({ corners }) => {
+    const [a, b, c, d] = [...corners.values()].sort((p, q) => p.y - q.y);
+    const eyes = (p: Vector3, q: Vector3): Vector3 =>
+      p
+        .clone()
+        .lerp(q, 0.5)
+        .setY(p.y + EYES);
+    return [eyes(a, b), eyes(c, d)];
+  });
+}
+
 describe('the Marunouchi Line', () => {
   it('runs from Shinjuku to Tokyo and back through ten stations with its own red train', () => {
     const [there, back] = [EAST, WEST].map((i) => rail.tracks[i].stops.map((s) => rail.stations[s.station].code));
@@ -142,6 +180,23 @@ describe('the Marunouchi Line', () => {
       expect(there.sheet, String(head)).toBeGreaterThanOrEqual(base + before.sheets);
       expect(places.floor(there.sheet, there.x, there.z), String(head)).toBeCloseTo(-5.6);
       expect(walk(there, [-down[0], -down[1]], 13).sheet, String(head)).toBeNull();
+    }
+  });
+
+  it('has nothing across any of its stairs that hides where they lead', async () => {
+    const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+    for (const code of Object.keys(line.tiles)) {
+      const file = new Uint8Array(readFileSync(`data/marunouchi/${code}.glb`)).buffer;
+      const { scene } = await loader.parseAsync(file, '');
+      scene.updateMatrixWorld(true);
+      scene.traverse((o) => o instanceof Mesh && (o.material = new MeshBasicMaterial({ side: DoubleSide })));
+      const stairs = line.railway.sheets.filter(({ id }) => id.startsWith(code)).flatMap(flights);
+      expect(stairs.length, code).toBeGreaterThan(1);
+      for (const [foot, head] of stairs) {
+        const way = head.clone().sub(foot);
+        const [hit] = new Raycaster(foot, way.clone().normalize(), 0, way.length()).intersectObject(scene);
+        expect(hit?.point, `${code}, up from ${foot.toArray()}`).toBeUndefined();
+      }
     }
   });
 

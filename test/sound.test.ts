@@ -140,13 +140,43 @@ it('plays the stop sequence once beside the train, skips distant trains and omit
       const previousClock = rail.clock;
       rail.clock = arrival + tick / fps;
       const train = rail.trains().find((t) => t.line === 0 && t.run.n === 0)!;
-      sound.trains(rail, [train], { x: x + distance, z }, previousClock);
+      sound.trains(rail, [train], { x: x + distance, y: 0, z }, previousClock);
     }
     return play.mock.calls.map(([name]) => name);
   }
   for (const fps of [10, 30, 60]) expect(listen(0, 0, fps)).toEqual(['brake', 'open', 'Shinjuku', 'chime', 'close', 'depart']);
   expect(listen(0, 500)).toEqual([]);
   expect(listen(1, 0)).toEqual(['brake', 'open', 'chime', 'close', 'depart']);
+});
+
+it('hears a train in its tunnel from the platform and not from the street, but one in a cutting from there too', () => {
+  const sound = new Sound();
+  const play = vi.spyOn(sound, 'play').mockImplementation(() => {});
+  Object.assign(sound, { context: {} });
+  function loudest(rails: number, y: number): number {
+    play.mockClear();
+    const tracks = railway.tracks.map((t) => ({ ...t, heights: t.points.slice(0, t.points.length / 2).map(() => rails) }));
+    const rail = new Railway({ ...railway, tracks }, {} as Places, 0, {} as Player, { pay: () => true, tell: () => {} });
+    const { timetable, track, data } = rail.lines[0];
+    const [x, z] = track.at(data.stops[0].s);
+    rail.clock = timetable.when(0, 0) + 20;
+    sound.trains(
+      rail,
+      rail.trains().filter((t) => t.line === 0 && t.run.n === 0),
+      { x, y, z },
+      rail.clock - 24,
+    );
+    return Math.max(0, ...play.mock.calls.map(([, volume]) => volume ?? 0));
+  }
+  const near = loudest(-12.3, -11.2);
+  expect(near).toBeGreaterThan(0.2);
+  expect(loudest(-12.3, 0)).toBe(0);
+  // from the hall between them it is fainter
+  expect(loudest(-12.3, -5.6)).toBeGreaterThan(0);
+  expect(loudest(-12.3, -5.6)).toBeLessThan(near);
+  // Yotsuya, and a viaduct
+  expect(loudest(-5.2, 0)).toBe(near);
+  expect(loudest(6.16, 0)).toBe(near);
 });
 
 it('hears a train that goes back open and shut its doors once', () => {
@@ -173,7 +203,7 @@ it('hears a train that goes back open and shut its doors once', () => {
       sound.trains(
         rail,
         rail.trains().filter(({ run }) => run.n === 0),
-        { x, z },
+        { x, y: 0, z },
         previousClock,
       );
     }

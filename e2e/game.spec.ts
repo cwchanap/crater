@@ -1166,6 +1166,46 @@ test('holds the tiles around the player and frees those left far behind', async 
   expect(backAgain.geometries).toBeLessThan(back.geometries * 1.02);
 });
 
+test('has room for every place on the line, on the title and on the board of a journey', async ({ page }) => {
+  await page.goto('./');
+  async function checkLine(id: string): Promise<void> {
+    for (const [width, height] of [
+      [1280, 720],
+      [768, 1024],
+      [568, 320],
+      [390, 844],
+      [320, 568],
+    ]) {
+      await page.setViewportSize({ width, height });
+      const { badges, sign } = await page.locator(id).evaluate((line) => {
+        const box = (e: Element): number[] => {
+          const { left, top, right, bottom } = e.getBoundingClientRect();
+          return [left, top, right, bottom];
+        };
+        return { badges: [...line.querySelectorAll('.stop b')].map(box), sign: box(line.closest('.sign')!) };
+      });
+      const at = `${id} at ${width} x ${height}`;
+      expect(badges.length, at).toBeGreaterThan(12);
+      badges.forEach(([left, top, right, bottom], i) => {
+        expect(left, at).toBeGreaterThanOrEqual(sign[0]);
+        expect(right, at).toBeLessThanOrEqual(sign[2]);
+        const over = badges.slice(0, i).filter(([l, t, r, b]) => l < right && left < r && t < bottom && top < b);
+        expect(over, at).toEqual([]);
+      });
+    }
+  }
+  await checkLine('#progress');
+  // the button is in sight as well
+  await page.setViewportSize({ width: 568, height: 320 });
+  await expect(page.locator('#start')).toBeInViewport({ ratio: 1 });
+  await page.locator('#start').click();
+  await page.evaluate(() => {
+    window.__crater.stop();
+    document.querySelector<HTMLElement>('#travel')!.hidden = false;
+  });
+  await checkLine('#travel-line');
+});
+
 test("travels in the dark under the place's name, with the keys off, and arrives to a city that is there", async ({ page }) => {
   await enter(page);
   const landmark = furthest();
