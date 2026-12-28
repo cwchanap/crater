@@ -62,7 +62,7 @@ export const fireworks: MiniGame = {
         view.frame(ms);
         // a move that was made in time still counts
         if (!over && left <= 0 && !view.busy) end();
-        sky.draw(ms);
+        sky.draw(ms, view.node);
       },
       key: (code, held) => view.key(code, held),
     };

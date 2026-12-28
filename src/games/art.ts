@@ -114,9 +114,8 @@ function tower(g: CanvasRenderingContext2D, x: number, base: number, tall: numbe
   g.fillRect(x - tall * 0.085, base - tall * 0.42, tall * 0.17, tall * 0.055);
 }
 
-export function skyline(g: CanvasRenderingContext2D, w: number, h: number): void {
-  // the far bank is right over the board, or lower with the board beside it
-  const beside = w > h * 1.2;
+/** The far bank is right over the board, or lower with the board `beside` the sky. */
+export function skyline(g: CanvasRenderingContext2D, w: number, h: number, beside: boolean): void {
   const base = beside ? h * 0.8 : h - Math.min(h * 0.74, w - 16) - 34;
   const sky = g.createLinearGradient(0, 0, 0, base);
   sky.addColorStop(0, '#0a0f2c');
@@ -150,8 +149,8 @@ const at = (x: number, y: number, scale: number, inside: string, turn = 0): stri
 export const bentoCover = cover(
   `<path d="M0 0h160v104H0z" fill="#2d4a7c"/><g fill="#f6f4ee" fill-opacity=".85">${Array.from({ length: 40 }, (_, i) => `<circle cx="${(i % 8) * 21 + (Math.floor(i / 8) % 2) * 10 + 4}" cy="${Math.floor(i / 8) * 24 + 5}" r="1.8"/>`).join('')}</g><rect x="16" y="13" width="128" height="78" rx="12" fill="#a8321f"/><rect x="21" y="18" width="118" height="68" rx="8" fill="#241514"/><path d="M83 18v68M83 52h56" stroke="#a8321f" stroke-width="4"/>${at(22, 21, 0.85, FOOD.onigiri, -8)}${at(47, 45, 0.9, FOOD.onigiri, 10)}${at(88, 18, 0.78, FOOD.shrimp)}${at(112, 21, 0.62, FOOD.plum)}${at(86, 54, 0.75, FOOD.egg)}${at(110, 54, 0.72, FOOD.beans)}`,
 );
-const spray = (x: number, y: number, r: number, count: number, colour: string, dash = ''): string =>
-  `<g transform="translate(${x} ${y})" stroke="${colour}" stroke-width="2" stroke-linecap="round" ${dash}><path d="${ring(count, 1)
+const spray = (x: number, y: number, r: number, count: number, colour: string): string =>
+  `<g transform="translate(${x} ${y})" stroke="${colour}" stroke-width="2" stroke-linecap="round"><path d="${ring(count, 1)
     .map(([a, b]) => `M${(a * r * 0.35).toFixed(1)} ${(b * r * 0.35).toFixed(1)}L${(a * r).toFixed(1)} ${(b * r).toFixed(1)}`)
     .join('')}"/></g>`;
 export const fireworksCover = cover(

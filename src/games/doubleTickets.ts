@@ -131,9 +131,9 @@ export const doubleTickets: MiniGame = {
     stage.field.append(make('div', { className: 'fit' }, board));
     show();
     return {
-      key(code) {
+      key(code, held) {
         const way = wayOf(code);
-        if (way) slide(way);
+        if (way && !held) slide(way);
         return !!way;
       },
     };
