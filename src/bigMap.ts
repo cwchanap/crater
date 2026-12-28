@@ -67,6 +67,9 @@ const OFF_PLAYER = 24;
 const OFF_HOUSE = 20;
 /** How far off its middle a mark may be tapped. */
 const REACH = 22;
+/** Pixels the arrow keys move the map by, and how far from its middle Enter finds something: all is in reach of some step. */
+const PAN = 80;
+const KEY_REACH = 60;
 const PAPER = '#f6f4ee';
 const INK = '#16181d';
 const YELLOW = '#ffd400';
@@ -159,10 +162,11 @@ export class BigMap {
     // the canvas changes its shape with the screen
     new ResizeObserver(() => this.hand.jump()).observe(canvas);
     canvas.addEventListener('keydown', (e) => {
+      if (e.code === 'Enter' && !e.repeat) return this.nearest(canvas.clientWidth / 2, canvas.clientHeight / 2, KEY_REACH)?.tap();
       const way = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.code];
       if (!way) return;
       e.preventDefault();
-      this.hand.pan(way[0] * 80, way[1] * 80);
+      this.hand.pan(way[0] * PAN, way[1] * PAN);
     });
   }
 
@@ -217,13 +221,19 @@ export class BigMap {
     return mapView(this.chosen.all, Math.max(clientWidth - 2 * SIDE, 1), clientHeight, this.data.bounds);
   }
 
-  private tap(x: number, y: number): void {
+  /** The nearest mark within reach. */
+  private nearest(x: number, y: number, reach: number): BigMap['marks'][number] | null {
     const away = (mark: Pixel): number => Math.hypot(mark.x - x, mark.y - y);
     // of those as near as each other the one that is seen, which was drawn last
     const nearest = this.marks.reduce<BigMap['marks'][number] | null>((a, b) => (a && away(a) < away(b) ? a : b), null);
-    if (nearest && away(nearest) <= REACH) return nearest.tap();
+    return nearest && away(nearest) <= reach ? nearest : null;
+  }
+
+  private tap(x: number, y: number): void {
+    // names keep clear of the marks themselves, but not of all the room round them that a finger has
     const name = this.names.find((n) => x >= n.left && x <= n.right && y >= n.top && y <= n.bottom);
-    if (name) name.tap();
+    const hit = name ?? this.nearest(x, y, REACH);
+    if (hit) hit.tap();
     else this.on.pick(null);
   }
 

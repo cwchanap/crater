@@ -211,7 +211,22 @@ describe('the list of places', () => {
     expect(element('route-note').hidden).toBe(false);
     expect(element('route-note').textContent).toBe('Gate → CrossingWalking distance from Gate');
     rows()[0].click();
-    expect(travel.mock.lastCall![0].spawn).toEqual([0, -900, Math.atan2(200, -1000)]);
+    const down = [0, -900, Math.atan2(200, -1000)];
+    expect(travel.mock.lastCall![0].spawn).toEqual(down);
+    walk.show(at(0, -900));
+    // the same from the map
+    const fromMap = (): void => {
+      canvas().dispatchEvent(new KeyboardEvent('keydown', { code: 'Enter' }));
+      element('spot').querySelector('button')!.click();
+    };
+    travel.mockClear();
+    tabs()[1].click();
+    element('map-me').click();
+    fromMap();
+    expect(travel.mock.lastCall![0].spawn).toEqual(down);
+    walk.show(at(0, -900));
+    fromMap();
+    expect(travel.mock.lastCall![0].spawn).toEqual([0, -900, 0]);
     walk.show(at(0, -900));
     rows()[0].click();
     expect(travel.mock.lastCall![0].spawn).toEqual([0, -900, 0]);

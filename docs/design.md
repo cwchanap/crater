@@ -351,7 +351,8 @@ docs/games.md).
   that district's. The circles approximate neighborhoods. A landmark named like an area has its arrival point inside it.
   The Places map fills the screen. It opens on the 1.8 km round the player, is dragged and zoomed from single stores
   out to the whole city, and shows more the closer one gets: names of districts, then places, bike stations, apartments
-  and areas, then names of places, and last the stores (the thresholds are at the top of `bigMap.ts`). What is tapped on it says what
+  and areas, then names of places, and last the stores (the thresholds are at the top of `bigMap.ts`). What is tapped on it, or next
+  to its middle on Enter, says what
   it is and leads there. Crowded numbers are shifted away from the player and connected to the original pins. District tabs
   give straight-line distances to landmarks. The tabs of the eastern sections show distance along their yellow routes,
   and choosing its first stop faces the player down the walk. The title's stops are written out
