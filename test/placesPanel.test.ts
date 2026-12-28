@@ -444,7 +444,7 @@ describe('the bike stations', () => {
 
 describe('the map', () => {
   const tap = (x: number, y: number): void => {
-    for (const type of ['pointerdown', 'pointerup'])
+    for (const type of ['pointerdown', 'pointerup', 'click'])
       canvas().dispatchEvent(Object.assign(new PointerEvent(type, { pointerId: 1 }), { offsetX: x, offsetY: y }));
   };
   /** Metres from top to bottom. */
