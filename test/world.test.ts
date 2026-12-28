@@ -72,7 +72,7 @@ describe('loading the world', () => {
   it('gives every part of the fixture world, parsed', async () => {
     serve(files);
     const { world } = await load();
-    expect(world.data.landmarks.map((l) => l.id)).toEqual(['shops', 'block', 'tower', 'hall', 'park', 'east_exit']);
+    expect(world.data.landmarks.map((l) => l.id)).toEqual(['shops', 'block', 'tower', 'hall', 'park', 'east_exit', 'yoyogi_station']);
     expect(world.data.districts.map((d) => d.id)).toEqual(['north', 'south']);
     expect(world.station.sheets.map((s) => s.id)).toEqual(['stair', 'hall', 'deep']);
     // the buildings and the walls of the parapet
@@ -116,7 +116,7 @@ describe('loading the world', () => {
       return inPieces(data);
     });
     const { world, progress } = await load();
-    expect(world.data.landmarks).toHaveLength(6);
+    expect(world.data.landmarks).toHaveLength(7);
     // one report a piece and one at the end of each file
     expect(progress.length).toBeGreaterThan(asked.length * 4);
     expect(new Set(progress).size).toBeGreaterThan(asked.length * 2);
