@@ -73,6 +73,7 @@ Why the world is not in R2, and when it would have to move there, is in [docs/de
 | Day / night         | N                                    | Day / Night                    |
 | Places (fast travel)| M, Esc to close                      | Places, or tap the minimap     |
 | Move the map        | Drag, or arrow keys on the map       | Drag                           |
+| Pick on the map     | Click, or Enter for what is in the middle | Tap                       |
 | Zoom the map        | Mouse wheel, + and -                 | Pinch                          |
 | Shop (in a store)   | E at a shelf, till or ATM            | Tap the prompt                 |
 | Part-time job       | E at a store's staff door, by the end of the counter | Tap the prompt |

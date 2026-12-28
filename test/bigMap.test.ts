@@ -152,6 +152,28 @@ it('finds what is under a finger: the nearest mark, a name of a district from af
   expect(choose).toHaveBeenCalledExactlyOnceWith(1);
 });
 
+it('takes a tap on a name for that place, however near another mark is', () => {
+  const [left, right] = [spot('landmark', 'A', 0, 0), spot('landmark', 'A long way to go', 150, 0)];
+  big.open({ ...player, z: 2000 }, [left, right]);
+  big.choose({ labels: new Map([[right, '1']]), homes: [], station: null, all: [left, right] }, false);
+  for (let i = 0; i < 9; i++) canvas.dispatchEvent(new KeyboardEvent('keydown', { code: 'ArrowUp' }));
+  const [x, y] = where('A long way to go');
+  tap(x - 45, y);
+  expect(pick).toHaveBeenLastCalledWith(right);
+});
+
+it('finds by Enter what is next to the middle, also a store', () => {
+  const enter = (): boolean => canvas.dispatchEvent(new KeyboardEvent('keydown', { code: 'Enter' }));
+  big.open(player, [store]);
+  big.zoom(2);
+  enter();
+  expect(pick).not.toHaveBeenCalled();
+  // the store is 200 m west, 171 pixels
+  for (let i = 0; i < 2; i++) canvas.dispatchEvent(new KeyboardEvent('keydown', { code: 'ArrowLeft' }));
+  enter();
+  expect(pick).toHaveBeenCalledExactlyOnceWith(store);
+});
+
 it('rings what is picked', () => {
   const rings = (): number => calls().filter((c) => c.op === 'arc' && c.args[2] === 12).length;
   expect(rings()).toBe(0);

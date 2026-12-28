@@ -126,7 +126,12 @@ export class PlacesPanel {
     const { landmarks, bikes, apartments, stores } = this.data;
     const { go } = this;
     return new Map<Landmark | BikeStation | Apartment | StoreSite, Spot>([
-      ...landmarks.map((l) => [l, { kind: 'landmark', x: l.x, z: l.z, nameJa: l.nameJa, about: l.name, go: () => go.travel(l) }] as const),
+      ...landmarks.map((l) => {
+        const { x, z, name, nameJa } = l;
+        // the start of the chosen tab's walk looks down the street, as from the list
+        const travel = (): void => go.travel(this.stops().find(({ landmark }) => landmark === l)?.place ?? l);
+        return [l, { kind: 'landmark', x, z, nameJa, about: name, go: travel }] as const;
+      }),
       ...bikes.map((station) => {
         const { en, colour } = SERVICES[station.service];
         const { x, z, name } = station;
