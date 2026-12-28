@@ -128,6 +128,9 @@ it('has the places of a long district numbered on the view of its tab, however f
 });
 
 it('finds what is under a finger: the nearest mark, a name of a district from afar, or nothing', () => {
+  const long = spot('landmark', 'A long way to go', 200, -300);
+  big.open(player, [...places, near, long]);
+  big.choose(chosen, false);
   tap(...where('2'));
   expect(pick).toHaveBeenLastCalledWith(places[1]);
   // 300 m south, a third of a pixel to the metre
@@ -135,8 +138,17 @@ it('finds what is under a finger: the nearest mark, a name of a district from af
   expect(pick).toHaveBeenLastCalledWith(near);
   tap(550, 60);
   expect(pick).toHaveBeenLastCalledWith(null);
+  // the ends of a long name are far from its mark
+  big.zoom(1);
+  const [x, y] = where('Old Town');
+  tap(x, y);
+  expect(pick).toHaveBeenLastCalledWith(null);
+  const [portX, portY] = where('A long way to go');
+  tap(portX + 45, portY);
+  expect(pick).toHaveBeenLastCalledWith(long);
   big.toCity();
-  tap(...where('Beta'));
+  const [betaX, betaY] = where('Beta');
+  tap(betaX + 14, betaY);
   expect(choose).toHaveBeenCalledExactlyOnceWith(1);
 });
 

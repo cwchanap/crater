@@ -43,6 +43,13 @@ interface Pixel {
   y: number;
 }
 
+interface Box {
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+}
+
 /** m across the shorter side of the map when it opens. */
 const AROUND = 1800;
 /** Pixels per metre from which each kind of thing is there. */
@@ -89,17 +96,17 @@ function badges(pins: Pixel[], taken: (Pixel & { room: number })[]): Pixel[] {
 
 /** Writes names where there is room for them, the first come first. */
 class Labels {
-  private readonly boxes: [left: number, top: number, right: number, bottom: number][] = [];
+  private readonly boxes: Box[] = [];
 
   constructor(private readonly ctx: CanvasRenderingContext2D) {}
 
   /** Keeps a square round a mark free. */
   keep(x: number, y: number, size: number): void {
-    this.boxes.push([x - size, y - size, x + size, y + size]);
+    this.boxes.push({ left: x - size, top: y - size, right: x + size, bottom: y + size });
   }
 
-  /** The lines one below the other, the first with its top at `y`. Returns whether there was room. */
-  write(x: number, y: number, lines: readonly (readonly [text: string, size: number, weight: number])[], colour: string): boolean {
+  /** The lines one below the other, the first with its top at `y`. Returns where they are, or null for want of room. */
+  write(x: number, y: number, lines: readonly (readonly [text: string, size: number, weight: number])[], colour: string): Box | null {
     const { ctx } = this;
     const font = (size: number, weight: number): string => `${weight} ${size}px system-ui, sans-serif`;
     const wide = Math.max(
@@ -109,9 +116,9 @@ class Labels {
       }),
     );
     const high = lines.reduce((sum, [, size]) => sum + size * 1.25, 0);
-    const [left, top, right, bottom] = [x - wide / 2 - 3, y, x + wide / 2 + 3, y + high];
-    if (this.boxes.some((b) => left < b[2] && right > b[0] && top < b[3] && bottom > b[1])) return false;
-    this.boxes.push([left, top, right, bottom]);
+    const box = { left: x - wide / 2 - 3, top: y, right: x + wide / 2 + 3, bottom: y + high };
+    if (this.boxes.some((b) => box.left < b.right && box.right > b.left && box.top < b.bottom && box.bottom > b.top)) return null;
+    this.boxes.push(box);
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.lineJoin = 'round';
@@ -125,7 +132,7 @@ class Labels {
       ctx.fillText(text, x, line + size * 0.62);
       line += size * 1.25;
     }
-    return true;
+    return box;
   }
 }
 
@@ -138,6 +145,8 @@ export class BigMap {
   private picked: Spot | null = null;
   /** What was drawn where, the topmost last. */
   private marks: (Pixel & { tap(): void })[] = [];
+  /** The names that lead somewhere. */
+  private names: (Box & { tap(): void })[] = [];
 
   /** `pick` is told what was tapped, or null for a tap beside everything; `choose` the number of a district. */
   constructor(
@@ -167,7 +176,7 @@ export class BigMap {
   }
 
   close(): void {
-    this.hand.stop();
+    this.hand.letGo();
   }
 
   /** Numbers the places of a tab, and goes there if asked to. */
@@ -212,7 +221,9 @@ export class BigMap {
     const away = (mark: Pixel): number => Math.hypot(mark.x - x, mark.y - y);
     // of those as near as each other the one that is seen, which was drawn last
     const nearest = this.marks.reduce<BigMap['marks'][number] | null>((a, b) => (a && away(a) < away(b) ? a : b), null);
-    if (nearest && away(nearest) <= REACH) nearest.tap();
+    if (nearest && away(nearest) <= REACH) return nearest.tap();
+    const name = this.names.find((n) => x >= n.left && x <= n.right && y >= n.top && y <= n.bottom);
+    if (name) name.tap();
     else this.on.pick(null);
   }
 
@@ -252,6 +263,7 @@ export class BigMap {
     }
 
     this.marks = [];
+    this.names = [];
     const labels = new Labels(ctx);
     const { chosen, picked, player } = this;
     // a district too long for its places to be this far apart still has them all on the view its tab goes to
@@ -324,7 +336,8 @@ export class BigMap {
       const first = (spot: Spot): number => Number(chosen.labels.has(spot));
       for (const spot of [...landmarks].sort((a, b) => first(b) - first(a))) {
         const place = at(spot);
-        if (seen(place)) labels.write(place.x, place.y + 12, [[spot.about, 12, 700]], YELLOW);
+        const box = seen(place) && labels.write(place.x, place.y + 12, [[spot.about, 12, 700]], YELLOW);
+        if (box) this.names.push({ ...box, tap: () => this.on.pick(spot) });
       }
     }
     if (scale >= PLACES) for (const area of this.data.areas) this.drawArea(labels, area, at(area), seen);
@@ -379,8 +392,12 @@ export class BigMap {
         [district.name, 10, 600],
       ] as const;
       // over or under its place where the player or another name is on it
-      if ([-14, 12, -44].some((down) => labels.write(middle.x, middle.y + down, lines, PAPER)))
-        this.marks.push({ ...middle, tap: () => this.on.choose(i) });
+      for (const down of [-14, 12, -44]) {
+        const box = labels.write(middle.x, middle.y + down, lines, PAPER);
+        if (!box) continue;
+        this.names.push({ ...box, tap: () => this.on.choose(i) });
+        break;
+      }
     });
   }
 
