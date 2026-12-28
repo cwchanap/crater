@@ -289,14 +289,15 @@ def _joint_piers() -> list[Monument]:
     """The piers that carry the two decks from the anchorage of Daiba to where they part."""
     axis, _, _, east, _ = _axis()
     until = skyways.nearest(axis, PARTS)
-    guide, roads, express = approaches()[1], [w for w in approaches() if w.kind == "road" and w.points[0, 0] > 6000], approaches()[-1]
+    road = next(way for way in approaches() if way.kind == "road" and way.points[0, 0] > 6000)
+    express = approaches()[-1]
     south, north = _walks_down()
     out = []
     for i in range(east + round(PIERS / 2 / skyways.STEP), until + 1, round(PIERS / skyways.STEP)):
         p = axis[i]
         ahead = axis[i + 1] - axis[i - 1]
         height = lambda points: float(points[np.argmin(np.hypot(*(points[:, :2] - p).T)), 2])
-        spec = {"at": p.tolist(), "along": (ahead / np.linalg.norm(ahead)).tolist(), "lower": height(roads[0].points),
+        spec = {"at": p.tolist(), "along": (ahead / np.linalg.norm(ahead)).tolist(), "lower": height(road.points),
                 "upper": height(express.points), "walk": height(south), "beside": BESIDE}
         across = np.array((-ahead[1], ahead[0])) / np.linalg.norm(ahead)
         solids = [(shapely.Point(p + across * k * 13.2).buffer(1.6, quad_segs=2), spec["upper"] - SLAB) for k in (-1, 1)]

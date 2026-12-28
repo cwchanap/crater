@@ -32,7 +32,10 @@ export class CityMap {
 
   constructor(private readonly sheets: readonly Sheet[]) {}
 
-  /** `listener` is told of every picture that comes in, for what was drawn without it. */
+  /**
+   * `listener` is told when to draw again what was drawn without a picture: once that has come in, or, if it could not be
+   * fetched, once drawing asks for it again.
+   */
   onLoad(listener: () => void): void {
     this.listeners.push(listener);
   }
@@ -84,11 +87,19 @@ export class CityMap {
     picture().then(
       (loaded) => {
         this.fetched.set(sheet, loaded);
-        for (const listener of this.listeners) listener();
+        this.tell();
       },
-      () => setTimeout(() => this.fetched.delete(sheet), RETRY),
+      () =>
+        setTimeout(() => {
+          this.fetched.delete(sheet);
+          this.tell();
+        }, RETRY),
     );
     return null;
+  }
+
+  private tell(): void {
+    for (const listener of this.listeners) listener();
   }
 }
 

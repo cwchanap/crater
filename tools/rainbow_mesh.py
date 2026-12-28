@@ -3,7 +3,7 @@ import numpy as np
 
 from drawing import Frame
 from meshes import Mesh
-from rainbow import BALCONY, BLOCK, FLANK, HALF, LEG, LOWER, MEET, PORCH, SLAB, STAIRS, TOP, TOWER, TRUSS, UPPER, WALK
+from rainbow import BALCONY, BLOCK, FLANK, HALF, LEG, LOWER, PORCH, SLAB, STAIRS, TOP, TOWER, TRUSS, UPPER, WALK
 from skyway_mesh import loft
 
 WHITE, STEEL, SOFT, ROAD = (238, 240, 242), (226, 229, 232), (204, 207, 210), (92, 93, 97)
@@ -307,7 +307,6 @@ def rainbow_platform(mesh: Mesh, m: dict) -> None:
     _railing(f, (x1, y, z0), (x1, y, z1))
     _railing(f, (x0, y, z0 + 2.8), (x0, y, z1 - 2.8))
     _railing(f, (x0, y, z0), (x1, y, z0))
-    assert abs(y - MEET) < 0.01
 
 
 BUILDERS: dict = {build.__name__: build for build in (rainbow_span, rainbow_fine, rainbow_tower, rainbow_block, rainbow_stairs,

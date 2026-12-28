@@ -20,6 +20,8 @@ from area import BBOX, BOUNDS, ORIGIN, OVERTURE, PLATEAU_WARDS, RAW, STRIP
 # SCREEN is a moving picture: TEXCOORD_0 runs 0..1 across and up it, TEXCOORD_1.y is its width over its height.
 # HOUSE has a small bar on its ground floor, HOME the front door of who lives there.
 ROOF, GLASS, OFFICE, APARTMENT, SHOP, HOUSE, PLAIN, LIT, SCREEN, HOME = range(10)
+# what the map calls the sea and what reaches inland from it: the WATERS of a district on the bay
+SEA = ("ocean", "bay", "canal", "basin")
 # m: the parapet round an open stairwell of the station, as it is drawn and as it stops people
 PARAPET_HEIGHT = 1.05
 

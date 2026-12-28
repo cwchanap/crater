@@ -15,7 +15,7 @@ import shapely
 from area import AREAS, ORIGIN, OVERTURE, ROOT, WORK
 from build_world import building_material, facade_walls, look, on_grid
 from buildings import FLOOR_HEIGHT, look_of
-from common import plateau, polygons, project, rings, to_local
+from common import SEA, plateau, polygons, project, rings, to_local
 from meshes import Mesh, export_glb, material, reset_scene
 
 DEST = ROOT / "data" / "minato" / "sea.glb"
@@ -23,7 +23,7 @@ DEST = ROOT / "data" / "minato" / "sea.glb"
 LEVEL = -0.04
 # the edges of the download, how far past them it all goes on, and where it starts in the west and the north
 EDGE_X, EDGE_Z, BEYOND, FROM = 7700.0, 7900.0, 2600.0, (4300.0, 1470.0)
-WATERS = ("ocean", "bay", "canal", "basin", "river")
+WATERS = (*SEA, "river")
 # m: the side of the squares the surfaces are cut into, as one large triangle loses depth precision near the camera
 CELL = 150.0
 SMALLEST, SIMPLIFY = 4000.0, 2.0

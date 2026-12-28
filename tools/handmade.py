@@ -59,6 +59,13 @@ def mapped(where: str | tuple):
     return shapely.Polygon(min(rows, key=lambda geom: 0.0 if named else geom.area).exterior)
 
 
+def rectangle(middle, along, half: tuple):
+    """The one that reaches half[0] to either side of its middle along the unit vector `along`, and half[1] across it."""
+    u = np.asarray(along)
+    v = np.array((-u[1], u[0]))
+    return shapely.Polygon([np.asarray(middle) + u * i * half[0] + v * j * half[1] for i, j in ((-1, -1), (1, -1), (1, 1), (-1, 1))])
+
+
 def seen_from(plan, facing: tuple) -> tuple[list, list]:
     """The middle of the rectangle round a plan, and half its width and depth as one who stands before its front sees it."""
     middle = np.asarray(shapely.minimum_rotated_rectangle(plan).centroid.coords[0])

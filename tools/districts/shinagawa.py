@@ -5,6 +5,7 @@ Coordinates are game metres (x east, z south). Boxes are (min_x, min_z, max_x, m
 from shapely import Polygon, box
 
 from area import AREAS as PARTS
+from common import SEA
 
 ID, CODE, NAME, NAME_JA = "shinagawa", "SG", "Shinagawa", "品川"
 BOX = PARTS[ID].bounds
@@ -59,7 +60,7 @@ UNSURVEYED = [BOX]
 HALLS = [BOX]
 # Sengakuji's main hall, which is one building with its priests' quarters, and its gate
 NAMED_HALLS = [((3236.0, 5801.0), "泉岳寺", "temple", (3288.0, 5797.0)), ((3288.0, 5797.0), "泉岳寺 山門", "temple", (3320.0, 5797.0))]
-WATERS = ("ocean", "bay", "canal", "basin")
+WATERS = SEA
 
 # ---- shop signs
 

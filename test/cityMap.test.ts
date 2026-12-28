@@ -34,22 +34,23 @@ describe('the map of a section', () => {
     expect(far).not.toHaveBeenCalled();
   });
 
-  it('is asked for again some time after it could not be fetched', async () => {
+  it('comes in by itself some time after it could not be fetched, for who only draws when told to', async () => {
     vi.useFakeTimers();
     try {
       const fetched = vi.fn<() => Promise<Picture>>().mockRejectedValueOnce(new Error('offline'));
       const picture = image() as unknown as Picture;
       fetched.mockResolvedValue(picture);
       const map = new CityMap([sheet(0, fetched)]);
+      const shown: unknown[][] = [];
+      map.onLoad(() => shown.push(drawn(map, 0, 0)));
       drawn(map, 0, 0);
       await vi.advanceTimersByTimeAsync(1000);
-      drawn(map, 0, 0);
+      // asking again at once is of no use
+      expect(drawn(map, 0, 0)).toEqual([]);
       expect(fetched).toHaveBeenCalledTimes(1);
       await vi.advanceTimersByTimeAsync(5000);
-      drawn(map, 0, 0);
       expect(fetched).toHaveBeenCalledTimes(2);
-      await vi.advanceTimersByTimeAsync(0);
-      expect(drawn(map, 0, 0)).toEqual([picture]);
+      expect(shown).toEqual([[], [picture]]);
     } finally {
       vi.useRealTimers();
     }
