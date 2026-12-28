@@ -514,8 +514,10 @@ const world: WorldData = {
     { ...place('hall', 20, STATION_Z, 0, [24, STATION_Z, Math.PI / 2]), sheet: 1 },
     // yaw PI faces south
     place('park', 0, 1770, 30, [0, 1730, Math.PI]),
-    // A station entrance on the same spot as the start of the signed walk.
+    // a station entrance on the same spot as the start of the signed walk
     { ...place('east_exit', 60, -95, 12, [120, -90, 1.219]), name: 'Shinjuku Station East Exit', nameJa: '新宿駅東口' },
+    // and the one that the walk along the Chuo Line starts at
+    { ...place('yoyogi_station', 147, 779, 8, [139, 799, -0.381]), name: 'Yoyogi Station', nameJa: '代々木駅' },
   ],
   streets: [{ name: '試験通り', nameEn: 'Test Street', points: [-60, 4, 60, 4] }],
   // one in either district
