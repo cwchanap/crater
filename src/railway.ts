@@ -86,9 +86,8 @@ function seenWalls(railway: RailwayData): Raised['seen'] {
   const tracks = [...railway.tracks.map((track) => trackOf(railway, track)), ...others];
   const clear = (x: number, y: number, z: number): boolean =>
     tracks.every((track) => {
-      const s = track.nearest(x, z);
-      const [tx, tz] = track.at(s);
-      return Math.hypot(tx - x, tz - z) > near || Math.abs(track.height(s) - y) > OTHER_LEVEL;
+      const s = track.passing(x, z, near);
+      return s === null || Math.abs(track.height(s) - y) > OTHER_LEVEL;
     });
   return railway.sheets.map(({ walls, wallFloors, headroom, open }) => {
     const seen: number[][] = [];

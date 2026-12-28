@@ -3,7 +3,7 @@
  * more than a phone can paint, and grow with every district. A section's is fetched when its ground first comes into view.
  */
 import { SRGBColorSpace, Texture, LinearFilter, type Vector4 } from 'three';
-import type { Bounds } from './collision';
+import { within, type Bounds } from './collision';
 
 export type Picture = ImageBitmap | HTMLCanvasElement;
 
@@ -21,9 +21,6 @@ const HELD = 4096;
 const STRAY = 500;
 /** ms until a picture that could not be fetched is asked for again. */
 const RETRY = 5000;
-
-const within = (b: Bounds, x: number, z: number, reach: number): boolean =>
-  b.minX - x <= reach && b.minZ - z <= reach && b.maxX - x >= -reach && b.maxZ - z >= -reach;
 
 export class CityMap {
   /** What has been fetched, or null while it is on its way. */

@@ -372,15 +372,17 @@ async function boot(): Promise<CraterDebug> {
 
   /**
    * Loads and drops tiles around the player and letters their signs: in the walk one part of a tile a frame and about
-   * 3 ms of signs. `spare` is how many ms may go on it where a long frame is not seen: tiles go up for as long as that
-   * lasts, and the signs have what they leave of it. True if it put anything up.
+   * 3 ms of signs. Those of a railway station go up all at once. `spare` is how many ms may go on it where a long frame
+   * is not seen: tiles go up for as long as that lasts, and the signs have what they leave of it. True if it put
+   * anything up.
    */
   const stream = (spare?: number): boolean => {
     const { x, z } = player.position;
     const start = performance.now();
     const tilesUp = tiles.update(x, z, spare);
+    const stationUp = railSigns.hang(x, z);
     const signsUp = signs.update(spare === undefined ? 3 : spare - (performance.now() - start), x, z);
-    return tilesUp || signsUp;
+    return tilesUp || stationUp || signsUp;
   };
   /** Whether the tiles within `near` metres of the player are in, and the signs within `lettered` are up. */
   const around = (near: number, lettered: number): boolean => {

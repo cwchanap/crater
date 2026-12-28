@@ -5,7 +5,7 @@
  * nothing about walking changes there, only what the camera may do.
  */
 import type { Surroundings } from './camera';
-import { CollisionWorld, CoverMask, type Bounds, type Levels, type Point } from './collision';
+import { boxAround, CollisionWorld, CoverMask, type Bounds, type Levels, type Point } from './collision';
 import { cellKey, clamp } from './math';
 import { boardWalls, overDoors, type StoreRooms } from './storeRooms';
 import type { Obstacles } from './walkers';
@@ -130,8 +130,9 @@ export class Sheet {
   readonly id: string;
   readonly collision: CollisionWorld;
   readonly headroom: number;
-  /** The highest of its floor. */
+  /** The highest of its floor, and the box round it. */
   readonly top: number;
+  readonly box: Bounds;
   /** A platform of the line over the street, or a stair up to one. */
   readonly raised: boolean;
   /** Whether one sees over its walls, up its stairs too. */
@@ -150,6 +151,7 @@ export class Sheet {
     this.headroom = data.headroom;
     this.open = data.open ?? false;
     this.top = data.points.reduce((top, v, i) => (i % 3 === 1 && v > top ? v : top), -Infinity);
+    this.box = boxAround(data.points, 3);
     this.raised = ofLine && this.top > STEP;
     this.collision = wallWorld(data, bounds, this.raised);
     this.corners = Float64Array.from(
@@ -226,19 +228,11 @@ export interface Raised {
   seen: readonly Pick<SheetData, 'walls' | 'wallFloors' | 'headroom'>[];
 }
 
-interface Ring {
+interface Ring extends Bounds {
   ring: number[];
-  minX: number;
-  maxX: number;
-  minZ: number;
-  maxZ: number;
 }
 
-function boxed(ring: number[]): Ring {
-  const xs = ring.filter((_, i) => i % 2 === 0);
-  const zs = ring.filter((_, i) => i % 2 === 1);
-  return { ring, minX: Math.min(...xs), maxX: Math.max(...xs), minZ: Math.min(...zs), maxZ: Math.max(...zs) };
-}
+const boxed = (ring: number[]): Ring => ({ ring, ...boxAround(ring) });
 
 const within = (h: Ring, x: number, z: number): boolean => x >= h.minX && x <= h.maxX && z >= h.minZ && z <= h.maxZ && inRing(h.ring, x, z);
 
