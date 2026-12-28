@@ -84,21 +84,52 @@ const WAYS: Record<string, Way> = {
 };
 export const wayOf = (code: string): Way | undefined => WAYS[code];
 
-/** Calls `swiped` each time a finger or the mouse has gone `far` px one way, or only `once` until it is lifted. */
-export function onSwipe(node: HTMLElement, far: number, swiped: (way: Way) => void, once = false): void {
-  let from: { x: number; y: number } | null = null;
+/**
+ * Follows a finger, or the mouse, that goes down on `node`; another finger takes over from it. `moved` gets how far it has gone
+ * and gives how much of that it has used up, or null when it is done with this finger. `lifted` gets what was left over.
+ */
+export function onFinger(
+  node: HTMLElement,
+  on: { down?(): void; moved(x: number, y: number): readonly [x: number, y: number] | null; lifted?(x: number, y: number): void },
+): void {
+  let from: { id: number; x: number; y: number } | null = null;
   node.addEventListener('pointerdown', (e) => {
-    from = { x: e.clientX, y: e.clientY };
+    from = { id: e.pointerId, x: e.clientX, y: e.clientY };
     node.setPointerCapture(e.pointerId);
+    on.down?.();
   });
   node.addEventListener('pointermove', (e) => {
-    if (!from) return;
-    const [x, y] = [e.clientX - from.x, e.clientY - from.y];
-    if (Math.max(Math.abs(x), Math.abs(y)) < far) return;
-    from = once ? null : { x: e.clientX, y: e.clientY };
-    swiped(Math.abs(x) > Math.abs(y) ? (x < 0 ? 'left' : 'right') : y < 0 ? 'up' : 'down');
+    if (from?.id !== e.pointerId) return;
+    const used = on.moved(e.clientX - from.x, e.clientY - from.y);
+    from = used && { id: from.id, x: from.x + used[0], y: from.y + used[1] };
   });
-  for (const end of ['pointerup', 'pointercancel']) node.addEventListener(end, () => (from = null));
+  node.addEventListener('pointerup', (e) => {
+    if (from?.id !== e.pointerId) return;
+    const [x, y] = [e.clientX - from.x, e.clientY - from.y];
+    from = null;
+    on.lifted?.(x, y);
+  });
+  node.addEventListener('pointercancel', (e) => {
+    if (from?.id === e.pointerId) from = null;
+  });
+}
+
+/** The way that a finger has gone, once that is `far` px. */
+export function wayGone(x: number, y: number, far: number): Way | null {
+  if (Math.max(Math.abs(x), Math.abs(y)) < far) return null;
+  return Math.abs(x) > Math.abs(y) ? (x < 0 ? 'left' : 'right') : y < 0 ? 'up' : 'down';
+}
+
+/** Calls `swiped` each time a finger or the mouse has gone `far` px one way, or only `once` until it is lifted. */
+export function onSwipe(node: HTMLElement, far: number, swiped: (way: Way) => void, once = false): void {
+  onFinger(node, {
+    moved(x, y) {
+      const way = wayGone(x, y, far);
+      if (!way) return [0, 0];
+      swiped(way);
+      return once ? null : [x, y];
+    },
+  });
 }
 
 /** A canvas in `parent`; `begin` clears it at its present size and gives that in CSS px. */

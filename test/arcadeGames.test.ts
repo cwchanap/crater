@@ -7,7 +7,7 @@ import * as site from '../src/games/site';
 import * as track from '../src/games/track';
 import { mulberry32 } from '../src/math';
 import { fakeCanvas } from './canvas.fixture';
-import { drag, playing } from './games.fixture';
+import { drag, finger, playing } from './games.fixture';
 
 let canvases: ReturnType<typeof fakeCanvas>;
 beforeEach(() => (canvases = fakeCanvas()));
@@ -36,6 +36,22 @@ describe('what the games share', () => {
     drag(other, [0, 0], [25, 5], [60, 5], [60, 90]);
     drag(other, [0, 0], [0, 25]);
     expect(ways).toEqual(['right', 'down']);
+  });
+
+  it('follows the finger that came last, and none that was called off', () => {
+    const node = document.createElement('div');
+    const ways: Way[] = [];
+    onSwipe(node, 20, (way) => ways.push(way));
+    finger(node, 'down', [0, 0], 1);
+    finger(node, 'down', [100, 0], 2);
+    finger(node, 'move', [30, 0], 1);
+    finger(node, 'up', [30, 0], 1);
+    expect(ways).toEqual([]);
+    finger(node, 'move', [100, 30], 2);
+    expect(ways).toEqual(['down']);
+    finger(node, 'cancel', [100, 30], 2);
+    finger(node, 'move', [200, 30], 2);
+    expect(ways).toEqual(['down']);
   });
 
   it('has a canvas as sharp as the screen, whatever size it takes', () => {
@@ -324,6 +340,10 @@ describe('High-Rise', () => {
     expect(did()).toEqual([[], 0, 1]);
     canvas.dispatchEvent(new PointerEvent('pointermove', { clientX: 500 }));
     canvas.dispatchEvent(new PointerEvent('pointerup', { clientX: 500 }));
+    expect(did()).toEqual([[], 0, 0]);
+    finger(canvas, 'down', [100, 100]);
+    finger(canvas, 'cancel', [100, 100]);
+    finger(canvas, 'move', [200, 100]);
     expect(did()).toEqual([[], 0, 0]);
     // held down, a key moves the part on and no more
     for (const code of ['ArrowRight', 'ArrowRight', 'ArrowUp', 'Space']) expect(it.play.key!(code, true)).toBe(true);

@@ -39,12 +39,8 @@ export const fireworks: MiniGame = {
         sky.launch(piece.kind, Math.min(3, chain), gone.length, view.node, ((at % board.columns) + 0.5) / board.columns);
         show();
       },
-      settled: () => {
-        if (left <= 0) end();
-      },
     });
     const end = (): void => {
-      if (over) return;
       over = true;
       view.stop();
       stage.over({
@@ -62,9 +58,10 @@ export const fireworks: MiniGame = {
           left -= ms;
           fuse.style.width = `${Math.max(0, left / SECONDS / 10)}%`;
           show();
-          if (left <= 0 && !view.busy) end();
         }
         view.frame(ms);
+        // a move that was made in time still counts
+        if (!over && left <= 0 && !view.busy) end();
         sky.draw(ms);
       },
       key: (code, held) => view.key(code, held),

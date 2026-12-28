@@ -23,7 +23,8 @@ icon (a pictogram of `index.html`), its colour (dark enough for white text), and
 
 - fills the screen with `phone.show(title, content, refresh)`, for each of its pages. `appPage`, `heading`, `button` and
   `both` make the parts that look the same everywhere. `refresh` may be left out. It is called each frame while the page is
-  shown, with the seconds since the last, for what changes meanwhile: aboard a train the distances do;
+  shown, with the seconds that went by in the city since the last (never more than 0.1, however long the frame took), for what
+  changes meanwhile: aboard a train the distances do;
 - calls `phone.close()` before anything that happens in the city, such as a trip.
 
 Add it to the list given to `new Phone` in `main.ts`; that is also where it gets what it needs of the game, as callbacks.

@@ -51,11 +51,12 @@ export function playing(game: MiniGame, choice = 0, seed = 1): Playing {
   return it;
 }
 
+type Point = readonly [x: number, y: number];
+export const finger = (node: Element, type: 'down' | 'move' | 'up' | 'cancel', [clientX, clientY]: Point, pointerId = 1): void =>
+  void node.dispatchEvent(new PointerEvent(`pointer${type}`, { clientX, clientY, pointerId, bubbles: true }));
 /** A finger on `node` that goes from one point to the next and is lifted. */
-export function drag(node: Element, ...points: (readonly [x: number, y: number])[]): void {
-  const send = (type: string, [clientX, clientY]: readonly [number, number]) =>
-    node.dispatchEvent(new PointerEvent(type, { clientX, clientY, pointerId: 1, bubbles: true }));
-  send('pointerdown', points[0]);
-  for (const point of points.slice(1)) send('pointermove', point);
-  send('pointerup', points.at(-1)!);
+export function drag(node: Element, ...points: Point[]): void {
+  finger(node, 'down', points[0]);
+  for (const point of points.slice(1)) finger(node, 'move', point);
+  finger(node, 'up', points.at(-1)!);
 }

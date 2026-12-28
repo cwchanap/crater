@@ -131,10 +131,14 @@ describe('the Games app', () => {
     press('Games');
     expect(text()).toContain('一時停止中PausedThe game waited for you.');
     expect(document.activeElement!.textContent).toBe('つづけるGo on');
+    // the game's own buttons are out of the keyboard's reach
+    const act = buttons().find((b) => b.textContent === 'Act')!;
+    expect(act.closest('[inert]')).not.toBeNull();
     phone.update(1);
     expect(started[0].frame).not.toHaveBeenCalled();
     expect(key('KeyW').defaultPrevented).toBe(false);
     press('Go on');
+    expect(act.closest('[inert]')).toBeNull();
     expect(text()).not.toContain('Paused');
     phone.update(1);
     expect([started.length, started[0].frame.mock.calls.length]).toEqual([1, 1]);
@@ -175,6 +179,7 @@ describe('the Games app', () => {
     end(20, 40, 40);
     expect(text()).toContain('終OverDone. That is your best yet.');
     expect(key('KeyW').defaultPrevented).toBe(false);
+    expect(screen().querySelectorAll('[inert] .field, .controls[inert]')).toHaveLength(2);
     // what still moves on the board goes on under the card, but a key hit for the game does not press the card
     expect(document.activeElement!.className).toBe('app play');
     phone.update(0.1);
@@ -276,6 +281,12 @@ describe('the Games app', () => {
     });
     expect([records.get(game), records.keep(game, 0, 5), records.get(game)]).toEqual([undefined, true, 5]);
     expect([records.keep(game, 0, 5), records.keep(fake('Two').game, 0, 0)]).toEqual([false, false]);
+    // what another tab has kept since stays
+    const [here, there] = [new Records(storage), new Records(storage)];
+    here.keep(game, 0, 5);
+    there.keep(fake('Two').game, 0, 7);
+    expect(JSON.parse(kept['crater.games'])).toEqual({ One: 5, Two: 7 });
+    expect(there.keep(game, 0, 4)).toBe(false);
     kept['crater.games'] = '{broken';
     expect(new Records(storage).get(game)).toBeUndefined();
   });
