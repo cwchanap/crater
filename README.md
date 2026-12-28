@@ -3,7 +3,8 @@
 A walkable Tokyo in the browser. Explore the underground halls of Shinjuku Station, ride the Yamanote Line
 through Harajuku to Shibuya or the Chuo Line past the National Stadium and Tokyo Dome to Tokyo Station, take the
 Marunouchi Line there under Akasaka, Kasumigaseki and Ginza, or walk via Yotsuya. From Tokyo Station, walk or ride south to Shinagawa,
-or north through Akihabara to Ueno. From Shinagawa the old Tokaido and the red trains of the Keikyu Line lead on through
+or north through Akihabara to Ueno. In between lies all of Minato City on foot, from Roppongi and Tokyo Tower to the bay, and
+over the Rainbow Bridge to Odaiba. From Shinagawa the old Tokaido and the red trains of the Keikyu Line lead on through
 Kamata to Haneda Airport.
 The game uses TypeScript, Three.js and Vite.
 Blender's Python module builds the world from open data.
@@ -161,15 +162,35 @@ There is no traffic in them and the ground is flat.
 
 ## Tokyo Station to Shinagawa
 
-Choose **M → Shinagawa → 01 Tokyo** for the Yamanote Line gates, or pick any of the other six stops.
-Walk through a gate and up to platform 5 for Shinagawa. Ride via Yurakucho, Shimbashi, Hamamatsucho,
-Tamachi and Takanawa Gateway. Return from platform 1 at Shinagawa: the trains go on through Tokyo to Ueno.
+Choose **M → Tokyo Station → Tokyo · Yamanote Line** for the gates, or any other station in the tab of its district: Yurakucho
+in Ginza, Shimbashi and Hamamatsucho in Shimbashi, Tamachi in Mita, Takanawa Gateway and Shinagawa in Shinagawa.
+Walk through a gate and up to platform 5 for Shinagawa. Return from platform 1 there: the trains go on through Tokyo to Ueno.
 The Shibuya section is a separate service.
 
-On foot, the yellow route runs beside the tracks and turns in to each entrance. Map numbers are JY codes
-and distances follow the walk from Tokyo. You can also walk from the plaza through the centre door of
-the north dome. Buildings use PLATEAU footprints and heights. Tracks, platforms and one approach per station
-use OpenStreetMap data. The road, crossings, viaduct and station interiors are simplified. See [the railway notes](docs/railway.md) for data and assumptions.
+On foot, the yellow line runs beside the tracks to Yurakucho and goes on through the streets of Minato City (below), past every
+one of these stations. You can also walk from the plaza at Tokyo Station through the centre door of the north dome. Tracks,
+platforms and one approach per station use OpenStreetMap data. The viaduct and the station interiors are simplified. See [the
+railway notes](docs/railway.md) for data and assumptions.
+
+## Minato City
+
+All of the ward is there, in nine parts with their tabs. The yellow lines through them come to 24 km:
+
+- **Nogizaka**, 2.0 km: from Nogi Shrine by the National Art Center and through Aoyama Cemetery to the Nezu Museum.
+- **Roppongi**, 1.4 km: from Tokyo Midtown over Roppongi Crossing to Roppongi Hills and Keyakizaka. Azabudai Hills, Suntory
+  Hall, the Okura and Akasaka Hikawa Shrine lie beside it.
+- **Azabu-Juban**, 1.9 km: through its shopping street to Zenpukuji, up to Arisugawa Park and down to Hiroo.
+- **Shiba Park**, 0.8 km: through the gates of Zojoji to Tokyo Tower. Atago Shrine is a hill, which does not show, to the north.
+- **Shimbashi**, 4.2 km from Yurakucho: SL Square, Shiodome with its big clock, Hama-rikyu Gardens and Hamamatsucho.
+- **Mita**, 3.2 km from Hamamatsucho: along the piers and canals to Keio University and Tamachi.
+- **Odaiba**, 5.4 km from Tamachi: up the stairs in Shibaura, over the Rainbow Bridge beside the road, 48 m above the bay,
+  out to the old battery and along the beach, in sight of Fuji Television, to the Statue of Liberty.
+- **Shirokane**, 1.7 km: from Meiji Gakuin down Platinum Street to the Teien Art Museum.
+- **Shinagawa**, 3.6 km from Tamachi: by Takanawa Okido, the graves of the 47 ronin at Sengakuji and Takanawa Gateway City.
+
+These are mapped streets, buildings and gardens with real shop names; twenty sights are modelled by hand, and temples and
+shrines have their halls, gates and graveyards. There is no traffic and the ground is flat: neither the hills of Azabu nor
+their slopes show. The monorail and the Yurikamome have their tracks and stations up in the air, but no trains.
 
 ## Tokyo Station to Ueno
 
@@ -204,8 +225,9 @@ stations only. The aircraft and their airlines are made up and stand still. Term
 ## Rebuild the eastern districts
 
 The extensions in `data/yotsuya/`, `data/tokyo/`, `data/shinagawa/`, `data/ueno/`, `data/keikyu/`, `data/chuo/` and
-`data/marunouchi/` ship in Git alongside the existing DVC snapshot.
-The street models stream as you approach. The maps, guides and distant skyline load at startup.
+`data/marunouchi/` and `data/minato/` ship in Git alongside the existing DVC snapshot.
+The street models stream as you approach, and a section's maps are fetched when they come into view. The guides and the distant
+skyline load at startup.
 Rebuild them with Python 3.13, the packages in `tools/requirements.txt` and Bun.
 
     bun install --cwd tools --frozen-lockfile
@@ -220,6 +242,9 @@ Rebuild them with Python 3.13, the packages in `tools/requirements.txt` and Bun.
     CRATER_AREA=akasaka python tools/fetch_plateau.py   # and so for kasumigaseki and ginza
     CRATER_AREA=akasaka python tools/marunouchi_streets.py
     CRATER_AREA=metro python tools/marunouchi_line.py   # before all others if an entrance has moved
+    CRATER_AREA=odaiba python tools/fetch_plateau.py   # and so for the other eight parts of Minato City
+    CRATER_AREA=odaiba python tools/minato.py
+    CRATER_AREA=odaiba python tools/sea.py
     bun tools/east-skyline.mjs
 
 Rebuild the shared skyline after changing any set of models. It keeps the tall facades of each section in one mesh.
@@ -230,7 +255,9 @@ park and gatehouse are stylised approximations. The new route does not simulate 
 
 The Shinagawa generator caches railway data and PLATEAU building tiles under `data/work/`.
 It reads the checked-in `data/shinagawa/osm.json`. To recreate that extract from pinned snapshots,
-run `python tools/shinagawa_osm.py` before building the line.
+run `python tools/shinagawa_osm.py` before building the line. It makes the line's data and draws only what is in the tile of
+Tokyo Station; the rest of the viaduct is drawn by the sections it runs through (`tools/yamanote.py`): Ueno, Ginza,
+Shimbashi, Mita, Shinagawa and the way to Haneda. Build them too after a change to the line.
 
 Ueno comes out of the western city's own pipeline (below), told by `CRATER_AREA=ueno` to work on the second area of
 `tools/area.py`. Its extract of Overture Maps is checked in under `data/ueno/overture/`, since Overture takes old releases
@@ -247,6 +274,10 @@ stairs and `tools/marunouchi_line.py` makes `line.json`, a model for each statio
 train. It also writes `street.json`, where its stairs come up, which every builder of streets reads, the western city's too:
 after moving an entrance build the section it is in. The streets of `akasaka`, `kasumigaseki` and `ginza` share the extract
 in `data/marunouchi/overture/`, which the line takes its tracks from.
+
+Minato City has nine areas: `nogizaka`, `roppongi`, `azabu`, `shiba`, `shimbashi`, `mita`, `shirokane`, `shinagawa` and
+`odaiba`, with one extract in `data/minato/overture/`. Four can be built at the same time in about a minute. `tools/sea.py`
+makes the water and the far shore round them, where no tile is, and has to run again when an area on the bay gets other tiles.
 
 For Tokyo Station the Shinagawa generator downloads a pinned 2.4 MB extract to `data/work/marunouchi.json`. The generator projects
 the footprints into the same coordinates as the western walk and uses upper roof faces to separate towers
@@ -317,6 +348,9 @@ stop.
 - Akasaka to Ginza: buildings adapted from MLIT Project PLATEAU 2023 via Pacific Spatial Solutions (CC BY 4.0); streets, parks
   and the Marunouchi Line's tracks © OpenStreetMap contributors (ODbL 1.0) and shop names (CDLA-Permissive 2.0) via Overture
   Maps. The line's stations are laid out by hand.
+- Minato City: buildings, also those across the bay, adapted from MLIT Project PLATEAU 2023 via Pacific Spatial Solutions (CC BY
+  4.0); streets, parks, water, the Rainbow Bridge, the monorail and the Yurikamome © OpenStreetMap contributors (ODbL 1.0) and
+  shop names (CDLA-Permissive 2.0) via Overture Maps.
 - Ueno–Shinagawa station names, order, locations and line geometry adapted from
   [Mini Tokyo 3D](https://github.com/nagix/mini-tokyo-3d/tree/51eb1f61f54046dd63eb25ab6903079ef09c7a7e/data),
   © 2019–2026 Akihiko Kusanagi ([MIT](data/shinagawa/LICENSE.txt)), using Public Transportation Open Data Center data.

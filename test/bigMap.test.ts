@@ -7,7 +7,7 @@ import { fakeCanvas, type Call } from './canvas.fixture';
 
 const bounds = { minX: -5000, maxX: 5000, minZ: -5000, maxZ: 5000 };
 const image = { width: 100, height: 100 } as ImageBitmap;
-const map = new CityMap([{ bounds, image, at: [0, 0, 100, 100] }]);
+const map = new CityMap([{ bounds, tiles: [bounds], picture: image }]);
 const district = (id: string, name: string, x: number, route?: District['route']): District => ({
   id,
   name,
@@ -122,6 +122,14 @@ it('shows more the closer one gets: districts, then places and their areas, then
   // of the rest one's own home only
   expect(colours()).toContain('#8fc31f');
   for (const colour of ['#111111', '#222222', '#333333', '#d9553a']) expect(colours()).not.toContain(colour);
+});
+
+it('shows a part of the city as soon as its picture has come in', async () => {
+  const late = new CityMap([{ bounds, tiles: [bounds], picture: async () => image }]);
+  new BigMap(canvas, late, data, { pick, choose, covered: () => covered }).open(player, places);
+  const painted = (): boolean => calls().some((c) => c.op === 'drawImage');
+  expect(painted()).toBe(false);
+  await vi.waitFor(() => expect(painted()).toBe(true));
 });
 
 it('keeps the numbers clear of each other and of the player, and where they are while the map is dragged', () => {

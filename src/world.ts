@@ -20,6 +20,8 @@ export interface District {
   box: Box;
   /** The parts of the box that are its own, where another district has the rest. */
   tiles?: Box[];
+  /** The open water there, over which one sees far. */
+  bay?: Box;
   /** A through walk also lists the station in each neighbouring district. */
   route?: {
     name: string;
@@ -221,6 +223,8 @@ export interface SheetData {
   wallFloors: number[][];
   /** Lowest usual ceiling above the floor. */
   headroom: number;
+  /** A way in the open, like the walk over the Rainbow Bridge, with railings that one sees over. */
+  open?: true;
 }
 
 export interface StationSign {

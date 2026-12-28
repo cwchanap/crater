@@ -1,40 +1,131 @@
 import { LinearFilter, SRGBColorSpace, Vector4 } from 'three';
-import { afterEach, expect, it, vi } from 'vitest';
-import { CityMap, GlowWindow } from '../src/cityMap';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { CityMap, GlowWindow, type Picture, type Sheet } from '../src/cityMap';
 import { FakeContext } from './canvas.fixture';
+
+const image = () => ({ width: 250, height: 250, close: vi.fn() });
+/** A square kilometre from `minX` on, at four metres to the pixel. */
+const sheet = (minX: number, picture: unknown = image()): Sheet => {
+  const bounds = { minX, minZ: 0, maxX: minX + 1000, maxZ: 1000 };
+  return { bounds, tiles: [bounds], picture: picture as Sheet['picture'] };
+};
+/** What `map` paints of a circle round (x, z). */
+const drawn = (map: CityMap, x: number, z: number, reach?: number): unknown[] => {
+  const ctx = new FakeContext({} as HTMLCanvasElement);
+  map.draw(ctx as unknown as CanvasRenderingContext2D, x, z, 1, reach);
+  return ctx.of('drawImage').map(({ args }) => args[0]);
+};
 
 afterEach(() => vi.unstubAllGlobals());
 
-it('holds the light map round the player and paints it anew only once they are far off', () => {
-  let ctx!: FakeContext;
-  vi.stubGlobal('document', {
-    createElement: () => ({
-      getContext() {
-        return (ctx = new FakeContext(this as unknown as HTMLCanvasElement));
-      },
-    }),
+describe('the map of a section', () => {
+  it('is fetched once, when its ground first comes into view, and those who drew without it are told', async () => {
+    const [near, far] = [vi.fn(async () => image() as unknown as Picture), vi.fn(async () => image() as unknown as Picture)];
+    const map = new CityMap([sheet(0, near), sheet(9000, far)]);
+    const told = vi.fn();
+    map.onLoad(told);
+    expect(drawn(map, -300, 500, 200)).toEqual([]);
+    expect(near).not.toHaveBeenCalled();
+    expect(drawn(map, -300, 500, 400)).toEqual([]);
+    drawn(map, 100, 500, 400);
+    await vi.waitFor(() => expect(told).toHaveBeenCalledTimes(1));
+    expect(near).toHaveBeenCalledTimes(1);
+    expect(drawn(map, 100, 500, 400)).toEqual([await near.mock.results[0].value]);
+    expect(far).not.toHaveBeenCalled();
   });
-  const image = {} as ImageBitmap;
-  const piece = (minX: number) => ({ bounds: { minX, minZ: 0, maxX: minX + 1000, maxZ: 1000 }, image, at: [0, 0, 250, 250] as const });
-  const glow = new GlowWindow(new CityMap([piece(0), piece(9000)]), 4);
-  const rect = new Vector4();
-  glow.follow(500, 500, rect);
-  expect(ctx.of('drawImage')).toHaveLength(1);
-  // the west edge of the map lies where the shaders look for it
-  const [, left, , width] = ctx.of('drawImage')[0].args as number[];
-  const seen = (left + 0.5) / 1024;
-  expect((0 - rect.x) * rect.z).toBeCloseTo(seen, 5);
-  expect(width).toBe(1000 / 4 + 1);
 
-  // as the shaders sample it: in sRGB, the north row first, unmipped
-  const { colorSpace, flipY, generateMipmaps, minFilter } = glow.texture;
-  expect([colorSpace, flipY, generateMipmaps, minFilter]).toEqual([SRGBColorSpace, false, false, LinearFilter]);
+  it('is asked for again some time after it could not be fetched', async () => {
+    vi.useFakeTimers();
+    try {
+      const fetched = vi.fn<() => Promise<Picture>>().mockRejectedValueOnce(new Error('offline'));
+      const picture = image() as unknown as Picture;
+      fetched.mockResolvedValue(picture);
+      const map = new CityMap([sheet(0, fetched)]);
+      drawn(map, 0, 0);
+      await vi.advanceTimersByTimeAsync(1000);
+      drawn(map, 0, 0);
+      expect(fetched).toHaveBeenCalledTimes(1);
+      await vi.advanceTimersByTimeAsync(5000);
+      drawn(map, 0, 0);
+      expect(fetched).toHaveBeenCalledTimes(2);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(drawn(map, 0, 0)).toEqual([picture]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 
-  const { version } = glow.texture;
-  glow.follow(900, 100, rect);
-  expect(glow.texture.version).toBe(version);
-  glow.follow(9500, 500, rect);
-  expect(glow.texture.version).toBeGreaterThan(version);
-  expect(ctx.of('drawImage')).toHaveLength(2);
-  expect(rect.x).toBe(9500 - 2048);
+  it('is let go of once one is far from it, but for one that was there from the start', async () => {
+    const [first, second, own] = [image(), image(), image()];
+    const fetched = vi.fn().mockResolvedValueOnce(first).mockResolvedValueOnce(second);
+    const map = new CityMap([sheet(0, own), sheet(1000, fetched)]);
+    const told = vi.fn();
+    map.onLoad(told);
+    drawn(map, 0, 0);
+    // nothing to let go of while it is on its way
+    map.release(9000, 0, 1000);
+    await vi.waitFor(() => expect(told).toHaveBeenCalledTimes(1));
+    map.release(1000, 0, 1000);
+    expect(first.close).not.toHaveBeenCalled();
+    map.release(9000, 0, 1000);
+    expect(first.close).toHaveBeenCalledTimes(1);
+    expect(own.close).not.toHaveBeenCalled();
+    expect(drawn(map, 0, 0)).toEqual([own]);
+    await vi.waitFor(() => expect(told).toHaveBeenCalledTimes(2));
+    expect(drawn(map, 0, 0)).toEqual([own, second]);
+  });
+});
+
+describe('the light map round the player', () => {
+  let ctx: FakeContext;
+  beforeEach(() => {
+    vi.stubGlobal('document', {
+      createElement: () => ({
+        getContext() {
+          return (ctx = new FakeContext(this as unknown as HTMLCanvasElement));
+        },
+      }),
+    });
+  });
+
+  it('is painted anew only once they are far off', () => {
+    const glow = new GlowWindow(new CityMap([sheet(0), sheet(9000)]), 4);
+    const rect = new Vector4();
+    glow.follow(500, 500, rect);
+    expect(ctx.of('drawImage')).toHaveLength(1);
+    // the west edge of the map lies where the shaders look for it
+    const [left] = ctx.of('drawImage')[0].at;
+    const seen = (left + 0.5) / 1024;
+    expect((0 - rect.x) * rect.z).toBeCloseTo(seen, 5);
+    expect(ctx.of('drawImage')[0].args[3]).toBe(1000 / 4 + 1);
+
+    // as the shaders sample it: in sRGB, the north row first, unmipped
+    const { colorSpace, flipY, generateMipmaps, minFilter } = glow.texture;
+    expect([colorSpace, flipY, generateMipmaps, minFilter]).toEqual([SRGBColorSpace, false, false, LinearFilter]);
+
+    const { version } = glow.texture;
+    glow.follow(900, 100, rect);
+    expect(glow.texture.version).toBe(version);
+    glow.follow(9500, 500, rect);
+    expect(glow.texture.version).toBeGreaterThan(version);
+    expect(ctx.of('drawImage')).toHaveLength(2);
+    expect(rect.x).toBe(9500 - 2048);
+  });
+
+  it('is painted anew when the lights of a section come in, and lets go of those far behind', async () => {
+    const [west, east] = [image(), image()];
+    const glow = new GlowWindow(new CityMap([sheet(0, async () => west), sheet(9000, async () => east)]), 4);
+    const rect = new Vector4();
+    const { version } = glow.texture;
+    glow.follow(500, 500, rect);
+    expect(ctx.of('drawImage')).toHaveLength(0);
+    await Promise.resolve();
+    glow.follow(501, 500, rect);
+    expect(ctx.of('drawImage')).toHaveLength(1);
+    expect(glow.texture.version).toBeGreaterThan(version + 1);
+    glow.follow(4000, 500, rect);
+    expect(west.close).not.toHaveBeenCalled();
+    glow.follow(9500, 500, rect);
+    expect(west.close).toHaveBeenCalledTimes(1);
+  });
 });

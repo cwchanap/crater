@@ -3,10 +3,10 @@ import { describe, expect, it } from 'vitest';
 import { createSharedUniforms } from '../src/shading';
 import { Sky } from '../src/sky';
 
-function sky(shadowSize = 1024) {
+function sky(shadowSize = 1024, bay?: [number, number, number, number]) {
   const scene = new Scene();
   const uniforms = createSharedUniforms(new Texture(), { minX: -10, maxX: 10, minZ: -10, maxZ: 10 });
-  const made = new Sky(scene, uniforms, shadowSize);
+  const made = new Sky(scene, uniforms, shadowSize, bay);
   const child = <T>(type: new (...args: never[]) => T): T => made.group.children.find((c) => c instanceof type) as T;
   return {
     sky: made,
@@ -73,6 +73,26 @@ describe('the sky', () => {
     const from = sun.position.clone().sub(sun.target.position);
     expect(from.length()).toBeCloseTo(350);
     expect(from.y).toBeGreaterThan(200);
+  });
+
+  it('thins its haze towards open water, by day too, and has all of it back in the city', () => {
+    const { sky: s, fog } = sky(1024, [0, 0, 1000, 1000]);
+    /** How much of the city's haze there is that far west of the water. */
+    const from = (west: number, city: number): number => {
+      s.update(0, -west, 500);
+      return fog.density / city;
+    };
+    for (const time of ['night', 'day'] as const) {
+      s.update(0, -5000, 500);
+      s.set(time, true);
+      const city = fog.density;
+      const way = [600, 450, 300, 150, 0, -10].map((west) => from(west, city));
+      expect(way[0]).toBe(1);
+      for (const [i, haze] of way.slice(1, 5).entries()) expect(haze).toBeLessThan(way[i]);
+      expect(way[4]).toBeCloseTo(0.55);
+      expect(way[5]).toBe(way[4]);
+      expect(from(5000, city)).toBe(1);
+    }
   });
 
   it('can put the dome away underground while the lights stay', () => {

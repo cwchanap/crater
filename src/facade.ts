@@ -497,6 +497,33 @@ Facade house(vec2 uv, vec2 fw, float seed, float fh, vec3 tint, vec3 ray, float 
   f.albedo = mix(f.albedo, vec3(0.12), pipe);
   return f;
 }
+
+/* A house that somebody lives in: its front door under a lamp, and now and then the shutter of a garage beside it. */
+Facade home(vec2 uv, vec2 fw, float seed, float fh, vec3 tint, vec3 ray, float near) {
+  Facade f = house(uv, fw, seed, fh, tint, ray, near);
+  float width = mix(6.6, 9.4, hash11(seed * 2.3));
+  float unit = floor(uv.x / width);
+  float r = hash21(vec2(unit, seed * 41.0 + 2.0));
+  float x = uv.x - unit * width - 0.4 - r * (width - 5.4);
+  float far = 1.0 - smoothstep(0.35, 1.0, fw.x);
+
+  float garage = step(0.55, fract(r * 11.0)) * span(x, 1.9, 4.5, fw.x) * span(uv.y, 0.0, 2.3, fw.y) * far;
+  float porch = span(x, 0.0, 1.6, fw.x) * span(uv.y, 0.0, 2.5, fw.y) * far;
+  float door = span(x, 0.34, 1.26, fw.x) * span(uv.y, 0.06, 2.12, fw.y) * far;
+  vec3 slats = mix(vec3(0.42, 0.42, 0.4), vec3(0.24, 0.22, 0.2), step(0.5, fract(r * 23.0))) * (1.0 - 0.35 * train(uv.y, 0.11, 0.0, 0.03, fw.y));
+  vec3 leaf = fract(r * 5.0) < 0.5 ? vec3(0.13, 0.06, 0.03) : fract(r * 5.0) < 0.8 ? vec3(0.05, 0.055, 0.06) : vec3(0.3, 0.27, 0.22);
+  float plain = max(garage, porch);
+  f.albedo = mix(f.albedo, mix(tint * 0.62, slats, garage), plain);
+  f.albedo = mix(f.albedo, leaf, door);
+  f.albedo = mix(f.albedo, vec3(0.5), span(x, 1.08, 1.14, fw.x) * span(uv.y, 0.85, 1.35, fw.y) * door);
+  f.light *= 1.0 - plain;
+  f.glass *= 1.0 - plain;
+
+  float lamp = span(x, 0.62, 0.98, fw.x) * span(uv.y, 2.22, 2.38, fw.y) * far;
+  vec2 from = vec2(x - 0.8, uv.y - 2.25);
+  f.light += vec3(1.0, 0.72, 0.42) * step(0.3, fract(r * 17.0)) * (lamp * 1.1 + porch * 0.16 * exp(-dot(from, from) * 0.9));
+  return f;
+}
 `;
 
 const FRAGMENT_SURFACE = /* glsl */ `
@@ -523,7 +550,7 @@ vec3 facadeEmit = vec3(0.0);
   vec2 metreFw = vec2(abs(dot(worldDx.xz, along.xz)) + abs(dot(worldDy.xz, along.xz)), worldFw.y);
   float bouncedFw = abs(reflect(dFdx(toFragment), wn).y) + abs(reflect(dFdy(toFragment), wn).y);
 
-  if (style > 7.5) {
+  if (style > 7.5 && style < 8.5) {
     // a big screen: uv0 runs 0..1 across and up it, uv1.y is its width over its height
     float aspect = vStyle.y;
     vec2 p = vec2(vWallUv.x * aspect, vWallUv.y);
@@ -541,7 +568,7 @@ vec3 facadeEmit = vec3(0.0);
     roughnessFactor = 0.45;
     metalnessFactor = 0.0;
     facadeEmit += picture * mix(0.72, 1.12, uNight);
-  } else if (style > 6.5) {
+  } else if (style > 6.5 && style < 7.5) {
     // lit trim: bulbs, lanterns and lightbox edges glow in their own colour, as strongly as uv0.x says
     roughnessFactor = 0.6;
     metalnessFactor = 0.0;
@@ -563,7 +590,9 @@ vec3 facadeEmit = vec3(0.0);
     facadeEmit += diffuseColor.rgb * vec3(0.07, 0.065, 0.13) * uNight;
   } else {
     Facade f;
-    if (style > 5.5) {
+    if (style > 8.5) {
+      f = home(uv, fw, seed, fh, tint, ray, near);
+    } else if (style > 5.5) {
       float joints = max(train(uv.x, 3.4, 0.0, 0.05, fw.x), train(uv.y, 3.0, 0.0, 0.05, fw.y));
       float panel = mix(hash21(floor(uv / vec2(3.4, 3.0)) + seed * 9.0), 0.5, smoothstep(0.8, 3.0, max(fw.x, fw.y)));
       f = Facade(tint * (0.9 + 0.2 * panel) * (1.0 - 0.3 * joints), vec3(0.0), 0.0, 0.0);

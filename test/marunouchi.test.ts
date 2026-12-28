@@ -3,30 +3,20 @@ import { DoubleSide, Mesh, MeshBasicMaterial, Raycaster, Vector3 } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { describe, expect, it } from 'vitest';
-import gaien from '../data/chuo/gaien.json';
-import iidabashi from '../data/chuo/iidabashi.json';
-import ochanomizu from '../data/chuo/ochanomizu.json';
-import akasaka from '../data/marunouchi/akasaka.json';
-import ginza from '../data/marunouchi/ginza.json';
-import kasumigaseki from '../data/marunouchi/kasumigaseki.json';
-import line from '../data/marunouchi/line.json';
 import street from '../data/marunouchi/street.json';
-import south from '../data/shinagawa/south.json';
-import tile from '../data/tokyo/tile.json';
-import north from '../data/ueno/ueno.json';
-import avenue from '../data/yotsuya/avenue.json';
 import { CollisionWorld } from '../src/collision';
-import { fromCar, Track } from '../src/consist';
+import { fromCar } from '../src/consist';
 import { yawFromDirection } from '../src/math';
 import { Places } from '../src/places';
 import { PLAYER_RADIUS } from '../src/player';
 import { neighbours } from '../src/railSigns';
 import { withRailway } from '../src/railway';
 import { tileAt, tileBounds, tileGrid } from '../src/tiles';
-import { addMetro, addTokyo, models, type Metro, type TokyoTile } from '../src/tokyo';
+import { models } from '../src/tokyo';
 import { locate } from '../src/wayfinding';
 import type { RailwayData, StationData, WorldData } from '../src/world';
 import { isBuilt, read, readPolygons } from './builtCity';
+import { addEast, lines } from './eastern';
 import { still, walker as walkerOn } from './walker.fixture';
 import { fixtureWorld } from './world.fixture';
 
@@ -35,15 +25,15 @@ const data = isBuilt ? read<WorldData>('world.json') : small.data;
 const polygons = isBuilt ? readPolygons() : small.polygons;
 const rail = isBuilt ? read<RailwayData>('railway.json') : small.railway;
 const west = isBuilt ? read<StationData>('station.json') : small.station;
-const parts = [avenue, tile, south, north, gaien, iidabashi, ochanomizu, akasaka, kasumigaseki, ginza];
-const bounds = addTokyo(data, polygons, parts as unknown as TokyoTile[], rail);
-const before = { sheets: rail.sheets.length, tracks: rail.tracks.length, stations: rail.stations.length, gates: rail.gates.length };
-addMetro(data, rail, line as unknown as Metro);
+const bounds = addEast(data, polygons, rail);
 const city = new CollisionWorld(polygons, bounds);
 const { station, raised } = withRailway(west, rail);
 const base = raised.from;
 const places = new Places(city, station, undefined, undefined, data.boards, raised);
-const [EAST, WEST] = [before.tracks, before.tracks + 1];
+const line = lines['marunouchi/line'];
+/** Where its own floors begin among all. */
+const sheets = rail.sheets.indexOf(line.railway.sheets[0]);
+const [EAST, WEST] = rail.tracks.flatMap((track, i) => (track.line?.code === 'M' ? [i] : []));
 const walker = () => walkerOn(rail, places, base, bounds);
 const at = (code: string): number => rail.stations.findIndex((s) => s.code === code);
 
@@ -55,43 +45,12 @@ function walk(from: { x: number; z: number; sheet: number | null }, [dx, dz]: nu
 }
 
 describe('the streets over the Marunouchi Line', () => {
-  const districts = [akasaka, kasumigaseki, ginza];
-
   it('hold the camera above the ground over the halls and platforms', () => {
     expect(places.surroundings(null, { x: 5656.2, z: 1905.8 }, 0).floor(5656.2, 1905.8)).toBe(0);
     for (const { id, points } of line.railway.sheets) {
       for (let i = 0; i < points.length; i += 3) {
         const [x, z] = [points[i], points[i + 2]];
         expect(places.surroundings(null, { x, z }, 0).floor(x, z), `${id} at ${x}, ${z}`).toBeGreaterThanOrEqual(0);
-      }
-    }
-  });
-
-  it('have a walk past their sights and back, with room at every one', () => {
-    for (const { district, landmarks } of districts) {
-      const { points } = district.route;
-      const path = Array.from({ length: points.length / 2 }, (_, i) => ({ x: points[2 * i], z: points[2 * i + 1] }));
-      let here = path[0];
-      for (const p of [...path, ...path.slice().reverse()]) {
-        here = city.move(here, p.x - here.x, p.z - here.z, PLAYER_RADIUS);
-        expect(Math.hypot(here.x - p.x, here.z - p.z), `${district.id} ${JSON.stringify(p)}`).toBeLessThan(0.01);
-      }
-      for (const { spawn, name } of landmarks) {
-        expect(city.isClear(spawn[0], spawn[1], 0.6), name).toBe(true);
-        expect(locate(data, spawn[0], spawn[1]).district.id, name).toBe(district.id);
-      }
-    }
-  });
-
-  it('keep their crowd out of the buildings and the stairs', () => {
-    for (const { walks } of districts) {
-      for (const points of walks) {
-        const track = new Track(points);
-        for (let s = 0; s <= track.length; s++) {
-          const [x, z] = track.at(s);
-          expect(city.isInside(x, z), `${x}, ${z}`).toBe(false);
-          expect(places.inHole(x, z), `${x}, ${z}`).toBe(false);
-        }
       }
     }
   });
@@ -159,7 +118,7 @@ describe('the Marunouchi Line', () => {
 
   it('keeps its tunnels to itself: the ground over them stays that of the streets', () => {
     const grid = tileGrid(data);
-    for (const name of Object.keys(line.tiles)) {
+    for (const name of Object.keys(line.tiles!)) {
       expect(models[name], name).toBeTypeOf('string');
       expect(grid.names).toContain(name);
       const { minX, maxX, minZ, maxZ } = tileBounds(grid, name);
@@ -187,7 +146,7 @@ describe('the Marunouchi Line', () => {
       const down = [(middle[0] - head[0]) / far, (middle[1] - head[1]) / far];
       const start = { x: head[0] - down[0] * 2, z: head[1] - down[1] * 2, sheet: null };
       const there = walk(start, down, 12);
-      expect(there.sheet, String(head)).toBeGreaterThanOrEqual(base + before.sheets);
+      expect(there.sheet, String(head)).toBeGreaterThanOrEqual(base + sheets);
       expect(places.floor(there.sheet, there.x, there.z), String(head)).toBeCloseTo(-5.6);
       expect(walk(there, [-down[0], -down[1]], 13).sheet, String(head)).toBeNull();
     }
@@ -195,7 +154,7 @@ describe('the Marunouchi Line', () => {
 
   it('has nothing across any of its stairs that hides where they lead', async () => {
     const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
-    for (const code of Object.keys(line.tiles)) {
+    for (const code of Object.keys(line.tiles!)) {
       const file = new Uint8Array(readFileSync(`data/marunouchi/${code}.glb`)).buffer;
       const { scene } = await loader.parseAsync(file, '');
       scene.updateMatrixWorld(true);
@@ -211,7 +170,7 @@ describe('the Marunouchi Line', () => {
   });
 
   it('has gates one can walk through on every way in', () => {
-    const gates = rail.gates.slice(before.gates);
+    const gates = rail.gates.filter((g) => rail.stations[g.station].code.startsWith('M'));
     expect(gates).toHaveLength(15);
     for (const gate of gates) {
       const { player, railway, paid, run } = walker();

@@ -166,10 +166,13 @@ export class CollisionWorld {
     // Where four tiles meet, each has room for its own quarter of the player.
     const open = (x: number, z: number) => strips.some((b) => x >= b.minX && x <= b.maxX && z >= b.minZ && z <= b.maxZ);
     if (open(p.x - r, p.z - r) && open(p.x + r, p.z - r) && open(p.x - r, p.z + r) && open(p.x + r, p.z + r)) return;
+    // The edge to stay behind is that of one of the nearest: the rest need no look at their neighbours.
+    const off = (b: Bounds) => Math.hypot(Math.max(b.minX - p.x, 0, p.x - b.maxX), Math.max(b.minZ - p.z, 0, p.z - b.maxZ));
+    const reach = Math.min(...strips.map(off)) + 2 * r;
     let best = Infinity;
     let x = p.x,
       z = p.z;
-    for (const b of strips) {
+    for (const b of strips.filter((strip) => off(strip) <= reach)) {
       const left = p.x < b.minX + r && strips.some((a) => a.maxX === b.minX && beside(a));
       const right = p.x > b.maxX - r && strips.some((a) => a.minX === b.maxX && beside(a));
       const top = p.z < b.minZ + r && strips.some((a) => a.maxZ === b.minZ && across(a));

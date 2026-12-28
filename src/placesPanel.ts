@@ -70,6 +70,8 @@ export class PlacesPanel {
       this.choose(next);
       this.tabs[next].focus();
     });
+    // more tabs than fit: a mouse without a sideways wheel gets to the last ones too
+    line.addEventListener('wheel', (e) => void (line.scrollLeft += e.deltaX ? 0 : e.deltaY), { passive: true });
     this.map = new BigMap(this.canvas, map, data, {
       pick: (spot) => this.pick(spot),
       choose: (district) => this.choose(district),

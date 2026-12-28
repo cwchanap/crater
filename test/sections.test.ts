@@ -1,0 +1,101 @@
+/** What holds for every section in the east: a walk past its sights, room at each, and a crowd that keeps out of the buildings. */
+import { readFileSync } from 'node:fs';
+import { Box2, Box3, Vector2 } from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+import { describe, expect, it } from 'vitest';
+import { CollisionWorld } from '../src/collision';
+import { Track } from '../src/consist';
+import { Places, type Spot } from '../src/places';
+import { PLAYER_RADIUS } from '../src/player';
+import { withRailway } from '../src/railway';
+import { tileAt, tileGrid } from '../src/tiles';
+import { models } from '../src/tokyo';
+import { locate } from '../src/wayfinding';
+import type { RailwayData, StationData, WorldData } from '../src/world';
+import { isBuilt, read, readPolygons } from './builtCity';
+import { addEast, guides, pairs } from './eastern';
+import { fixtureWorld } from './world.fixture';
+
+// on the real city where it is there: two of the walks begin in the west
+const small = await fixtureWorld();
+const data = isBuilt ? read<WorldData>('world.json') : small.data;
+const polygons = isBuilt ? readPolygons() : small.polygons;
+const rail = isBuilt ? read<RailwayData>('railway.json') : small.railway;
+const west = isBuilt ? read<StationData>('station.json') : small.station;
+const city = new CollisionWorld(polygons, addEast(data, polygons, rail));
+const { station, raised } = withRailway(west, rail);
+const places = new Places(city, station, undefined, undefined, data.boards, raised);
+const grid = tileGrid(data);
+
+/** The sights whose place to stand is just over the seam, on a neighbour's ground. */
+const OVER_THE_SEAM = ['yotsuya', 'prince_hotel', 'kk01'];
+
+/** What lies level with the streets: of two of these in one place, one hides the other. */
+const GROUND = ['gravel', 'park', 'path', 'road', 'sidewalk', 'water'];
+const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+
+describe.each(Object.entries(guides))('%s', (section, { district, tiles, landmarks, walks, tree, lamp, signs }) => {
+  it('is one walk past its sights and back, on foot all the way', () => {
+    const { points, stops } = district.route!;
+    expect(stops.every((s, i) => i === 0 || s.metres > stops[i - 1].metres)).toBe(true);
+    const path = pairs(points);
+    // from the sight that is its first stop, where another section's walk may end, to the last
+    for (const [{ id }, { x, z }] of [[stops[0], path[0]] as const, [stops.at(-1)!, path.at(-1)!] as const]) {
+      const { spawn } = data.landmarks.find((l) => l.id === id)!;
+      expect(Math.hypot(spawn[0] - x, spawn[1] - z), id).toBeLessThan(1);
+    }
+    let at: Spot = { ...path[0], sheet: null };
+    for (const p of [...path, ...path.slice().reverse()]) {
+      at = places.move(at, p.x - at.x, p.z - at.z, PLAYER_RADIUS);
+      expect(Math.hypot(at.x - p.x, at.z - p.z), JSON.stringify(p)).toBeLessThan(0.01);
+    }
+    expect(at.sheet).toBeNull();
+  });
+
+  it('has room at every sight, in the district that lists it', () => {
+    const crowded = landmarks.filter(({ spawn: [x, z] }) => !city.isClear(x, z, 0.6));
+    expect(crowded.map(({ name }) => name)).toEqual([]);
+    const elsewhere = landmarks.filter(({ spawn: [x, z], district }) => locate(data, x, z).district.id !== district);
+    expect(elsewhere.map(({ id }) => id).filter((id) => !OVER_THE_SEAM.includes(id))).toEqual([]);
+  });
+
+  it('keeps its crowd out of the buildings and the stairs', () => {
+    const blocked: string[] = [];
+    for (const points of walks) {
+      const track = new Track(points);
+      for (let s = 0; s <= track.length; s++) {
+        const [x, z] = track.at(s);
+        if (city.isInside(x, z) || places.inHole(x, z)) blocked.push(`${x.toFixed(1)}, ${z.toFixed(1)}`);
+      }
+    }
+    expect(blocked).toEqual([]);
+  });
+
+  it('has its signs, trees and lamps on tiles of its own, which all have a model', () => {
+    const own = Object.keys(tiles ?? { [district.id]: district.box });
+    expect(own.filter((name) => !models[name])).toEqual([]);
+    const things = signs.map(({ x, z }) => [x, z]);
+    for (const flat of [tree, lamp]) for (let i = 0; i < flat.length; i += 3) things.push([flat[i], flat[i + 1]]);
+    expect(things.filter(([x, z]) => !own.includes(tileAt(grid, x, z)))).toEqual([]);
+  });
+
+  it('lays no ground over the streets of another section', async () => {
+    const own = Object.keys(tiles ?? { [district.id]: district.box });
+    const others = Object.entries(data.tiles.strips!).filter(([name]) => !own.includes(name));
+    const covered: string[] = [];
+    for (const tile of own) {
+      const file = new Uint8Array(readFileSync(`data/${section.split('/')[0]}/${tile}.glb`)).buffer;
+      const { scene } = await loader.parseAsync(file, '');
+      for (const part of scene.children.filter(({ name }) => GROUND.includes(name))) {
+        const { min, max } = new Box3().setFromObject(part);
+        const ground = new Box2(new Vector2(min.x, min.z), new Vector2(max.x, max.z)).expandByScalar(-1);
+        for (const [name, { minX, minZ, maxX, maxZ }] of others) {
+          const street = new Box2(new Vector2(minX, minZ), new Vector2(maxX, maxZ));
+          if (ground.intersectsBox(street)) covered.push(`${part.name} of ${tile} over ${name}`);
+        }
+      }
+    }
+    expect(covered).toEqual([]);
+  });
+});

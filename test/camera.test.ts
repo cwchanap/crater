@@ -5,6 +5,7 @@ import { CameraRig, type Surroundings } from '../src/camera';
 import { CollisionWorld, CoverMask } from '../src/collision';
 import { clamp } from '../src/math';
 import { Places } from '../src/places';
+import { withRailway } from '../src/railway';
 import { station, street as stairStreet } from './station.fixture';
 
 const bounds = { minX: -100, maxX: 100, minZ: -100, maxZ: 100 };
@@ -358,6 +359,23 @@ describe('the camera on the raised line', () => {
       if (last !== null) expect(Math.abs(y - last)).toBeLessThan(0.2);
       last = y;
     }
+  });
+
+  it('looks over the railings of a way in the open, and stays under what hangs over it', () => {
+    const open = railway.sheets.map((sheet) => ({ ...sheet, open: true as const }));
+    const bridge = withRailway({ ...station, sheets: [], holes: [], areas: [] }, { ...railway, sheets: open });
+    const way = new Places(street, bridge.station, undefined, undefined, [], bridge.raised);
+    const z = low + FLIGHT / 2;
+    const ground = way.floor(0, middle, z);
+    const around = way.surroundings(0, { x: middle, z }, ground);
+    expect(around.reach).toBe(18);
+    expect(around.raycast(middle, ground + 1.5, z, middle + 5, ground + 1.5, z)).toBe(1);
+    // beside it as over it
+    for (const x of [middle, middle + 5]) expect(around.ceiling(x, z)).toBeLessThan(ground + open[0].headroom);
+    // whoever is in the street has its foot to stand the camera on, but passes under the rest of it
+    const { floor } = way.surroundings(null, { x: middle, z: low - 5 }, 0);
+    expect(floor(middle, low + 4)).toBeGreaterThan(way.floor(0, middle, low + 4));
+    expect(floor(middle, high - 1)).toBe(0);
   });
 
   it('does not duck on a platform for what hangs in the hall below', () => {
