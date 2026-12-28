@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { MeshBasicMaterial, Texture, Vector3, type Mesh } from 'three';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import south from '../data/shinagawa/south.json';
+import yamanote from '../data/shinagawa/line.json';
 import { railway } from '../e2e/fixtureRailway';
 import { carPosters, inkOn, neighbours, RailSigns, until } from '../src/railSigns';
 import { ARRIVING } from '../src/railway';
@@ -59,7 +59,7 @@ describe('railway posters', () => {
   });
 
   it('leaves the Kanda platform 3 departure board clear and keeps the other prints', () => {
-    const data = { ...railway, ...south.railway } as unknown as RailwayData;
+    const data = { ...railway, ...yamanote.railway } as unknown as RailwayData;
     const board = data.signs.find((s) => data.stations[s.station].id === 'Kanda' && s.kind === 'departures' && s.platform === '3')!;
     const map = new Texture();
     const line = new RailSigns(data, 1, map);
