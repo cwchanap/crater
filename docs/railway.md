@@ -1,7 +1,7 @@
 # The railways
 
 Trains one can really ride, both ways: the Yamanote Line on two sections, Shinjuku–Shibuya and Ueno–Shinagawa, the Chuo
-Line from Shinjuku to Tokyo, and the Keikyu Line from Shinagawa to Haneda Airport. The player walks up the stairs of
+Line and the Marunouchi Line from Shinjuku to Tokyo, and the Keikyu Line from Shinagawa to Haneda Airport. The player takes the stairs of
 a station, waits, walks into the car, stands, walks about or sits while the live city goes by, and pays the real fare at
 the gate on the way out. The railway is a module of its own in the pipeline (`tools/railway.py` and the
 `railway_*.py` beside it) and in the game (`src/railway.ts` and what it uses): another line is more data.
@@ -189,6 +189,34 @@ A track can stop at a station of the western city: such a stop has the station's
 Both trains are modelled after the E233 and E231 series, with the 11 cars of the Yamanote Line's: really 12 and 10. They
 run at up to 28 m/s. Fares are from JR's table for IC cards, by the kilometres from Tokyo: ¥242 from Shinjuku.
 
+### Shinjuku to Tokyo under the streets
+
+The Marunouchi Line, planned by `tools/marunouchi.py`; `data/marunouchi/line.json` has it in its `railway`, and `tools/metro_mesh.py`
+makes its models. Both tracks are OpenStreetMap's, moved apart where the map has them closer than two trains need.
+
+| Station | To Tokyo | To Shinjuku | Platforms | Entrances from the street |
+|---|---|---|---|---|
+| M08 Shinjuku | 2, trains start here | 1, arrivals only | one between the tracks | West and East Gate in the Metro Promenade |
+| M09 Shinjuku-sanchome | 2 | 1 | one between the tracks | 1 |
+| M10 Shinjuku-gyoemmae | 2 | 1 | two beside them | 1 |
+| M11 Yotsuya-sanchome | 2 | 1 | two beside them | 1 |
+| M12 Yotsuya | 2 | 1 | two beside them, in the open | Akasaka Gate, in the street |
+| M13 Akasaka-mitsuke | 4 | 2 | one over the other, shared with the Ginza Line | 2 |
+| M14 Kokkai-gijidomae | 2 | 1 | two beside them | 2 |
+| M15 Kasumigaseki | 2 | 1 | one between the tracks | 1 |
+| M16 Ginza | 4 | 3 | one between the tracks | 2 |
+| M17 Tokyo | 2, arrivals only | 1, trains start here | one between the tracks | 2 |
+
+Under the street the concourses lie 5.6 m down and the platforms 11.2 m, at Akasaka-mitsuke a second pair at 16.8 m. Each
+station has a concourse with its gates over the middle of the platforms; the real ones are larger and have many more ways
+out. Yotsuya is in a cutting, 4.1 m down, as the ground is flat here and the real one comes out of a hillside. In Shinjuku the platform
+lies under the station that was there before (`station.md`): `PROMENADE` names the two places where its walls are opened
+(`Opening` in `tools/station_walls.py`), and `doors` where they are, so that the game draws both sides near them.
+
+The train is modelled after the 2000 series: 6 cars of 18 m, 2.78 m wide, three doors a side, at up to 21 m/s. Fares are Tokyo
+Metro's for an IC card since March 2026: ¥178 up to 6 km, ¥209 beyond. Under the street no sun reaches, so the material
+`metro` is lit by its own lamps.
+
 ## Contract: `public/world/railway.json`
 
     { "line": { "code": "JY", "name", "nameJa", "color": "#rrggbb" },
@@ -212,11 +240,14 @@ run at up to 28 m/s. Fares are from JR's table for IC cards, by the kilometres f
       "others": [{ "station": index, "platform": "7", "sheet": index,           // a side of a platform without trains
                    "name": "for Tokyo", "nameJa",
                    "code": "JC05", "color": "#rrggbb",                         // the station's number on its line
-                   "points": [x, z, ...] }],                                   // its track, as far as the platform reaches
+                   "points": [x, z, ...],                                     // its track, as far as the platform reaches
+                   "heights"?: [y, ...] }],                                   // as a track's
       "sheets": [ ... ], "walks": [ ... ],                                      // as in station.json; "sheet" counts within this file
       "feet": [[x, z, ...], ...],                                              // where a flight takes the street's place
       "gates": [{ "station": index, "ja", "en", "line": [x, z, x, z], "out": [nx, nz],
-                  "below"?: true }],                                           // in the underground station, not in the street
+                  "below"?: true,                                              // in the underground station, not in the street
+                  "sheet"?: index }],                                          // on that of the line's own floors
+      "doors"?: [[x, z], ...],                                                 // from the underground station to a line as deep
       "signs": [{ "kind": "name"|"departures"|"platform"|"gate"|"way", "station": index, "platform"?,
                   "ja"?, "en"?, "x","y","z", "nx","nz", "w","h", "arrow"?,
                   "color"?, "code"?, "left"?, "right"? }] }                    // of another line

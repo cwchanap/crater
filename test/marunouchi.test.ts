@@ -1,0 +1,171 @@
+import { describe, expect, it } from 'vitest';
+import gaien from '../data/chuo/gaien.json';
+import iidabashi from '../data/chuo/iidabashi.json';
+import ochanomizu from '../data/chuo/ochanomizu.json';
+import akasaka from '../data/marunouchi/akasaka.json';
+import ginza from '../data/marunouchi/ginza.json';
+import kasumigaseki from '../data/marunouchi/kasumigaseki.json';
+import line from '../data/marunouchi/line.json';
+import street from '../data/marunouchi/street.json';
+import south from '../data/shinagawa/south.json';
+import tile from '../data/tokyo/tile.json';
+import north from '../data/ueno/ueno.json';
+import avenue from '../data/yotsuya/avenue.json';
+import { CollisionWorld } from '../src/collision';
+import { fromCar } from '../src/consist';
+import { yawFromDirection } from '../src/math';
+import { Places } from '../src/places';
+import { PLAYER_RADIUS } from '../src/player';
+import { withRailway } from '../src/railway';
+import { tileAt, tileBounds, tileGrid } from '../src/tiles';
+import { addMetro, addTokyo, models, type Metro, type TokyoTile } from '../src/tokyo';
+import { locate } from '../src/wayfinding';
+import type { RailwayData, StationData, WorldData } from '../src/world';
+import { isBuilt, read, readPolygons } from './builtCity';
+import { still, walker as walkerOn } from './walker.fixture';
+import { fixtureWorld } from './world.fixture';
+
+const small = await fixtureWorld();
+const data = isBuilt ? read<WorldData>('world.json') : small.data;
+const polygons = isBuilt ? readPolygons() : small.polygons;
+const rail = isBuilt ? read<RailwayData>('railway.json') : small.railway;
+const west = isBuilt ? read<StationData>('station.json') : small.station;
+const parts = [avenue, tile, south, north, gaien, iidabashi, ochanomizu, akasaka, kasumigaseki, ginza];
+const bounds = addTokyo(data, polygons, parts as unknown as TokyoTile[], rail);
+const before = { sheets: rail.sheets.length, tracks: rail.tracks.length, stations: rail.stations.length, gates: rail.gates.length };
+addMetro(data, rail, line as unknown as Metro);
+const city = new CollisionWorld(polygons, bounds);
+const { station, raised } = withRailway(west, rail);
+const base = raised.from;
+const places = new Places(city, station, undefined, undefined, data.boards, raised);
+const [EAST, WEST] = [before.tracks, before.tracks + 1];
+const walker = () => walkerOn(rail, places, base, bounds);
+const at = (code: string): number => rail.stations.findIndex((s) => s.code === code);
+
+/** Walks from (x, z) for so many metres on whatever floor is there, 10 cm at a time as the game does. */
+function walk(from: { x: number; z: number; sheet: number | null }, [dx, dz]: number[], metres: number) {
+  let here = from;
+  for (let s = 0; s < metres; s += 0.1) here = places.move(here, dx * 0.1, dz * 0.1, PLAYER_RADIUS);
+  return here;
+}
+
+describe('the Marunouchi Line', () => {
+  it('runs from Shinjuku to Tokyo and back through ten stations with its own red train', () => {
+    const [there, back] = [EAST, WEST].map((i) => rail.tracks[i].stops.map((s) => rail.stations[s.station].code));
+    expect(there).toEqual(['M08', 'M09', 'M10', 'M11', 'M12', 'M13', 'M14', 'M15', 'M16', 'M17']);
+    expect(back).toEqual([...there].reverse());
+    expect(rail.tracks[EAST].line).toMatchObject({ code: 'M', color: '#f62e36' });
+    expect(rail.tracks[EAST].train).toMatchObject({ cars: 6 });
+  });
+
+  it('charges as Tokyo Metro does', () => {
+    expect(rail.fares[at('M08')][at('M12')]).toBe(178);
+    expect(rail.fares[at('M08')][at('M17')]).toBe(209);
+  });
+
+  it('keeps its tunnels to itself: the ground over them stays that of the streets', () => {
+    const grid = tileGrid(data);
+    for (const name of Object.keys(line.tiles)) {
+      expect(models[name], name).toBeTypeOf('string');
+      expect(grid.names).toContain(name);
+      const { minX, maxX, minZ, maxZ } = tileBounds(grid, name);
+      expect(tileAt(grid, (minX + maxX) / 2, (minZ + maxZ) / 2)).not.toBe(name);
+    }
+  });
+
+  it('has room before every entrance, in the district that lists it', () => {
+    for (const { spawn, name, district } of line.landmarks) {
+      // the western city has the first of them only once it is built
+      if (district === 'shinjuku' && !isBuilt) continue;
+      expect(city.isClear(spawn[0], spawn[1], 0.6), name).toBe(true);
+      expect(locate(data, spawn[0], spawn[1]).district.id, name).toBe(district);
+    }
+  });
+
+  it('is reached from the street by every one of its stairs', () => {
+    for (const { at: head, holes } of street) {
+      if (head[0] < 800 && !isBuilt) continue;
+      const ring = (holes.type === 'Polygon' ? holes.coordinates[0] : []) as number[][];
+      // Yotsuya's hall is walked in the next test
+      if (ring.length !== 5) continue;
+      const middle = [0, 1].map((k) => ring.slice(0, 4).reduce((sum, p) => sum + p[k], 0) / 4);
+      const far = Math.hypot(middle[0] - head[0], middle[1] - head[1]);
+      const down = [(middle[0] - head[0]) / far, (middle[1] - head[1]) / far];
+      const start = { x: head[0] - down[0] * 2, z: head[1] - down[1] * 2, sheet: null };
+      const there = walk(start, down, 12);
+      expect(there.sheet, String(head)).toBeGreaterThanOrEqual(base + before.sheets);
+      expect(places.floor(there.sheet, there.x, there.z), String(head)).toBeCloseTo(-5.6);
+      expect(walk(there, [-down[0], -down[1]], 13).sheet, String(head)).toBeNull();
+    }
+  });
+
+  it('has gates one can walk through on every way in', () => {
+    const gates = rail.gates.slice(before.gates);
+    expect(gates).toHaveLength(15);
+    for (const gate of gates) {
+      const { player, railway, paid, run } = walker();
+      const [ax, az, bx, bz] = gate.line;
+      const name = `${rail.stations[gate.station].name} ${gate.en}`;
+      // the passages of Shinjuku are not in the small city
+      if (gate.below && !isBuilt) continue;
+      const sheet = gate.sheet !== undefined ? base + gate.sheet : null;
+      let through = false;
+      // some of the row is the staffed window and the machines
+      for (let k = 0.15; k < 0.9 && !through; k += 0.05) {
+        const [x, z] = [ax + (bx - ax) * k, az + (bz - az) * k];
+        const on = gate.below ? places.sheets.findIndex((s) => s.floorAt(x + gate.out[0] * 2, z + gate.out[1] * 2) !== null) : sheet;
+        player.teleport(x + gate.out[0] * 2, z + gate.out[1] * 2, 0, places, on);
+        run(2, { ...still, y: 1 }, yawFromDirection(-gate.out[0], -gate.out[1]));
+        through = (player.position.x - x) * gate.out[0] + (player.position.z - z) * gate.out[1] < -1;
+      }
+      expect(through, name).toBe(true);
+      railway.ticket.board((gate.station + 1) % rail.stations.length);
+      run(2, { ...still, y: 1 }, yawFromDirection(...gate.out));
+      expect(paid.length, name).toBeLessThanOrEqual(1);
+    }
+  });
+
+  it('lets one on and off by every door that has a platform beside it', () => {
+    const { player, railway, run, wait } = walker();
+    const failed: string[] = [];
+    let tried = 0;
+    for (const i of [EAST, WEST]) {
+      const { track, consist, data: section } = railway.lines[i];
+      const { width } = section.train!;
+      for (const [s, stop] of section.stops.slice(0, -1).entries()) {
+        for (const door of consist.doors) {
+          wait(i, s, 6);
+          const middle = consist.middle(door.car);
+          const pose = track.car(stop.s + middle);
+          const sheet = base + stop.sheet;
+          const spots = [0.6, 0.7, 0.78].map((out) => fromCar(pose, middle, stop.doors * (width / 2 + out), door.z));
+          const spot = spots.find(([x, z]) => places.sheets[sheet].collision.isClear(x, z, PLAYER_RADIUS, places.floor(sheet, x, z)));
+          const [x, z] = spot ?? spots[0];
+          const [tx, tz] = fromCar(pose, middle, 0, door.z);
+          const into = yawFromDirection(tx - x, tz - z);
+          player.teleport(x, z, into, places, sheet);
+          tried++;
+          run(1.5, { ...still, y: 1 }, into);
+          const on = !!railway.aboard;
+          if (on) run(2, { ...still, y: 1 }, into + Math.PI);
+          if (!on || railway.aboard) failed.push(`${rail.stations[stop.station].name} ${stop.platform} ${door.car} ${door.z}`);
+          railway.leave();
+        }
+      }
+    }
+    expect(failed).toEqual([]);
+    expect(tried).toBe(2 * 9 * 18);
+  }, 60_000);
+
+  it('takes one from each end to the other', () => {
+    for (const i of [EAST, WEST]) {
+      const { player, railway, run, wait } = walker();
+      // the first platforms reach over the edge of the small city
+      run(2.5, { ...still, y: 1 }, wait(i, isBuilt ? 0 : 3));
+      expect(railway.aboard, rail.tracks[i].id).not.toBeNull();
+      for (let second = 0; second < 1200 && railway.aboard; second += 5) run(5);
+      expect(railway.aboard, rail.tracks[i].id).toBeNull();
+      expect(player.sheet, rail.tracks[i].id).toBe(base + rail.tracks[i].stops.at(-1)!.sheet);
+    }
+  }, 30_000);
+});

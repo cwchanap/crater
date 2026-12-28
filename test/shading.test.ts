@@ -1,6 +1,7 @@
 import { MeshLambertMaterial, Texture } from 'three';
 import { describe, expect, it } from 'vitest';
 import { createGroundMaterial, SURFACES } from '../src/ground';
+import { createMetroMaterial } from '../src/metro';
 import { createSharedUniforms, patchMaterial } from '../src/shading';
 import { compile } from './shader.fixture';
 
@@ -31,6 +32,17 @@ describe('what every material shares', () => {
     expect(shader.fragmentShader).toMatch(/<color_fragment>\s+AFTER_COLOR/);
     // so that three does not reuse the program of another patch
     expect(material.customProgramCacheKey()).toBe('mine');
+  });
+});
+
+describe('what is under the streets', () => {
+  it('is lit by its own lamps, whatever the sun and the haze do', () => {
+    const material = createMetroMaterial(uniforms);
+    expect([material.type, material.fog]).toEqual(['MeshBasicMaterial', false]);
+    const { vertexShader, fragmentShader } = compile(material);
+    expect(vertexShader).toContain('vStyle = aStyle;');
+    expect(fragmentShader).toMatch(/<color_fragment>\s+\{\s+vec2 uv = vWallUv;/);
+    expect(fragmentShader.split('diffuseColor.rgb = seen;')).toHaveLength(2);
   });
 });
 

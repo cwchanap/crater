@@ -10,6 +10,7 @@ import numpy as np
 import shapely
 
 from area import OUT, WORK
+from marunouchi import PROMENADE
 from districts.shinjuku import STATION_AREAS, STATION_CLOSED, STATION_EXITS, STATION_GATES, STATION_OPEN, STATION_STAIRS
 from station_exits import Exit, level_mouth, made_up, opening, top_elevation, top_sheet, uphill, way_out
 from station_guide import Network, signs, walk_lines
@@ -17,10 +18,12 @@ from station_gates import machines
 from station_mesh import collect, lookup_ceiling, surveyed_ceilings
 from station_floor import TOP, Floor, Sheet, assign, below, bridges, connected, from_survey, mesh, shut_stairs
 from station_survey import Street, load
-from station_walls import Faces, Passages, Piece, classify, distinct, merge_levels, outline, partitions_inside, stand
+from station_walls import Faces, Opening, Passages, Piece, classify, distinct, merge_levels, outline, partitions_inside, stand
 
 # m: how far out of a way out the ground is kept clear
 APRON = 2.0
+# the ways to the Marunouchi Line's platform
+OPENINGS = [Opening(door.gate, door.level) for door in PROMENADE]
 
 
 @dataclass
@@ -123,6 +126,9 @@ def build() -> Station:
     for k, sheet in enumerate(sheets):
         found = outline(sheet)
         classify(found, sheets, partitions, closures, removed, exits)
+        for piece in found:
+            if any(way.takes(piece) for way in OPENINGS):
+                piece.kind = "open"
         rows = [m for *_, openings in STATION_GATES for a, b in openings for m in machines(sheet, a, b)]
         inside = distinct(partitions_inside(sheet, partitions))
         standing = stand(inside + [side for m in rows for side in m.sides], sheet)
@@ -163,6 +169,8 @@ def write(station: Station) -> None:
     passages = Passages(station.sheets, station.walls)
     for name in ("wall", "pillar", "shopfront", "shutter"):
         faces[name] = [part for face in faces[name] for part in passages.cut(face)]
+        for way in OPENINGS:
+            faces[name] = [part for face in faces[name] for part in way.cut(face)]
     for name, found in faces.items():
         if name != "gate":
             faces[name] = [[tuple(round(float(v), 3) for v in p) for p in f] for f in found]

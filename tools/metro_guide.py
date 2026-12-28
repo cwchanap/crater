@@ -221,11 +221,12 @@ def record() -> dict:
             "fares": [[fare(abs(a - b)) for b in metro.KM] for a in metro.KM],
             "train": _train(), "tracks": _tracks(stops), "others": others, "sheets": sheets, "walks": walks,
             "feet": [[round(float(v), 2) for p in ring.exterior.coords[:-1] for v in p] for ring in feet],
+            "doors": [np.round((row.a + row.b) / 2, 1).tolist() for station in metro.stations() for row in station.rows if row.below],
             "gates": gates, "signs": signs}
 
 
 # the district each station but Shinjuku's is listed under, whose platform is under a landmark of its own
-DISTRICTS = {"M09": "shinjuku", "M10": "yotsuya", "M11": "yotsuya", "M12": "gaien", "M13": "akasaka", "M14": "kasumigaseki",
+DISTRICTS = {"M09": "shinjuku", "M10": "avenue", "M11": "avenue", "M12": "gaien", "M13": "akasaka", "M14": "kasumigaseki",
              "M15": "kasumigaseki", "M16": "ginza", "M17": "tokyo"}
 
 

@@ -198,6 +198,7 @@ function addRailway(west: RailwayData, halls: Sign[], east: SectionRailway) {
   west.others.push(...east.others.map((o) => ({ ...o, station: o.station + stations, sheet: o.sheet + sheets })));
   west.sheets.push(...east.sheets);
   west.feet.push(...east.feet);
+  west.doors = [...(west.doors ?? []), ...(east.doors ?? [])];
   west.walks.push(...east.walks.map((w) => ({ ...w, sheet: w.sheet + sheets })));
   west.others.push(...east.others.map((o) => ({ ...o, station: o.station + stations, sheet: o.sheet + sheets })));
   west.gates.push(

@@ -1,7 +1,8 @@
 # Crater: walkable Tokyo in the browser
 
 A hobby game built from open data. Walk from Shinjuku south through Yoyogi and Harajuku to Shibuya, or east via
-Yotsuya or along the Chuo Line to Tokyo Station, and from there to Ueno, Shinagawa and Haneda Airport. Priorities, in order: it feels good to walk in, it looks like the place
+Yotsuya, along the Chuo Line or over the Marunouchi Line to Tokyo Station, and from there to Ueno, Shinagawa and Haneda
+Airport. Priorities, in order: it feels good to walk in, it looks like the place
 (dense, neon, towers in Nishi-Shinjuku, forest at Meiji Shrine, the Scramble Crossing), it is easy to extend to other
 districts, it is cheap to run (static files, no server). KISS and YAGNI apply everywhere: no ECS, no physics engine,
 no state library, no plugin system.
@@ -28,13 +29,19 @@ At startup `src/tokyo.ts` joins their guides, collision shapes and maps to the w
 Shinjuku-dori and the station have rectangular bounds in west-to-east order. They use the same streaming distances
 as the western squares. Only the shared portion of two adjacent edges is open to walkers.
 
-`tools/ueno.py` builds the streets from Kanda to Ueno, `tools/haneda.py` those from Shinagawa to the airport and
-`tools/chuo_line.py` those along the Chuo Line from Sendagaya to Ochanomizu, each in three parts, with the western city's own modules, run on another area (`tools/mapped.py`):
+`tools/ueno.py` builds the streets from Kanda to Ueno, `tools/haneda.py` those from Shinagawa to the airport,
+`tools/chuo_line.py` those along the Chuo Line from Sendagaya to Ochanomizu and `tools/marunouchi_streets.py` those from
+Akasaka to Ginza, the last three in three parts each, with the western city's own modules, run on another area (`tools/mapped.py`):
 `CRATER_AREA` picks it from `AREAS` in `tools/area.py`, and with it the districts (`tools/districts/ueno.py`) and the
 models made by hand (`monuments_ueno.py`, `landmarks_ueno.py`). An area can be a strip: `rows` says which tiles it has.
 None has signals, traffic, shops to walk into or underground,
 so each is a guide like the other eastern sections (`data/ueno/ueno.json`) and its tiles, of 500 m or 250 m. This is the
 way to add the next mapped part of Tokyo: an area, a district, and what its railway needs of `mapped.Line`.
+
+The Marunouchi Line lies under many of these sections and is none of them: `data/marunouchi/line.json` has a box for each of its
+models, which `addMetro` puts in `tiles.under`. They stream like tiles, but no ground, sign or shop is ever theirs. Every
+builder of streets reads `street.json` (`tools/metro_street.py`) to leave its stairs open and to make their parapets solid;
+the models draw them. What is under the street has the material `metro` (`src/metro.ts`), which makes its own light.
 
 The street map and the light map stay in one piece per section (`src/cityMap.ts`): older iPhones cannot paint a canvas of
 more than 16.8 megapixels, which one picture of the whole city would pass. Maps draw the pieces in view, and the shaders

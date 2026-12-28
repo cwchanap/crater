@@ -207,6 +207,8 @@ export interface Raised {
   from: number;
   /** Where the foot of a flight takes the street's place. */
   feet: readonly number[][];
+  /** x and z of the doors between the station's halls and the line's. */
+  doors?: readonly number[][];
   /** Of each of the line's sheets, the walls that are there to be seen, which the camera keeps to. */
   seen: readonly Pick<SheetData, 'walls' | 'wallFloors' | 'headroom'>[];
 }
@@ -248,6 +250,7 @@ export class Places implements Ground {
   readonly sheets: Sheet[];
   /** Stairwells down from the street, and where a flight up from it stands. */
   private readonly holes: Ring[];
+  private readonly doors: readonly number[][];
   private readonly feet: Ring[];
   private readonly areas: StationArea[];
   private readonly roofs: (Ring & { y: number })[];
@@ -277,6 +280,7 @@ export class Places implements Ground {
     this.areas = station.areas;
     this.holes = station.holes.map(boxed);
     this.feet = line.feet.map(boxed);
+    this.doors = line.doors ?? [];
     this.seen = line.seen.map((sheet, i) => wallWorld(sheet, street.bounds, this.sheets[line.from + i].raised));
     this.shown = [...this.sheets.slice(0, line.from).map((sheet) => sheet.collision), ...this.seen];
     this.boards = rooms ? [...boards, ...overDoors(rooms.data)] : boards;
@@ -299,6 +303,11 @@ export class Places implements Ground {
   /** Is the street not there at (x, z), for a stairwell or the foot of a flight? */
   inHole(x: number, z: number): boolean {
     return this.holes.some((h) => within(h, x, z)) || this.feet.some((h) => within(h, x, z));
+  }
+
+  /** True within `within` metres of a door between the station's halls and a line as deep as they are. */
+  doorNear(x: number, z: number, within: number): boolean {
+    return this.doors.some((door) => Math.hypot(door[0] - x, door[1] - z) < within);
   }
 
   /** True within `within` metres of the box round an open stairwell. */
