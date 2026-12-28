@@ -1,6 +1,6 @@
 /** Long Train: a snake that is a train. Whoever it picks up brings a car along, and the city grows in its way. */
 import { trainCover } from './art';
-import { canvasIn, onSwipe, wayOf, type MiniGame } from './miniGame';
+import { canvasIn, count, onSwipe, wayOf, type MiniGame } from './miniGame';
 import { PER_STATION, Track } from './track';
 import { drawTrack } from './trackView';
 
@@ -78,6 +78,7 @@ export const longTrain: MiniGame = {
           before = [...track.cars];
           const came = track.go();
           if (came === 'boarded') {
+            stage.score(track.boarded);
             if (track.boarded % PER_STATION === 0) {
               const [ja, en] = stationOf(track.boarded);
               stage.tell([`${ja}に到着`, `Now at ${en}`]);
@@ -88,8 +89,7 @@ export const longTrain: MiniGame = {
             stage.over({
               won: false,
               words: ['終点です', 'End of the line'],
-              line: `You came as far as ${stationOf(track.boarded)[1]} with ${track.boarded} passengers.`,
-              score: track.boarded,
+              line: `You came as far as ${stationOf(track.boarded)[1]} with ${count(track.boarded, 'passenger')}.`,
             });
           }
         }

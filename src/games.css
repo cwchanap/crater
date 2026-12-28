@@ -149,6 +149,11 @@
   width: 40px;
   height: 44px;
 }
+/* over the card of a pause too: that is the way to another game */
+#phone .play .leave {
+  position: relative;
+  z-index: 5;
+}
 #phone .leave svg {
   width: 18px;
   height: 18px;

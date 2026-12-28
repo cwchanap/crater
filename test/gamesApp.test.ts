@@ -167,17 +167,24 @@ describe('the Games app', () => {
     takeOut(game);
     press('One');
     press('Play');
-    const end = (score?: number): void => started.at(-1)!.stage.over({ won: false, words: ['終', 'Over'], line: 'Done.', score });
-    end(40);
+    const end = (...scores: number[]): void => {
+      const { stage } = started.at(-1)!;
+      for (const score of scores) stage.score(score);
+      stage.over({ won: false, words: ['終', 'Over'], line: 'Done.' });
+    };
+    end(20, 40, 40);
     expect(text()).toContain('終OverDone. That is your best yet.');
-    expect(document.activeElement!.textContent).toBe('もう一度Play again');
-    // what still moves on the board goes on under the card, but the keys are done with
+    expect(key('KeyW').defaultPrevented).toBe(false);
+    // what still moves on the board goes on under the card, but a key hit for the game does not press the card
+    expect(document.activeElement!.className).toBe('app play');
     phone.update(0.1);
     expect(started[0].frame).toHaveBeenCalledOnce();
-    expect(key('KeyW').defaultPrevented).toBe(false);
-    for (const score of [30, undefined]) {
+    expect(document.activeElement!.className).toBe('app play');
+    phone.update(1);
+    expect(document.activeElement!.textContent).toBe('もう一度Play again');
+    for (const scores of [[30], []]) {
       press('Play again');
-      end(score);
+      end(...scores);
       expect(text()).not.toContain('best yet');
     }
     press('All games');
@@ -187,6 +194,20 @@ describe('the Games app', () => {
     // after the page was left, too
     takeOut(game);
     expect(text()).toContain('OneBest <40>');
+  });
+
+  it('keeps the best of a game that is given up, and lets the player choose anew', () => {
+    const { game, started } = fake('One', { choices: () => [{ label: 'Easy' }, { label: 'Hard' }] });
+    takeOut(game);
+    press('One');
+    press('Hard');
+    started[0].stage.score(70);
+    press('All games');
+    press('One');
+    press('Start again');
+    expect(text()).toContain('OneBest <70>How One goes.Some keys.EasyHard');
+    press('Easy');
+    expect(started.map(({ choice }) => choice)).toEqual([1, 0]);
   });
 
   it('goes on from level to level, as far as they are unlocked', () => {
@@ -203,7 +224,10 @@ describe('the Games app', () => {
       [true, false],
     ]);
     levels()[0].click();
-    const won = (score: number) => started.at(-1)!.stage.over({ won: true, words: ['勝', 'Won'], line: 'Well.', score });
+    const won = (score: number): void => {
+      started.at(-1)!.stage.score(score);
+      started.at(-1)!.stage.over({ won: true, words: ['勝', 'Won'], line: 'Well.' });
+    };
     won(1);
     expect(text()).toContain('WonWell.ほか');
     press('Next one');
@@ -226,7 +250,10 @@ describe('the Games app', () => {
     press('Timed');
     expect(text()).toContain('EasynoneHardnone');
     press('Hard');
-    const over = (score: number) => started.at(-1)!.stage.over({ won: true, words: ['勝', 'Won'], line: 'Well.', score });
+    const over = (score: number): void => {
+      started.at(-1)!.stage.score(score);
+      started.at(-1)!.stage.over({ won: true, words: ['勝', 'Won'], line: 'Well.' });
+    };
     over(90);
     press('Play again');
     over(95);

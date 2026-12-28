@@ -113,6 +113,7 @@ export const doubleTickets: MiniGame = {
       const slid = tickets.slide(way);
       if (!slid) return;
       tickets.add();
+      stage.score(tickets.score);
       show(slid.under, slid.made);
       if (!reached && tickets.highest >= GOAL) {
         reached = true;
@@ -124,10 +125,9 @@ export const doubleTickets: MiniGame = {
         won: reached,
         words: ['もう動けません', 'No more moves'],
         line: `Your highest ticket was ${tickets.highest}.`,
-        score: tickets.score,
       });
     };
-    onSwipe(stage.field, 28, slide);
+    onSwipe(stage.field, 28, slide, true);
     stage.field.append(make('div', { className: 'fit' }, board));
     show();
     return {

@@ -1,7 +1,7 @@
 /** High-Rise: a crane lets down parts of a building. A floor that is full lights up and is handed over. */
 import { make } from '../dom';
 import { highRiseCover } from './art';
-import { canvasIn, type MiniGame } from './miniGame';
+import { canvasIn, count, type MiniGame } from './miniGame';
 import { Site } from './site';
 import { drawSite } from './siteView';
 
@@ -36,8 +36,7 @@ export const highRise: MiniGame = {
       stage.over({
         won: false,
         words: ['もう積めません', 'No room left'],
-        line: `${floors} ${floors === 1 ? 'floor' : 'floors'} handed over.`,
-        score: floors,
+        line: `${count(floors, 'floor')} handed over.`,
       });
     };
     const land = (): void => {
@@ -46,6 +45,7 @@ export const highRise: MiniGame = {
       site.light(full);
       lighting = 380;
       floors += WORTH[full.length];
+      stage.score(floors);
       if (full.length > 1) stage.tell([`${full.length}階まとめて！`, `${full.length} floors at once`]);
       show();
     };

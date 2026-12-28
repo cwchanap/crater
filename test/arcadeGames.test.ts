@@ -29,6 +29,13 @@ describe('what the games share', () => {
     drag(node, [0, 0], [10, 3], [25, 5], [27, 30], [0, 32], [2, 8]);
     node.dispatchEvent(new PointerEvent('pointermove', { clientX: 200 }));
     expect(ways).toEqual(['right', 'down', 'left', 'up']);
+    // or only the first of them, until the finger is lifted
+    const other = document.createElement('div');
+    ways.length = 0;
+    onSwipe(other, 20, (way) => ways.push(way), true);
+    drag(other, [0, 0], [25, 5], [60, 5], [60, 90]);
+    drag(other, [0, 0], [0, 25]);
+    expect(ways).toEqual(['right', 'down']);
   });
 
   it('has a canvas as sharp as the screen, whatever size it takes', () => {
@@ -162,7 +169,7 @@ describe('Long Train', () => {
     expect(it.results).toEqual([]);
     it.run(120);
     expect(it.results).toEqual([
-      { won: false, words: ['終点です', 'End of the line'], line: 'You came as far as Shinjuku with 0 passengers.', score: 0 },
+      { won: false, words: ['終点です', 'End of the line'], line: 'You came as far as Shinjuku with 0 passengers.' },
     ]);
     it.run(1000);
     expect(it.results).toHaveLength(1);
@@ -269,7 +276,7 @@ describe('High-Rise', () => {
     const it = playing(highRise);
     expect(it.stats).toEqual({ Floors: '0', Speed: '1' });
     it.run(120_000);
-    expect(it.results).toEqual([{ won: false, words: ['もう積めません', 'No room left'], line: '0 floors handed over.', score: 0 }]);
+    expect(it.results).toEqual([{ won: false, words: ['もう積めません', 'No room left'], line: '0 floors handed over.' }]);
     // all of it is still on view
     canvases.all[0].calls.length = 0;
     it.run(20);

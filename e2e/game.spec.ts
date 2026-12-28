@@ -1373,6 +1373,10 @@ test('plays games on the phone, which wait while it is away', async ({ page }) =
   await expect(phone.locator('.tile')).toHaveCount(56);
   await phone.getByRole('button', { name: 'All games' }).click();
   await expect(phone.locator('.game').filter({ hasText: 'Bento Box' })).toContainText('Paused');
+  // the arrow is over the card of the pause, too
+  await phone.locator('.game').filter({ hasText: 'Bento Box' }).click();
+  await expect(phone.locator('.card')).toContainText('Paused');
+  await phone.getByRole('button', { name: 'All games' }).click();
 
   // to its end, and the best time is still there the next day
   await phone.locator('.game').filter({ hasText: 'Sudoku' }).click();

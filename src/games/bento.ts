@@ -3,7 +3,7 @@ import { make } from '../dom';
 import { FOOD, bentoCover } from './art';
 import { MatchBoard, type Power } from './matchThree';
 import { MatchView } from './matchView';
-import type { MiniGame } from './miniGame';
+import { count as many, type MiniGame } from './miniGame';
 
 type Food = keyof typeof FOOD;
 const FOODS = Object.keys(FOOD) as Food[];
@@ -73,9 +73,11 @@ export const bento: MiniGame = {
         const filled = [...wanted.values()].every((count) => !count);
         if (!filled && left) return;
         view.stop();
-        const line = `Order ${level + 1} filled with ${left} ${left === 1 ? 'move' : 'moves'} to spare.`;
-        if (filled) stage.over({ won: true, words: ['お待ちどおさま！', 'Order up!'], line, score: level + 1 });
-        else stage.over({ won: false, words: ['お弁当が間に合わず', 'Out of moves'], line: 'The customer left without their bento.' });
+        if (filled) {
+          stage.score(level + 1);
+          const line = `Order ${level + 1} filled with ${many(left, 'move')} to spare.`;
+          stage.over({ won: true, words: ['お待ちどおさま！', 'Order up!'], line });
+        } else stage.over({ won: false, words: ['お弁当が間に合わず', 'Out of moves'], line: 'The customer left without their bento.' });
       },
     });
     stage.field.append(make('div', { className: 'order' }, ...tray), make('div', { className: 'fit lacquer' }, view.node));

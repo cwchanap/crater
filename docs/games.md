@@ -16,7 +16,7 @@ well-known games they are like.
 All are played with a finger, with the mouse and with the keyboard. P, E and B stay the phone's, so no game uses them.
 
 A game waits when the player leaves it or puts the phone away, and goes on from its pause card; several can wait at once. They are
-gone when the page is left, but the best results are kept in the browser (`crater.games`).
+gone when the page is left, but the best results are kept in the browser (`crater.games`), those of games that were never finished too.
 
 ## How it fits together
 
@@ -36,7 +36,7 @@ the games too.
 
 One module with a `MiniGame`, added to the list in `src/games/games.ts`. `play(stage, choice)` puts its board in `stage.field`,
 and buttons, if it has any, in `stage.controls`, and returns what to call each frame and for each key. It tells the page its
-figures with `stats`, says something in passing with `tell`, and ends with `over`.
+figures with `stats`, says something in passing with `tell`, what it comes to with `score` as soon as it does, and ends with `over`.
 
 - `choices` are levels to pick from, as in Sudoku. With `next` they follow each other, as in Bento Box, and `record` counts how far
   the player has come.
