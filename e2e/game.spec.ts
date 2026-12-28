@@ -1268,6 +1268,10 @@ test('boards a train, rides it to the end of the line, and pays on the way out',
   await expect(page.locator('#street-ja')).toHaveText('1番線');
 
   await walk(['KeyW'], (s) => s.place === 'train');
+  // on past the door: whoever stops in front of it is put back on the platform when it shuts
+  await page.keyboard.down('KeyW');
+  await step(page, 0.3);
+  await page.keyboard.up('KeyW');
   await expect(page.locator('#next-ja')).toHaveText('ただいま 試験上');
   await expect(page.locator('#side-en')).toHaveText('Doors open on the left');
   await page.evaluate(() => window.__crater.renderOnce());
@@ -1676,11 +1680,13 @@ test('walks across the Shinjuku and Gyoko-dori joins without opening Places', as
   const stops = page.locator(PLACES);
   await expect(stops.first()).toContainText('Shinjuku Station East Exit');
   await expect(stops.last()).toContainText('Tokyo Station · Marunouchi');
-  await page.getByRole('button', { name: /Yotsuya Station/ }).click();
+  await page.getByRole('button', { name: /Yotsuya-mitsuke/ }).click();
   await settled(page);
-  await expect(page.locator('#plate')).toContainText('Yotsuya Station');
+  await expect(page.locator('#plate')).toContainText('Yotsuya');
   expect((await stats(page)).tiles).toContain('yotsuya');
+  // the crossing lies in the streets along the Chuo Line, whose tab opens there
   await page.keyboard.press('KeyM');
+  await page.getByRole('tab', { name: /Yotsuya/ }).click();
   await stops.last().click();
   await settled(page);
   await expect(page.locator('#plate')).toContainText('Marunouchi');
