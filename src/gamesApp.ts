@@ -38,7 +38,7 @@ export class GamesApp implements PhoneApp {
       const small = session ? 'Paused · go on' : best === undefined ? 'Not played yet' : `${game.record.label} ${game.record.show(best)}`;
       const card = button(
         session ? 'game under-way' : 'game',
-        [make('i', { innerHTML: game.cover }), make('span', {}, ...both(game.names)), make('em', {}, small)],
+        [make('i', {}, make('img', { src: game.cover, alt: '' })), make('span', {}, ...both(game.names)), make('em', {}, small)],
         () => (session ? this.resume(phone, game, session) : this.lobby(phone, game)),
       );
       return make('li', {}, card);
@@ -59,7 +59,7 @@ export class GamesApp implements PhoneApp {
       'div',
       { className: 'app lobby' },
       back,
-      make('div', { className: 'cover', innerHTML: game.cover }),
+      make('div', { className: 'cover' }, make('img', { src: game.cover, alt: '' })),
       make('div', { className: 'scroll' }, ...about),
       make('div', { className: 'foot' }, this.starts(phone, game)),
     );

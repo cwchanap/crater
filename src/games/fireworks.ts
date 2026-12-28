@@ -1,6 +1,6 @@
 /** Fireworks: sixty seconds, and every match goes up over the river. */
 import { make } from '../dom';
-import { fireworksCover, SHELLS } from './art';
+import { fireworksCover, pieceImage, SHELLS } from './art';
 import { MatchBoard } from './matchThree';
 import { MatchView } from './matchView';
 import type { MiniGame } from './miniGame';
@@ -27,7 +27,7 @@ export const fireworks: MiniGame = {
     const board = new MatchBoard(7, 7, SHELLS.length, Math.random);
     const show = (): void =>
       stage.stats(['Seconds', String(Math.max(0, Math.ceil(left / 1000)))], ['Points', score.toLocaleString('en-US')]);
-    const view = new MatchView(board, ({ kind }) => `<svg viewBox="0 0 40 40">${SHELLS[kind].art}</svg>`, {
+    const view = new MatchView(board, ({ kind }) => pieceImage(SHELLS[kind].art), {
       cleared: ({ gone, lines }, chain) => {
         score += gone.length * 10 * chain;
         stage.score(score);

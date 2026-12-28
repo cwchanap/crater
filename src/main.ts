@@ -1,4 +1,4 @@
-import { ACESFilmicToneMapping, Color, Group, PCFShadowMap, Scene, Vector3, WebGLRenderer } from 'three';
+import { ACESFilmicToneMapping, Color, Group, PCFShadowMap, Scene, SRGBColorSpace, TextureLoader, Vector3, WebGLRenderer } from 'three';
 import type { Apartment } from './apartments';
 import { BagApp } from './bagApp';
 import { Bikes } from './bikes';
@@ -166,12 +166,15 @@ async function boot(): Promise<CraterDebug> {
     const [x, z] = startOf(data);
     return tilesWithin(tileGrid(data), x, z, range.near);
   };
-  const { world, bounds, maps, trainModels } = await Promise.all([
+  // Like the sound pack, the posters are absent on builds without DVC.
+  const [posterUrl] = Object.values(import.meta.glob<string>('./posters.webp', { eager: true, query: '?url', import: 'default' }));
+  const { world, bounds, maps, trainModels, posters } = await Promise.all([
     loadWorld('./world/', showProgress, firstTiles),
     loadTokyo(),
     loadMetro(),
+    posterUrl ? new TextureLoader().loadAsync(posterUrl) : undefined,
   ])
-    .then(async ([world, east, metro]) => {
+    .then(async ([world, east, metro, posters]) => {
       status.textContent = 'Building the streets…';
       const bounds = addTokyo(
         world.data,
@@ -183,7 +186,7 @@ async function boot(): Promise<CraterDebug> {
       world.skyline.add(await world.loadTile('east-skyline', skyline));
       const load = async ([code, url]: [string, string]) => [code, await world.loadTile(`train-${code}`, url)] as const;
       const trainModels = Object.fromEntries(await Promise.all(Object.entries(trainFiles).map(load)));
-      return { world, bounds, maps: joinMaps(world, east), trainModels };
+      return { world, bounds, maps: joinMaps(world, east), trainModels, posters };
     })
     .catch((error: unknown) => {
       fail(`The city could not be loaded.\n${error instanceof Error ? error.message : String(error)}`, true);
@@ -233,12 +236,16 @@ async function boot(): Promise<CraterDebug> {
     // the line has been running all day: a walk starts at any moment of it
     Math.random() * HEADWAY * 10,
   );
+  if (posters) {
+    posters.colorSpace = SRGBColorSpace;
+    posters.anisotropy = anisotropy;
+  }
   // every kind of train that runs: how it is drawn, and what the camera meets inside it
   const kinds = [...new Map(railway.lines.map(({ consist, data }) => [consist, data.line?.code])).entries()].map(([consist, code]) => {
     const model = code === undefined ? world.train : trainModels[code];
     return {
       consist,
-      trains: new Trains(model, world.railway, railway.lines, consist, uniforms, anisotropy),
+      trains: new Trains(model, world.railway, railway.lines, consist, uniforms, anisotropy, code === undefined ? posters : undefined),
       camera: new CarCamera(model, consist.spec.length),
     };
   });
@@ -248,7 +255,7 @@ async function boot(): Promise<CraterDebug> {
   const entrances = new Entrances(homes, uniforms);
   const interior = new Interior(uniforms);
 
-  const railSigns = new RailSigns(world.railway, anisotropy);
+  const railSigns = new RailSigns(world.railway, anisotropy, posters);
   const signs = new Signs(uniforms, { density: phone ? 26 : 52, pageSize: phone ? 1024 : 2048, anisotropy });
   const signsOfTile = new Map<string, Sign[]>(grid.names.map((name) => [name, []]));
   for (const sign of data.signs) signsOfTile.get(tileAt(grid, sign.x, sign.z))?.push(sign);

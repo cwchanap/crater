@@ -11,7 +11,7 @@ Blender's Python module builds the world from open data.
 ## Run it
 
 Needs [Bun](https://bun.com) 1.4 or newer, and a browser with WebGL 2. Fetch the western city, shared
-models and sound files first via [DVC](#assets-dvc).
+models, posters and sound files first via [DVC](#assets-dvc).
 
     bun install
     bun run dev          # http://127.0.0.1:5173
@@ -44,7 +44,7 @@ The game is at <https://crater.cwchanap.dev>, served by a Cloudflare Worker name
 code of its own: it is the files of `dist/`, world included, as static assets.
 
 Cloudflare builds every push to GitHub (Workers Builds). `main` goes live; any other branch gets a public preview address,
-which Cloudflare writes on its pull request. The build fetches the world and the sounds from Drive
+which Cloudflare writes on its pull request. The build fetches the world, posters and sounds from Drive
 (`scripts/fetch-assets.mjs`) with the build secret `GDRIVE_CREDENTIALS_DATA`: the JSON key of a Google service account that
 the Drive folder is shared with as a viewer. Without it the build stops, and the live game stays as it is. The build command
 there is `bun run build`, which the previews need, and the deploy command `bun run deploy`. That one also works alone on a
@@ -54,7 +54,7 @@ time, with the files already there.
 To deploy from a computer:
 
     bunx wrangler login  # once per computer
-    dvc pull public.dvc src/sfx.dvc
+    dvc pull public.dvc src/sfx.dvc src/posters.webp.dvc
     bun run deploy       # typecheck, build, check, upload what changed
 
 Why the world is not in R2, and when it would have to move there, is in [docs/design.md](docs/design.md#hosting).
@@ -93,7 +93,7 @@ OpenAI Sound and the bilingual Yamanote announcements use ElevenLabs. The loops 
 
 ## Assets (DVC)
 
-[DVC](https://dvc.org) tracks the world in `public/`, audio in `src/sfx/` and source data in `data/raw/`.
+[DVC](https://dvc.org) tracks the world in `public/`, rail posters in `src/posters.webp`, audio in `src/sfx/` and source data in `data/raw/`.
 Git holds the corresponding `.dvc` files. The assets live in the
 [Crater folder on Google Drive](https://drive.google.com/drive/folders/1W3NAIf-d6dVOWgW1WIh3J-rJnImI9NzL).
 
@@ -104,6 +104,7 @@ Git holds the corresponding `.dvc` files. The assets live in the
 
 After changing them, for example by rebuilding the world, push the files before the commit that points at them:
 
+    dvc add src/posters.webp  # for changes to the Yamanote posters
     dvc add src/sfx       # for audio changes, or dvc add public data/raw for a world rebuild
     dvc push
     git commit

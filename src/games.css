@@ -18,9 +18,10 @@
   border-radius: 16px;
   overflow: hidden;
 }
-#phone .game i svg,
-#phone .cover svg {
+#phone .game i img,
+#phone .cover img {
   display: block;
+  object-fit: cover;
   width: 100%;
   height: 100%;
 }
@@ -734,8 +735,9 @@
     height: auto;
     min-height: 0;
   }
-  #phone .lobby .cover svg {
+  #phone .lobby .cover img {
     position: absolute;
+    inset: 0;
   }
   #phone .lobby .back {
     top: 12px;

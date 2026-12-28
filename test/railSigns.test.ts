@@ -1,8 +1,8 @@
 // @vitest-environment happy-dom
-import { MeshBasicMaterial, Vector3, type Mesh } from 'three';
+import { MeshBasicMaterial, Texture, Vector3, type Mesh } from 'three';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { railway } from '../e2e/fixtureRailway';
-import { inkOn, neighbours, RailSigns, until } from '../src/railSigns';
+import { carPosters, inkOn, neighbours, RailSigns, until } from '../src/railSigns';
 import { ARRIVING } from '../src/railway';
 import { fakeCanvas } from './canvas.fixture';
 import { linesOf } from './world.fixture';
@@ -32,6 +32,38 @@ describe('the stations either side', () => {
     expect([left?.name ?? null, right?.name ?? null]).toEqual([null, 'Test Lower']);
     const [a, b] = neighbours(railway, 1, 0, 1);
     expect([a?.name ?? null, b?.name ?? null]).toEqual(['Test Upper', null]);
+  });
+});
+
+describe('railway posters', () => {
+  it('uses all twelve wide prints, facing the aisle and clear of the cab', () => {
+    for (const cab of [false, true]) {
+      const geometry = carPosters(cab);
+      const position = geometry.getAttribute('position');
+      const uv = geometry.getAttribute('uv');
+      const prints = new Set();
+      geometry.computeVertexNormals();
+      const normal = geometry.getAttribute('normal');
+      for (let i = 0; i < position.count; i += 4) {
+        prints.add([uv.getX(i), uv.getY(i)].join());
+        expect(position.getX(i) * normal.getX(i)).toBeLessThan(0);
+        if (cab) expect(Math.max(position.getZ(i), position.getZ(i + 1))).toBeLessThan(railway.train.cab);
+      }
+      expect(prints.size).toBe(12);
+    }
+  });
+
+  it('keeps the prints above head height and off the station names', () => {
+    const sign = railway.signs.find((s) => s.kind === 'name' && !s.code)!;
+    const map = new Texture();
+    const signs = new RailSigns({ ...railway, signs: [sign, { ...sign, code: 'JB01' }] }, 1, map);
+    const mesh = (signs.group.children as Mesh[]).find((m) => (m.material as MeshBasicMaterial).map === map)!;
+    const p = mesh.geometry.getAttribute('position');
+    expect(p.count).toBe(8);
+    for (let i = 0; i < p.count; i++) {
+      expect(p.getY(i)).toBeGreaterThanOrEqual(sign.y - sign.h / 2 - 0.001);
+      expect((p.getX(i) - sign.x) * sign.nz - (p.getZ(i) - sign.z) * sign.nx).toBeGreaterThanOrEqual(sign.w / 2 - 0.001);
+    }
   });
 });
 

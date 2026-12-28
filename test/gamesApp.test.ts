@@ -17,7 +17,7 @@ const fake = (id: string, more: Partial<MiniGame> = {}) => {
     id,
     names: [`${id}日本`, id],
     colour: '#123456',
-    cover: '<svg></svg>',
+    cover: 'cover.webp',
     how: `How ${id} goes.`,
     keys: 'Some keys',
     record: { label: 'Best', show: (best) => `<${best}>` },
@@ -309,10 +309,10 @@ describe('the Games app', () => {
     expect(GAMES.map(({ names }) => names[1])).toEqual(['Bento Box', 'Fireworks', 'Long Train', 'High-Rise', 'Double Tickets', 'Sudoku']);
     expect(new Set(GAMES.map(({ id }) => id)).size).toBe(6);
     takeOut(...GAMES);
-    for (const { names, how, keys } of GAMES) {
+    for (const { names, how, keys, cover } of GAMES) {
       press(names[1]);
       expect(text()).toContain(`${names[0]}${names[1]}${how}${keys}.`);
-      expect(screen().querySelector('.cover svg')).not.toBeNull();
+      expect(screen().querySelector('.cover img')?.getAttribute('src')).toBe(cover);
       press('All games');
     }
   });

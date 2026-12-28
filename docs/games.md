@@ -27,7 +27,7 @@ gone when the page is left, but the best results are kept in the browser (`crate
   swipes and a sharp canvas.
 - `src/games/` a module for each game. Its rules are in a class that knows nothing of the screen and takes its luck as an
   argument (`MatchBoard`, `Track`, `Site`, `Tickets`, `puzzle`), so that the tests can play it.
-- `src/games/art.ts` the covers and pieces, all drawn in code. `src/games.css` the styles.
+- `src/games/art.ts` the covers and pieces from `src/games/art/`, and the firework patterns. `src/games.css` the styles.
 
 The time in a game is the time of the city: `Phone.update` passes on the seconds of each frame. So `window.__crater.step` plays
 the games too. Games send [sound cues](sound.md) through the stage, sharing the walk’s mute setting.
