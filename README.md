@@ -1,8 +1,8 @@
 # crater
 
 A walkable Tokyo in the browser. Explore the underground halls of Shinjuku Station, ride the Yamanote Line
-through Harajuku to Shibuya or the Chuo Line past the National Stadium and Tokyo Dome to Tokyo Station, or walk there via
-Yotsuya. From Tokyo Station, walk or ride south to Shinagawa,
+through Harajuku to Shibuya or the Chuo Line past the National Stadium and Tokyo Dome to Tokyo Station, take the
+Marunouchi Line there under Akasaka, Kasumigaseki and Ginza, or walk via Yotsuya. From Tokyo Station, walk or ride south to Shinagawa,
 or north through Akihabara to Ueno. From Shinagawa the old Tokaido and the red trains of the Keikyu Line lead on through
 Kamata to Haneda Airport.
 The game uses TypeScript, Three.js and Vite.
@@ -140,6 +140,21 @@ and ends at Ochanomizu. There the orange trains to Tokyo stop across the platfor
 These are mapped streets with real shop names, without traffic. The ground is flat and the line stands on a viaduct all
 the way, where the real one runs in a cutting by the moat. The south end of the stadium reaches over the edge of the map.
 
+## The Marunouchi Line
+
+**By train:** the red trains run from Shinjuku (M08) to Tokyo (M17) in 14 minutes, through ten stations. In Shinjuku go down
+to the Metro Promenade and follow the red signs to the West or East Gate; everywhere else stairs under a white roof
+with a red band lead down from the pavement. At Yotsuya the line comes up into the open for a moment, and its gates are in
+the street. **M** lists each station with the district it is in.
+
+**On foot** three parts of the city over the line are mapped streets with real shop names:
+
+- **Akasaka**: Misuji-dori, the Sanno torii and Hie Shrine, Benkei Bridge over the old castle moat.
+- **Kasumigaseki**: the National Diet Building, the ministries and Hibiya Park.
+- **Ginza**: Sukiyabashi, the Wako clock at the 4-chome crossing and Chuo-dori.
+
+There is no traffic in them and the ground is flat.
+
 ## Tokyo Station to Shinagawa
 
 Choose **M → Shinagawa → 01 Tokyo** for the Yamanote Line gates, or pick any of the other six stops.
@@ -184,7 +199,8 @@ stations only. The aircraft and their airlines are made up and stand still. Term
 
 ## Rebuild the eastern districts
 
-The extensions in `data/yotsuya/`, `data/tokyo/`, `data/shinagawa/`, `data/ueno/`, `data/keikyu/` and `data/chuo/` ship in Git alongside the existing DVC snapshot.
+The extensions in `data/yotsuya/`, `data/tokyo/`, `data/shinagawa/`, `data/ueno/`, `data/keikyu/`, `data/chuo/` and
+`data/marunouchi/` ship in Git alongside the existing DVC snapshot.
 The street models stream as you approach. The maps, guides and distant skyline load at startup.
 Rebuild them with Python 3.13, the packages in `tools/requirements.txt` and Bun.
 
@@ -197,6 +213,9 @@ Rebuild them with Python 3.13, the packages in `tools/requirements.txt` and Bun.
     CRATER_AREA=tokaido python tools/haneda.py
     CRATER_AREA=gaien python tools/fetch_plateau.py   # and so for iidabashi and ochanomizu
     CRATER_AREA=gaien python tools/chuo_line.py
+    CRATER_AREA=akasaka python tools/fetch_plateau.py   # and so for kasumigaseki and ginza
+    CRATER_AREA=akasaka python tools/marunouchi_streets.py
+    CRATER_AREA=metro python tools/marunouchi_line.py   # before all others if an entrance has moved
     bun tools/east-skyline.mjs
 
 Rebuild the shared skyline after changing any set of models. It keeps the tall facades of each section in one mesh.
@@ -218,6 +237,12 @@ The way to Haneda is built the same way in three areas, `tokaido`, `kamata` and 
 data and its train. So are the streets along the Chuo Line, in `gaien`, `iidabashi` and `ochanomizu` with `data/chuo/`, whose
 last part also makes the line's data and its two trains. Kanda and Tokyo Station draw their own piece of it: after a change
 in `tools/chuo.py` build Ueno and Shinagawa anew too.
+
+The Marunouchi Line is under all of these, so it is built on its own: `tools/marunouchi.py` plans its tracks, stations and
+stairs and `tools/marunouchi_line.py` makes `line.json`, a model for each station with half of the tunnels beside it, and the
+train. It also writes `street.json`, where its stairs come up, which every builder of streets reads, the western city's too:
+after moving an entrance build the section it is in. The streets of `akasaka`, `kasumigaseki` and `ginza` share the extract
+in `data/marunouchi/overture/`, which the line takes its tracks from.
 
 For Tokyo Station the Shinagawa generator downloads a pinned 2.4 MB extract to `data/work/marunouchi.json`. The generator projects
 the footprints into the same coordinates as the western walk and uses upper roof faces to separate towers
@@ -263,7 +288,7 @@ stop.
 
 - `src/` the game, one module per concern. `main.ts` wires them together.
 - `docs/` how the parts fit: `design.md`, the station (`station.md`), the walk-in stores
-  (`stores.md`), the rental bikes (`bikes.md`), the Yamanote Line (`railway.md`), the apartments to rent
+  (`stores.md`), the rental bikes (`bikes.md`), the railways (`railway.md`), the apartments to rent
   (`apartments.md`), the player's phone (`phone.md`) and the games on it (`games.md`).
 - `tools/` the data and Blender pipeline.
 - `test/` unit tests.
@@ -285,6 +310,9 @@ stop.
 - Sendagaya to Ochanomizu: buildings adapted from MLIT Project PLATEAU 2023 via Pacific Spatial Solutions (CC BY 4.0);
   streets, parks, the moat and the Chuo Line's tracks and platforms © OpenStreetMap contributors (ODbL 1.0) and shop names
   (CDLA-Permissive 2.0) via Overture Maps.
+- Akasaka to Ginza: buildings adapted from MLIT Project PLATEAU 2023 via Pacific Spatial Solutions (CC BY 4.0); streets, parks
+  and the Marunouchi Line's tracks © OpenStreetMap contributors (ODbL 1.0) and shop names (CDLA-Permissive 2.0) via Overture
+  Maps. The line's stations are laid out by hand.
 - Ueno–Shinagawa station names, order, locations and line geometry adapted from
   [Mini Tokyo 3D](https://github.com/nagix/mini-tokyo-3d/tree/51eb1f61f54046dd63eb25ab6903079ef09c7a7e/data),
   © 2019–2026 Akihiko Kusanagi ([MIT](data/shinagawa/LICENSE.txt)), using Public Transportation Open Data Center data.

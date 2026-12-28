@@ -109,7 +109,7 @@ function seenWalls(railway: RailwayData): Raised['seen'] {
 export function withRailway(station: StationData, railway: RailwayData): { station: StationData; raised: Raised } {
   return {
     station: { ...station, sheets: [...station.sheets, ...railway.sheets] },
-    raised: { from: station.sheets.length, feet: railway.feet, seen: seenWalls(railway) },
+    raised: { from: station.sheets.length, feet: railway.feet, doors: railway.doors, seen: seenWalls(railway) },
   };
 }
 

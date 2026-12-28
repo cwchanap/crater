@@ -2,7 +2,7 @@
 import { Color, Group, InstancedMesh, Matrix4, Mesh, Scene, Texture, Vector3, type Object3D } from 'three';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CollisionWorld } from '../src/collision';
-import { Places } from '../src/places';
+import { Places, type Raised } from '../src/places';
 import { createSharedUniforms } from '../src/shading';
 import { Sky } from '../src/sky';
 import { LAMPS } from '../src/station';
@@ -19,8 +19,8 @@ const Z = -50;
 beforeEach(() => void fakeCanvas());
 afterEach(() => vi.restoreAllMocks());
 
-function underground(from: World = world) {
-  const places = new Places(new CollisionWorld(from.polygons, from.data.bounds), from.station);
+function underground(from: World = world, line?: Raised) {
+  const places = new Places(new CollisionWorld(from.polygons, from.data.bounds), from.station, undefined, undefined, [], line);
   const uniforms = createSharedUniforms(new Texture(), from.data.bounds);
   const station = new Underground(from, places, uniforms, new Texture(), { people: 12, anisotropy: 1 });
   const scene = new Scene();
@@ -67,6 +67,23 @@ describe('the station in the game', () => {
     expect(seen()).toEqual([true, true, true]);
     // nor is the city lost near the top of a long way down
     expect(show(0, -1, 60)).toBe(true);
+  });
+
+  it('is seen from the line beside it through its doors, and the line from it, but no sky', () => {
+    // the hall is the line's here, with a door 60 m east of the stairwell
+    const { station, city, dome, show } = underground(world, { from: 1, feet: [], doors: [[60, Z]], seen: [world.station.sheets[1]] });
+    const seen = (): boolean[] => [station.inside.visible, city.visible, dome.visible];
+    show(1, -6, 90);
+    expect(seen()).toEqual([true, true, false]);
+    show(1, -6, 160);
+    expect(seen()).toEqual([false, true, false]);
+    show(0, HALL_FLOOR, 90);
+    expect(seen()).toEqual([true, true, false]);
+    show(0, HALL_FLOOR, 160);
+    expect(seen()).toEqual([true, false, false]);
+    // and nothing of it from the street over the door
+    show(null, 0, 60);
+    expect(station.inside.visible).toBe(false);
   });
 
   it('fills the halls with people on their floor, but only while they can be seen', () => {

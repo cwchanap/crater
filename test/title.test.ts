@@ -12,6 +12,9 @@ import { district as south } from '../data/shinagawa/south.json';
 import { district as tokyo } from '../data/tokyo/tile.json';
 import { district as ueno } from '../data/ueno/ueno.json';
 import { district as avenue } from '../data/yotsuya/avenue.json';
+import { district as akasaka } from '../data/marunouchi/akasaka.json';
+import { district as ginza } from '../data/marunouchi/ginza.json';
+import { district as kasumigaseki } from '../data/marunouchi/kasumigaseki.json';
 import { element } from '../src/dom';
 import { fillLine } from '../src/line';
 import { pageBody } from './canvas.fixture';
@@ -27,11 +30,9 @@ describe('the line on the title sign', () => {
       return [code, nameJa, name];
     });
     districts.push(
-      ...[avenue, tokyo, south, ueno, tokaido, kamata, haneda, gaien, iidabashi, ochanomizu].map(({ code, nameJa, name }) => [
-        code,
-        nameJa,
-        name,
-      ]),
+      ...[avenue, tokyo, south, ueno, tokaido, kamata, haneda, gaien, iidabashi, ochanomizu, akasaka, kasumigaseki, ginza].map(
+        ({ code, nameJa, name }) => [code, nameJa, name],
+      ),
     );
     const stops = read('index.html')
       .replaceAll('&amp;', '&')
@@ -43,8 +44,8 @@ describe('the line on the title sign', () => {
     document.body.innerHTML = pageBody();
     const line = element('progress');
     const lit = (): boolean[] => [...line.querySelectorAll('.stop')].map((stop) => stop.classList.contains('on'));
-    expect(lit()).toEqual([true, ...Array<boolean>(12).fill(false)]);
+    expect(lit()).toEqual([true, ...Array<boolean>(15).fill(false)]);
     fillLine(line, 1);
-    expect(lit()).toEqual(Array<boolean>(13).fill(true));
+    expect(lit()).toEqual(Array<boolean>(16).fill(true));
   });
 });

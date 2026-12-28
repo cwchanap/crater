@@ -226,6 +226,20 @@ describe('the models turned into the scene', () => {
     expect(compile(building.material as Material).uniforms.uWords.value).toBe(words);
   });
 
+  it('has no earth and no shadows of its own for what lies under the city', () => {
+    const grid = { bounds, tiles: { size: 500, names: ['0_0', 'm08'], under: { m08: { minX: 100, maxX: 300, minZ: 0, maxZ: 90 } } } };
+    const scene = new City(model('building'), grid, uniforms, words);
+    const before = drawn(scene).length;
+    const station = model('metro');
+    showAll(scene, 'm08', station);
+    expect(drawn(scene)).toHaveLength(before + 1);
+    const [mesh] = station.children.length ? (station.children as Mesh[]) : drawn(scene).slice(-1);
+    expect([mesh.castShadow, mesh.receiveShadow]).toEqual([false, false]);
+    expect(mesh.geometry.getAttribute('aStyle')).toBeDefined();
+    scene.hide('m08');
+    expect(drawn(scene)).toHaveLength(before);
+  });
+
   it('dresses the skyline as the buildings it stands in for', () => {
     const scene = city();
     const skyline = drawn(scene).filter((mesh) => mesh.name.startsWith('skyline_'));

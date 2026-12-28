@@ -16,6 +16,8 @@ import type { World } from './world';
 /** m from an open stairwell within which the station is drawn for someone in the street, and the city from below. */
 const STATION_FROM_STREET = 32;
 const CITY_FROM_BELOW = 30;
+/** The same for a door between its halls and a line's. */
+const THROUGH_DOOR = 45;
 /** m under the street from where the line is in its tunnel, and nothing is to be seen of the sky. */
 const TUNNEL = 4.5;
 /** How brightly the room's lamps light people, relative to their colour. */
@@ -82,9 +84,12 @@ export class Underground {
     const { places } = this;
     // the line's platforms and tunnels are drawn with the city: nothing of the station shows from them
     const below = sheet !== null && !places.onLine(sheet);
-    const station = below || places.holeNear(lens.x, lens.z, STATION_FROM_STREET);
-    const outdoors = !below || ground > -1.5 || places.holeNear(lens.x, lens.z, CITY_FROM_BELOW);
-    const open = outdoors && (below || ground > -TUNNEL);
+    // but through the doors of a line that lies beside the halls, each is seen from the other
+    const door = ground < -1.5 && places.doorNear(lens.x, lens.z, THROUGH_DOOR);
+    const station = below || door || places.holeNear(lens.x, lens.z, STATION_FROM_STREET);
+    const street = !below || ground > -1.5 || places.holeNear(lens.x, lens.z, CITY_FROM_BELOW);
+    const outdoors = street || door;
+    const open = street && (below || ground > -TUNNEL);
     this.inside.visible = station;
     city.visible = outdoors;
     sky.show(open, outdoors && !open);

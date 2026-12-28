@@ -223,6 +223,49 @@ def distinct(segments: list) -> list:
 BODY = 2.0  # the air over a floor that a walker takes up
 
 
+class Opening:
+    """A way through a wall to what lies behind it and is no part of the station: Marunouchi Line's gates (marunouchi.py)."""
+
+    # m: how high it is, and how far a wall may stand from its line
+    HEIGHT, NEAR = 2.5, 0.7
+
+    def __init__(self, gate, level: float):
+        self.a, self.b = (np.asarray(p, float) for p in gate)
+        self.width, self.level = float(np.linalg.norm(self.b - self.a)), level
+        self.along = (self.b - self.a) / self.width
+
+    def place(self, points) -> tuple[np.ndarray, np.ndarray]:
+        """How far plan points lie along it and from it."""
+        d = np.asarray(points, float) - self.a
+        return d @ self.along, np.abs(d @ np.array((-self.along[1], self.along[0])))
+
+    def takes(self, piece: Piece) -> bool:
+        s, away = self.place([(piece.a + piece.b) / 2])
+        return 0 < s[0] < self.width and away[0] < self.NEAR and abs(piece.y - self.level) < STEP
+
+    def cut(self, face: list) -> list[list]:
+        """What is left of an upright face, as faces."""
+        points = np.asarray(face, float)
+        s, away = self.place(points[:, [0, 2]])
+        if away.max() > self.NEAR or np.ptp(s) < 0.02:
+            return [face]
+        seen = shapely.make_valid(shapely.Polygon(np.column_stack((s, points[:, 1]))))
+        hole = shapely.box(0.0, self.level - 0.5, self.width, self.level + self.HEIGHT)
+        if seen.intersection(hole).area < 0.01:
+            return [face]
+        # its corners again, from where along the line they are
+        order = np.argsort(s)
+        front, kept = normal(points)[0], []
+        for part in polygons(seen.difference(hole, grid_size=0.01), 0.01):
+            rings = [np.asarray(r.coords)[:-1] for r in (part.exterior, *part.interiors)]
+            corners = [(np.interp(u, s[order], points[order, 0]), y, np.interp(u, s[order], points[order, 2]))
+                       for u, y in np.concatenate(rings)]
+            for triangle in triangulate(rings):
+                piece = [tuple(float(v) for v in corners[i]) for i in triangle]
+                kept.append(piece if normal(np.asarray(piece))[0] @ front >= 0 else piece[::-1])
+        return kept
+
+
 class Passages:
     """Floor that goes on with no wall of its level across it, as where a flight passes over or under a wall of another.
     The game lets the walker through there, so nothing upright may be drawn in the air over it."""

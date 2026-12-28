@@ -390,6 +390,8 @@ export interface RailwayData {
   walks: StationData['walks'];
   /** Where a flight takes the street's place: x, z, x, z, ... */
   feet: number[][];
+  /** x and z of the doors between the halls under Shinjuku and a line that lies as deep. */
+  doors?: number[][];
   gates: Gate[];
   signs: RailSign[];
 }

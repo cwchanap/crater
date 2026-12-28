@@ -85,7 +85,7 @@ STOPS = [
          (Entrance(-1, -22.7, 1, -27.0),)),
     Stop("MetroYotsuya", "M12", "Yotsuya", "四ツ谷", (2668.9, 627.0), "open", ("2", "1"), rail=-5.2),
     Stop("AkasakaMitsuke", "M13", "Akasaka-mitsuke", "赤坂見附", (3350.9, 1510.3), "stacked", ("4", "2"),
-         (Entrance(-1, -20.0, 1, -27.0), Entrance(1, 17.0, -1, 27.0))),
+         (Entrance(-1, -20.0, 1, -27.0), Entrance(1, 19.5, -1, 27.0))),
     Stop("KokkaiGijidomae", "M14", "Kokkai-gijidomae", "国会議事堂前", (4074.8, 1710.7), "sides", ("2", "1"),
          (Entrance(-1, 16.0, 1, -27.0), Entrance(1, 16.0, -1, 27.0))),
     Stop("Kasumigaseki", "M15", "Kasumigaseki", "霞ケ関", (4711.3, 1737.5), "island", ("2", "1"),
