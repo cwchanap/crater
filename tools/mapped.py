@@ -118,13 +118,20 @@ def surroundings(area: Area):
     corridors = [(r.line, max(2.2, r.half - 0.6)) for r in roads if r.cls != "service"]
     corridors += [(shape, 2.5) for _, shape in streets.segments("road", ("pedestrian",))]
     # of a house on a seam both sides have what lies on their own
-    solids = buildings.close_bars(buildings.carve_streets([s for s in solids if window.intersects(s["geom"])], corridors), corridors)
+    solids = buildings.carve_streets([s for s in solids if window.intersects(s["geom"])], corridors)
+    # an alley and a lane have bars too, but take nothing away from what stands at them
+    lanes = [(r.line, r.half) for r in roads if r.cls == "service"]
+    lanes += [(shape, 1.3) for _, shape in streets.segments("road", ("footway", "path"))]
+    # a house on a seam keeps the look that both sides give it, as neither knows all the ways around it
+    buildings.close_bars([s for s in solids if window.contains(s["geom"])], corridors + lanes, streets.park_area())
     over_the_seam = shapely.union_all([s["geom"] for s in solids if not window.contains(s["geom"])]).difference(window)
     solids = [{**s, "geom": part} for s in solids for part in polygons(s["geom"].intersection(window), 6.0)]
     theirs = across_the_seams(area.neighbours, window)
     their_side = shapely.union_all([g for g, _ in theirs])
-    solids = [{**s, "geom": part} for s in solids if s["geom"].intersection(their_side).area < 0.5 * s["geom"].area
-              for part in polygons(s["geom"].difference(their_side), 6.0)]
+    solids = [s for s in solids if s["geom"].intersection(their_side).area < 0.5 * s["geom"].area]
+    # a cut turns the whole outline round, and the windows with it: only what reaches over there
+    solids = [{**s, "geom": part} for s in solids for part in
+              (polygons(s["geom"].difference(their_side), 6.0) if s["geom"].intersects(their_side) else [s["geom"]])]
     solids = skyways.make_way(expressway.cut_under(buildings.place_on_deck(solids, deck), flyover))
     solids = simplified(buildings.cut_passage(solids, open_ground))
     solids, own = line.fit(solids, deck, road, open_ground)

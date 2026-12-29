@@ -19,7 +19,10 @@ TOWER = 55.0
 SHED, LARGEST_HOME = (4.6, 90.0), 200.0
 # the light panels of a station on the ways up in the air (skyways.py)
 STATION = (OFFICE, (212, 216, 219))
-# A bar has a street before its door: a small house farther from any (m) is only lived in.
+# A back street of homes alone has nothing to look at: this share of the houses has a bar on the ground floor where the survey
+# says no more than that people live there, or nothing at all.
+BARS = 2 / 3
+# A bar has a street, an alley or a lane before its door: a small house farther from any (m) is only lived in.
 STREET_SIDE = 5.0
 # In the bar alleys everything up to this height (m) is a small mixed-use house, not a lit-up shop block.
 BAR_HEIGHT = 11.5
@@ -48,6 +51,10 @@ def in_nightlife(x: float, z: float) -> bool:
     return any(a <= x <= c and b <= z <= d for a, b, c, d in NIGHTLIFE)
 
 
+def bar_or_home(key: str) -> int:
+    return HOUSE if rng("bar", key).random() < BARS else HOME
+
+
 def look_of(key: str, usage: str | None, height: float, footprint) -> tuple[int, tuple]:
     """The style and the tint of a building's walls by what it is used for."""
     g = rng("look", key)
@@ -61,7 +68,7 @@ def look_of(key: str, usage: str | None, height: float, footprint) -> tuple[int,
     elif usage in ("宿泊施設", "共同住宅"):
         style = APARTMENT
     elif usage == "住宅":
-        style = SHOP if hot else HOME
+        style = SHOP if hot else bar_or_home(key)
     elif usage in ("店舗等併用住宅", "作業所併用住宅"):
         style = SHOP if hot else HOUSE
     elif usage in ("文教厚生施設", "官公庁施設", "運輸倉庫施設"):
@@ -77,7 +84,7 @@ def look_of(key: str, usage: str | None, height: float, footprint) -> tuple[int,
     elif height < SHED[0] or (height < 9 and footprint.area > LARGEST_HOME):
         style = OFFICE
     else:
-        style = g.choice((HOUSE, HOME, HOME)) if height < 9 else (APARTMENT if g.random() < 0.55 else OFFICE)
+        style = bar_or_home(key) if height < 9 else (APARTMENT if g.random() < 0.55 else OFFICE)
     return style, g.choice(TINTS.get(style, TINTS[OFFICE]))
 
 
@@ -321,16 +328,16 @@ def carve_streets(solids: list[dict], street_lines: list[tuple]) -> list[dict]:
     return out
 
 
-def close_bars(solids: list[dict], street_lines: list[tuple]) -> list[dict]:
-    """Small houses in gardens, behind temples and at the back of others are homes, not bars."""
-    streets = shapely.STRtree([line.buffer(half) for line, half in street_lines])
+def close_bars(solids: list[dict], ways: list[tuple], green) -> None:
+    """Small houses in parks and gardens, behind temples and at the back of others are homes, not bars."""
+    streets = shapely.STRtree([line.buffer(half) for line, half in ways])
     houses = [solid for solid in solids if solid["style"] == HOUSE]
     footprints = np.array([solid["geom"] for solid in houses], dtype=object)
     away = shapely.distance(footprints, streets.geometries[streets.nearest(footprints)]) if len(houses) and len(streets) else []
+    shapely.prepare(green)
     for solid, distance in zip(houses, away):
-        if distance > STREET_SIDE:
+        if distance > STREET_SIDE or green.contains(solid["geom"].representative_point()):
             solid["style"], solid["tint"] = HOME, rng("home", solid["key"]).choice(TINTS[HOME])
-    return solids
 
 
 def place_on_deck(solids: list[dict], deck) -> list[dict]:

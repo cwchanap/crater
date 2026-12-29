@@ -287,11 +287,20 @@ class Houses(unittest.TestCase):
         self.assertEqual(buildings.unmeasured_storeys(rows),
                          {"tower": 9, "its corner": 9, "its porch": 1, "narrow house": 3, "nobody knows": 1})
 
-    def test_a_bar_is_at_a_street(self):
+    def test_a_back_street_has_bars_and_homes(self):
+        # where the survey knows that people live there, and where it knows nothing
+        for usage in ("住宅", None):
+            styles = [buildings.look_of(f"house {n}", usage, 7, shapely.box(9e3, 9e3, 9e3 + 9, 9e3 + 9))[0] for n in range(400)]
+            self.assertEqual(set(styles), {HOUSE, HOME})
+            self.assertAlmostEqual(styles.count(HOUSE) / len(styles), buildings.BARS, delta=0.07)
+        shop = buildings.look_of("house 1", "店舗等併用住宅", 7, shapely.box(9e3, 9e3, 9e3 + 9, 9e3 + 9))[0]
+        self.assertEqual(shop, HOUSE)
+
+    def test_a_bar_is_at_a_street_and_in_no_garden(self):
         house = {"style": HOUSE, "tint": (0, 0, 0)}
-        solids = [{**house, "key": str(z), "geom": shapely.box(0, z, 8, z + 8)} for z in (4, 40)]
-        buildings.close_bars(solids, [(shapely.LineString([(-50, 0), (50, 0)]), 2.5)])
-        self.assertEqual([solid["style"] for solid in solids], [HOUSE, HOME])
+        solids = [{**house, "key": f"{x} {z}", "geom": shapely.box(x, z, x + 8, z + 8)} for x, z in ((0, 4), (0, 40), (20, 4))]
+        buildings.close_bars(solids, [(shapely.LineString([(-50, 0), (50, 0)]), 2.5)], shapely.box(18, 2, 60, 60))
+        self.assertEqual([solid["style"] for solid in solids], [HOUSE, HOME, HOME])
 
 
 class Precincts(unittest.TestCase):

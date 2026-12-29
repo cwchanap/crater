@@ -124,6 +124,9 @@ Rules:
   the Yamanote Line's tracks and platforms they are lifted or cut away ([railway.md](railway.md)).
 - In the bar alleys (Golden Gai, Omoide Yokocho, Nonbei Yokocho) low buildings are style 5, small mixed-use, at their
   measured height.
+- Back streets have small bars (style 5) and homes (style 9) side by side. Of the houses where the survey says only that
+  people live there, or nothing, two in three have a bar (`BARS`), if a street, an alley or a lane passes them and they
+  stand in no park or garden.
 - Hanazono Shrine's main hall is not extruded: an original shrine model stands on its footprint.
 - Signs: only confident places (>= 0.75) of public-facing kinds: food, drink, shops, karaoke, arcades, cinemas, hotels,
   convenience stores, banks. Never people, clinics, lawyers/accountants, religious or adult businesses,
