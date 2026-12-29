@@ -35,8 +35,8 @@ MONORAIL_OVER_RAILS, COMES_DOWN = 12.8, ((5083.0, 4246.0), (4930.0, 4490.0))
 STATIONS = {"汐留": "SHIODOME", "竹芝": "TAKESHIBA", "日の出": "HINODE", "芝浦ふ頭": "SHIBAURA-FUTO",
             "お台場海浜公園": "ODAIBA-KAIHINKOEN", "台場": "DAIBA", "青海": "AOMI", "天王洲アイル": "TENNOZU ISLE"}
 # m: half the length of a station that nobody has surveyed, how far it goes past the sides of the way, how high it is over the
-# trains, and how much of any station has to be over them
-HALL, BESIDE, UPPER, OVER = 30.0, 3.4, 5.5, 3.0
+# trains, how much of any station has to be over them, and from one to the next of the frames that carry one
+HALL, BESIDE, UPPER, OVER, FRAME = 30.0, 3.4, 5.5, 3.0, 8.0
 
 
 @dataclass(frozen=True)
@@ -68,20 +68,20 @@ class Way:
         return np.concatenate(([0.0], np.cumsum(np.hypot(*np.diff(self.points[:, :2], axis=0).T))))
 
     @property
-    def across(self) -> np.ndarray:
-        """The unit vectors to the right of someone on it."""
-        ahead = np.gradient(self.points[:, :2], axis=0)
-        ahead /= np.linalg.norm(ahead, axis=1)[:, None]
-        return np.column_stack((-ahead[:, 1], ahead[:, 0]))
-
-    @property
     def within(self) -> np.ndarray:
-        """Which of its points are in the area."""
-        return shapely.contains_xy(bounds_box(), self.points[:, 0], self.points[:, 1])
+        """Which of its points are in the area: one on a seam is in the area to the east or south of it."""
+        return shapely.contains_xy(bounds_box(), self.points[:, 0] + 1e-6, self.points[:, 1] + 1e-6)
 
     def plan(self, start: int = 0, end: int | None = None):
         line = shapely.LineString(self.points[start:None if end is None else end + 1, :2])
         return line.buffer(self.shape.half, cap_style="flat", quad_segs=2)
+
+
+def across(points: np.ndarray) -> np.ndarray:
+    """The unit vectors to the right of someone on a way through the points."""
+    ahead = np.gradient(points[:, :2], axis=0)
+    ahead /= np.linalg.norm(ahead, axis=1)[:, None]
+    return np.column_stack((-ahead[:, 1], ahead[:, 0]))
 
 
 @lru_cache(maxsize=None)
@@ -190,11 +190,13 @@ def _spans(way: Way, length: int = 6) -> list[tuple]:
     return out
 
 
-def _legs(way: Way, taken: np.ndarray, tops: np.ndarray, tree) -> list[dict]:
+def _legs(way: Way, others: list[tuple]) -> list[dict]:
     """Its piers in the area: the pillars (x, z, radius), the ends of the beam on them, and the height of what they carry.
-    They keep clear of what is `taken` up to a height of `tops` that is lower than the way. The first is half a span from
-    where the way comes in, as only the area next to this one knows where its last one stands."""
-    run, across, shape, within = way.run, way.across, way.shape, way.within
+    They keep clear of `others`, (plan, underside, top, way or None), that are lower than the way: of the way itself only
+    where it passes over itself. The first is half a span from where the way comes in, as only the area next to this one
+    knows where its last one stands."""
+    run, right, shape, within = way.run, across(way.points), way.shape, way.within
+    tree = shapely.STRtree([plan for plan, *_ in others])
     out, last = [], -SPAN / 2
     for i in range(max(way.own_piers, 1), len(run) - 1):
         under = way.points[i, 2] - shape.deep
@@ -202,9 +204,10 @@ def _legs(way: Way, taken: np.ndarray, tops: np.ndarray, tree) -> list[dict]:
             last = run[i] - SPAN / 2
         if run[i] - last < SPAN or under < CLEAR:
             continue
-        p, side = way.points[i, :2], across[i] * shape.half
-        near = tree.query(shapely.Point(p).buffer(shape.half + 8.0))
-        found = expressway.pier(p - side, p + side, across[i], shapely.geometrycollections(taken[near[tops[near] <= under]]))
+        p, side = way.points[i, :2], right[i] * shape.half
+        near = [others[j] for j in tree.query(shapely.Point(p).buffer(shape.half + 8.0))]
+        below = [plan for plan, low, top, owner in near if (top if owner is way else low) < under]
+        found = expressway.pier(p - side, p + side, right[i], shapely.geometrycollections(below))
         if found is None:
             if run[i] - last > SPAN + SHIFT:
                 last = run[i] - SPAN / 2
@@ -232,28 +235,28 @@ def _pieces(way: Way) -> list[tuple[int, int]]:
     return [(a, b) for a, b in pairwise(sorted(cuts)) if within[a]]
 
 
-def models(taken, houses: list[dict]) -> list[Monument]:
-    """What of them lies in the area, on piers that stand clear of `taken` and of the ways below, with the names on the
-    stations, which are among the `houses`."""
+def models(taken, flyover, houses: list[dict]) -> list[Monument]:
+    """What of them lies in the area, on piers that stand clear of `taken`, of the level expressway's deck and of each other,
+    with the names on the stations, which are among the `houses`, and frames under those that have no walls beside the way."""
     if not ways():
         return []
     out = []
-    spans = [(plan, top) for way in ways() for plan, _, top in _spans(way)]
-    parts = np.array([*polygons(taken), *(plan for plan, _ in spans)], dtype=object)
-    tops = np.concatenate((np.full(len(parts) - len(spans), -np.inf), [top for _, top in spans]))
-    tree = shapely.STRtree(parts)
+    others = [(plan, 0.0, 0.0, None) for plan in polygons(taken)]
+    others += [(plan, expressway.UNDER, expressway.TOP, None) for plan in polygons(flyover)]
+    others += [(*span, way) for way in ways() for span in _spans(way)]
     for way in ways():
-        run, across, low = way.run, way.across, _low(way)
-        legs = _legs(way, parts, tops, tree)
+        run, right, low = way.run, across(way.points), _low(way)
+        legs, frames = _legs(way, others), _frames(way, houses)
         for a, b in _pieces(way):
             x, z = way.points[(a + b) // 2, :2]
             here = [{k: v for k, v in leg.items() if k != "at"} for leg in legs if a <= leg["at"] < b]
             kept = sorted({a + i for i in bends(way.points[a:b + 1], 0.06)} | {i for part in low for i in part if a < i < b})
-            path = [[*np.round(way.points[i], 3).tolist(), *np.round(across[i], 4).tolist()] for i in kept]
+            row = lambda i: [*np.round(way.points[i], 3).tolist(), *np.round(right[i], 4).tolist()]
             banks = [[kept.index(max(i, a)), kept.index(min(j, b))] for i, j in low if max(i, a) < min(j, b)]
             shape = way.shape
-            spec = {"kind": way.kind, "half": shape.half, "deep": shape.deep, "side": shape.side, "path": path, "piers": here,
-                    "banks": banks, "ends": [bool(a == 0), bool(b == len(run) - 1)]}
+            spec = {"kind": way.kind, "half": shape.half, "deep": shape.deep, "side": shape.side, "path": [row(i) for i in kept],
+                    "piers": here, "banks": banks, "ends": [bool(a == 0), bool(b == len(run) - 1)],
+                    "frames": [[*row(i), under] for i, under in frames if a <= i < b]}
             solids = [(shapely.Point(px, pz).buffer(r, quad_segs=2), pier["under"]) for pier in here for px, pz, r in pier["legs"]]
             for i, j in low:
                 solids += [(way.plan(k, min(k + 3, j, b)), round(float(way.points[k:min(k + 3, j, b) + 1, 2].max()) + max(shape.side, 0.5), 1))
@@ -288,15 +291,28 @@ def _ceiling(way: Way, i: int) -> float:
     return float(way.points[i, 2]) + way.shape.side + TRAIN
 
 
-def _is_over(solid: dict, way: Way, i: int) -> bool:
-    return solid["y1"] > _ceiling(way, i) + OVER and solid["geom"].distance(shapely.Point(way.points[i, :2])) < way.shape.half + BESIDE
+def _over(solids: list[dict], way: Way, i: int) -> list[dict]:
+    """The buildings that are the station at a point of a way."""
+    at = shapely.Point(way.points[i, :2])
+    return [solid for solid in solids if solid["y1"] > _ceiling(way, i) + OVER and solid["geom"].distance(at) < way.shape.half + BESIDE]
+
+
+def _frames(way: Way, houses: list[dict]) -> list[tuple[int, float]]:
+    """(point of the way, height of what it carries) of the frames on its sides, under the stations with no walls beside it."""
+    out = []
+    for _, own, i in _stations():
+        over = _over(houses, own, i)
+        if own is way and all(house["y0"] > way.points[i, 2] for house in over):
+            under = shapely.contains_xy(shapely.union_all([house["geom"] for house in over]), way.points[:, :2])
+            out += [(int(k), min(house["y0"] for house in over)) for k in np.flatnonzero(under)[::round(FRAME / STEP)]]
+    return out
 
 
 def _halls(solids: list[dict]) -> list[dict]:
     """The stations that are not among the buildings: walls on both sides of the way, and what is over the trains."""
     out = []
     for name, way, i in _stations():
-        if any(_is_over(solid, way, i) for solid in solids):
+        if _over(solids, way, i):
             continue
         a, b = (int(np.searchsorted(way.run, way.run[i] + s)) for s in (-HALL, HALL))
         hall = shapely.LineString(way.points[a:b + 1, :2]).buffer(way.shape.half + BESIDE, cap_style="flat", join_style="mitre")
@@ -308,11 +324,11 @@ def names(solids: list[dict]) -> list[tuple[np.ndarray, list]]:
     """Where each station is, and the boards with its name on both its sides."""
     out = []
     for name, way, i in _stations():
-        over = [solid["geom"] for solid in solids if _is_over(solid, way, i)]
+        over = [solid["geom"] for solid in _over(solids, way, i)]
         if not over:
             raise ValueError(f"there is no building for the station {name}")
         ring = outline(max(polygons(shapely.union_all(over).buffer(1.0).buffer(-1.0)), key=lambda part: part.area))
-        edges = [wall(ring, tuple(side * way.across[i])) for side in (1, -1)]
+        edges = [wall(ring, tuple(side * across(way.points)[i])) for side in (1, -1)]
         out.append((way.points[i, :2], [board(edge, 0.5, _ceiling(way, i) + 1.0, 16.0, 1.6, f"{name}駅 {STATIONS[name]}", 5, 0.3) | {"k": 3}
                                         for edge in edges]))
     return out

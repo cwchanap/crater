@@ -90,7 +90,7 @@ def robot(mesh: Mesh, spec: dict) -> None:
         hull(f, (7.9, *flip(3.7, 5.3), -0.75, 1.1), (11.3, *flip(3.6, 5.2), -0.95, 0.95), ARMOUR)
         hull(f, (6.6, *flip(4.0, 5.0), -0.35, 0.9), (7.9, *flip(3.95, 5.05), -0.45, 0.85), JOINT)
         # vents on the chest, and what it flies with
-        f.box(*flip(0.75, 2.0), 13.75, 14.6, 1.7, 1.86, JOINT, matte=True)
+        f.box(*flip(0.75, 2.0), 13.75, 14.6, 1.2, 1.86, JOINT, matte=True)
         for y in (13.95, 14.2, 14.45):
             f.box(*flip(0.8, 1.95), y - 0.06, y + 0.06, 1.86, 1.94, ACCENT, matte=True)
         hull(f, (12.0, *flip(0.5, 1.8), -2.9, -1.7), (15.4, *flip(0.45, 1.7), -2.6, -1.4), ARMOUR_SHADE)
@@ -131,14 +131,12 @@ def chimney(mesh: Mesh, spec: dict) -> None:
     f = Frame(mesh, *middle, (1.0, 0.0), "chimney")
     level = lambda y, k: [(x, y, z) for x, z in (ring - middle) * k]
     steps = [(0.0, 1.0), (24.0, 0.9), (70.0, 0.84), (top - 7.0, 0.8), (top, 0.8)]
-    turned = np.cross(np.append(ring[1] - ring[0], 0.0), np.append(ring[2] - ring[1], 0.0))[2] > 0
     for (y0, a), (y1, b), color in zip(steps, steps[1:], ((222, 226, 228), (232, 235, 236), (232, 235, 236), (112, 160, 190))):
-        low, high = level(y0, a), level(y1, b)
-        skin(f, low[::-1] if turned else low, high[::-1] if turned else high, color)
+        skin(f, level(y0, a), level(y1, b), color)
     f.cap([(x, z) for x, _, z in level(top, 0.8)], top, (58, 62, 68), matte=True)
     for y in (top / 2, top - 7.5):
-        for x, z in (ring - middle)[:: max(1, len(ring) // 3)] * 0.86:
-            f.blob((x, y, z), 0.45, (255, 60, 40), f"lamp-{y}", squash=1.0, jitter=0.0, fine=False, gain=0.9)
+        for at in level(y, np.interp(y, *zip(*steps)))[:: max(1, len(ring) // 3)]:
+            f.blob(at, 0.45, (255, 60, 40), f"lamp-{y}", squash=1.0, jitter=0.0, fine=False, gain=0.9)
 
 
 BUILDERS: dict = {**rainbow_mesh.BUILDERS, "ball": ball, "liberty": liberty, "robot": robot, "flame": flame, "chimney": chimney}

@@ -65,7 +65,7 @@ def hall(mesh: Mesh, spec: dict) -> None:
     if shrine and not wing:
         _finials(f, drawn, post)
     if spec.get("porch"):
-        _porch(f, b, min(a * 0.42, 3.4), min(eave - 0.3, 3.9), post, roof, edge)
+        _porch(f, b, *spec["porch"], min(eave - 0.3, 3.9), post, roof, edge)
 
 
 def skirt(f: Frame, s1: float, t1: float, y: float, roof, edge, post, reach: float = 1.9, rise: float = 1.15, lift: float = 0.0) -> None:
@@ -98,11 +98,11 @@ def _finials(f: Frame, roof: Roof, wood) -> None:
         f.beam([roof.at(s, top + 0.1, -0.75), roof.at(s, top + 0.1, 0.75)], 0.28, 0.28, wood, matte=True)
 
 
-def _porch(f: Frame, b: float, half: float, eave: float, post, roof, edge) -> None:
-    """The steps up to the doors with a small roof over them."""
+def _porch(f: Frame, b: float, half: float, deep: float, off: float, eave: float, post, roof, edge) -> None:
+    """The steps up to the doors, `deep` together, with a small roof over them on posts that stand `off` the platform."""
     for i in range(3):
-        f.box(-half, half, 0.0, PLATFORM * (3 - i) / 3 - 0.03, b + 0.42 * i, b + 0.42 * (i + 1), STEP, matte=True)
-    out = b + 2.1
+        f.box(-half, half, 0.0, PLATFORM * (3 - i) / 3 - 0.03, b + deep * i / 3, b + deep * (i + 1) / 3, STEP, matte=True)
+    out = b + off
     for k in (-1, 1):
         f.box(k * half - 0.16, k * half + 0.16, 0.0, eave - 0.2, out - 0.16, out + 0.16, post, matte=True)
         f.box(k * half - 0.3, k * half + 0.3, 0.0, 0.25, out - 0.3, out + 0.3, STONE_DARK, matte=True)

@@ -15,18 +15,19 @@ TILE, TILE_EDGE, STEEL, DARK_GLASS = (92, 96, 104), (66, 70, 78), (58, 60, 66), 
 def estate_wall(mesh: Mesh, spec: dict) -> None:
     """Fitted stone below, a dense hedge above."""
     f = Frame(mesh, 0.0, 0.0, (1.0, 0.0), "estate-wall")
-    line = np.asarray(spec["line"])
-    for foot, height, width, colour in ((0.0, 1.2, 0.9, STONE), (1.2, spec["height"] - 1.2, 0.7, HEDGE)):
+    line, thick = np.asarray(spec["line"]), spec["thick"]
+    for foot, height, width, colour in ((0.0, 1.2, thick, STONE), (1.2, spec["height"] - 1.2, thick - 0.2, HEDGE)):
         f.beam([(x, foot, z) for x, z in line], width, height, colour, matte=True)
 
 
 def glass_wave(mesh: Mesh, spec: dict) -> None:
-    """A curtain of green glass on a winding line, shaded by rows of glass blades from top to foot."""
+    """A curtain of green glass on a winding line, which runs from the left to the right of one who faces it, shaded by rows
+    of glass blades from top to foot."""
     line, height, back = [tuple(p) for p in spec["line"]], spec["height"], spec["back"]
     paint = uv1(GLASS, "art-center", 3.6)
     along = 0.0
     for a, b in zip(line, line[1:]):
-        front = Front(b, a) if Front(a, b).n[1] < 0 else Front(a, b)
+        front = Front(a, b)
         (px, pz), (qx, qz) = front.at(0.0, 0.0)[::2], front.at(front.length, 0.0)[::2]
         mesh.face([(px, 0.0, pz), (qx, 0.0, qz), (qx, height, qz), (px, height, pz)], linear(GREEN), [(along, 0.0), (along + front.length, 0.0),
                                                                                                      (along + front.length, height), (along, height)], [paint] * 4)

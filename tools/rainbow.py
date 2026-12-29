@@ -117,11 +117,9 @@ def _walks_down() -> list[np.ndarray]:
     for side in (1, -1):
         end = east + int(np.argmax(axis[east:, 0] > PLATFORM_X[0]))
         points = axis[east:end + 1]
-        ahead = np.gradient(points, axis=0)
-        ahead /= np.linalg.norm(ahead, axis=1)[:, None]
         run = np.arange(len(points)) * skyways.STEP
         beside = np.interp(run, (0.0, 24.0), (sum(WALK) / 2, BESIDE))
-        course = points + np.column_stack((-ahead[:, 1], ahead[:, 0])) * (side * beside)[:, None]
+        course = points + skyways.across(points) * (side * beside)[:, None]
         course[0] = at(BLOCK[1], side * sum(WALK) / 2)
         course[-1, 0] = PLATFORM_X[0]
         out.append(np.column_stack((course, np.interp(run, (0.0, run[-1]), (LOWER, MEET)))))
@@ -182,13 +180,12 @@ class _Sheet:
 
     def flat(self, polygon, y: float) -> None:
         points, index = _triangles(polygon)
-        self.corners([(*points[i], y) for i in index.ravel()])
+        # turned round, to look up as those of a strip do
+        self.corners([(*points[i], y) for i in index[:, ::-1].ravel()])
 
     def strip(self, middle: np.ndarray, half: float) -> None:
         """A way along `middle` with a railing on both sides."""
-        ahead = np.gradient(middle[:, :2], axis=0)
-        ahead /= np.linalg.norm(ahead, axis=1)[:, None]
-        side = np.column_stack((-ahead[:, 1], ahead[:, 0])) * half
+        side = skyways.across(middle) * half
         left, right = (np.column_stack((middle[:, :2] + k * side, middle[:, 2])) for k in (-1, 1))
         for i in range(len(middle) - 1):
             a, b, c, d = left[i], right[i], right[i + 1], left[i + 1]
@@ -357,7 +354,7 @@ def _steps(stairs: np.ndarray) -> np.ndarray:
 def _walkway(points: np.ndarray, length: int = 12) -> list[Monument]:
     """A walk on its own slab, in pieces, on posts or on the piers of the decks. Where it is low nobody passes under it, and
     at its foot it takes the street's place (`feet`)."""
-    out = []
+    out, right = [], skyways.across(points)
     for i in range(0, len(points) - 1, length):
         part = points[i:i + length + 1]
         if len(part) < 2:
@@ -365,8 +362,8 @@ def _walkway(points: np.ndarray, length: int = 12) -> list[Monument]:
         low = part[(part[:, 2] > UNDER_IT - 0.2) & (part[:, 2] < skyways.CLEAR + 0.6)]
         solids = [(shapely.LineString(low[:, :2]).buffer(HALF_WALK, cap_style="flat"), float(low[:, 2].min()) - 0.1)] if len(low) > 1 else []
         x, z = part[len(part) // 2, :2]
-        path = part[skyways.bends(part, 0.03)]
-        spec = {"path": np.round(path, 3).tolist(), "half": HALF_WALK}
+        kept = [i + k for k in skyways.bends(part, 0.03)]
+        spec = {"path": [[*np.round(points[k], 3).tolist(), *np.round(right[k], 4).tolist()] for k in kept], "half": HALF_WALK}
         out.append(Monument("rainbow_walkway", float(x), float(z), spec, solids=solids))
         out.append(Monument("rainbow_rails", float(x), float(z), spec, node="fine_bridge"))
     return out

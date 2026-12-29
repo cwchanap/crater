@@ -32,9 +32,11 @@ UNKNOWN = 4.0
 CELL, NARROWEST, MOST = 0.5, 3.6, 4
 # the rise of a roof over half the depth of its hall, and the lowest and highest eaves (m)
 SLOPE, EAVES = 0.72, (3.0, 6.6)
-# m before a hall: how far one looks for what stands there, the longest court, the shortest with a torii, and half a path
+# m before a hall: how far one looks for what stands there, the longest court, the shortest with a torii, and half a path;
+# and how deep the steps of a porch are, and how far off its posts stand
 LOOK, COURT, TORII_FROM, PATH = 26.0, 15.0, 8.0, 1.2
-# rows of stones: m between rows, between stones, the longest row, the way left between two, and what paths and walls keep free
+STEPS, POSTS = 1.26, 2.1
+# rows of stones: m between rows, between stones, about how long a row is, the way left between two, and what paths and walls keep free
 ROWS = {"cemetery": (4.6, 2.8, 18.0), "grave_yard": (2.9, 1.7, 9.0)}
 AISLE, FREE = 2.4, 0.9
 # one row in this many is left out, for a tree
@@ -54,13 +56,21 @@ class Holy:
     towards: tuple | None = None
 
 
-def hall(middle, front, half: tuple, eave: float, ridge: float, key: str, look: str = "temple", **more) -> tuple[Monument, object]:
-    """A hall that looks towards the unit vector `front`, `half` as wide to either side and as deep; and its ground."""
+def hall(middle, front, half: tuple, eave: float, ridge: float, key: str, look: str = "temple", porch: bool = False,
+         **more) -> tuple[Monument, object]:
+    """A hall that looks towards the unit vector `front`, `half` as wide to either side and as deep; and its ground. A
+    `porch` has steps up to the doors, and a roof over them on two posts."""
     axis = (float(front[1]), float(-front[0]))
     ground = rectangle(middle, axis, half)
+    solids = [(ground, round(ridge, 1))]
     spec = {"middle": _r(middle), "axis": [round(v, 4) for v in axis], "half": _r(half), "eave": round(eave, 2),
             "ridge": round(ridge, 2), "key": key, "look": look, **more}
-    return Monument("hall", *middle, spec, solids=[(ground, round(ridge, 1))], clear=ground.buffer(2.0)), ground
+    if porch:
+        wide = round(min(half[0] * 0.42, 3.4), 2)
+        spec["porch"] = [wide, STEPS, POSTS]
+        before = lambda s, t, size: rectangle(np.asarray(middle) + np.multiply(axis, s) + np.multiply(front, half[1] + t), axis, size)
+        solids += [(before(0.0, STEPS / 2, (wide, STEPS / 2)), 0.6), *((before(k * wide, POSTS, (0.3, 0.3)), round(eave, 1)) for k in (-1, 1))]
+    return Monument("hall", *middle, spec, solids=solids, clear=shapely.union_all([plan for plan, _ in solids]).buffer(2.0)), ground
 
 
 def torii(at, front, width: float, height: float, look: str = "stone") -> Monument:
@@ -73,9 +83,9 @@ def torii(at, front, width: float, height: float, look: str = "stone") -> Monume
 
 
 def name_post(name: str, at, front) -> dict:
-    """A tall white tablet with the name written down it."""
-    return {"t": name, "x": round(float(at[0]), 2), "z": round(float(at[1]), 2), "y": 1.55, "nx": round(float(front[1]), 4),
-            "nz": round(float(-front[0]), 4), "w": 0.5, "h": 2.3, "v": 1, "c": 7, "k": 3}
+    """A tall white tablet on the ground with the name written down it."""
+    return {"t": name, "x": round(float(at[0]), 2), "z": round(float(at[1]), 2), "y": 1.2, "nx": round(float(front[1]), 4),
+            "nz": round(float(-front[0]), 4), "w": 0.5, "h": 2.4, "v": 1, "c": 7, "k": 3}
 
 
 def plan(site: Site) -> list[Monument]:

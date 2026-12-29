@@ -196,7 +196,7 @@ def check_tiles() -> None:
     check_buildings([n for _, n in chunks], "tiles")
     prims = [p for _, n in chunks for p in n["primitives"]]
     styles = sorted({s for p in prims for s in p["styles"]})
-    check(set(range(9)) <= set(styles) <= set(range(10)), f"styles {styles} (8, the big screens, need not be in every tile)")
+    check(set(range(9)) <= set(styles) <= set(range(10)), f"styles {styles}: all of 0 to 8, and 9, the homes, once the city is built again")
 
     size = (OUT / "skyline.glb").stat().st_size
     check(size <= MAX_SKYLINE_BYTES, f"skyline.glb is {size / 1e6:.2f} MB")

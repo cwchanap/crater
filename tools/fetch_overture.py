@@ -14,17 +14,17 @@ import pyarrow.fs as fs
 import pyarrow.parquet as pq
 import shapely
 
-from area import AREAS, BBOX, GINZA, MARUNOUCHI, OVERTURE, OVERTURE_RELEASE, STRIP
+from area import AREAS, BBOX, CHUO, GINZA, MARUNOUCHI, OVERTURE, OVERTURE_RELEASE, STRIP
 from common import primary_name, to_local
 
 BUCKET = "overturemaps-us-west-2/release"
 # degrees (about 200 m) kept around BBOX when clipping
 MARGIN = 0.002
-# m kept round a strip of tiles, and what is kept further off: an airport's ground, buildings of this area (m²), and the
-# tracks of the lines that go on through other areas, with the platforms there
+# m kept round a strip of tiles, and what is kept further off: an airport's ground, buildings and water of this area (m²),
+# and the tracks of the lines that go on through other areas, with the platforms there
 STRIP_MARGIN, AIRFIELD, LARGE = 120.0, ("runway", "taxiway", "apron"), 8000.0
 THROUGH = (("Tokyo Metro Marunouchi Line", "Tokyo Metro Ginza Line") if MARUNOUCHI else ("東京メトロ銀座線",) if GINZA
-           else ("中央本線", "JR中央線"))
+           else ("中央本線", "JR中央線") if CHUO else ())
 # (theme, type): the columns the pipeline reads, besides the geometry
 LAYERS = {
     ("buildings", "building"): ["id", "names", "height", "class"],
@@ -101,7 +101,7 @@ def clip(table):
 
 
 def near_strips(table, kind):
-    """Of a long strip (area.py), only what is near it, and of an airport also what is seen from afar."""
+    """Of a long strip (area.py), only what is near it, and further off what is seen from afar."""
     strips = [shapely.box(*box) for a in AREAS.values() if a.overture == OVERTURE for box in a.strip.values()]
     window = shapely.union_all(strips).buffer(STRIP_MARGIN, join_style="mitre")
     shapely.prepare(window)
@@ -109,7 +109,7 @@ def near_strips(table, kind):
     keep = shapely.intersects(window, geoms)
     if kind == "infrastructure":
         keep |= np.isin(table.column("class").to_pylist(), (*AIRFIELD, "platform"))
-    if kind == "building":
+    if kind in ("building", "water"):
         keep |= shapely.area(geoms) > LARGE
     if kind == "segment":
         keep |= np.array([primary_name(row) in THROUGH for row in table.select(["names"]).to_pylist()])

@@ -86,7 +86,9 @@ def towers(land) -> dict[str, Mesh]:
 
 def main() -> None:
     sea = water()
-    built = shapely.union_all([shapely.box(*tile) for area in AREAS.values() for tile in area.strip.values()])
+    # what has its guide is built; the other areas are part of the shore until then
+    built = shapely.union_all([shapely.box(*tile) for name, area in AREAS.items() if (area.overture.parent / f"{name}.json").exists()
+                               for tile in area.strip.values()])
     land = shapely.box(*FROM, EDGE_X + BEYOND, EDGE_Z + BEYOND) - sea - built
     blocks = towers(land)
     reset_scene()

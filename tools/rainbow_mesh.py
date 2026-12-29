@@ -3,7 +3,7 @@ import numpy as np
 
 from drawing import Frame
 from meshes import Mesh
-from rainbow import BALCONY, BLOCK, FLANK, HALF, LEG, LOWER, PORCH, SLAB, STAIRS, TOP, TOWER, TRUSS, UPPER, WALK
+from rainbow import BALCONY, BLOCK, DOWN, FLANK, HALF, HALF_WALK, LEG, LOWER, PORCH, SLAB, STAIRS, TOP, TOWER, TRUSS, UPPER, WALK
 from skyway_mesh import loft
 
 WHITE, STEEL, SOFT, ROAD = (238, 240, 242), (226, 229, 232), (204, 207, 210), (92, 93, 97)
@@ -40,7 +40,7 @@ def _bar(f: Frame, a, b, thick: float, wide: float, color) -> None:
     p, q = [a - n - w, a - n + w, a + n + w, a + n - w], [b - n - w, b - n + w, b + n + w, b + n - w]
     for i in range(4):
         j = (i + 1) % 4
-        f.face([p[i], p[j], q[j], q[i]], color, matte=True)
+        f.face([p[j], p[i], q[i], q[j]], color, matte=True)
 
 
 def _railing(f: Frame, a, b, posts: bool = True, color=RAIL, height: float = RAILING) -> None:
@@ -133,17 +133,12 @@ def rainbow_fine(mesh: Mesh, m: dict) -> None:
     """What is too thin to be seen from afar: the railings of the walk and the hangers of the cables."""
     f = _frame(mesh, m)
     _balconies(f, m)
-    for k in (-1, 1):
-        # over the anchorages, beside the pieces at the two ends
-        for a, b in ((TRUSS, BLOCK[1]),) if m["s"][1] > TRUSS - 1 else ():
+    # between the stairs, the balconies and the end of the anchorage, over which the last piece goes on
+    s0, s1 = m["s"][0], BLOCK[1] if m["s"][1] > TRUSS - 1 else m["s"][1]
+    for a, b in ((PORCH[1], -BALCONY[1]), (-BALCONY[0], BALCONY[0]), (BALCONY[1], BLOCK[1])):
+        a, b = max(a, s0), min(b, s1)
+        for k in (-1, 1) if a < b else ():
             _railing(f, (a, LOWER, k * (WALK[1] + 0.02)), (b, LOWER, k * (WALK[1] + 0.02)))
-    for i in range(m["first"], m["first"] + m["panels"]):
-        s0 = -TRUSS + i * PANEL
-        middle = s0 + PANEL / 2
-        if middle < PORCH[1] or BALCONY[0] < abs(middle) < BALCONY[1]:
-            continue
-        for k in (-1, 1):
-            _railing(f, (s0, LOWER, k * (WALK[1] + 0.02)), (s0 + PANEL, LOWER, k * (WALK[1] + 0.02)))
     for i in range(m["first"], m["first"] + m["panels"] + (m["s"][1] > TRUSS - 1)):
         s = -TRUSS + i * PANEL
         if abs(abs(s) - TOWER) < 8 or abs(s) > BLOCK[0] - 12:
@@ -242,22 +237,24 @@ def rainbow_stairs(mesh: Mesh, m: dict) -> None:
         if yb == ya:
             for s in (sa + 0.4, sb - 0.4):
                 f.beam([(s, ya - 4.2, k * FLANK), (s, ya - 1.3, k * (STAIRS[1] - 0.2))], 0.4, 0.5, STONE, matte=True)
-        f.box(sb - 0.5, sb + 0.5, yb + 2.7, yb + 2.85, k * STAIRS[0] - 0.1, k * STAIRS[0] + 0.1, (255, 240, 214), gain=1.6)
+        # a lamp on the wall, which does not go up to the head of the stairs
+        if yb < LOWER:
+            f.box(sb - 0.5, sb + 0.5, yb + 2.7, yb + 2.85, *sorted((k * FLANK, k * (STAIRS[0] + 0.1))), (255, 240, 214), gain=1.6)
     # the gate at the foot that has the name on it (rainbow.py hangs the signs)
     s, sides = path[0][0] - 0.5, (k * (STAIRS[0] - 1.2), k * (STAIRS[1] + 1.2))
     for t in sides:
         f.box(s - 0.12, s + 0.12, 0.0, 5.0, t - 0.12, t + 0.12, WHITE, matte=True)
     f.box(s - 0.06, s + 0.1, 3.7, 4.85, *sorted(sides), (24, 60, 140), matte=True)
-    # the landing: from the flank in to the walk
+    # the landing: from the flank in to the walk, on brackets that start from the anchorage, which ends before it does
     a, b = PORCH
     inner, outer = sorted((k * WALK[1], k * STAIRS[1]))
     f.box(a, b, LOWER - 0.9, LOWER + 0.02, inner, outer, SOFT, matte=True)
     f.face([(a, LOWER + 0.03, outer), (b, LOWER + 0.03, outer), (b, LOWER + 0.03, inner), (a, LOWER + 0.03, inner)], PAVING, matte=True)
     _railing(f, (b, LOWER, k * WALK[1]), (b, LOWER, k * STAIRS[1]))
     _railing(f, (a, LOWER, k * STAIRS[1]), (b, LOWER, k * STAIRS[1]))
-    _railing(f, (a, LOWER, k * WALK[1]), (a, LOWER, k * STAIRS[0]))
+    _railing(f, (a, LOWER, k * WALK[0]), (a, LOWER, k * STAIRS[0]))
     for s in (a + 0.5, b - 0.5):
-        f.beam([(s, LOWER - 7.5, k * FLANK), (s, LOWER - 1.4, k * (STAIRS[1] - 0.3))], 0.5, 0.6, STONE, matte=True)
+        f.beam([(min(s, -BLOCK[0] - 0.5), LOWER - 7.5, k * FLANK), (s, LOWER - 1.4, k * (STAIRS[1] - 0.3))], 0.5, 0.6, STONE, matte=True)
 
 
 def rainbow_pier(mesh: Mesh, m: dict) -> None:
@@ -273,24 +270,16 @@ def rainbow_pier(mesh: Mesh, m: dict) -> None:
         f.box(-1.5, 1.5, y - 2.2, y, -12.6, 12.6, STONE, matte=True)
 
 
-def _course(m: dict) -> list:
-    """The path of a walk with the way to its right at every point, as `loft` has it."""
-    path = np.asarray(m["path"])
-    ahead = np.gradient(path[:, :2], axis=0)
-    ahead /= np.linalg.norm(ahead, axis=1)[:, None]
-    return [[x, z, y, -az, ax] for (x, z, y), (ax, az) in zip(path, ahead)]
-
-
 def rainbow_walkway(mesh: Mesh, m: dict) -> None:
     """The walk on its way down: a slab with railings (rainbow_rails)."""
     half = m["half"]
     outline = [(-half - 0.1, -0.6), (half + 0.1, -0.6), (half + 0.1, 0.03), (-half - 0.1, 0.03)]
-    loft(Frame(mesh, 0.0, 0.0, (1.0, 0.0), "rainbow"), _course(m), outline, [SOFT, SOFT, PAVING, SOFT], (True, True))
+    loft(Frame(mesh, 0.0, 0.0, (1.0, 0.0), "rainbow"), m["path"], outline, [SOFT, SOFT, PAVING, SOFT], (True, True))
 
 
 def rainbow_rails(mesh: Mesh, m: dict) -> None:
-    f, course = Frame(mesh, 0.0, 0.0, (1.0, 0.0), "rainbow"), _course(m)
-    for a, b in zip(course[:-1], course[1:]):
+    f = Frame(mesh, 0.0, 0.0, (1.0, 0.0), "rainbow")
+    for a, b in zip(m["path"][:-1], m["path"][1:]):
         for k in (-m["half"], m["half"]):
             _railing(f, *[(x + nx * k, y, z + nz * k) for x, z, y, nx, nz in (a, b)])
 
@@ -307,6 +296,9 @@ def rainbow_platform(mesh: Mesh, m: dict) -> None:
     _railing(f, (x1, y, z0), (x1, y, z1))
     _railing(f, (x0, y, z0 + 2.8), (x0, y, z1 - 2.8))
     _railing(f, (x0, y, z0), (x1, y, z0))
+    # and on either side of the way down
+    _railing(f, (x0, y, z1), (DOWN[0][0] - HALF_WALK, y, z1))
+    _railing(f, (DOWN[0][0] + HALF_WALK, y, z1), (x1, y, z1))
 
 
 BUILDERS: dict = {build.__name__: build for build in (rainbow_span, rainbow_fine, rainbow_tower, rainbow_block, rainbow_stairs,
