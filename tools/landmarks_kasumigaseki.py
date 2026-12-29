@@ -102,12 +102,12 @@ def hibiya_hall(mesh: Mesh, spec: dict) -> None:
     stone_walls(mesh, ring, 23.0, brick, trim, [(1.4, 5.7, 1.0, True), (7.0, 10.5, 0.8, False),
                                                (12.0, 19.9, 1.0, True)], 3.8)
     flat_roof(mesh, ring, 23.0, SLATE_DARK)
-    f = Frame(mesh, 4982.8, 2044.9, (-0.436, 0.899), "hibiya_hall")
+    f = Frame(mesh, *spec["origin"], spec["axis"], "hibiya_hall")
     # Raised auditorium and the bank of vertical piers facing the park.
     f.box(-28, 7, 23, 28, -15, 15, brick)
     f.box(-28.6, 7.6, 27.6, 28.4, -15.6, 15.6, trim, matte=True)
-    for x in np.linspace(-28.7, 7.8, 11):
-        f.box(x - 0.45, x + 0.45, 0, 24.1, 17.7, 18.8, brick)
+    for x, half, a, b, top in spec["piers"]:
+        f.box(x - half, x + half, 0, top, a, b, brick)
         f.box(x - 0.53, x + 0.53, 23.8, 24.4, 17.7, 18.9, GRANITE_DARK, matte=True)
     f.box(-21, 0, 5.8, 6.4, 17.8, 21, trim, matte=True)
     # Setbacks of the square tower. A dial on each of its four sides.

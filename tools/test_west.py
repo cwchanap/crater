@@ -40,12 +40,17 @@ class WesternGuide(unittest.TestCase):
         for name in ["角筈地下道", "特別区道第990号路線", "JR新宿駅;1階;8番線", "地下駐車場出口"]:
             self.assertEqual(street_name({"names": {"primary": name}}), (None, None))
 
-    def test_additions_leave_walks_and_existing_buildings_clear(self):
-        plans = [sh.Polygon(np.reshape(row[1:], (-1, 2))) for row in json.loads((DEST / "footprints.json").read_text())]
+    def additions(self):
+        return [sh.Polygon(np.reshape(row[1:], (-1, 2))) for row in json.loads((DEST / "footprints.json").read_text())]
+
+    def test_additions_are_valid_and_separate(self):
+        plans = self.additions()
         self.assertTrue(all(p.is_valid and p.area > 0 for p in plans))
         self.assertEqual(len(plans), len(sh.get_parts(sh.union_all(plans))))
-        if not (OUT / "world.json").exists():
-            return
+
+    @unittest.skipUnless((OUT / "world.json").exists(), "requires the built western world")
+    def test_additions_leave_walks_and_existing_buildings_clear(self):
+        plans = self.additions()
         world = json.loads((OUT / "world.json").read_text())
         old = json.loads((OUT / "collision.json").read_text())["polygons"]
         buildings = [sh.Polygon(np.reshape(r[1:], (-1, 2))) for r in old]

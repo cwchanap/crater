@@ -1,9 +1,11 @@
 """Plan side of the models made by hand from the National Diet to Hibiya Park: where each stands and what it takes up. See
 handmade.py."""
+import numpy as np
 import shapely
 
 from common import rings
 from handmade import Monument, Site, mapped, seen_from
+from monuments_harajuku import Axes
 from monuments_shibuya import footprint, outline, standing_at
 
 DIET, JUSTICE = "国会議事堂", "法務省旧本館"
@@ -41,8 +43,13 @@ def fountain() -> Monument:
 def public_hall(site: Site) -> Monument:
     block = standing_at(site, 4980, 2051)
     base = block["geom"]
-    return Monument("hibiya_hall", *base.centroid.coords[0], {"ring": rings(base)[0]},
-                    solids=[(base, block["y1"])], replaces=footprint(block))
+    origin, axis = (4982.8, 2044.9), (-0.436, 0.899)
+    axes = Axes(origin, axis)
+    piers = [(s, 0.45, 17.7, 18.8, 24.1) for s in np.linspace(-28.7, 7.8, 11)]
+    spec = {"ring": rings(base)[0], "origin": origin, "axis": axis, "piers": piers}
+    front = [(axes.rect(s - half, s + half, a, b), top) for s, half, a, b, top in piers]
+    return Monument("hibiya_hall", *base.centroid.coords[0], spec,
+                    solids=[(base, block["y1"]), *front], replaces=footprint(block))
 
 
 def plan(site: Site) -> list[Monument]:

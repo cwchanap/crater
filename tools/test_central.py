@@ -41,16 +41,24 @@ class CentralGuide(unittest.TestCase):
             return Site(solids, [], None, None)
 
         ueno = site("ueno")
-        models = {"hibiya_hall": public_hall(site("kasumigaseki")), "bunka_kaikan": bunka_kaikan(ueno)}
+        hibiya = site("kasumigaseki")
+        models = {"hibiya_hall": public_hall(hibiya), "bunka_kaikan": bunka_kaikan(ueno)}
         models.update({key: sanctuary(ueno, key) for key in HALLS})
         pins = {m["id"]: sh.Point(m["x"], m["z"]) for m in self.guide["landmarks"]}
         pins["myojin"] = pins["kanda_myojin"]
         pins["karamon"] = sh.Point(*HALLS["karamon"])
         for key, model in models.items():
-            (plan, _), = model.solids
+            plan, _ = model.solids[0]
             self.assertTrue(plan.contains(pins[key]), key)
             self.assertTrue(model.replaces.covers(plan), key)
             self.assertTrue(sh.Polygon(model.spec["ring"]).equals(plan), key)
+
+        for key, district, count in [("hibiya_hall", hibiya, 11), ("bunka_kaikan", ueno, 21)]:
+            front = models[key].solids[1:]
+            self.assertEqual(len(front), count)
+            shipped = {(s["geom"].normalize(), s["y1"]) for s in district.solids}
+            for solid, height in front:
+                self.assertIn((sh.set_precision(solid, 0.1).normalize(), height), shipped, key)
 
     def test_extra_buildings_leave_the_walks_and_arrivals_clear(self):
         lots = json.loads((central.DEST / "footprints.json").read_text())
