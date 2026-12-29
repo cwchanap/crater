@@ -281,7 +281,7 @@ export class PlacesPanel {
         'li',
         { className: 'off-route' },
         make('b', { textContent: 'Other places' }),
-        make('span', { textContent: 'Estimate from walk start' }),
+        make('span', { textContent: 'From walk start' }),
       );
       rows.splice(route.stops.length, 0, divider);
     }

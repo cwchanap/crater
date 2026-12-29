@@ -2099,7 +2099,7 @@ test('travels from the Chiyoda shrines to Ameyoko and Ueno Park with the right b
     await page.getByRole('tab', { name: tab }).click();
     if (id === 'hie') await expect(page.locator('#route-note')).toContainText('Walking distance from Misuji-dori');
     if (id === 'kanda_myojin') {
-      await expect(page.locator('#place-list .off-route')).toContainText('Estimate from walk start');
+      await expect(page.locator('#place-list .off-route')).toContainText('From walk start');
       await expect(page.locator('#place-list .off-route ~ li button')).toHaveCount(12);
     }
     await page
