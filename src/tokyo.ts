@@ -81,7 +81,7 @@ export const loadLines = (): Promise<Line[]> => Promise.all(LINES.map(async (nam
 export const loadGuides = async (): Promise<Record<string, TokyoTile>> =>
   Object.fromEntries(await Promise.all(SECTIONS.map(async (name) => [name, await (await asset(file(`${name}.json`))).json()])));
 
-/** m: a platform's number that is no higher than this hangs along the platform. */
+/** m: a platform's number that is lower than this hangs along the platform. */
 const BOARD = 0.5;
 
 /** Rebase the independent section's station and floor indices onto the shared railway. */
@@ -138,7 +138,7 @@ function join(west: RailwayData, halls: Sign[], other: OtherPlatform, line: Rail
     sign.ja = `${number ? `${platform}番線 ` : ''}${line.nameJa} ${ja}`;
     sign.en = `${number ? `${platform}  ` : ''}${en}`;
     // over the stairs, where the board of a platform with trains is, the number's sign is as large as that
-    if (number && sign.h > BOARD) sign.kind = 'departures';
+    if (number && sign.h >= BOARD) sign.kind = 'departures';
   }
   for (const sign of halls) {
     if (sign.t === other.nameJa) sign.t = `${line.nameJa} ${ja}`;

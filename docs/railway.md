@@ -310,9 +310,11 @@ lettered by the game from its timetable; `way`: out (`出口`) or up to a platfo
 `departures`; `gate`: the name on the board over an entrance's gates. A sign read from both sides is listed twice; a
 `way` is read only from the side it faces. At the platform where a track ends the game letters `降車専用`, arrivals only, in
 place of where its trains go. JR's gates in Shinjuku have boards of their own in the city and so no `gate` sign. A sign
-of another line has that line's `color`, a `name` also the station's `code` there and the next stations to the `left`
-and `right`: on an island that two lines share, each side is of the line it faces. And over the head of a flight a
-`platform` sign hangs where ours has `departures`.
+of another line has that line's `color`, a `name` also the station's `code` there and, if no trains of it run, the next
+stations to the `left` and `right`: on an island that two lines share, each side is of the line it faces. And over the head
+of a flight a `platform` sign hangs where ours has `departures`. It is 0.5 m high or more, those along the platform are
+lower: when a section or a line brings that platform its trains, the game makes a departure board of it (`join` in
+`src/tokyo.ts`).
 
 Platforms, stairs, gates and roofs are part of the tiles. What hangs over a way is also in the `boards` of `world.json`,
 and so is the end of the rail deck over each flight: the camera ducks under them, and `railway.json` does not repeat them.

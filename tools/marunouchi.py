@@ -26,7 +26,7 @@ PROMENADE = (
 )
 # the Ginza Line's trains stop across the platforms at Akasaka-mitsuke
 GINZA_LINE = Beside({"code": "G05", "color": "#ff9500"}, ("3", "1"),
-                    (("Ginza Line for Asakusa", "銀座線 浅草方面"), ("Ginza Line for Shibuya", "銀座線 渋谷方面")), 1.4, ends=False)
+                    (("Ginza Line for Asakusa", "銀座線 浅草方面"), ("Ginza Line for Shibuya", "銀座線 渋谷方面")), 1.4)
 
 STOPS = [
     Stop("MetroShinjuku", "M08", "Shinjuku", "新宿", (9.1, -255.8), "promenade", ("2", "1"), rail=-13.13, half=(77.0, 72.0),

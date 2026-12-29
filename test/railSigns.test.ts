@@ -145,6 +145,18 @@ describe('the signs of the line', () => {
     for (const words of ['5', '別線 海方面', 'for the Sea', 'JC', '05', '◀ 山 Hills', '海 Sea ▶']) expect(written()).toContain(words);
   });
 
+  it('keep the next stations on a name board apart, however long their names are', () => {
+    const sign = railway.signs.find((s) => s.kind === 'name')!;
+    const [left, right] = ['青山一丁目 Aoyama-itchome', 'Tameike-sanno 溜池山王'];
+    hung({ ...railway, signs: [{ ...sign, left, right }] });
+    const calls = canvases.all.flatMap((context) => context.of('fillText'));
+    const [before, after] = [`◀ ${left}`, `${right} ▶`].map((words) => calls.find(({ args }) => args[0] === words)!);
+    const width = ({ args }: typeof before): number => args[3] as number;
+    // by a letter at least
+    const letter = Number(/(\d+(\.\d+)?)px/.exec(before.font)![1]);
+    expect(after.at[0] - width(after) - (before.at[0] + width(before))).toBeGreaterThan(letter);
+  });
+
   it('are written in what can be read on their colour', () => {
     expect(inkOn('#ffd400')).toBe(inkOn('#9acd32'));
     expect(inkOn('#a82030')).not.toBe(inkOn('#ffd400'));

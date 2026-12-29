@@ -146,6 +146,32 @@ describe.each(lines)('the $name', (line) => {
     }
   });
 
+  it('names a station on either side of its platforms as the line does whose trains stop there', () => {
+    const { player, railway } = walker();
+    const stations = rail.stations.map(({ code }) => code);
+    const read = rail.signs.flatMap(({ kind, station, x, y, z, nx, nz, code = stations[station], color }) => {
+      if (kind !== 'name' || !stations[station].startsWith(guide.railway.line!.code)) return [];
+      // a step before the board, on the floor that it hangs over: none for those over the stairs in the street
+      const sheet = places.sheets.findIndex((s) => Math.abs(y - (s.floorAt(x + nx, z + nz) ?? NaN) - 2) < 1);
+      if (sheet < 0) return [];
+      player.teleport(x + nx, z + nz, 0, places, sheet);
+      const place = railway.place()!;
+      if (place.at === 'other')
+        return [
+          [
+            [code, color],
+            [place.code, place.color],
+          ],
+        ];
+      if (place.at !== 'platform') return [];
+      const stop = rail.tracks[place.line].stops.find((s) => s.station === station && s.platform === place.platform)!;
+      return [[[code, color], stop.code ? [stop.code, rail.tracks[place.line].line!.color] : [stations[station], undefined]]];
+    });
+    expect(read.map(([sign]) => sign)).toEqual(read.map(([, stop]) => stop));
+    // and one of its stations is another line's too
+    expect(read.map(([, [code]]) => code)).toContain(guide.railway.others[0].code);
+  });
+
   it('shows the way out on the back of what is coming, and as wide, so that neither hides the other', () => {
     const { signs } = guide.railway;
     const exits = signs.filter(({ ja }) => ja === '出口');
@@ -248,7 +274,9 @@ describe.each(lines)('the $name', (line) => {
         // in the row itself are the machines and the staffed window
         for (const off of [-5, -4, -3, -2, 2, 3, 4, 5]) {
           const [x, z] = [ax + (bx - ax) * k + out[0] * off, az + (bz - az) * k + out[1] * off];
-          expect(solid.isClear(x, z, 0.1), `${en}, at ${x.toFixed(1)}, ${z.toFixed(1)}`).toBe(true);
+          const where = `${en}, at ${x.toFixed(1)}, ${z.toFixed(1)}`;
+          expect(solid.isClear(x, z, 0.1), where).toBe(true);
+          if (isThere(ax)) expect(city.isClear(x, z, 0.1), `${where} of the city`).toBe(true);
         }
       }
     }
@@ -346,6 +374,58 @@ describe('the Ginza Line', () => {
     const signs = rail.signs.filter((s) => s.station === at('M13') && ['1', '3'].includes(s.platform!) && s.en);
     expect(signs.length).toBeGreaterThan(4);
     for (const { platform, en } of signs) expect(en).toContain(platform === '1' ? 'for Shibuya' : 'for Asakusa');
+    // as many boards say when the next trains come, and as many only the number, as across the platform
+    const hang = (platform: string) =>
+      ['departures', 'platform', 'way'].map(
+        (kind) => rail.signs.filter((s) => s.station === at('M13') && s.kind === kind && s.platform === platform).length,
+      );
+    expect(Math.min(...hang('2'), ...hang('4'))).toBeGreaterThan(0);
+    expect([hang('1'), hang('3')]).toEqual([hang('2'), hang('4')]);
+  });
+
+  it('gives the next stations of the Hanzomon Line at Omotesando, which has no trains in the game', () => {
+    const boards = rail.signs.filter(({ kind, code }) => kind === 'name' && code === 'Z02');
+    expect(boards).toHaveLength(2);
+    for (const { station, nx, nz, left, right } of boards) {
+      expect(station).toBe(at('G02'));
+      // both lines go the same way to Shibuya
+      const [before] = neighbours(rail, station, nz, -nx);
+      expect([left, right]).toEqual(
+        before!.name === 'Shibuya' ? ['渋谷 Shibuya', 'Aoyama-itchome 青山一丁目'] : ['青山一丁目 Aoyama-itchome', 'Shibuya 渋谷'],
+      );
+    }
+  });
+
+  it('says on a platform with gates beside it which trains stop there, and names the gates in the hall behind them', () => {
+    const { player, railway } = walker();
+    const stand = ([x, z]: number[], sheet: number) => {
+      player.teleport(x, z, 0, places, base + sheet);
+      return railway.place();
+    };
+    let found = 0;
+    for (const [line, { stops }] of rail.tracks.entries()) {
+      for (const { station, platform, sheet, s, doors } of stops) {
+        const gate = rail.gates.find((g) => g.sheet === sheet);
+        if (!gate) continue;
+        found++;
+        const [ax, az, bx, bz] = gate.line;
+        const [x, z] = [(ax + bx) / 2, (az + bz) / 2];
+        const name = `${rail.stations[station].name} ${platform}`;
+        for (let along = -48; along <= 48; along += 8) {
+          const spot = fromCar(railway.lines[line].track.car(s + along), 0, doors * 3, 0);
+          if (Math.hypot(spot[0] - x, spot[1] - z) < 10) continue;
+          expect(stand(spot, sheet), `${name}, ${along} m along it`).toEqual({ at: 'platform', line, station, platform });
+        }
+        const { ja, en, out } = gate;
+        const [[foot, head]] = flights(rail.sheets[sheet]);
+        for (const spot of [
+          [x + out[0] * 5, z + out[1] * 5],
+          [(foot.x + head.x) / 2, (foot.z + head.z) / 2],
+        ])
+          expect(stand(spot, sheet), `${name}, outside its gates`).toEqual({ at: 'gate', station, ja, en });
+      }
+    }
+    expect(found).toBe(10);
   });
 
   it('charges as Tokyo Metro does, also from the stations of the Marunouchi Line, and nothing to change between the two', () => {

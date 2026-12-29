@@ -35,7 +35,8 @@ DEPOT, RAMP = ((-306.0, -8.0), (-240.0, RAISED)), ((71.0, RAISED), (metro.PORTAL
 
 # the Hanzomon Line's trains stop across the platforms at Omotesando
 HANZOMON = Beside({"code": "Z02", "color": "#8f76d6"}, ("6", "3"),
-                  (("Hanzomon Line for Oshiage", "半蔵門線 押上方面"), ("Hanzomon Line for Shibuya", "半蔵門線 渋谷方面")))
+                  (("Hanzomon Line for Oshiage", "半蔵門線 押上方面"), ("Hanzomon Line for Shibuya", "半蔵門線 渋谷方面")),
+                  neighbours=(("渋谷", "Shibuya"), ("青山一丁目", "Aoyama-itchome")))
 
 
 def _to(*ends: str) -> tuple:

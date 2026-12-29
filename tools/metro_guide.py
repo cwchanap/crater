@@ -32,6 +32,16 @@ def _numbered(face: metro.Face) -> dict:
     return {"platform": face.number, **({} if face.track else {"color": face.other["color"]})}
 
 
+def _named(line: metro.Beside, side: int) -> dict:
+    """What a board with the station's name says of another line to whoever looks from its trains, on that `side` of the platform:
+    the station's number there, and the next stations if the game has no trains to know them by."""
+    if not line.neighbours:
+        return line.about
+    # from the right side one has the way of `east` to the right
+    (left_ja, left), (right_ja, right) = line.neighbours[::side]
+    return {**line.about, "left": f"{left_ja} {left}", "right": f"{right} {right_ja}"}
+
+
 def _said(face: metro.Face) -> dict:
     return {**_numbered(face), "ja": f"{face.number}番線 {face.bound[1]}", "en": f"{face.number}  {face.bound[0]}"}
 
@@ -85,8 +95,10 @@ def _platform_signs(index: int, station: metro.Station, floor: metro.Floor) -> l
         if n % 2 == 0 and len(floor.faces) == 2 and hung:
             # over the middle of an island, to be read from the trains on either side
             for k in (1, -1):
+                [face] = [face for face in floor.faces if face.side == k]
+                theirs = {} if face.track else _named(stop.beside, k)
                 out.append(_sign("name", index, middle + right * k * 0.04, floor.level + HUNG, right * k, 1.8, 0.62,
-                                 ja=stop.name_ja, en=stop.name))
+                                 ja=stop.name_ja, en=stop.name, **theirs))
         elif n % 2 == 0 and len(floor.faces) == 1 and floor.roof is not None:
             # on the wall behind a platform beside the tracks, where no stairs stand before it
             k = -1 if floor.faces[0].track == "east" else 1
