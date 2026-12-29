@@ -1,9 +1,11 @@
 // @vitest-environment happy-dom
 import { MeshBasicMaterial, Texture, Vector3, type Mesh } from 'three';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import south from '../data/shinagawa/south.json';
 import { railway } from '../e2e/fixtureRailway';
 import { carPosters, inkOn, neighbours, RailSigns, until } from '../src/railSigns';
 import { ARRIVING } from '../src/railway';
+import type { RailwayData } from '../src/world';
 import { fakeCanvas } from './canvas.fixture';
 import { linesOf } from './world.fixture';
 
@@ -47,9 +49,27 @@ describe('railway posters', () => {
       for (let i = 0; i < position.count; i += 4) {
         prints.add([uv.getX(i), uv.getY(i)].join());
         expect(position.getX(i) * normal.getX(i)).toBeLessThan(0);
+        expect(position.getY(i)).toBeLessThan(3.15);
+        expect(position.getY(i + 2)).toBeGreaterThan(3.39);
+        expect(Math.abs(position.getZ(i + 1) - position.getZ(i))).toBeGreaterThan(Math.abs(position.getZ(i)) > 8 ? 0.84 : 0.91);
         if (cab) expect(Math.max(position.getZ(i), position.getZ(i + 1))).toBeLessThan(railway.train.cab);
       }
       expect(prints.size).toBe(12);
+    }
+  });
+
+  it('leaves the Kanda platform 3 departure board clear and keeps the other prints', () => {
+    const data = { ...railway, ...south.railway } as unknown as RailwayData;
+    const board = data.signs.find((s) => data.stations[s.station].id === 'Kanda' && s.kind === 'departures' && s.platform === '3')!;
+    const map = new Texture();
+    const line = new RailSigns(data, 1, map);
+    const mesh = (line.group.children as Mesh[]).find((m) => (m.material as MeshBasicMaterial).map === map)!;
+    const p = mesh.geometry.getAttribute('position');
+    expect(p.count / 8).toBe(data.signs.filter((s) => s.kind === 'name').length - 1);
+    const distance = (j: number) => (p.getX(j) - board.x) * board.nx + (p.getZ(j) - board.z) * board.nz;
+    for (let i = 0; i < p.count; i += 4) {
+      // Both ends of each nearby print must be on the same side of the departure board.
+      if (Math.hypot(p.getX(i) - board.x, p.getZ(i) - board.z) < 2) expect(distance(i) * distance(i + 1)).toBeGreaterThan(0);
     }
   });
 

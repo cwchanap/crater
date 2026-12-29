@@ -15,6 +15,7 @@ export const fireworks: MiniGame = {
   names: ['花火', 'Fireworks'],
   colour: '#26306e',
   cover: fireworksCover,
+  pieces: SHELLS.map((shell) => shell.art),
   how: 'Sixty seconds over the river. Swap shells to line up three and send them up. Four win back 2 seconds, five win back 4, and a chain multiplies the points.',
   keys: 'Arrows to point, Enter and one to swap',
   record: { label: 'Best show', show: (best) => best.toLocaleString('en-US') },
