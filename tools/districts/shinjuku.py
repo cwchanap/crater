@@ -11,16 +11,14 @@ BOX = (-1130.0, -1000.0, 860.0, 800.0)
 
 # ---- names on the map
 
-# name, Japanese name, x, z, radius
+# Local sights and station entrances take precedence over the surrounding census neighbourhood.
 AREAS = [
-    ("Kabukicho", "歌舞伎町", 170, -555, 210), ("Golden Gai", "ゴールデン街", 378, -430, 60),
-    ("Omoide Yokocho", "思い出横丁", -82, -340, 55), ("Seibu-Shinjuku", "西武新宿", -30, -610, 90),
-    ("Shinjuku East Exit", "新宿駅東口", 130, -170, 150), ("Shinjuku West Exit", "新宿駅西口", -190, -30, 170),
-    ("Shinjuku South Exit", "新宿駅南口", 0, 200, 180), ("Nishi-Shinjuku", "西新宿", -580, 0, 420),
-    ("Shinjuku Central Park", "新宿中央公園", -1000, 60, 220), ("Shinjuku 3-chome", "新宿三丁目", 410, -110, 220),
-    ("Shinjuku 2-chome", "新宿二丁目", 700, -130, 190), ("Shinjuku Gyoen", "新宿御苑", 640, 400, 330),
-    ("Yoyogi", "代々木", 80, 470, 280), ("Yoyogi Station", "代々木駅", 150, 700, 100), ("Kita-Shinjuku", "北新宿", -600, -720, 380),
-    ("Hyakunincho", "百人町", 60, -870, 200), ("JR Shinjuku Station", "JR新宿駅", -5, -40, 112),
+    ("Kabukicho Ichibangai", "歌舞伎町一番街", 48, -428, 40),
+    ("Golden Gai", "ゴールデン街", 377, -443, 55), ("Omoide Yokocho", "思い出横丁", -86, -337, 43),
+    ("Hanazono Shrine", "花園神社", 440, -399, 46), ("Seibu-Shinjuku Station", "西武新宿駅", -36, -449, 28),
+    ("Shinjuku East Exit", "新宿駅東口", 98, -134, 78), ("Shinjuku West Exit", "新宿駅西口", -103, -139, 70),
+    ("Shinjuku South Exit", "新宿駅南口", -9, 73, 53), ("JR Shinjuku Station", "JR新宿駅", -5, -40, 106),
+    ("Yoyogi Station", "代々木駅", 154, 768, 70), ("Minami-Shinjuku Station", "南新宿駅", -149, 698, 40),
 ]
 
 # Fast-travel targets, the first is the default spawn: id, name, Japanese name, what to look at, where to stand,
@@ -39,7 +37,16 @@ LANDMARKS = [
     ("docomo", "NTT Docomo Yoyogi Building", "NTTドコモ代々木ビル", (237, 622), (372, 252), 272),
     ("yoyogi_station", "Yoyogi Station", "代々木駅", (147, 779), (139, 799), 8),
     ("gyoen", "Shinjuku Gyoen, Shinjuku Gate", "新宿御苑 新宿門", (757.2, 188), (754.7, 194.7), 6),
+    ("west_exit", "Shinjuku Station West Exit", "新宿駅西口", (-94.6, -144.3), (-109.1, -142), 7),
+    ("south_gate", "Shinjuku Station South Gate", "新宿駅南改札", (-15.5, 67.3), (-12.8, 77.8), 7),
+    ("seibu_shinjuku", "Seibu-Shinjuku Station", "西武新宿駅", (-34.6, -435.8), (-32.8, -425.6), 7),
+    ("toho", "Shinjuku Toho Building", "新宿東宝ビル", (137.1, -593.7), (98.6, -458.2), 136),
+    ("park_tower", "Shinjuku Park Tower", "新宿パークタワー", (-860.4, 537.2), (-740, 513.8), 227),
+    ("sumitomo", "Shinjuku Sumitomo Building", "新宿住友ビル", (-711.4, -143.5), (-566.4, -65.6), 210),
 ]
+
+# Radians to look beside the signs, keeping the player clear of the lettering in third person.
+VIEW_OFFSET = {"west_exit": 0.2, "south_gate": 0.24, "seibu_shinjuku": 0.22}
 
 # Spawns below ground: (id, English, Japanese, where to stand, what to look at along the hall).
 STATION_LANDMARKS = [

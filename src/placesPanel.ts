@@ -269,16 +269,24 @@ export class PlacesPanel {
     const station = this.station();
     const stops = this.stops();
     const homes = this.apartments();
-    this.list.replaceChildren(
-      ...(station ? [this.bikes(station)] : []),
-      ...stops.map(({ place, label, distance }) => {
-        const mark = make('b', { className: 'number', textContent: label });
-        return this.item(mark, place.nameJa, place.name, distance, () => this.go.travel(place));
-      }),
-      ...homes.map((home) => this.home(home)),
-    );
-    this.list.scrollTop = 0;
     const { name, route } = this.data.districts[index];
+    const rows = stops.map(({ place, label, distance }) => {
+      const mark = make('b', { className: 'number', textContent: label });
+      if (/^[A-Z]{2}$/.test(label)) mark.classList.add('terminus');
+      return this.item(mark, place.nameJa, place.name, distance, () => this.go.travel(place));
+    });
+    if (route && route.stops.length < rows.length) {
+      // Side trips include the distance from the yellow line to the arrival point.
+      const divider = make(
+        'li',
+        { className: 'off-route' },
+        make('b', { textContent: 'Other places' }),
+        make('span', { textContent: 'Estimate from walk start' }),
+      );
+      rows.splice(route.stops.length, 0, divider);
+    }
+    this.list.replaceChildren(...(station ? [this.bikes(station)] : []), ...rows, ...homes.map((home) => this.home(home)));
+    this.list.scrollTop = 0;
     const note = element('route-note');
     note.hidden = !route;
     note.replaceChildren(...(route ? [make('b', { textContent: route.name }), make('span', { textContent: route.caption })] : []));

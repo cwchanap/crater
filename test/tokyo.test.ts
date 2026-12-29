@@ -7,6 +7,8 @@ import { goesOut, Ticket } from '../src/fare';
 import { Places } from '../src/places';
 import { neighbours } from '../src/railSigns';
 import { withRailway } from '../src/railway';
+import footprints from '../data/west/footprints.json';
+import lots from '../data/central/footprints.json';
 import { RoadSurface } from '../src/roadSurface';
 import { SECTIONS } from '../src/sections';
 import { tileAt, tileGrid, tilesWithin } from '../src/tiles';
@@ -100,10 +102,24 @@ describe('Tokyo Station', () => {
       await vi.waitFor(() => expect(came).toHaveBeenCalledTimes(SECTIONS.length));
       expect(new Set(fetch.mock.calls.map(([url]) => url.replace(/.*data\/|-map\.png.*/g, '')))).toEqual(new Set(SECTIONS));
       // each with all the routes, the west's own as well
-      const routes = Object.values(guides).flatMap(({ district }) => district.route!.points);
+      const routes = data.districts.flatMap(({ route }) => route?.points ?? []);
       expect(contexts).toHaveLength(1 + SECTIONS.length);
       expect(close).toHaveBeenCalledTimes(contexts.length);
-      for (const context of contexts) expect(context.of('lineTo').flatMap((call) => call.args)).toEqual(routes);
+      for (const context of contexts) {
+        const image = context.of('drawImage')[0].args[0];
+        const url = pictures.get(image);
+        const plans = url
+          ? lots
+              .filter(({ shape }) => {
+                const [west, north, east, south] = guides[SECTIONS.find((name) => url.includes(name + '-map'))!].district.box;
+                return shape.some((x, i) => i % 2 === 1 && x >= west && x <= east && shape[i + 1] >= north && shape[i + 1] <= south);
+              })
+              .map(({ shape }) => shape)
+          : isBuilt
+            ? footprints
+            : [];
+        expect(context.of('lineTo').flatMap((call) => call.args)).toEqual([...plans.flatMap((p) => p.slice(1)), ...routes]);
+      }
 
       // every tile from its own section's picture, two metres to the pixel, and half a pixel over its edges
       const sections = new Map(contexts.map((c) => [c.canvas, pictures.get(c.of('drawImage')[0].args[0])]));

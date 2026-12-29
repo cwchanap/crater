@@ -1,6 +1,6 @@
 /** Where the player is and how the signs and maps say it: district and area, distances, and what a map shows. */
 import type { Bounds } from './collision';
-import { clamp } from './math';
+import { clamp, inRing } from './math';
 import type { Area, District, WorldData } from './world';
 
 interface Point {
@@ -31,7 +31,7 @@ export function districtAt(districts: readonly District[], x: number, z: number)
 export interface Whereabouts {
   /** The area's district, which near a border may be the neighbouring one; with no area, the district of the point. */
   district: District;
-  /** The area, of any district, that the point is deepest inside, null away from them all. */
+  /** A nearby sight or entrance, then the mapped neighbourhood, or null away from them all. */
   area: Area | null;
   /** The area's number among those of its district, from 1; 0 with no area. */
   number: number;
@@ -39,16 +39,30 @@ export interface Whereabouts {
 
 export function locate({ districts, areas }: Pick<WorldData, 'districts' | 'areas'>, x: number, z: number): Whereabouts {
   let area: Area | null = null;
+  let neighbourhood: Area | null = null;
   let depth = 1;
   for (const each of areas) {
+    if (each.rings) {
+      // Parks and shopping streets precede census boundaries. The label's centre need not be near the street.
+      if (Math.abs(x - each.x) < each.r && Math.abs(z - each.z) < each.r && each.rings.some((ring) => inRing(ring, x, z))) {
+        neighbourhood = each;
+        break; // Later circles are fallbacks for areas outside the mapped neighbourhoods.
+      }
+      continue;
+    }
     const d = Math.hypot(x - each.x, z - each.z) / each.r;
     if (d >= depth) continue;
     depth = d;
     area = each;
   }
+  if (neighbourhood && (!area || districtAt(districts, area.x, area.z) !== districtAt(districts, x, z))) area = neighbourhood;
   if (!area) return { district: districtAt(districts, x, z), area, number: 0 };
   const district = districtAt(districts, area.x, area.z);
-  const number = areas.filter((each) => districtAt(districts, each.x, each.z) === district).indexOf(area) + 1;
+  let number = 1;
+  for (const each of areas) {
+    if (each === area) break;
+    if (districtAt(districts, each.x, each.z) === district) number++;
+  }
   return { district, area, number };
 }
 
@@ -63,24 +77,24 @@ function within(middle: number, size: number, from: number, to: number): number 
 }
 
 /**
- * The middle and the scale (pixels per metre) of a north-up map of this size that holds all the points, which are in
- * the city's `bounds`. It shows nothing beyond those, but across a city that is smaller than it. At its closest it is `across`
- * metres wide.
+ * Centre and scale (pixels per metre) of a north-up map holding all the points. With city bounds, keep as much
+ * of the map inside them as possible. Otherwise centre on the points. At its closest it is `across` metres wide.
  */
 export function mapView(
   points: readonly Point[],
   width: number,
   height: number,
-  bounds: Bounds,
+  bounds?: Bounds,
   across = MAP_ACROSS,
 ): Point & { scale: number } {
   const xs = points.map((p) => p.x);
   const zs = points.map((p) => p.z);
   const [west, east, north, south] = [Math.min(...xs), Math.max(...xs), Math.min(...zs), Math.max(...zs)];
   const scale = Math.min(Math.min(width, height) / across, width / (east - west + 2 * MAP_ROOM), height / (south - north + 2 * MAP_ROOM));
-  const x = within((west + east) / 2, width / scale, bounds.minX, bounds.maxX);
-  const z = within((north + south) / 2, height / scale, bounds.minZ, bounds.maxZ);
-  return { x, z, scale };
+  const x = (west + east) / 2;
+  const z = (north + south) / 2;
+  if (!bounds) return { x, z, scale };
+  return { x: within(x, width / scale, bounds.minX, bounds.maxX), z: within(z, height / scale, bounds.minZ, bounds.maxZ), scale };
 }
 
 /** A house on a map: an apartment for rent, or in green the player's own. */

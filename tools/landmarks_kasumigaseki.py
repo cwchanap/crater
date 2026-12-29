@@ -95,4 +95,38 @@ def hibiya_fountain(mesh: Mesh, spec: dict) -> None:
             f.tube(a, b, 0.07, 0.07, SPRAY, 4, gain=0.3, caps=False)
 
 
-BUILDERS: dict = {**landmarks_shinjuku.BUILDERS, "diet": diet, "justice": justice, "hibiya_fountain": hibiya_fountain}
+def hibiya_hall(mesh: Mesh, spec: dict) -> None:
+    """The Public Hall and Shisei Kaikan at the south of the park share a brown brick exterior and clock tower."""
+    brick, trim, gold = (142, 91, 62), (112, 74, 57), (222, 191, 131)
+    ring = spec["ring"]
+    stone_walls(mesh, ring, 23.0, brick, trim, [(1.4, 5.7, 1.0, True), (7.0, 10.5, 0.8, False),
+                                               (12.0, 19.9, 1.0, True)], 3.8)
+    flat_roof(mesh, ring, 23.0, SLATE_DARK)
+    f = Frame(mesh, 4982.8, 2044.9, (-0.436, 0.899), "hibiya_hall")
+    # Raised auditorium and the bank of vertical piers facing the park.
+    f.box(-28, 7, 23, 28, -15, 15, brick)
+    f.box(-28.6, 7.6, 27.6, 28.4, -15.6, 15.6, trim, matte=True)
+    for x in np.linspace(-28.7, 7.8, 11):
+        f.box(x - 0.45, x + 0.45, 0, 24.1, 17.7, 18.8, brick)
+        f.box(x - 0.53, x + 0.53, 23.8, 24.4, 17.7, 18.9, GRANITE_DARK, matte=True)
+    f.box(-21, 0, 5.8, 6.4, 17.8, 21, trim, matte=True)
+    # Setbacks of the square tower. A dial on each of its four sides.
+    for width, bottom, top, colour in [(7, 23, 30, brick), (6.1, 30, 39, trim), (6.5, 39, 40, brick),
+                                        (5.7, 40, 41, trim), (4.8, 41, 42.9, COPPER)]:
+        f.box(21 - width, 21 + width, bottom, top, -width, width, colour, matte=True)
+    for a in np.arange(4) * np.pi / 2:
+        x, _, z = f.at(21, 0, 0)
+        side = Frame(mesh, x, z, f.u * np.cos(a) + f.v * np.sin(a), "clock")
+        for s in (-5.4, -4.1, 4.1, 5.4):
+            side.box(s - 0.35, s + 0.35, 28.8, 40.5, 5.8, 6.44, brick, matte=True)
+        for radius, depth, colour in [(2.9, 6.2, gold), (2.55, 6.27, PANE)]:
+            side.face([(radius * np.cos(t), 35.1 + radius * np.sin(t), depth)
+                       for t in np.arange(24) * np.pi / 12], colour, matte=True)
+        for t in np.arange(12) * np.pi / 6:
+            s, y = 2.2 * np.sin(t), 35.1 + 2.2 * np.cos(t)
+            side.box(s - 0.1, s + 0.1, y - 0.14, y + 0.14, 6.28, 6.37, gold, gain=0.5)
+        side.beam([(-1.2, 35.8, 6.4), (0, 35.1, 6.4), (1.55, 36.25, 6.4)], 0.17, 0.18, gold, gain=0.55)
+
+
+BUILDERS: dict = {**landmarks_shinjuku.BUILDERS, "diet": diet, "justice": justice, "hibiya_fountain": hibiya_fountain,
+                  "hibiya_hall": hibiya_hall}

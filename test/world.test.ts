@@ -1,6 +1,9 @@
+import { readFileSync } from 'node:fs';
 import { Mesh } from 'three';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import westernBuildings from '../data/west/buildings.glb?url';
+import footprints from '../data/west/footprints.json';
 import { loadWorld, type World, type WorldData } from '../src/world';
 import { compressedModel, CORNERS } from './compressed.fixture';
 import { BASE, fixtureFiles, serve, type Files } from './world.fixture';
@@ -82,6 +85,19 @@ describe('loading the world', () => {
     expect(world.props.getObjectByName('car_bus_far')).toBeDefined();
     expect(world.character.getObjectByName('leg_l')).toBeDefined();
     expect(world.minimap.width).toBe(64);
+  });
+
+  it('loads the western buildings with the same outlines as the minimap and collision', async () => {
+    const city = JSON.parse(new TextDecoder().decode(files.get('world.json'))) as WorldData;
+    city.districts[0].id = 'shinjuku';
+    const assets = changed('world.json', JSON.stringify(city));
+    assets.set(westernBuildings, new Uint8Array(readFileSync('data/west/buildings.glb')));
+    serve(assets);
+    const { world } = await load();
+    expect(world.polygons.slice(-footprints.length)).toEqual(footprints);
+    const buildings = world.skyline.children.at(-1)!;
+    expect(buildings.children.some((mesh) => mesh.name.startsWith('buildings_'))).toBe(true);
+    expect(world.data.attribution.some((a) => a.includes('PLATEAU 2020'))).toBe(true);
   });
 
   it('loads the Shibuya guide by landmark ID even if the city uses a different display name', async () => {

@@ -1332,10 +1332,48 @@ body.touch #plate:has(#ride:not([hidden])) ~ #purse {
   color: var(--muted);
 }
 
-[aria-labelledby='tab-avenue'] #place-list :is(li:first-child, li:last-child) .number {
+#place-list .off-route {
+  position: sticky;
+  top: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1px 6px;
+  padding: 7px 12px;
+  background: #e4e7da;
+  border-bottom: 1px solid #d8d5cb;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+#place-list .off-route b {
+  color: var(--ink);
+}
+
+#place-list .off-route ~ li button {
+  scroll-margin-top: 46px;
+}
+
+#place-list .terminus {
   background: var(--exit);
   color: var(--ink);
   border-radius: 5px;
+}
+
+/* Keep a whole focused stop visible below the sticky heading on short screens. */
+@media (max-height: 300px), (max-width: 640px) and (max-height: 600px) and (orientation: portrait) {
+  #route-note,
+  #place-list .off-route {
+    padding: 4px 8px;
+  }
+  #place-list button {
+    padding: 4px 8px;
+    column-gap: 6px;
+  }
+  #place-list .off-route ~ li button {
+    scroll-margin-top: 38px;
+  }
 }
 
 /* an upright phone: the stops under the title, and the list under the map */
@@ -1351,7 +1389,7 @@ body.touch #plate:has(#ride:not([hidden])) ~ #purse {
   }
 
   #places .body {
-    grid-template: minmax(0, 1fr) 36% / minmax(0, 1fr);
+    grid-template: minmax(0, 1fr) max(145px, 36%) / minmax(0, 1fr);
   }
 
   #places .places {

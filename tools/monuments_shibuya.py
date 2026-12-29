@@ -11,11 +11,11 @@ import shapely
 import shapely.affinity
 
 from common import GLASS, OFFICE, PLAIN, SHOP, near, overture, polygons, primary_name, rings
-from districts.shibuya import SCRAMBLE
+from districts.shibuya import HACHIKO, SCRAMBLE
 from handmade import STAND_OFF, Monument, Site, between_walls
 
-# Hachiko: the middle of his planter, the way he looks, and the planter's radius (m).
-HACHIKO, HACHIKO_FACING, PLANTER = (14.0, 3436.0), (0.7071, -0.7071), 1.75
+# Hachiko: the way he looks and the planter's radius (m).
+HACHIKO_FACING, PLANTER = (0.7071, -0.7071), 1.75
 # Center-gai's gate stands where the street meets this point.
 CENTRE_GAI, CENTRE_GAI_AT = "渋谷センター街", (-19.0, 3362.0)
 # In the building that the viaduct of the Ginza Line (metro_viaduct.py) runs over, before the station's west exit.

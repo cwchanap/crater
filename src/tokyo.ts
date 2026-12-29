@@ -2,6 +2,8 @@
  * Join the western grid, Shinjuku-dori, Tokyo Station, the streets up to Ueno, those along the Keikyu Line to Haneda Airport,
  * those along the Chuo, the Marunouchi and the Ginza Line and the rest of Minato City in the same metre coordinates.
  */
+import footprints from '../data/west/footprints.json';
+import { centralFootprints, streetNames } from './central';
 import { CityMap } from './cityMap';
 import type { Bounds } from './collision';
 import { ARRIVALS_ONLY } from './railSigns';
@@ -164,7 +166,7 @@ export function addTokyo(data: WorldData, polygons: number[][], tiles: TokyoTile
     if (!data.attribution.includes(tile.attribution)) data.attribution.push(tile.attribution);
     data.landmarks.push(...tile.landmarks);
     data.signs.push(...tile.signs);
-    data.streets.push(...tile.streets);
+    data.streets.push(...streetNames(tile.streets));
     data.areas.push(...tile.areas);
     data.walks.push(...tile.walks);
     data.busy.push(...tile.walks.map(() => 0.8));
@@ -208,8 +210,9 @@ export function joinMaps(world: World, guides: Record<string, TokyoTile>): { min
     tiles: Object.values(boxesOf(guide)).map(boundsOf),
   }));
   const fetched = async (url: string) => createImageBitmap(await (await asset(url)).blob());
-  const routes = Object.values(guides).flatMap(({ district }) => (district.route ? [district.route.points] : []));
-  const withRoutes = ({ minX, maxX, minZ, maxZ }: Bounds, streets: ImageBitmap): HTMLCanvasElement => {
+  const routes = world.data.districts.flatMap(({ route }) => (route ? [route.points] : []));
+  const withRoutes = (sheet: Bounds, streets: ImageBitmap): HTMLCanvasElement => {
+    const { minX, maxX, minZ, maxZ } = sheet;
     const canvas = document.createElement('canvas');
     canvas.width = streets.width;
     canvas.height = streets.height;
@@ -218,6 +221,14 @@ export function joinMaps(world: World, guides: Record<string, TokyoTile>): { min
     streets.close();
     ctx.scale(canvas.width / (maxX - minX), canvas.height / (maxZ - minZ));
     ctx.translate(-minX, -minZ);
+    const plans = sheet === bounds ? (world.data.districts.some((d) => d.id === 'shinjuku') ? footprints : []) : centralFootprints(sheet);
+    // Same low and high building colours as tools/maps.py.
+    for (const [height, ...ring] of plans) {
+      ctx.fillStyle = height < 60 ? '#3a4460' : '#6678a4';
+      ctx.beginPath();
+      for (let i = 0; i < ring.length; i += 2) ctx.lineTo(ring[i], ring[i + 1]);
+      ctx.fill();
+    }
     ctx.strokeStyle = '#ffd400';
     ctx.lineWidth = 6;
     for (const points of routes) {

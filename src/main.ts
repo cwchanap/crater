@@ -1,4 +1,5 @@
 import { ACESFilmicToneMapping, Color, Group, PCFShadowMap, Scene, SRGBColorSpace, TextureLoader, Vector3, WebGLRenderer } from 'three';
+import centralBuildings from '../data/central/buildings.glb?url';
 import type { Apartment } from './apartments';
 import { BagApp } from './bagApp';
 import { Bikes } from './bikes';
@@ -6,6 +7,7 @@ import { BikesApp } from './bikesApp';
 import { createWordAtlas } from './boards';
 import { CameraRig, EYE_HEIGHT, type Surroundings } from './camera';
 import { CarCamera } from './carCamera';
+import { applyCentralGuide } from './central';
 import { GlowWindow } from './cityMap';
 import { CollisionWorld, type Point } from './collision';
 import { Crowd } from './crowd';
@@ -179,7 +181,14 @@ async function boot(): Promise<CraterDebug> {
       status.textContent = 'Building the streets…';
       const bounds = addTokyo(world.data, world.polygons, Object.values(guides), world.railway);
       for (const line of lines) addLine(world.data, world.railway, line);
-      world.skyline.add(...(await Promise.all([world.loadTile('east-skyline', skyline), world.loadTile('sea', sea)])));
+      applyCentralGuide(world.data, world.polygons);
+      world.skyline.add(
+        ...(await Promise.all([
+          world.loadTile('east-skyline', skyline),
+          world.loadTile('sea', sea),
+          world.loadTile('central-buildings', centralBuildings),
+        ])),
+      );
       const load = async ([code, url]: [string, string]) => [code, await world.loadTile(`train-${code}`, url)] as const;
       const trainModels = Object.fromEntries(await Promise.all(Object.entries(trainFiles).map(load)));
       return { world, bounds, maps: joinMaps(world, guides), trainModels, posters };

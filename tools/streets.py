@@ -35,7 +35,26 @@ CARRIAGEWAY_GAP = 7.0
 # Endings of real street names; mapped ways are also named after taxi ranks, station exits, bridges and passages, and
 # some have only the number that a ward or the city gave them (特別区道第990号路線), which no sign shows.
 STREET_NAME = re.compile(
-    r"(通り|街道|横丁|小路|番街|ロード|ストリート|(?<!地下)道|(?<!号)(?<!号路)線|の路| Avenue| Street)$")
+    r"(通り|街道|横丁|小路|番街|センター街|坂|アベニュー|ケヤキ並木|ロード|ストリート|(?<!地下)道|(?<!号)(?<!号路)線|の路| Avenue| Street)$")
+# A few stretches have only an English name. Join them to the Japanese name on the rest of the same street.
+STREET_ALIASES = {
+    "Dogen-zaka Street": "道玄坂", "Organ-zaka": "オルガン坂", "Shibuya Pkwy.": "公園通り", "Umaya Road": "うまや道",
+    "ニ番街": "二番街",
+}
+STREET_ENGLISH = {
+    "MOA1番街": "MOA 1st Street", "MOA靖国通り": "MOA Yasukuni-dori", "MOA食堂横丁": "MOA Shokudo Yokocho",
+    "一番街": "1st Street", "つつじ通り": "Tsutsuji-dori", "ギャラリー通り": "Gallery Street", "仲通り": "Naka-dori",
+    "新宿中央通り": "Shinjuku Chuo-dori", "新宿停車場前線": "Shinjuku Station Street", "武蔵野通り": "Musashino-dori",
+    "新宿ゴールデン街 G1通り": "Shinjuku Golden Gai G1 Street", "新宿センター街 思い出の抜け道": "Omoide no Nukemichi",
+    "玉川上水・内藤新宿分水散歩道": "Tamagawa Josui Naito Shinjuku Walk", "角筈和泉町線": "Tsunohazu-Izumicho Line",
+    "韓流第一通り": "Hallyu First Street", "都庁通り": "Tocho-dori", "要通り": "Kaname-dori",
+    "公園通り": "Koen-dori", "旧大山街道": "Old Oyama-kaido", "スペイン坂": "Spain-zaka", "円山坂": "Maruyama-zaka",
+    "間坂": "Ma-zaka", "ネッコ坂": "Nekko-zaka", "渋谷さくら坂": "Shibuya Sakura-zaka", "道玄坂小路": "Dogenzaka Koji",
+    "裏渋谷通り": "Ura-Shibuya-dori", "渋谷リバーストリート": "Shibuya River Street", "とみはち通り": "Tomihachi-dori",
+    "SAKURAストリート": "Sakura Street", "メトロ通り": "Metro Street", "夢二通り": "Yumeji-dori",
+    "松涛文化村ストリート": "Shoto Bunkamura Street", "宇田川遊歩道": "Udagawa Promenade", "希望通り": "Kibo-dori",
+    "野沢通り": "Nozawa-dori", "富ヶ谷1丁目通り": "Tomigaya 1-chome Street",
+}
 # Ground vertices lie on this grid (m): exact in float32, and small once compressed.
 GRID = 1 / 16
 # A planting bed of a few parking places (m2) reads as a carpet on the pavement, unless a lawn is this close (m).
@@ -126,7 +145,8 @@ def street_name(row: dict) -> tuple[str | None, str | None]:
     note = re.search(r"[(（](.*)[)）]", name)
     if note:  # "official name(nickname通り)", or a remark about one stretch
         name = note[1] if note[1].endswith("通り") else name[:note.start()]
-    return (name, english) if ";" not in name and STREET_NAME.search(name) else (None, None)
+    name = STREET_ALIASES.get(name, name)
+    return (name, STREET_ENGLISH.get(name, english)) if ";" not in name and STREET_NAME.search(name) else (None, None)
 
 
 def vehicle_roads() -> list[Road]:

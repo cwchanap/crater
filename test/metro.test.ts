@@ -3,10 +3,11 @@ import { DoubleSide, type Group, Mesh, MeshBasicMaterial, Raycaster, Vector3 } f
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { describe, expect, it } from 'vitest';
+import central from '../data/central/guide.json';
 import ginzaStreet from '../data/ginza/street.json';
 import marunouchiStreet from '../data/marunouchi/street.json';
 import { CollisionWorld } from '../src/collision';
-import { fromCar } from '../src/consist';
+import { fromCar, Track } from '../src/consist';
 import { yawFromDirection } from '../src/math';
 import { Places } from '../src/places';
 import { PLAYER_RADIUS } from '../src/player';
@@ -18,7 +19,7 @@ import { models, type Line } from '../src/tokyo';
 import { locate } from '../src/wayfinding';
 import type { RailSign, RailwayData, StationData, WorldData } from '../src/world';
 import { isBuilt, read, readPolygons } from './builtCity';
-import { addEast, lines as guides } from './eastern';
+import { addEast, guides as sections, lines as guides } from './eastern';
 import { still, walker as walkerOn } from './walker.fixture';
 import { fixtureWorld } from './world.fixture';
 
@@ -85,6 +86,71 @@ async function model(folder: string, code: string): Promise<Group> {
   scene.traverse((o) => o instanceof Mesh && (o.material = new MeshBasicMaterial({ side: DoubleSide })));
   return scene;
 }
+
+describe('Chiyoda and Taito on the joined map', () => {
+  it('keeps the addresses apart from the market, station, shrines and the electric district', () => {
+    for (const [id, name] of [
+      ['jy05', '上野駅'],
+      ['ameyoko', 'アメ横'],
+      ['jb16', '飯田橋駅'],
+      ['daijingu', '東京大神宮'],
+      ['denkigai', '秋葉原電気街'],
+      ['kanda_myojin', '神田明神'],
+      ['toshogu', '上野東照宮'],
+      ['kiyomizu', '清水観音堂'],
+    ]) {
+      const {
+        spawn: [x, z],
+      } = data.landmarks.find((m) => m.id === id)!;
+      expect(locate(data, x, z).area?.nameJa, id).toBe(name);
+    }
+    // The address north of Electric Town is in Taito. Misakicho regained the Kanda prefix in 2018.
+    expect(locate(data, 6792, -1390).area).toMatchObject({ nameJa: '秋葉原', name: 'Akihabara' });
+    expect(locate(data, 4963, -1220).area).toMatchObject({ nameJa: '神田三崎町二丁目', name: 'Kanda-Misakicho 2-chome' });
+    expect(data.streets.find((s) => s.name === 'アキバ田代通り')?.nameEn).toBeTruthy();
+    expect(data.streets.find((s) => s.name === '秋月通り')?.nameEn).toBe('Akizuki-dori');
+    expect(data.streets.find((s) => s.name === 'ひすいアベニュー')?.nameEn).toBe('Jade Avenue');
+    expect(data.streets.some((s) => s.name === 'Itocia地下歩道')).toBe(false);
+    const daimyo = data.streets.filter((s) => s.name === '大名小路');
+    expect(daimyo.map((s) => s.nameEn)).toEqual(['Daimyo-koji', 'Daimyo-koji']);
+    expect(daimyo[0].points.slice(-2)).toEqual(daimyo[1].points.slice(0, 2));
+    expect(daimyo[1].points.at(-1)).toBeLessThan(1350);
+  });
+
+  it('gives every added or revised sight a single listing and room behind the player for the arrival camera', () => {
+    const ids = new Set(data.landmarks.map((m) => m.id));
+    expect(ids.size).toBe(data.landmarks.length);
+    for (const mark of central.landmarks) {
+      const m = data.landmarks.find((l) => l.id === mark.id)!;
+      const [x, z, yaw] = m.spawn;
+      expect(locate(data, x, z).district.id, m.name).toBe(m.district);
+      expect(locate(data, x, z).area?.name, m.name).toBeTruthy();
+      const spot = places.findFree(x, z, null, PLAYER_RADIUS);
+      const at = places.withRoomBehind(spot, yaw, 4.5, PLAYER_RADIUS);
+      expect(Math.hypot(x - at.x, z - at.z), m.name).toBeLessThan(0.01);
+    }
+  });
+
+  it('can walk the amended lines in both directions and reaches each sight at its posted distance', () => {
+    for (const { id } of central.repairs) {
+      const { points, stops } = data.districts.find((d) => d.id === id)!.route!;
+      const track = new Track(points);
+      const original = Object.values(sections).find((t) => t.district.id === id)!.district.route!;
+      expect(stops.map((s) => s.id)).toEqual(original.stops.map((s) => s.id));
+      for (const stop of stops) {
+        const [x, z] = track.at(stop.metres);
+        const [u, v] = data.landmarks.find((m) => m.id === stop.id)!.spawn;
+        expect(Math.hypot(x - u, z - v), stop.id).toBeLessThan(1);
+      }
+      const path = Array.from({ length: points.length / 2 }, (_, i) => ({ x: points[2 * i], z: points[2 * i + 1] }));
+      let at = path[0];
+      for (const p of [...path, ...path.slice().reverse()]) {
+        at = city.move(at, p.x - at.x, p.z - at.z, PLAYER_RADIUS);
+        expect(Math.hypot(at.x - p.x, at.z - p.z), id).toBeLessThan(0.01);
+      }
+    }
+  });
+});
 
 describe('the streets over the metro', () => {
   it('hold the camera above the ground over the halls and platforms', () => {

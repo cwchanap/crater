@@ -2,9 +2,6 @@
 
 Coordinates are game metres (x east, z south). Boxes are (min_x, min_z, max_x, max_z).
 """
-import json
-from pathlib import Path
-
 import shapely
 
 from common import GLASS, OFFICE, SHOP
@@ -14,26 +11,37 @@ BOX = (-1130.0, 2700.0, 860.0, 4000.0)
 
 # ---- names on the map
 
-# Also read by the game so the guide ships independently of the large city assets.
-GUIDE = json.loads(Path(__file__).with_suffix(".json").read_text(encoding="utf-8"))
-CROSSING = GUIDE["crossing"]
-AREAS = [(a["name"], a["nameJa"], a["x"], a["z"], a["r"]) for a in [CROSSING, *GUIDE["areas"]]]
-SCRAMBLE = (CROSSING["x"], CROSSING["z"])
+SCRAMBLE = (5, 3383)
+SHINSEN_EXIT = (-615, 3641)
+HACHIKO = (14, 3436)
+AREAS = [
+    ("Scramble Crossing", "渋谷スクランブル交差点", *SCRAMBLE, 32),
+    ("Hachiko Square", "ハチ公前広場", 22, 3430, 25),
+    ("Shibuya Station", "渋谷駅", 104, 3505, 89),
+    ("Shibuya Station Hachiko Gate", "渋谷駅ハチ公改札", 61, 3435, 21),
+    ("Nonbei Yokocho", "のんべい横丁", 95, 3325, 30),
+]
 # The pin belongs in the junction. The arrival view looks across it at Q-FRONT.
 LANDMARK_PINS = {"scramble": SCRAMBLE}
-SHINSEN = GUIDE["station"]
-SHINSEN_EXIT = (SHINSEN["x"], SHINSEN["z"])
+# Radians to look beside the statue and the gate sign so the player does not hide them.
+VIEW_OFFSET = {"hachiko": 0.29, "hachiko_gate": 0.18}
 
 LANDMARKS = [
     ("scramble", "Shibuya Scramble Crossing", "渋谷スクランブル交差点", (-12, 3345), (24, 3406), 40),
-    ("hachiko", "Hachiko", "忠犬ハチ公像", (12.1, 3439.2), (14.9, 3438), 3),
+    ("hachiko", "Hachiko", "忠犬ハチ公像", HACHIKO, (17.6, 3433.1), 2.7),
     ("shibuya109", "Shibuya 109", "SHIBUYA109", (-150, 3374), (-81, 3388), 40),
-    ("center_gai", "Center-gai", "渋谷センター街", (-60, 3331), (-19, 3366), 12),
+    ("center_gai", "Center-gai", "渋谷センター街", (-30.4, 3350.9), (-20.6, 3362), 9),
     ("scramble_square", "Shibuya Scramble Square", "渋谷スクランブルスクエア", (156, 3510), (-8, 3414), 230),
     ("miyashita", "Miyashita Park", "MIYASHITA PARK", (118, 3108), (172.5, 3135), 18),
     ("nonbei", "Nonbei Yokocho", "のんべい横丁", (94.6, 3325), (94.6, 3306), 8),
-    ("koen_dori", "Koen-dori", "公園通り", (-60, 3132), (1, 3186), 25),
-    (SHINSEN["id"], SHINSEN["name"], SHINSEN["nameJa"], SHINSEN_EXIT, (SHINSEN["standX"], SHINSEN["standZ"]), SHINSEN["height"]),
+    ("koen_dori", "Koen-dori", "公園通り", (-63.3, 3135.5), (1, 3186), 25),
+    ("shinsen_station", "Shinsen Station", "神泉駅", SHINSEN_EXIT, (-618, 3647.5), 13),
+    ("hachiko_gate", "Shibuya Station Hachiko Gate", "渋谷駅ハチ公改札", (60.2, 3435.4), (44.8, 3438), 8),
+    ("hikarie", "Shibuya Hikarie", "渋谷ヒカリエ", (294.7, 3426.7), (152.8, 3410.9), 183),
+    ("stream", "Shibuya Stream", "渋谷ストリーム", (239.7, 3640.2), (293.5, 3559.8), 171),
+    ("sakura_stage", "Shibuya Sakura Stage", "渋谷サクラステージ", (118.9, 3658.7), (23.8, 3581.1), 180),
+    ("parco", "Shibuya PARCO", "渋谷パルコ", (-159.2, 3107), (-78.7, 3112.1), 87),
+    ("tower_records", "Tower Records Shibuya", "タワーレコード渋谷店", (53.3, 3118.1), (22.9, 3141.3), 40),
 ]
 
 # ---- buildings
@@ -153,7 +161,7 @@ HOT = [
 SIGN_STREETS = [(("渋谷センター街", "道玄坂", "文化村通り", "井ノ頭通り", "宇田川通り", "道玄坂小路"), (-330, 3180, 40, 3480))]
 STATION_BOARDS = [
     {"text": "渋谷駅", "near": (52.0, 3420.0), "facing": (-1.0, 0.0)},
-    {"text": SHINSEN["nameJa"], "near": SHINSEN_EXIT, "facing": (0.0, 1.0)},
+    {"text": "神泉駅", "near": SHINSEN_EXIT, "facing": (0.0, 1.0)},
 ]
 
 # ---- the crowd

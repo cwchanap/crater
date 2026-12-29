@@ -16,7 +16,8 @@ import {
   type Material,
   type Texture,
 } from 'three';
-import { inRing, type Places } from './places';
+import { inRing } from './math';
+import type { Places } from './places';
 import type { SharedUniforms } from './shading';
 import { followFloor, measureFaces, measureSteps, setFloors } from './stationFaces';
 import { stairwellMaterial, stationMaterial, SURFACES, type Surface } from './stationShaders';

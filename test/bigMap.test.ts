@@ -132,6 +132,43 @@ it('shows a part of the city as soon as its picture has come in', async () => {
   await vi.waitFor(() => expect(painted()).toBe(true));
 });
 
+it('names a block spanning several sections once, using the largest visible part with room for the name', () => {
+  const block = { name: 'Nagatacho 2-chome', nameJa: '永田町二丁目', x: -450, z: 300, r: 80 };
+  const areas = [block, { ...block, x: 450, r: 190 }, { ...block, x: 1600, r: 240 }];
+  const view = new BigMap(canvas, map, { ...data, areas }, { pick, choose, covered: () => covered });
+  view.open(player, []);
+  expect(texts()).toEqual(['永田町二丁目', 'Nagatacho 2-chome']);
+  expect(where('永田町二丁目')[0]).toBeGreaterThan(300);
+  view.open(player, [spot('landmark', 'Office', 450, 300)]);
+  expect(texts().filter((t) => t === '永田町二丁目')).toHaveLength(1);
+  expect(where('永田町二丁目')[0]).toBeLessThan(300);
+});
+
+it('keeps the name of a separate address but does not repeat a nearby labeled sight', () => {
+  const areas = [
+    { name: 'National Diet Building', nameJa: '国会議事堂', x: -150, z: -570, r: 335 },
+    { name: 'Akihabara', nameJa: '秋葉原', x: 400, z: 300, r: 80 },
+  ];
+  const diet = spot('landmark', 'National Diet Building', -300, -300, { nameJa: '国会議事堂' });
+  const station = spot('landmark', 'Akihabara', 400, -300, { nameJa: '秋葉原' });
+  const view = new BigMap(canvas, map, { ...data, areas }, { pick, choose, covered: () => covered });
+  view.open(player, [diet, station]);
+  expect(texts().filter((t) => t === 'National Diet Building')).toHaveLength(1);
+  expect(texts()).toContain('秋葉原');
+  tap(...where('National Diet Building'));
+  expect(pick).toHaveBeenCalledWith(diet);
+});
+
+it('omits a fallback circle whose centre is already inside a mapped neighbourhood', () => {
+  const areas = [
+    { name: 'Kanda 1-chome', nameJa: '神田一丁目', x: -150, z: 420, r: 500, rings: [[-400, 100, 400, 100, 400, 600, -400, 600]] },
+    { name: 'Kanda', nameJa: '神田', x: 220, z: 400, r: 300 },
+  ];
+  const view = new BigMap(canvas, map, { ...data, areas }, { pick, choose, covered: () => covered });
+  view.open(player, []);
+  expect(texts()).toEqual(['神田一丁目', 'Kanda 1-chome']);
+});
+
 it('keeps the numbers clear of each other and of the player, and where they are while the map is dragged', () => {
   const [a, b] = [where('1'), where('2')];
   expect(Math.hypot(a[0] - b[0], a[1] - b[1])).toBeGreaterThanOrEqual(21);
@@ -169,15 +206,23 @@ it('keeps a tab numbered and in full on a map of another size, until the map is 
   expect(apart()).toBeCloseTo(moved);
 });
 
-it('has the numbers of a tab clear of what lies on the map, also those that others crowd out', () => {
-  size = { width: 270, height: 230 };
+it.each([
+  [4, 2000, 230],
+  [15, 500, 230],
+  [26, 500, 170],
+])('keeps both ends of a walk clear of map controls with %i stops crowded at one end', (count, spread, height) => {
+  size = { width: 270, height };
   covered = { right: 97, bottom: 44 };
-  const crowd = [...Array(4).keys()].map((i) => spot('landmark', `Stop ${i}`, 2000 + i, -2500));
-  const stops = [spot('landmark', 'Start', -2000, 2500), ...crowd];
+  const crowd = [...Array(count).keys()].map((i) => spot('landmark', `Stop ${i}`, spread + i, -2500));
+  const stops = [spot('landmark', 'Start', -spread, 2500), ...crowd];
   big.open(player, stops);
   big.choose({ labels: new Map(stops.map((p, i) => [p, String(i + 1)])), homes: [], station: null, all: stops }, true);
   for (const i of stops.keys()) {
     const [x, y] = where(String(i + 1));
+    for (let j = 0; j < i; j++) {
+      const [u, v] = where(String(j + 1));
+      expect(Math.hypot(x - u, y - v)).toBeGreaterThanOrEqual(21);
+    }
     for (const [at, end] of [
       [x, size.width - covered.right],
       [y, size.height - covered.bottom],
@@ -186,6 +231,18 @@ it('has the numbers of a tab clear of what lies on the map, also those that othe
       expect(at).toBeLessThan(end - 9);
     }
   }
+});
+
+it('keeps the numbers still when a pin is picked at the eastern limit of the map', () => {
+  size = { width: 270, height: 230 };
+  covered = { right: 97, bottom: 30 };
+  const stops = Array.from({ length: 15 }, (_, i) => spot('landmark', String(i + 1), 4950 + i, i === 0 ? 1800 : -2200));
+  big.open(player, stops);
+  big.choose({ labels: new Map(stops.map((p) => [p, p.about])), homes: [], station: null, all: stops }, true);
+  const positions = () => stops.map((p) => where(p.about));
+  const before = positions();
+  big.pick(stops[0]);
+  expect(positions()).toEqual(before);
 });
 
 it('finds what is under a finger: the nearest mark, a name of a district from afar, or nothing', () => {
@@ -211,6 +268,18 @@ it('finds what is under a finger: the nearest mark, a name of a district from af
   const [betaX, betaY] = where('Beta');
   tap(betaX + 14, betaY);
   expect(choose).toHaveBeenCalledExactlyOnceWith(1);
+});
+
+it('selects the visible number even where a second pin is closer under its edge', () => {
+  const number = spot('landmark', 'Tokyo · Yamanote Line', 150, 0);
+  const behind = spot('landmark', 'Tokyo · Chuo Line', 130, 0);
+  big.open(player, [number, behind]);
+  big.choose({ labels: new Map([[number, '1']]), homes: [], station: null, all: [number] }, false);
+  const [x, y] = where('1');
+  tap(x - 7, y);
+  expect(pick).toHaveBeenLastCalledWith(number);
+  tap(x - 11, y);
+  expect(pick).toHaveBeenLastCalledWith(behind);
 });
 
 it('takes a tap on a name for that place, however near another mark is', () => {

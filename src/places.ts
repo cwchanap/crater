@@ -6,7 +6,7 @@
  */
 import type { Surroundings } from './camera';
 import { boxAround, CollisionWorld, CoverMask, distanceToBounds, type Bounds, type Levels, type Point } from './collision';
-import { cellKey, clamp } from './math';
+import { cellKey, clamp, inRing } from './math';
 import { boardWalls, overDoors, type StoreRooms } from './storeRooms';
 import type { Obstacles } from './walkers';
 import type { SheetData, StationArea, StationData } from './world';
@@ -73,16 +73,6 @@ const SHOP_CAP = 2.2;
 const DEPTH = 2.5;
 /** m: the cells of a sheet's triangle index. */
 const CELL = 4;
-
-export function inRing(ring: readonly number[], x: number, z: number): boolean {
-  let inside = false;
-  for (let i = 0, j = ring.length - 2; i < ring.length; j = i, i += 2) {
-    const zi = ring[i + 1];
-    const zj = ring[j + 1];
-    if (zi > z !== zj > z && x < ((ring[j] - ring[i]) * (z - zi)) / (zj - zi) + ring[i]) inside = !inside;
-  }
-  return inside;
-}
 
 /**
  * The wall outlines of a sheet, standing on the heights of `floors` and as high as its `headroom`: each segment as a

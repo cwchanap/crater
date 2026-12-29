@@ -39,7 +39,7 @@ const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
 
 describe.each(Object.entries(guides))('%s', (section, { district, tiles, landmarks, walks, tree, lamp, signs }) => {
   it('is one walk past its sights and back, on foot all the way', () => {
-    const { points, stops } = district.route!;
+    const { points, stops } = data.districts.find((d) => d.id === district.id)!.route!;
     expect(stops.every((s, i) => i === 0 || s.metres > stops[i - 1].metres)).toBe(true);
     const path = pairs(points);
     // from the sight that is its first stop, where another section's walk may end, to the last
