@@ -251,8 +251,9 @@ Five of them have no hall under the street, as in reality: their platforms lie 5
 whoever takes the wrong stairs has to cross the street. A platform where trains only arrive says so.
 
 Shibuya's station stands over Meiji-dori, under its white roof (`tools/metro_viaduct.py`). It is no part of the western city:
-the city leaves the room for it, as for any stairs, and closes a back lane of the map that ran through the old station. To the
-west the trains go on into Mark City. To the east they come down beside Hikarie on a ramp of about 10 % and are under the
+the city leaves the room for it, as for any stairs, and closes a back lane of the map that ran through the old station. Its
+two stairs are hollow: from where they are 4 m up one walks under them, and below that they are closed (`Stair.closed`). To
+the west the trains go on into Mark City. To the east they come down beside Hikarie on a ramp of about 10 % and are under the
 street from there on: really they go straight into the hillside, but here the ground is flat.
 
 At Akasaka-mitsuke the stops have an `at`, as those of the Chuo Line in the western city. `through` has the fares from and to
@@ -286,6 +287,7 @@ the Marunouchi Line's stations, none between two that are one station. The train
                    "heights"?: [y, ...] }],                                   // as a track's
       "sheets": [ ... ], "walks": [ ... ],                                      // as in station.json; "sheet" counts within this file
                                                                                // "open": true is a way in the open: one sees over its walls
+                                                                               // "hollow": true is a flight one walks under, from where it is 4 m up
       "feet": [[x, z, ...], ...],                                              // where a flight takes the street's place
       "gates": [{ "station": index, "ja", "en", "line": [x, z, x, z], "out": [nx, nz],
                   "below"?: true,                                              // in the underground station, not in the street

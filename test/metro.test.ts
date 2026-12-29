@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { DoubleSide, Mesh, MeshBasicMaterial, Raycaster, Vector3 } from 'three';
+import { DoubleSide, type Group, Mesh, MeshBasicMaterial, Raycaster, Vector3 } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { describe, expect, it } from 'vitest';
@@ -12,6 +12,7 @@ import { Places } from '../src/places';
 import { PLAYER_RADIUS } from '../src/player';
 import { neighbours } from '../src/railSigns';
 import { withRailway } from '../src/railway';
+import { StoreRooms } from '../src/storeRooms';
 import { tileAt, tileBounds, tileGrid } from '../src/tiles';
 import { models, type Line } from '../src/tokyo';
 import { locate } from '../src/wayfinding';
@@ -31,7 +32,7 @@ const bounds = addEast(data, polygons, rail);
 interface Metro {
   name: string;
   guide: Line;
-  street: { at: number[]; holes: { type: string; coordinates: unknown[] } }[];
+  street: { at: number[]; holes: { type: string; coordinates: unknown[] }; solids: unknown[][] }[];
   folder: string;
   /** Its first stop in the small city, where the platforms before reach over the edge. */
   first: number;
@@ -52,7 +53,7 @@ const lines = [metro('marunouchi', marunouchiStreet, 3), metro('ginza', ginzaStr
 const city = new CollisionWorld(polygons, bounds);
 const { station, raised } = withRailway(west, rail);
 const base = raised.from;
-const places = new Places(city, station, undefined, undefined, data.boards, raised);
+const places = new Places(city, station, undefined, new StoreRooms(data.stores), data.boards, raised);
 const walker = () => walkerOn(rail, places, base, bounds);
 const at = (code: string): number => rail.stations.findIndex((s) => s.code === code);
 /** The small city has neither the passages of Shinjuku nor anything of Shibuya. */
@@ -65,6 +66,24 @@ function walk(from: { x: number; z: number; sheet: number | null }, [dx, dz]: nu
   let here = from;
   for (let s = 0; s < metres; s += 0.1) here = places.move(here, dx * 0.1, dz * 0.1, PLAYER_RADIUS);
   return here;
+}
+
+/** All of a line that stands in the street, as those who build the city there make it solid. */
+function standing({ street }: Metro): CollisionWorld {
+  const solids = street.flatMap((s) => s.solids as [{ coordinates: number[][][] }, number][]);
+  return new CollisionWorld(
+    solids.map(([{ coordinates }, height]) => [height, ...coordinates[0].flat()]),
+    bounds,
+  );
+}
+
+/** The model of a station, to be seen from either side of its faces. */
+async function model(folder: string, code: string): Promise<Group> {
+  const file = new Uint8Array(readFileSync(`data/${folder}/${code}.glb`)).buffer;
+  const { scene } = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).parseAsync(file, '');
+  scene.updateMatrixWorld(true);
+  scene.traverse((o) => o instanceof Mesh && (o.material = new MeshBasicMaterial({ side: DoubleSide })));
+  return scene;
 }
 
 describe('the streets over the metro', () => {
@@ -113,7 +132,8 @@ function flights({ points, triangles }: { points: number[]; triangles: number[] 
   });
 }
 
-describe.each(lines)('the $name', ({ guide, street, folder, first, from }) => {
+describe.each(lines)('the $name', (line) => {
+  const { guide, street, folder, first, from } = line;
   const { sheets, gates } = guide.railway;
   const [THERE, BACK] = [from.tracks, from.tracks + 1];
 
@@ -123,6 +143,25 @@ describe.each(lines)('the $name', ({ guide, street, folder, first, from }) => {
       const names = [...neighbours(rail, station, 1, 0, code), ...neighbours(rail, station, 0, 1, code)].map((s) => s?.id);
       for (const j of [k - 1, k + 1]) if (order[j]) expect(names).toContain(rail.stations[rail.tracks[THERE].stops[j].station].id);
       if (order[k - 1] && order[k + 1]) expect(names).not.toContain(undefined);
+    }
+  });
+
+  it('shows the way out on the back of what is coming, and as wide, so that neither hides the other', () => {
+    const { signs } = guide.railway;
+    const exits = signs.filter(({ ja }) => ja === '出口');
+    expect(exits.length).toBeGreaterThan(20);
+    for (const exit of exits) {
+      const { nx, nz, station } = exit;
+      const boards = signs
+        .filter((s) => s.station === station && s.nx * nx + s.nz * nz < -0.99 && Math.abs(s.y - exit.y) < 0.1)
+        .map((s) => ({ w: s.w, ahead: (s.x - exit.x) * nx + (s.z - exit.z) * nz, aside: (s.x - exit.x) * nz - (s.z - exit.z) * nx }))
+        .filter(({ ahead, aside }) => Math.abs(ahead) < 0.3 && Math.abs(aside) < exit.w / 2);
+      const where = `${guide.railway.stations[station].code} (${exit.x}, ${exit.z})`;
+      expect(boards.length, where).toBeGreaterThan(0);
+      for (const { ahead } of boards) expect(ahead, where).toBeCloseTo(-0.08, 1);
+      const ends = boards.flatMap(({ aside, w }) => [aside - w / 2, aside + w / 2]);
+      expect(Math.min(...ends), where).toBeCloseTo(-exit.w / 2, 1);
+      expect(Math.max(...ends), where).toBeCloseTo(exit.w / 2, 1);
     }
   });
 
@@ -161,13 +200,9 @@ describe.each(lines)('the $name', ({ guide, street, folder, first, from }) => {
   });
 
   it('has nothing across any of its stairs that hides where they lead', async () => {
-    const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
     for (const code of Object.keys(guide.tiles!)) {
       if (code === 'g05') continue; // Akasaka-mitsuke, whose stairs are those of the Marunouchi Line
-      const file = new Uint8Array(readFileSync(`data/${folder}/${code}.glb`)).buffer;
-      const { scene } = await loader.parseAsync(file, '');
-      scene.updateMatrixWorld(true);
-      scene.traverse((o) => o instanceof Mesh && (o.material = new MeshBasicMaterial({ side: DoubleSide })));
+      const scene = await model(folder, code);
       const stairs = sheets.filter(({ id }) => id.startsWith(code)).flatMap(flights);
       expect(stairs.length, code).toBeGreaterThan(1);
       for (const [foot, head] of stairs) {
@@ -200,6 +235,22 @@ describe.each(lines)('the $name', ({ guide, street, folder, first, from }) => {
       railway.ticket.board((gate.station + 1) % rail.stations.length);
       run(2, { ...still, y: 1 }, yawFromDirection(...gate.out));
       expect(paid.length, name).toBe(1);
+    }
+  });
+
+  it('has nothing in the way before or behind its gates in the street', () => {
+    const solid = standing(line);
+    const own = gates.filter(({ below, sheet }) => !below && sheet === undefined);
+    expect(own.length).toBeGreaterThan(0);
+    for (const { line: row, out, en } of own) {
+      const [ax, az, bx, bz] = row;
+      for (let k = 0.05; k < 1; k += 0.05) {
+        // in the row itself are the machines and the staffed window
+        for (const off of [-5, -4, -3, -2, 2, 3, 4, 5]) {
+          const [x, z] = [ax + (bx - ax) * k + out[0] * off, az + (bz - az) * k + out[1] * off];
+          expect(solid.isClear(x, z, 0.1), `${en}, at ${x.toFixed(1)}, ${z.toFixed(1)}`).toBe(true);
+        }
+      }
     }
   });
 
@@ -308,12 +359,75 @@ describe('the Ginza Line', () => {
     expect(yen('M14', 'G06')).toEqual([0, 0]);
   });
 
+  /** The stairs from the street up to Shibuya's platform: their length, and a place so many m up them and to the right, 1.2 m high. */
+  const stairs = lines[1].guide.railway.sheets
+    .filter(({ id }) => id.startsWith('g01_stairs'))
+    .flatMap(flights)
+    .map(([foot, head]) => {
+      const up = head.clone().sub(foot).setY(0);
+      const run = up.length();
+      up.normalize();
+      const spot = (s: number, t = 0): Vector3 => new Vector3(foot.x + up.x * s - up.z * t, 1.2, foot.z + up.z * s + up.x * t);
+      return { foot, head, up, run, spot };
+    });
+
+  it('tells whoever comes down them to the street which way the gates are, on the back of what the others read there', () => {
+    const { gates, signs } = lines[1].guide.railway;
+    for (const [i, { foot, up }] of stairs.entries()) {
+      const seen = signs.filter((s) => s.station === 0 && s.nx * up.x + s.nz * up.z > 0.99 && Math.hypot(s.x - foot.x, s.z - foot.z) < 1);
+      expect(seen.map(({ en }) => en)).toEqual(['Exit', gates[i].en]);
+      const [x0, z0, x1, z1] = gates[i].line;
+      const aside = ((z0 + z1) / 2 - foot.z) * -up.x - ((x0 + x1) / 2 - foot.x) * -up.z;
+      expect(seen[0].arrow).toBe(aside > 0 ? 'right' : 'left');
+    }
+  });
+
+  it('stops one under the stairs up to Shibuya only where one sees them', async () => {
+    const solid = standing(lines[1]);
+    const scene = await model('ginza', 'g01');
+    expect(stairs).toHaveLength(2);
+    for (const { run, spot } of stairs) {
+      // from behind, and from both sides, first at the posts at their foot
+      const looks = [[spot(run + 2), spot(0)]];
+      for (let s = -0.25; s < run; s += s < 0 ? 2.25 : 0.5) looks.push([spot(s, -2.5), spot(s)], [spot(s, 2.5), spot(s)]);
+      for (const [from, to] of looks) {
+        const far = from.distanceTo(to);
+        const [seen] = new Raycaster(from, to.clone().sub(from).normalize(), 0, far).intersectObject(scene);
+        const stopped = far * solid.raycast(from.x, from.y, from.z, to.x, to.y, to.z);
+        expect(Math.abs((seen?.distance ?? far) - stopped), `from ${from.x.toFixed(1)}, ${from.z.toFixed(1)}`).toBeLessThan(0.3);
+      }
+    }
+  });
+
+  it('has the camera under those stairs with whoever walks there, and over their steps behind whoever comes down', () => {
+    for (const { foot, up, spot } of stairs) {
+      // from below them and from beside them, to where they are lower, higher and on their other side
+      for (const from of [spot(14), spot(14, 3)]) {
+        const around = places.surroundings(null, from, 0);
+        for (const to of [spot(3), spot(9), spot(18), spot(16, -6), spot(9, -5), spot(20, -5)]) {
+          const way = `from ${from.x.toFixed(1)} to ${to.x.toFixed(1)}`;
+          expect(around.floor(to.x, to.z), way).toBe(0);
+          const highest = around.under(from.x, 1.6, from.z, to.x, to.z);
+          expect(highest, way).toBeGreaterThan(0.5);
+          for (let part = 0; part <= 1; part += 0.02) {
+            const { x, z } = from.clone().lerp(to, part);
+            const [s, t] = [(x - foot.x) * up.x + (z - foot.z) * up.z, (z - foot.z) * up.x - (x - foot.x) * up.z];
+            if (Math.abs(t) < 1.5) expect(1.6 + (highest - 1.6) * part, `${way}, ${s.toFixed(1)} m up`).toBeLessThan(s * 0.6 - 0.42);
+          }
+        }
+      }
+      const below = places.surroundings(null, spot(-1), 0);
+      for (let s = 1; s < 18; s += 1) {
+        const { x, z } = spot(s);
+        expect(below.floor(x, z), `${s} m up`).toBeGreaterThan(s * 0.6);
+        expect(below.ceiling(x, z), `${s} m up`).toBeGreaterThan(20);
+      }
+    }
+  });
+
   it.runIf(isBuilt)('is up over Meiji-dori at Shibuya, with a stair to the platform from either of its halls', () => {
     const platform = base + rail.tracks[tracks].stops[0].sheet;
-    const stairs = lines[1].guide.railway.sheets.filter(({ id }) => id.startsWith('g01_stairs')).flatMap(flights);
-    expect(stairs).toHaveLength(2);
-    for (const [foot, head] of stairs) {
-      const up = head.clone().sub(foot).setY(0).normalize();
+    for (const { foot, up } of stairs) {
       const top = walk({ x: foot.x - up.x * 3, z: foot.z - up.z * 3, sheet: null }, [up.x, up.z], 28);
       expect(top.sheet).toBe(platform);
       expect(places.floor(top.sheet, top.x, top.z)).toBeCloseTo(13);

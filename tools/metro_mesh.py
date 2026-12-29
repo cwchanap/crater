@@ -54,7 +54,7 @@ class Model:
         self.line = shapely.LineString(station.east)
 
     def st(self, x: float, z: float) -> tuple[float, float]:
-        """Where a point is: m along the track to Tokyo from the station's middle, and to the right of it."""
+        """Where a point is: m along the track `east` from the middle of the station, and to the right of it."""
         s = self.line.project(shapely.Point(x, z))
         p, q = rt.at(self.station.east, s - 0.5), rt.at(self.station.east, s + 0.5)
         away = np.array((x, z)) - (p + q) / 2

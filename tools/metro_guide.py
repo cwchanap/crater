@@ -18,12 +18,14 @@ DENSE = 12.0
 HUNG, ON_WALL, GATES_NAME, FRONT_NAME = 2.55, 1.75, 0.37, 1.48
 # m over the floor at the head of Shinjuku's stairs to the middle of the upper board on the wall ahead
 AHEAD = 1.7
+# m between boards side by side
+GAP = 0.06
 # m along a platform from one name board to the next
 NAMES = 19.0
 
 
 def _spread(i: int, count: int, width: float) -> float:
-    return (i - (count - 1) / 2) * (width + 0.06)
+    return (i - (count - 1) / 2) * (width + GAP)
 
 
 def _numbered(face: metro.Face) -> dict:
@@ -59,6 +61,14 @@ def _boards(index: int, station: metro.Station, floor: metro.Floor, at, normal, 
         out.append(_sign(kind if face.track or kind == "way" else "platform", index, at + right * across, y - down,
                          normal, width, 0.5, **said, **({"arrow": arrow} if arrow else {})))
     return out
+
+
+def _coming(index: int, station: metro.Station, floor: metro.Floor, at, normal) -> list:
+    """What is coming, for whoever comes to a platform, and on the back of that, as wide, the way out."""
+    y = floor.level + HUNG
+    out = _boards(index, station, floor, at, normal, y, "departures")
+    width = round(sum(board["w"] + GAP for board in out) - GAP, 2)
+    return [*out, _sign("way", index, at - normal * 0.08, y, -normal, width, 0.5, ja="出口", en="Exit", arrow="up")]
 
 
 def _platform_signs(index: int, station: metro.Station, floor: metro.Floor) -> list:
@@ -100,13 +110,18 @@ def _ways_in(station: metro.Station, floor: metro.Floor, room: float) -> list:
 
 
 def _flight_signs(index: int, station: metro.Station, floor: metro.Floor, stair: Stair) -> list:
-    """Of stairs from the street up to a platform: which trains go from it, over their foot; and over their head what is coming,
-    and the way out on the back of that."""
-    out = _boards(index, station, floor, stair.at(-0.36), -stair.u, OVER_FOOT, "way", "up", stacked=True)
-    out += _boards(index, station, floor, stair.at(stair.run + 1.6), -stair.u, floor.level + HUNG, "departures")
-    out.append(_sign("way", index, stair.at(stair.run + 1.52), floor.level + HUNG, stair.u, 2.1 * len(floor.faces), 0.5, ja="出口",
-                     en="Exit", arrow="up"))
-    return out
+    """Of stairs from the street up to a platform: which trains go from it, over their foot and behind that, for whoever comes
+    under them; on the back of the first, for whoever comes down, on which side the gates are that stand behind them; and over
+    their head what is coming."""
+    row = station.rows[floor.down.index(stair)]
+    ahead = -stair.u
+    aside = "right" if ((row.a + row.b) / 2 - stair.at(0)) @ np.array((-ahead[1], ahead[0])) > 0 else "left"
+    ways = [("出口", "Exit", {"arrow": aside}), (*row.names, {})]
+    return (_boards(index, station, floor, stair.at(-0.36), ahead, OVER_FOOT, "way", "up", stacked=True)
+            + [_sign("way", index, stair.at(-0.28), OVER_FOOT - 0.52 * i, stair.u, 1.9, 0.5, ja=ja, en=en, **arrow)
+               for i, (ja, en, arrow) in enumerate(ways)]
+            + _boards(index, station, floor, stair.at(stair.closed + 0.03), stair.u, BEHIND_FOOT, "way", "left", stacked=True)
+            + _coming(index, station, floor, stair.at(stair.run + 1.6), ahead))
 
 
 def _stair_signs(index: int, station: metro.Station) -> list:
@@ -117,11 +132,7 @@ def _stair_signs(index: int, station: metro.Station) -> list:
                 out += _flight_signs(index, station, floor, stair)
         for stair in floor.up:
             if stair.kind != "street":
-                # what is coming, for whoever has come down, and the way out on the back of that
-                foot, count = stair.at(-1.6), len(floor.faces)
-                y = floor.level + HUNG
-                out += _boards(index, station, floor, foot, stair.u, y, "departures")
-                out.append(_sign("way", index, stair.at(-1.68), y, -stair.u, 2.1 * count, 0.5, ja="出口", en="Exit", arrow="up"))
+                out += _coming(index, station, floor, stair.at(-1.6), stair.u)
                 # over the head, where one goes down
                 if stair.kind == "shaft":  # on the wall ahead, as the beam over Shinjuku's gates hides what hangs behind it
                     out += _boards(index, station, floor, stair.at(stair.run - stair.open + 0.04), stair.u, stair.high + AHEAD,
@@ -140,8 +151,9 @@ def _stair_signs(index: int, station: metro.Station) -> list:
     return out
 
 
-# m over the street to the middle of the station's name at an entrance, and of the upper board over the foot of a flight
-ENTRANCE, OVER_FOOT = 2.95, 3.78
+# m over the street to the middle of the station's name at an entrance, and of the upper board over the foot of a flight and
+# on the wall behind it
+ENTRANCE, OVER_FOOT, BEHIND_FOOT = 2.95, 3.78, 2.75
 
 
 def _gate_signs(index: int, station: metro.Station, row: metro.Row, level: float) -> list:
@@ -162,10 +174,8 @@ def _gate_signs(index: int, station: metro.Station, row: metro.Row, level: float
         return out
     floor = station.floors[row.floor]
     if floor.faces:
-        # over the platform beyond the gates: what is coming, and the way out on the back of that
-        at = middle - row.out * (metro.PASSAGE / 2 + 1.4)
-        out += _boards(index, station, floor, at, row.out, level + HUNG, "departures")
-        out.append(_sign("way", index, at - row.out * 0.08, level + HUNG, -row.out, 2.1, 0.5, ja="出口", en="Exit", arrow="up"))
+        # over the platform beyond the gates
+        out += _coming(index, station, floor, middle - row.out * (metro.PASSAGE / 2 + 1.4), row.out)
     return out
 
 

@@ -15,8 +15,7 @@ import metro
 import metro_mesh
 from common import polygons
 from metro_mesh import BALLAST, BEDDING, COPING, CREAM, DARK, GLOW, GREY, PLAIN, PROUD, STEEL, TILES, WALL, WHITE, Model
-from metro_stairs import SIDE, Stair
-from railway_flights import HEAD
+from metro_stairs import BODY, PASSED, SIDE, Stair
 
 UNDERSIDE, PORTAL = metro.UNDERSIDE, metro.PORTAL
 # the mouth in Mark City's wall that the trains come out of, by the (s, t) of its two sides, and to where the deck goes in there
@@ -134,13 +133,16 @@ def street(station: metro.Station) -> dict:
         room = of.hall(hall)
         door = shapely.LineString([row.a, row.b]).buffer(3 * metro.WALLS, cap_style="flat")
         solids += [(part, UNDERSIDE) for part in polygons(room.buffer(0.12, join_style="mitre").difference(room.buffer(-0.12)).difference(door))]
-        solids += [(box, metro_mesh.PARAPET) for box in metro.machines(row.a, row.b)]
+        *machines, window = metro.machines(row.a, row.b)
+        solids += [(box, metro_mesh.PARAPET) for box in machines] + [(window, LINTEL)]
     for stair in station.floors[0].down:
-        half, ends = stair.width / 2, np.linspace(0.0, stair.run, 8)
-        for s0, s1 in pairwise(ends):
-            top = min(stair.rise * s1 / stair.run + metro_mesh.PARAPET, UNDERSIDE)
+        # as far up as they are closed below: beyond, one walks under them
+        half, climb = stair.width / 2, stair.rise / stair.run
+        for s0, s1 in pairwise(np.linspace(0.0, stair.closed, 4)):
+            top = climb * s1 + metro_mesh.PARAPET
             solids += [(stair.strip(s0, s1, *sorted((k * half, k * (half + SIDE)))), top) for k in (-1, 1)]
-        solids.append((stair.rect(stair.headroom_from, stair.run), HEAD))
+        solids += [(stair.rect(s0, s1), climb * s0) for s0, s1 in pairwise(np.linspace(stair.headroom_from, stair.closed, 4))]
+        solids += [(post, FRAME) for post in _posts(stair)]
     for s0, s1 in pairwise(of.marks(LIFTED, PORTAL, 10.0)):
         solids.append((of.band(s0, s1, NARROW + THICK), max(of.rail(s0), 0.0) + PARAPET))
     trench = of.band(of.trench, PORTAL, NARROW + THICK / 2)
@@ -493,22 +495,28 @@ def _back(model: Model, of: Viaduct, hall: metro.Hall, a: np.ndarray, b: np.ndar
     model.day = False
 
 
+def _posts(stair: Stair) -> list:
+    """The two of the frame over its foot."""
+    return [shapely.Point(stair.at(-0.25, k * (stair.width / 2 + 0.2))).buffer(0.09, quad_segs=2) for k in (-1, 1)]
+
+
 def _flight(model: Model, of: Viaduct, stair: Stair) -> None:
-    """The stairs up from the street, through the deck: steps between two rails, seen from all round."""
-    half, run = stair.width / 2, stair.run
+    """The stairs up from the street, through the deck: steps between two rails, seen from all round, and below their lowest
+    ones a wall on either side and behind."""
+    half, run, closed = stair.width / 2, stair.run, stair.closed
     metro_mesh.steps(model, stair)
     climb = lambda s: stair.rise * s / run  # noqa: E731
-    body = 0.42
-    ends = np.linspace(0.0, run, 7)
-    corners = [(stair.at(s, t), y) for s, y in ((0.7, 0.0), (run, stair.high - body)) for t in (-half, half)]
+    corners = [(stair.at(s, t), climb(s) - BODY) for s in (closed, run) for t in (-half, half)]
     model.face([(p[0], y, p[1]) for p, y in (corners[0], corners[1], corners[3], corners[2])],
                (corners[2][0][0], 0.0, corners[2][0][1]), PLAIN, WHITE, light=0.9)
+    model.wall(stair.at(closed, -half - 0.06), stair.at(closed, half + 0.06), 0.0, PASSED - BODY, stair.at(run), PLAIN, WHITE)
     for k in (-1, 1):
-        for s0, s1 in pairwise(ends):
+        for s0, s1 in pairwise([0.0, *np.linspace(closed, run, 5)]):
+            low = (climb(s0) - BODY, climb(s1) - BODY) if s0 else 0.0
             for t, side in ((half, -k), (half + 0.06, k)):
                 a, b = stair.at(s0, k * t), stair.at(s1, k * t)
                 toward = stair.at((s0 + s1) / 2, k * t + side * 9)
-                model.wall(a, b, (max(climb(s0) - body, 0.0), climb(s1) - body), (climb(s0) + 0.3, climb(s1) + 0.3), toward, PLAIN, WHITE, light=1.1)
+                model.wall(a, b, low, (climb(s0) + 0.3, climb(s1) + 0.3), toward, PLAIN, WHITE, light=1.1)
                 for y in (0.62, 0.98):
                     model.wall(a, b, (climb(s0) + y, climb(s1) + y), (climb(s0) + y + 0.06, climb(s1) + y + 0.06), toward, PLAIN, STEEL)
             a, b, c, d = (stair.at(s, k * t) for s, t in ((s0, half), (s1, half), (s1, half + 0.06), (s0, half + 0.06)))
@@ -522,7 +530,7 @@ def _flight(model: Model, of: Viaduct, stair: Stair) -> None:
     for k in (-1, 1):
         model.wall(stair.at(s0, k * side), stair.at(run, k * side), UNDERSIDE, top, stair.at((s0 + run) / 2), PLAIN, WHITE)
     model.wall(stair.at(s0, -side), stair.at(s0, side), UNDERSIDE, top, stair.at(run), PLAIN, WHITE)
-    model.wall(stair.at(run, -side), stair.at(run, side), UNDERSIDE, stair.high - body, stair.at(0), PLAIN, WHITE)
+    model.wall(stair.at(run, -side), stair.at(run, side), UNDERSIDE, stair.high - BODY, stair.at(0), PLAIN, WHITE)
     if not of.station.floors[0].plan.contains(stair.opening):
         # between the tracks beyond the platform it is seen from outside too
         wide, bed = half + 0.2, of.rail(of.station.half[1]) - BEDDING - 0.3
@@ -531,8 +539,7 @@ def _flight(model: Model, of: Viaduct, stair: Stair) -> None:
             model.flat(stair.strip(s0, run, *sorted((k * half, k * wide))), stair.high, PLAIN, COPING)
         model.wall(stair.at(s0 - 0.05, -wide), stair.at(s0 - 0.05, wide), bed, stair.high + PARAPET, stair.at(s0 - 9), PLAIN, WHITE)
     # a frame over its foot, that the signs hang on
-    for k in (-1, 1):
-        post = stair.at(-0.25, k * (half + 0.2))
-        model.box(shapely.Point(post).buffer(0.09, quad_segs=2).exterior.coords[:-1], 0.0, FRAME, PLAIN, STEEL)
+    for post in _posts(stair):
+        model.box(post.exterior.coords[:-1], 0.0, FRAME, PLAIN, STEEL)
     bar = shapely.LineString([stair.at(-0.25, -half - 0.2), stair.at(-0.25, half + 0.2)]).buffer(0.08, cap_style="flat")
     model.box(bar.exterior.coords[:-1], FRAME - 0.12, FRAME, PLAIN, STEEL, bottom=True)

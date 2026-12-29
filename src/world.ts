@@ -226,6 +226,8 @@ export interface SheetData {
   headroom: number;
   /** A way in the open, like the walk over the Rainbow Bridge, with railings that one sees over. */
   open?: true;
+  /** A flight from the street that one can walk under, from where it is 4 m up. A way in the open is one, too. */
+  hollow?: true;
 }
 
 export interface StationSign {

@@ -361,6 +361,13 @@ describe('the camera on the raised line', () => {
     }
   });
 
+  it('stands over all the steps behind whoever has come down them, but not on the platform or beside them', () => {
+    const { floor } = line.surroundings(null, { x: middle, z: low - 1 }, 0);
+    for (const z of [low + 2, high - 2]) expect(floor(middle, z)).toBeGreaterThan(line.floor(0, middle, z) + 0.2);
+    expect(floor(middle, high + 2)).toBe(0);
+    expect(floor(middle + 2, low + 2)).toBe(0);
+  });
+
   it('looks over the railings of a way in the open, and stays under what hangs over it', () => {
     const open = railway.sheets.map((sheet) => ({ ...sheet, open: true as const }));
     const bridge = withRailway({ ...station, sheets: [], holes: [], areas: [] }, { ...railway, sheets: open });
