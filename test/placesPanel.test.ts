@@ -254,7 +254,7 @@ describe('the list of places', () => {
     new PlacesPanel(guide, map, { isRented: () => false }, { travel, visit, cycle, shop }).show(at(0, -800));
     expect(rows().map((row) => row.querySelector('.distance')!.textContent)).toEqual(['0 m', 'about 1.6 km', 'about 410 m']);
     const divider = element('place-list').querySelector('.off-route')!;
-    expect(divider.textContent).toContain('Estimate from walk start');
+    expect(divider.textContent).toContain('From walk start');
     expect(divider.nextElementSibling?.querySelector('button')).toBe(rows()[1]);
     expect(element('place-list').querySelector('.terminus')).toBeNull();
     rows()[0].click();
