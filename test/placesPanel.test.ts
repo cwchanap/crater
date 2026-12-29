@@ -232,6 +232,16 @@ describe('the list of places', () => {
     expect(travel.mock.lastCall![0].spawn).toEqual([0, -900, 0]);
   });
 
+  it("faces a district's own sight where its walk starts, and not the street", () => {
+    const guide = structuredClone(data);
+    const points = [0, -900, 0, -1000];
+    guide.districts[0].route = { name: 'Walk', caption: '', points, stops: [{ id: 'Gate', label: '1', metres: 0 }] };
+    guide.landmarks[0].spawn = [0, -900, 2];
+    new PlacesPanel(guide, map, { isRented: () => false }, { travel, visit, cycle, shop }).show(at(0, -800));
+    rows()[0].click();
+    expect(travel.mock.lastCall![0].spawn).toEqual([0, -900, 2]);
+  });
+
   it('goes on after a walk with the places beside it, and about how far from its start one has to go to arrive there', () => {
     const guide = structuredClone(data);
     const points = [0, -900, 0, 0, 200, 0, 200, -1100];

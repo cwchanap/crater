@@ -5,7 +5,7 @@
  * nothing about walking changes there, only what the camera may do.
  */
 import type { Surroundings } from './camera';
-import { boxAround, CollisionWorld, CoverMask, type Bounds, type Levels, type Point } from './collision';
+import { boxAround, CollisionWorld, CoverMask, distanceToBounds, type Bounds, type Levels, type Point } from './collision';
 import { cellKey, clamp } from './math';
 import { boardWalls, overDoors, type StoreRooms } from './storeRooms';
 import type { Obstacles } from './walkers';
@@ -38,12 +38,14 @@ export const UNDER = 0.4;
 const CLIMB = 0.6;
 /** m under the platform: from there down one is on a flight. */
 const LANDING = 0.3;
-/** m over the street: a way in the open that is higher is one to pass under. */
+/** m over the street: a hollow flight or a way in the open that is higher is one to pass under. */
 const OVER_STREET = 4;
-/** m beside a way in the open: from here in the view rises to look over its flights, by a metre for each metre nearer. */
+/** m under its steps: from there down the camera passes under them (BODY in tools/metro_stairs.py is how thick they are). */
+const BODY = 0.42 + UNDER;
+/** m beside such steps: from here in the view rises to look over them, by a metre for each metre nearer. */
 const ASIDE = 12;
 /** Where to look for those between the player and the camera, as parts of the way. */
-const BETWEEN = [1, 2, 3, 4, 5, 6, 7].map((i) => i / 8);
+const BETWEEN = Array.from({ length: 17 }, (_, i) => i / 16);
 /** The drawn steps of a stair stand up to this far over the floor walked on. */
 const TREADS = 0.35;
 /** No ceiling of the station comes nearer the street than this (CEILING_MAX in tools/station_mesh.py). */
@@ -137,6 +139,8 @@ export class Sheet {
   readonly raised: boolean;
   /** Whether one sees over its walls, up its stairs too. */
   readonly open: boolean;
+  /** Whether one passes under it where it is OVER_STREET. */
+  readonly hollow: boolean;
   /** Nine numbers, three corners of x, y, z, per triangle. */
   private readonly corners: Float64Array;
   private readonly cells = new Map<number, number[]>();
@@ -150,6 +154,7 @@ export class Sheet {
     this.id = data.id;
     this.headroom = data.headroom;
     this.open = data.open ?? false;
+    this.hollow = data.hollow ?? this.open;
     this.top = data.points.reduce((top, v, i) => (i % 3 === 1 && v > top ? v : top), -Infinity);
     this.box = boxAround(data.points, 3);
     this.raised = ofLine && this.top > STEP;
@@ -159,7 +164,7 @@ export class Sheet {
       (_, i) => data.points[data.triangles[(i / 3) | 0] * 3 + (i % 3)],
     );
     const c = this.corners;
-    const margin = this.open ? ASIDE : SEAM * 2;
+    const margin = this.hollow ? ASIDE : SEAM * 2;
     for (let t = 0; t < c.length; t += 9) {
       const span = (axis: number): [number, number] => [
         Math.floor((Math.min(c[t + axis], c[t + axis + 3], c[t + axis + 6]) - margin) / CELL),
@@ -179,8 +184,8 @@ export class Sheet {
   }
 
   /**
-   * Floor height at (x, z): of the triangle there, or of the nearest within `reach` (at most 1 m, or ASIDE of a way in the
-   * open), less `fall` for each metre to it further than a seam, else null.
+   * Floor height at (x, z): of the triangle there, or of the nearest within `reach` (at most 1 m, or ASIDE of one that is
+   * hollow), less `fall` for each metre to it further than a seam, else null.
    */
   floorAt(x: number, z: number, reach = HAIR, fall = 0): number | null {
     const c = this.corners;
@@ -235,6 +240,20 @@ interface Ring extends Bounds {
 const boxed = (ring: number[]): Ring => ({ ring, ...boxAround(ring) });
 
 const within = (h: Ring, x: number, z: number): boolean => x >= h.minX && x <= h.maxX && z >= h.minZ && z <= h.maxZ && inRing(h.ring, x, z);
+
+/** The steps of a flight on the way from a to b: which part of that they are at, and how high. */
+const steps = (flight: Sheet, ax: number, az: number, bx: number, bz: number): { part: number; y: number }[] =>
+  BETWEEN.flatMap((part) => {
+    const y = flight.floorAt(ax + (bx - ax) * part, az + (bz - az) * part);
+    return y === null ? [] : [{ part, y }];
+  });
+
+/** The highest a camera may be over (bx, bz) to see a point at height ay under one that is hollow, unless it goes over that. */
+function underSteps(flight: Sheet, ax: number, ay: number, az: number, bx: number, bz: number): number {
+  const over = steps(flight, ax, az, bx, bz);
+  if (!over.length || over[0].y < OVER_STREET) return Infinity;
+  return Math.min(...over.map(({ part, y }) => ay + (y - BODY - ay) / part));
+}
 
 /** A sheet as walkers see it, who keep to theirs: inside its walls and on its floor, which they measure heights from. */
 export function sheetObstacles(sheet: Sheet): Obstacles {
@@ -455,28 +474,25 @@ export class Places implements Ground {
       if (cover.covers(x, z)) return LOW_CEILING;
       return (this.roofs.find((roof) => within(roof, x, z))?.y ?? Infinity) - UNDER;
     };
-    /** Whether the lower steps of a way in the open are between the player and (x, z). */
-    const climbs = (way: Sheet, x: number, z: number): boolean =>
-      way.open &&
-      BETWEEN.some((part) => {
-        const y = way.floorAt(at.x + (x - at.x) * part, at.z + (z - at.z) * part);
-        return y !== null && y >= 0 && y < OVER_STREET;
-      });
+    const hollow = this.sheets.filter((sheet) => sheet.hollow && distanceToBounds(sheet.box, at.x, at.z) <= OUTDOORS.reach);
     const open: Surroundings = {
       raycast: (...ray) => street.raycast(...ray),
       wallDistance: (x, z, reach) => street.wallDistance(x, z, reach),
       // someone who has just come down a flight has its steps behind them; a hall under the street is out of sight
       floor: (x, z) => {
+        for (const way of hollow) {
+          const [first] = steps(way, at.x, at.z, x, z);
+          if (first && first.y < OVER_STREET) return Math.max(0, way.floorAt(x, z, ASIDE, 1) ?? 0) + TREADS;
+        }
         for (let i = this.line.from; i < this.sheets.length; i++) {
           const sheet = this.sheets[i];
-          const y = sheet.floorAt(x, z);
-          if (y !== null && y >= 0 && y < (sheet.open ? OVER_STREET : sheet.top - LANDING)) return y + TREADS;
-          if (climbs(sheet, x, z)) return Math.max(0, sheet.floorAt(x, z, ASIDE, 1) ?? 0) + TREADS;
+          const y = sheet.hollow ? null : sheet.floorAt(x, z);
+          if (y !== null && y >= 0 && y < sheet.top - LANDING) return y + TREADS;
         }
         return 0;
       },
       ceiling: low,
-      under: (...view) => this.underBoards(this.boards, ...view),
+      under: (...view) => Math.min(this.underBoards(this.boards, ...view), ...hollow.map((way) => underSteps(way, ...view))),
       cap: low(at.x, at.z),
       ...OUTDOORS,
     };

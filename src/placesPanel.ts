@@ -141,7 +141,7 @@ export class PlacesPanel {
     return new Map<Landmark | BikeStation | Apartment | StoreSite, Spot>([
       ...landmarks.map((l) => {
         const { x, z, name, nameJa } = l;
-        // the start of the chosen tab's walk looks down the street, as from the list
+        // the start of a walk from another district looks down the street, as from the list
         const travel = (): void => go.travel(this.stops().find(({ landmark }) => landmark === l)?.place ?? l);
         return [l, { kind: 'landmark', x, z, nameJa, about: name, go: travel }] as const;
       }),
@@ -199,11 +199,11 @@ export class PlacesPanel {
     const { id, route } = this.data.districts[this.chosen];
     const own = this.data.landmarks.filter((l) => l.district === id);
     if (!route) return own.map((place, i) => ({ landmark: place, place, label: String(i + 1), distance: this.away(place) }));
-    const stops = route.stops.map(({ id, label, metres }) => {
-      const landmark = this.data.landmarks.find((l) => l.id === id)!;
+    const stops = route.stops.map(({ id: stop, label, metres }) => {
+      const landmark = this.data.landmarks.find((l) => l.id === stop)!;
       let place = landmark;
-      // At the start of a walk face along the first leg, leaving the landmark's own view intact.
-      if (metres === 0) {
+      // A walk that comes from another district starts with a look along it. The district's own sights are looked at.
+      if (metres === 0 && landmark.district !== id) {
         const [x, z, nextX, nextZ] = route.points;
         place = { ...place, spawn: [x, z, yawFromDirection(nextX - x, nextZ - z)] };
       }

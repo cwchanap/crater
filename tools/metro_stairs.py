@@ -13,6 +13,9 @@ from railway_sheets import _triangles
 SLOPE, SLAB = 0.6, 0.35
 # m: the wall or parapet beside a stair, and the parapet round one in the street
 SIDE, KERB = 0.15, 0.4
+# m from the steps of a flight from the street down to its underside, and from the street up to those from where on one passes
+# under them (OVER_STREET in src/places.ts)
+BODY, PASSED = 0.42, 4.0
 
 
 @dataclass(frozen=True)
@@ -88,6 +91,11 @@ class Stair:
         return round(HEAD / SLOPE, 2)
 
     @property
+    def closed(self) -> float:
+        """m up a flight from the street as far as the room under it is closed up."""
+        return PASSED * self.run / self.rise
+
+    @property
     def feet(self):
         """Where a flight takes the street's place: from its foot to where it is over head height."""
         return self.rect(0.0, self.headroom_from)
@@ -116,7 +124,7 @@ def flight(ident: str, stair: Stair, headroom: float) -> dict:
     walls = stair.side_walls()
     return {"id": ident, "points": [round(float(v), 3) for tri in stair.triangles() for p in tri for v in p], "triangles": [*range(6)],
             "walls": [[round(float(v), 2) for v in line] for line, _ in walls], "wallFloors": [floors for _, floors in walls],
-            "headroom": headroom}
+            "headroom": headroom, "hollow": True}
 
 
 def ground(plan, up: list[Stair], down: list[Stair]):
