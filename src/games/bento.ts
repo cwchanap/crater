@@ -36,6 +36,7 @@ export const bento: MiniGame = {
   names: ['お弁当', 'Bento Box'],
   colour: '#a8321f',
   cover: bentoCover,
+  pieces: Object.values(FOOD),
   how: 'Fill the order before the moves run out. Swap neighbours to line up three. Four leave chopsticks that clear a line, five or a corner wasabi that clears a square.',
   keys: 'Arrows to point, Enter and one to swap',
   record: { label: 'Orders filled', show: (best) => `${best} of ${ORDERS.length}` },

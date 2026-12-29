@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { BagApp } from '../src/bagApp';
 import { element } from '../src/dom';
 import { GAMES } from '../src/games/games';
@@ -61,8 +61,33 @@ const takeOut = (...games: MiniGame[]): void => {
   press('Games');
 };
 beforeEach(() => (kept = {}));
+afterEach(() => vi.restoreAllMocks());
 
 describe('the Games app', () => {
+  it.each(['Fireworks', 'Bento Box'])('decodes all six pieces before offering to start %s', async (name) => {
+    let finish!: () => void;
+    const last = new Promise<void>((resolve) => (finish = resolve));
+    const decode = vi.spyOn(HTMLImageElement.prototype, 'decode').mockResolvedValue(undefined).mockReturnValueOnce(last);
+    takeOut(...GAMES);
+    expect(decode).not.toHaveBeenCalled();
+    press(name);
+    expect(decode).toHaveBeenCalledTimes(6);
+    const start = () => screen().querySelector<HTMLButtonElement>('.foot button')!;
+    expect(start().disabled).toBe(true);
+    finish();
+    await vi.waitFor(() => expect(start().disabled).toBe(false));
+    expect(start().textContent).toContain(name === 'Fireworks' ? 'Play' : '1');
+  });
+
+  it('offers another try instead of starting with missing pieces', async () => {
+    vi.spyOn(HTMLImageElement.prototype, 'decode').mockResolvedValue(undefined).mockRejectedValueOnce(new Error('bad image'));
+    takeOut(...GAMES);
+    press('Fireworks');
+    await vi.waitFor(() => expect(text()).toContain('Retry'));
+    press('Retry');
+    await vi.waitFor(() => expect(text()).toContain('Play'));
+  });
+
   it('lists the games, tells how one is played, and starts it with the keyboard in it', () => {
     const { game, started } = fake('One');
     takeOut(game, fake('Two').game);

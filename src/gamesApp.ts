@@ -55,13 +55,22 @@ export class GamesApp implements PhoneApp {
     const about = [make('h2', {}, ...both(game.names))];
     if (best !== undefined) about.push(make('p', { className: 'best' }, `${game.record.label} `, make('b', {}, game.record.show(best))));
     about.push(make('p', {}, game.how), make('p', { className: 'with-keys' }, `${game.keys}.`));
+    const foot = make('div', { className: 'foot' });
+    if (game.pieces) {
+      // Even a quick tap on Play must leave all sixty seconds for Fireworks.
+      foot.append(make('button', { className: 'pill', disabled: true }, ...both(['読込中', 'Loading…'])));
+      void Promise.all(game.pieces.map((src) => make('img', { src }).decode())).then(
+        () => foot.replaceChildren(this.starts(phone, game)),
+        () => foot.replaceChildren(button('pill', both(['再試行', 'Retry']), () => this.lobby(phone, game))),
+      );
+    } else foot.append(this.starts(phone, game));
     const page = make(
       'div',
       { className: 'app lobby' },
       back,
       make('div', { className: 'cover' }, make('img', { src: game.cover, alt: '' })),
       make('div', { className: 'scroll' }, ...about),
-      make('div', { className: 'foot' }, this.starts(phone, game)),
+      foot,
     );
     phone.show(game.names[1], page);
   }

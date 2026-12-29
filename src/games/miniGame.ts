@@ -67,6 +67,8 @@ export interface MiniGame {
   readonly colour: string;
   /** Cover image URL, cropped to fit the page. */
   readonly cover: string;
+  /** Board images to have ready before the player can start. */
+  readonly pieces?: readonly string[];
   /** How it is played, by touch and with keys. */
   readonly how: string;
   readonly keys: string;
