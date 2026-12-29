@@ -368,8 +368,11 @@ export class RailSigns {
     });
   }
 
-  /** Hangs the signs of the stations near (x, z), and takes down those far away. True if it hung any. */
-  hang(x: number, z: number): boolean {
+  /**
+   * Hangs the signs of the stations near (x, z), with what their departure boards say at `clock`, and takes down those far
+   * away. True if it hung any.
+   */
+  hang(x: number, z: number, lines: readonly Line[], clock: number): boolean {
     let hung = false;
     for (const station of this.stations) {
       if (!within(station.box, x, z, GONE)) this.takeDown(station);
@@ -378,6 +381,7 @@ export class RailSigns {
         hung = true;
       }
     }
+    if (hung) this.update(lines, clock);
     return hung;
   }
 

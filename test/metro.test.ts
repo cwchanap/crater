@@ -16,7 +16,7 @@ import { StoreRooms } from '../src/storeRooms';
 import { tileAt, tileBounds, tileGrid } from '../src/tiles';
 import { models, type Line } from '../src/tokyo';
 import { locate } from '../src/wayfinding';
-import type { RailwayData, StationData, WorldData } from '../src/world';
+import type { RailSign, RailwayData, StationData, WorldData } from '../src/world';
 import { isBuilt, read, readPolygons } from './builtCity';
 import { addEast, lines as guides } from './eastern';
 import { still, walker as walkerOn } from './walker.fixture';
@@ -371,15 +371,34 @@ describe('the Ginza Line', () => {
       return { foot, head, up, run, spot };
     });
 
-  it('tells whoever comes down them to the street which way the gates are, on the back of what the others read there', () => {
+  /** What whoever looks down one of them reads there, `from` to `to` m up it, and on which side of them the gates are. */
+  const read = (i: number, from: number, to: number): { signs: RailSign[]; gates: string } => {
     const { gates, signs } = lines[1].guide.railway;
-    for (const [i, { foot, up }] of stairs.entries()) {
-      const seen = signs.filter((s) => s.station === 0 && s.nx * up.x + s.nz * up.z > 0.99 && Math.hypot(s.x - foot.x, s.z - foot.z) < 1);
-      expect(seen.map(({ en }) => en)).toEqual(['Exit', gates[i].en]);
-      const [x0, z0, x1, z1] = gates[i].line;
-      const aside = ((z0 + z1) / 2 - foot.z) * -up.x - ((x0 + x1) / 2 - foot.x) * -up.z;
-      expect(seen[0].arrow).toBe(aside > 0 ? 'right' : 'left');
+    const { foot, up } = stairs[i];
+    const beyond = (x: number, z: number): number => (x - foot.x) * up.x + (z - foot.z) * up.z;
+    const aside = (x: number, z: number): number => (x - foot.x) * up.z - (z - foot.z) * up.x;
+    const [x0, z0, x1, z1] = gates[i].line;
+    return {
+      signs: signs.filter(({ station, x, z, nx, nz }) => {
+        const s = beyond(x, z);
+        return station === 0 && nx * up.x + nz * up.z > 0.99 && Math.abs(aside(x, z)) < 1 && s > from && s < to;
+      }),
+      gates: aside((x0 + x1) / 2, (z0 + z1) / 2) > 0 ? 'right' : 'left',
+    };
+  };
+
+  it('tells whoever comes down them to the street which way the gates are, on the back of what the others read there', () => {
+    for (const [i] of stairs.entries()) {
+      const { signs, gates } = read(i, -1, 1);
+      expect(signs.map(({ en }) => en)).toEqual(['Exit', lines[1].guide.railway.gates[i].en]);
+      expect(signs[0].arrow).toBe(gates);
     }
+  });
+
+  it('leads whoever comes to the wall under them round to their foot on the side of the gates', () => {
+    const at = stairs.map((_, i) => read(i, 5, 8));
+    expect(at.map(({ gates }) => gates)).toEqual(['right', 'left']);
+    for (const { signs, gates } of at) expect(signs.map(({ arrow }) => arrow)).toEqual([gates, gates]);
   });
 
   it('stops one under the stairs up to Shibuya only where one sees them', async () => {

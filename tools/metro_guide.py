@@ -110,9 +110,9 @@ def _ways_in(station: metro.Station, floor: metro.Floor, room: float) -> list:
 
 
 def _flight_signs(index: int, station: metro.Station, floor: metro.Floor, stair: Stair) -> list:
-    """Of stairs from the street up to a platform: which trains go from it, over their foot and behind that, for whoever comes
-    under them; on the back of the first, for whoever comes down, on which side the gates are that stand behind them; and over
-    their head what is coming."""
+    """Of stairs from the street up to a platform: which trains go from it, over their foot and on the wall under them, with the way
+    round that on the side of the gates; on the back of the first, for whoever comes down, on which side those are; and over their
+    head what is coming."""
     row = station.rows[floor.down.index(stair)]
     ahead = -stair.u
     aside = "right" if ((row.a + row.b) / 2 - stair.at(0)) @ np.array((-ahead[1], ahead[0])) > 0 else "left"
@@ -120,7 +120,7 @@ def _flight_signs(index: int, station: metro.Station, floor: metro.Floor, stair:
     return (_boards(index, station, floor, stair.at(-0.36), ahead, OVER_FOOT, "way", "up", stacked=True)
             + [_sign("way", index, stair.at(-0.28), OVER_FOOT - 0.52 * i, stair.u, 1.9, 0.5, ja=ja, en=en, **arrow)
                for i, (ja, en, arrow) in enumerate(ways)]
-            + _boards(index, station, floor, stair.at(stair.closed + 0.03), stair.u, BEHIND_FOOT, "way", "left", stacked=True)
+            + _boards(index, station, floor, stair.at(stair.closed + 0.03), stair.u, BEHIND_FOOT, "way", aside, stacked=True)
             + _coming(index, station, floor, stair.at(stair.run + 1.6), ahead))
 
 

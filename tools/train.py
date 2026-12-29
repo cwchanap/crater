@@ -148,9 +148,11 @@ def _within(pts: list) -> bool:
 
 
 def _wall(m: _Model, x: float, facing, z0: float, z1: float, y0: float, y1: float, rgb, holes: list) -> None:
-    """The rectangle from z0 to z1 and y0 to y1 across x, without the `holes` (z0, z1, y0, y1) in it."""
+    """The rectangle from z0 to z1 and y0 to y1 across x, without those of the `holes` (z0, z1, y0, y1) that reach into it."""
     start = z0
     for a, b, low, high in sorted(holes):
+        if high <= y0 or low >= y1:
+            continue
         m.x(x, start, a, y0, y1, rgb, facing)
         if low > y0:
             m.x(x, a, b, y0, low, rgb, facing)

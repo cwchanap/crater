@@ -1631,7 +1631,15 @@ h1 {
   z-index: 2;
 }
 
-#ride-line:has(> :nth-child(15)) .stop:is(:not([aria-current], :first-child, :last-child), :has(+ [aria-current]), [aria-current] + *) b {
+/* An end is a dot as well while the train is at one of the two stops next to it: the two numbers would lie on each other. */
+#ride-line:has(> :nth-child(15))
+  .stop:is(
+    :not([aria-current], :first-child, :last-child),
+    :has(+ [aria-current], + * + [aria-current]),
+    [aria-current] + *,
+    [aria-current] + * + *
+  )
+  b {
   width: min(10px, 85%);
   height: auto;
   aspect-ratio: 1;

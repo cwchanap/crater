@@ -380,7 +380,7 @@ async function boot(): Promise<CraterDebug> {
     const { x, z } = player.position;
     const start = performance.now();
     const tilesUp = tiles.update(x, z, spare);
-    const stationUp = railSigns.hang(x, z);
+    const stationUp = railSigns.hang(x, z, railway.lines, railway.clock);
     const signsUp = signs.update(spare === undefined ? 3 : spare - (performance.now() - start), x, z);
     return tilesUp || stationUp || signsUp;
   };
