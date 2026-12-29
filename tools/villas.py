@@ -30,7 +30,7 @@ def villa(mesh: Mesh, spec: dict) -> None:
         return
     f = Frame.of(mesh, spec, "villa")
     drum, crown = height + 3.1, height + 3.0 + r * 0.72
-    lathe(f, (0.0, 0.0), [(r, height), (r, height + 2.6), (r + 0.35, height + 2.7), (r + 0.35, drum)], trim, 16)
+    lathe(f, (0.0, 0.0), [(r, height), (r, height + 2.6), (r + 0.35, height + 2.7), (r + 0.35, drum), (r, drum)], trim, 16)
     for k in np.arange(8) * np.pi / 4 + np.pi / 8:
         s, t = r * np.cos(k), r * np.sin(k)
         f.box(s - 0.3, s + 0.3, height + 0.7, height + 2.2, t - 0.3, t + 0.3, PANE, matte=True)
@@ -38,13 +38,13 @@ def villa(mesh: Mesh, spec: dict) -> None:
     lathe(f, (0.0, 0.0), [(0.7, crown), (0.7, crown + 1.4), (0.05, crown + 2.4)], trim, 8)
 
 
-def _gable(f: Frame, middle: float, front: float, eaves: float) -> None:
+def _gable(f: Frame, middle: float, front: float, half: float, deep: float, eaves: float) -> None:
     """The stepped gable over the library's door, with the great window in it."""
-    half, peak = 4.6, eaves + 6.4
+    peak = eaves + 6.4
     right = [(half, 0.0), (half, eaves + 0.6), (half - 1.1, eaves + 0.6), (half - 1.1, eaves + 2.2), (1.4, peak - 1.2), (1.4, peak)]
     ring = [(middle + s, y) for s, y in right] + [(middle - s, y) for s, y in reversed(right)]
     for (s0, y0), (s1, y1) in zip(ring, ring[1:]):
-        f.face([(s0, y0, front), (s0, y0, front - 7.4), (s1, y1, front - 7.4), (s1, y1, front)], STONE if y0 > eaves else BRICK, matte=True)
+        f.face([(s0, y0, front), (s0, y0, front - deep), (s1, y1, front - deep), (s1, y1, front)], STONE if y0 > eaves else BRICK, matte=True)
     # its front in two parts that are each convex
     for part in (ring[:2] + ring[-2:], ring[2:-2]):
         f.face([(s, y, front) for s, y in part], BRICK, matte=True)
@@ -88,7 +88,7 @@ def library(mesh: Mesh, spec: dict) -> None:
     for s0, t0, t1, rise in wings:
         slope = Roof(f, s0, east, t0, t1, eaves, eaves + rise, over=0.45, lift=0.0, hip=0.0, sweep=1.0)
         slope.build(SLATE, SLATE_EDGE, STONE, plaster=BRICK, thick=0.3)
-    _gable(f, (west + east) / 2 - 1.0, south + 1.4, eaves)
+    _gable(f, *spec["gable"], eaves)
     x, z, r = spec["turret"]
     _turret(f, *own((x, z)), r)
 

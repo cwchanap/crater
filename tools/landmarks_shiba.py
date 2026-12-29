@@ -21,7 +21,7 @@ TOP, BANDS = 333.0, 7
 
 VERMILION, VERMILION_DARK, TILE, RIDGE = (186, 58, 40), (142, 42, 32), (92, 98, 106), (64, 69, 76)
 SILVER, SILVER_DARK, PILLAR, DOOR = (134, 140, 146), (98, 104, 112), (206, 196, 176), (112, 78, 54)
-BRONZE, CAP_RED = (92, 116, 104), (196, 48, 44)
+BRONZE, CAP_RED, ROPE = (92, 116, 104), (196, 48, 44), (198, 180, 140)
 
 
 def _width(y: float) -> float:
@@ -71,10 +71,10 @@ def tokyo_tower(mesh: Mesh, spec: dict) -> None:
                 for k in (-1, 1):
                     _bar(f, _on(side, k * w0, y0), _on(side, -k * w1, y1), 0.42 * thick(y0) + 0.12)
                 _bar(f, _on(side, -w1, y1), _on(side, w1, y1), 0.5 * thick(y0) + 0.1)
-    for i in (-1, 1):
-        for j in (-1, 1):
-            s, t = i * (42.0 - foot), j * (42.0 - foot)
-            f.box(s - foot, s + foot, 0.0, 1.8, t - foot, t + foot, STONE, matte=True)
+    for s in (-spec["feet"], spec["feet"]):
+        for t in (-spec["feet"], spec["feet"]):
+            f.box(s - foot, s + foot, 0.0, 2.8, t - foot, t + foot, STONE, matte=True)
+            f.box(s - foot - 0.15, s + foot + 0.15, 2.8, 3.1, t - foot - 0.15, t + foot + 0.15, STEP, matte=True)
     # the lift shaft, the main deck of two storeys, the top deck and the mast
     f.box(-2.6, 2.6, spec["town"], 142.0, -2.6, 2.6, STEEL, matte=True)
     f.box(-1.2, 1.2, 157.0, 246.0, -1.2, 1.2, STEEL, matte=True)
@@ -117,7 +117,7 @@ def daiden(mesh: Mesh, spec: dict) -> None:
     f = Frame.of(mesh, spec, "daiden")
     a, b = spec["half"]
     floor, eave = 2.4, 12.6
-    f.box(-a, a, 0.0, floor, -b, b, STONE, matte=True)
+    f.box(-a, a, 0.0, floor - 0.3, -b, b, STONE, matte=True)
     f.box(-a - 0.3, a + 0.3, floor - 0.3, floor, -b - 0.3, b + 0.3, STEP, matte=True)
     for i in range(8):
         f.box(-10.6, 10.6, 0.0, floor * (8 - i) / 8, b + 0.62 * i, b + 0.62 * (i + 1), STEP, matte=True)
@@ -127,6 +127,9 @@ def daiden(mesh: Mesh, spec: dict) -> None:
     for s0, s1, t0, t1 in ((-a, -10.8, b - 0.5, b - 0.2), (10.8, a, b - 0.5, b - 0.2), (-a, a, -b + 0.2, -b + 0.5), (-a + 0.2, -a + 0.5, -b, b), (a - 0.5, a - 0.2, -b, b)):
         f.box(s0, s1, floor + 0.75, floor + 0.95, t0, t1, STEP, matte=True)
         f.box(s0, s1, floor + 0.05, floor + 0.55, t0 + 0.08, t1 - 0.08, STONE, matte=True)
+        for q in np.linspace(0.0, 1.0, round(max(s1 - s0, t1 - t0) / 4.0) + 1):
+            s, t = s0 + 0.15 + (s1 - s0 - 0.3) * q, t0 + 0.15 + (t1 - t0 - 0.3) * q
+            f.box(s - 0.2, s + 0.2, floor, floor + 1.05, t - 0.2, t + 0.2, STEP, matte=True)
     s1, t1 = a - 4.2, b - 4.2
     f.box(-s1, s1, floor, eave, -t1, t1, WHITE, matte=True)
     for half, out, turned in ((s1, t1, False), (t1, s1, True)):
@@ -178,8 +181,12 @@ def bell_tower(mesh: Mesh, spec: dict) -> None:
             f.box(-r, r, y, y + 0.3, k * r - 0.12, k * r + 0.12, DOOR, matte=True)
             f.box(k * r - 0.12, k * r + 0.12, y, y + 0.3, -r, r, DOOR, matte=True)
     lathe(f, (0, 0), [(0.92, 1.9), (0.95, 2.2), (0.86, 3.3), (0.78, 4.3), (0.5, 4.8), (0.0, 4.95)], BRONZE, 16)
-    f.box(-0.12, 0.12, 4.8, 5.4, -0.12, 0.12, BRONZE, matte=True)
+    f.box(-0.12, 0.12, 4.8, 5.3, -0.12, 0.12, BRONZE, matte=True)
     f.tube((-0.4, 3.0, half - 0.4), (-0.4, 3.0, 1.1), 0.14, 0.14, DOOR, 8, matte=True)
+    # both hang from one beam, the log that strikes the bell on two ropes
+    f.box(-0.55, 0.2, 5.2, 5.5, 1.1 - half, half - 1.1, DOOR, matte=True)
+    for t in (1.5, half - 1.3):
+        f.box(-0.42, -0.38, 3.1, 5.2, t - 0.02, t + 0.02, ROPE, matte=True)
     Roof(f, -half + 0.4, half - 0.4, -half + 0.4, half - 0.4, 5.6, 8.6, over=1.5, lift=0.5, hip=0.5).build(TILE, RIDGE, DOOR, plaster=WHITE)
 
 
@@ -227,7 +234,7 @@ def sangedatsumon(mesh: Mesh, spec: dict) -> None:
             f.tube((s, 0.05, t), (s, 0.4, t), 0.62, 0.55, STONE_DARK, 10, matte=True)
     # the closed bays at the ends, the beams over the ways, and the doors that stand open
     for k in (-1, 1):
-        f.box(*sorted((k * posts[-2], k * half)), 0.1, 7.0, -deep + 0.1, deep - 0.1, WHITE, matte=True)
+        f.box(*sorted((k * posts[-2], k * half)), 0.1, 6.9, -deep + 0.1, deep - 0.1, WHITE, matte=True)
         for t in (-deep, deep):
             for y in (2.6, 4.9):
                 f.box(*sorted((k * posts[-2], k * half)), y, y + 0.35, t - 0.2, t + 0.2, VERMILION, matte=True)
@@ -245,6 +252,8 @@ def sangedatsumon(mesh: Mesh, spec: dict) -> None:
         for k in (-1, 1):
             f.box(-half - 1.0, half + 1.0, y, y + 0.12, k * (deep + 1.0) - 0.06, k * (deep + 1.0) + 0.06, VERMILION, matte=True)
             f.box(k * (half + 1.0) - 0.06, k * (half + 1.0) + 0.06, y, y + 0.12, -deep - 1.0, deep + 1.0, VERMILION, matte=True)
+    for s, t in [*((s, k * (deep + 1.0)) for s in np.linspace(-half - 1.0, half + 1.0, 8) for k in (-1, 1)), (-half - 1.0, 0.0), (half + 1.0, 0.0)]:
+        f.box(s - 0.08, s + 0.08, 9.8, 10.95, t - 0.08, t + 0.08, VERMILION, matte=True)
     s1, t1 = half - 0.4, deep - 0.4
     f.box(-s1, s1, 9.8, 14.4, -t1, t1, WHITE, matte=True)
     for s in posts:

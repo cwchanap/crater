@@ -211,29 +211,31 @@ class Roof:
         qs = np.linspace(hip, 1.0, 2 if self.coarse else 4)
         spans = np.linspace(-1, 1, 3 if self.coarse else 5)
         ends = lambda q: self.lift * 0.5 if q > 0.99 else 0.0
+        flare = lambda w, q: self.lift * abs(w) ** 3 * (1 - q) ** 2 if not hip else ends(q) * w**2
+        # the height of the tiles `a` m along the ridge
+        tiles = lambda a, q: self.height(q) + np.interp(a / gable, spans, [flare(w, q) for w in spans])
         for q0, q1 in zip(qs[:-1], qs[1:]):
-            rows = []
-            for q in (q0, q1):
-                flare = lambda w, q=q: self.lift * abs(w) ** 3 * (1 - q) ** 2 if not hip else ends(q) * w**2
-                rows.append([(gable * w, self.height(q) + flare(w), across * (1 - q)) for w in spans])
-            low, high = rows
+            low, high = ([(gable * w, self.height(q) + flare(w, q), across * (1 - q)) for w in spans] for q in (q0, q1))
             for i in range(len(spans) - 1):
                 face([low[i], low[i + 1], high[i + 1], high[i]], color)
                 mirror = [(a, y, -b) for a, y, b in (low[i + 1], low[i], high[i], high[i + 1])]
                 face(mirror, color)
         # gables, set back under the roof's edge, and the boards along them
-        back = min(0.6, self.over * 0.6)
+        wall_at = gable - min(0.6, self.over * 0.6)
         for k in (1, -1):
-            profile = [(across * (1 - q), self.height(q)) for q in qs]
-            outline = [(b, y) for b, y in profile] + [(-b, y) for b, y in reversed(profile[:-1])]
-            wall = [(k * (gable - back), y - 0.05, b) for b, y in outline]
+            outline = [(across * (1 - q), q) for q in qs] + [(across * (q - 1), q) for q in qs[-2::-1]]
+            wall = [(k * wall_at, tiles(wall_at, q) - 0.05, b) for b, q in outline]
             face(wall[::-1] if k > 0 else wall, plaster or wood)
-            for (b0, y0), (b1, y1) in zip(outline, outline[1:]):
-                board = [(k * gable, y0 - thick, b0), (k * gable, y1 - thick, b1), (k * gable, y1, b1),
-                         (k * gable, y0, b0)]
+            if not hip:
+                # it stands on a beam, which lies on the boards under the eaves
+                foot, top = self.eave - thick, wall[0][1]
+                beam = [(k * wall_at, foot, across), (k * wall_at, top, across), (k * wall_at, top, -across), (k * wall_at, foot, -across)]
+                face(beam[::-1] if k > 0 else beam, wood)
+            for (b0, q0), (b1, q1) in zip(outline, outline[1:]):
+                (y0, v0), (y1, v1) = ((tiles(gable, q), tiles(wall_at, q)) for q in (q0, q1))
+                board = [(k * gable, y0 - thick, b0), (k * gable, y1 - thick, b1), (k * gable, y1, b1), (k * gable, y0, b0)]
                 face(board[::-1] if k < 0 else board, wood)
-                under = [(k * gable, y0 - thick, b0), (k * (gable - back), y0 - thick, b0),
-                         (k * (gable - back), y1 - thick, b1), (k * gable, y1 - thick, b1)]
+                under = [(k * gable, y0 - thick, b0), (k * wall_at, v0 - thick, b0), (k * wall_at, v1 - thick, b1), (k * gable, y1 - thick, b1)]
                 face(under if k > 0 else under[::-1], wood)
             if gold:
                 top = self.height(1.0)
@@ -246,11 +248,14 @@ class Roof:
         for i in sides:
             j = (i + 1) % len(rim)
             face([low[i], low[j], rim[j], rim[i]], wood)
-        inner_a, inner_b = along - self.over, across - self.over
+        inner_a, inner_b = along - self.over if hip else wall_at, across - self.over
         inner = [(np.clip(a, -inner_a, inner_a), self.eave - thick, np.clip(b, -inner_b, inner_b)) for a, y, b in rim]
         for i in sides:
             j = (i + 1) % len(rim)
             face([inner[i], inner[j], low[j], low[i]], wood)
+        # and on to the walls, which may stand further in than those boards reach
+        for i in range(len(rim)):
+            face([(0.0, self.eave - thick, 0.0), inner[(i + 1) % len(rim)], inner[i]], wood)
         # ridge, its end fittings, and the ribs down the hips
         top = self.height(1.0)
         line = [self.at(gable * w, top - 0.1 + ends(1.0) * w**2, 0) for w in 1.02 * spans]
