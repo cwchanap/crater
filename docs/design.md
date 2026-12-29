@@ -198,7 +198,7 @@ stairwell (its parapets are in `collision.json`), and a landmark below ground ca
   pedestrians'; the game folds them at the elbow (y = 1.125) and knee (0.48), so the mesh has rings there. At most
   3,000 triangles.
 - `collision.json` — `{ polygons: [[height, x0, z0, x1, z1, ...], ...] }` solid footprints from the ground (metres, 1 decimal, 2 round
-  the stores).
+  the stores). They lose corners that are within 0.35 m, but walls and posts no thicker than twice that keep them all, with 2 decimals.
   Includes deck columns, gate posts and, at height 0.1, pond water (paths and bridges across it are cut out). Outer
   rings only. Nothing the player should walk under.
 - `glow.png` — top-down night light map covering the bounds at 0.5 px a metre: warm street lamps, coloured light spilled

@@ -34,6 +34,8 @@ from districts.shinjuku import GATE, PASSAGE, STATION_CUTS
 
 SIMPLIFY = 0.3
 PARAPET = 0.35
+# m: what else a footprint may lose with its corners in collision.json
+COARSE = 0.35
 # collision height of pond water: stops people, but not the camera
 WATER_HEIGHT = 0.1
 # of the frame over a stairwell's entrance
@@ -93,12 +95,16 @@ def without_holes(geom) -> list:
 
 def collision_rows(collision: list, fences: list, sites: list[dict]) -> list[list]:
     """collision.json's polygons: the footprints, simplified, with the shops' rooms cut out of them, then what stands
-    in the rooms and the stairwells' parapets. The thin walls of the shops need centimetres, the rest decimetres."""
+    in the rooms and the stairwells' parapets. Thin walls and posts need centimetres, the rest decimetres."""
     notches = shapely.union_all([stores.notch(site) for site in sites])
     shapely.prepare(notches)
     rows = []
     for geom, height in collision:
-        geom = geom.simplify(0.35)
+        if geom.buffer(-COARSE).is_empty and not notches.intersects(geom):
+            # a post or a wall would go with its corners
+            rows.append((geom, height, 2))
+            continue
+        geom = geom.simplify(COARSE)
         if notches.intersects(geom):
             # snapped to the centimetres that are written, so that rounding cannot make a ring touch itself
             left = shapely.set_precision(geom.difference(notches), 0.01)
@@ -190,9 +196,9 @@ def main() -> None:
     collision += [(monuments.box_at(x, z, 0.8), streets.DECK_UNDER) for x, z in pillars]
     collision += [(shapely.Point(x, z).buffer(r, quad_segs=2), expressway.UNDER) for x, z, r in legs]
     collision += [(post, 7.0) for post in gate_blocks]
-    collision += [(piece, forest.HEIGHT) for w in wood for piece in without_holes(w.simplify(0.35))]
+    collision += [(piece, forest.HEIGHT) for w in wood for piece in without_holes(w.simplify(COARSE))]
     collision += [(piece, WATER_HEIGHT) for pond in polygons(layers["water"], 1.0)
-                  for piece in without_holes(pond.simplify(0.35))]
+                  for piece in without_holes(pond.simplify(COARSE))]
     # nobody walks or plants anything on a stairwell; its parapets are thin, and go into collision.json as they are
     fences = [(p, PARAPET_HEIGHT) for p in under.parapets]
     obstacles = [g for g, _ in collision + fences] + under.holes + polygons(metro_street.holes())

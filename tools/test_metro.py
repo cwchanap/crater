@@ -7,6 +7,7 @@ import numpy as np
 import shapely
 
 import metro_street
+import prepare
 import train
 from meshes import linear
 from metro_stairs import Stair
@@ -116,6 +117,19 @@ class Street(unittest.TestCase):
     def test_trees_and_lamps_in_the_way_are_left_out(self):
         clear = shapely.box(0, 0, 10, 10)
         self.assertEqual(metro_street.scattered([5, 5, 1, 20, 5, 2], clear), [20, 5, 2])
+
+    def test_the_western_city_has_it_as_solid_as_it_is_drawn(self):
+        solids = [solid for found in self.plan for solid in found.solids]
+        there = [shapely.Polygon(np.reshape(ring, (-1, 2))) for _, *ring in prepare.collision_rows(solids, [], [])]
+        tree = shapely.STRtree(there)
+        for geom, height in solids:
+            with self.subTest(at=[round(v) for v in geom.centroid.coords[0]], height=height):
+                self.assertLess(min((geom.hausdorff_distance(there[k]) for k in tree.query(geom)), default=np.inf), 0.08)
+
+    def test_a_house_has_no_more_corners_there_than_it_needs(self):
+        house = shapely.Polygon([(0, 0), (10, 0.2), (20, 0), (20, 10), (0, 10)])
+        [[height, *ring]] = prepare.collision_rows([(house, 9.0)], [], [])
+        self.assertEqual((height, len(ring) // 2), (9.0, 4))
 
 
 if __name__ == "__main__":
