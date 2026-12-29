@@ -115,7 +115,13 @@ class Labels {
   }
 
   /** The lines one below the other, the first with its top at `y`. Returns where they are, or null for want of room. */
-  write(x: number, y: number, lines: readonly (readonly [text: string, size: number, weight: number])[], colour: string): Box | null {
+  write(
+    x: number,
+    y: number,
+    lines: readonly (readonly [text: string, size: number, weight: number])[],
+    colour: string,
+    bounds?: { width: number; height: number },
+  ): Box | null {
     const { ctx } = this;
     const font = (size: number, weight: number): string => `${weight} ${size}px system-ui, sans-serif`;
     const wide = Math.max(
@@ -126,6 +132,7 @@ class Labels {
     );
     const high = lines.reduce((sum, [, size]) => sum + size * 1.25, 0);
     const box = { left: x - wide / 2 - 3, top: y, right: x + wide / 2 + 3, bottom: y + high };
+    if (bounds && (box.left < 0 || box.top < 0 || box.right > bounds.width || box.bottom > bounds.height)) return null;
     if (this.boxes.some((b) => box.left < b.right && box.right > b.left && box.top < b.bottom && box.bottom > b.top)) return null;
     this.boxes.push(box);
     ctx.textAlign = 'center';
@@ -420,8 +427,12 @@ export class BigMap {
       if (pin && parts.some((area) => Math.hypot(area.x - pin.x, area.z - pin.z) < area.r)) continue;
       for (const area of parts) {
         const { x, y } = at(area);
-        if (x < 0 || x > width || y < 14 || y > height - 15) continue;
-        if (this.drawArea(labels, area, { x, y })) break;
+        if (x < 0 || x > width || y < 0 || y > height) continue;
+        const lines = [
+          [area.nameJa, 13, 700],
+          [area.name, 10, 600],
+        ] as const;
+        if (labels.write(x, y - 14, lines, '#c9cede', { width, height })) break;
       }
     }
   }
@@ -492,13 +503,5 @@ export class BigMap {
     const z = own.reduce((sum, l) => sum + l.z, 0) / own.length;
     const away = (l: { x: number; z: number }): number => Math.hypot(l.x - x, l.z - z);
     return own.reduce((a, b) => (away(b) < away(a) ? b : a));
-  }
-
-  private drawArea(labels: Labels, { nameJa, name }: Area, { x, y }: Pixel): Box | null {
-    const lines = [
-      [nameJa, 13, 700],
-      [name, 10, 600],
-    ] as const;
-    return labels.write(x, y - 14, lines, '#c9cede');
   }
 }

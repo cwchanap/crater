@@ -134,11 +134,12 @@ it('shows a part of the city as soon as its picture has come in', async () => {
 
 it('names a block spanning several sections once, using the largest visible part with room for the name', () => {
   const block = { name: 'Nagatacho 2-chome', nameJa: '永田町二丁目', x: -450, z: 300, r: 80 };
-  const areas = [block, { ...block, x: 450, r: 190 }, { ...block, x: 1600, r: 240 }];
+  const areas = [block, { ...block, x: 450, r: 190 }, { ...block, x: 870, r: 240 }];
   const view = new BigMap(canvas, map, { ...data, areas }, { pick, choose, covered: () => covered });
   view.open(player, []);
   expect(texts()).toEqual(['永田町二丁目', 'Nagatacho 2-chome']);
-  expect(where('永田町二丁目')[0]).toBeGreaterThan(300);
+  // The largest part is centred at 590, but its label would run off the right edge.
+  expect(where('永田町二丁目')[0]).toBeCloseTo(450);
   view.open(player, [spot('landmark', 'Office', 450, 300)]);
   expect(texts().filter((t) => t === '永田町二丁目')).toHaveLength(1);
   expect(where('永田町二丁目')[0]).toBeLessThan(300);

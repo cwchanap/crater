@@ -241,7 +241,7 @@ def bunka_kaikan(mesh: Mesh, spec: dict) -> None:
     shell(mesh, ring, 0, 1, BRICK_DARK, PLAIN, "bunka")
     shell(mesh, ring, 1, 10, (76, 97, 112), GLASS, "bunka", 4.5)
     roof(mesh, ring, 10, shade)
-    f = Frame(mesh, 6774.55, -2730.15, (-0.872, -0.489), "bunka")
+    f = Frame(mesh, *spec["origin"], spec["axis"], "bunka")
     # Deep shade over the entrance, with a blue lining and an upturned edge.
     for low, high, colour in [(9.7, 10.2, soffit), (10.2, 12.2, concrete), (12.2, 12.6, shade)]:
         sections = []
@@ -249,13 +249,13 @@ def bunka_kaikan(mesh: Mesh, spec: dict) -> None:
             y = (abs(s) / 46) ** 5 * 2.0
             sections.append([(s, y + low, -83), (s, y + high, -83), (s, y + high, 7.4), (s, y + low, 7.4)])
         f.loft(sections, colour, matte=True)
-    for s in np.linspace(-42, 42, 15):
-        f.box(s - 0.25, s + 0.25, 0, 10, -0.24, 0.58, concrete, matte=True)
+    for s, half, a, b, top in spec["columns"]:
+        f.box(s - half, s + half, 0, top, a, b, concrete, matte=True)
         f.box(s - 0.1, s + 0.1, 9.55, 9.8, 0, 7.12, shade, matte=True)
     for y in (4.4, 8.9):
         f.box(-43, 43, y, y + 0.38, 0.02, 0.35, shade, matte=True)
-    for s in range(-15, 16, 6):
-        f.box(s - 2.62, s + 2.62, 0, 4.2, 0.12, 0.68, BRICK, matte=True)
+    for s, half, a, b, top in spec["doors"]:
+        f.box(s - half, s + half, 0, top, a, b, BRICK, matte=True)
         for dx in (-1.2, 1.2):
             f.box(s + dx - 1.07, s + dx + 1.07, 0.52, 3.62, 0.67, 0.76, WINDOW, matte=True)
     f.box(-19, 19, 4.5, 5.05, 0, 4.6, BRICK_DARK, matte=True)

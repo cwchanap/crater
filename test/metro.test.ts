@@ -88,6 +88,14 @@ async function model(folder: string, code: string): Promise<Group> {
 }
 
 describe('Chiyoda and Taito on the joined map', () => {
+  it('blocks the projecting columns and doors but keeps the approach to each hall open', () => {
+    expect(city.isClear(6774.795, -2730.586, PLAYER_RADIUS)).toBe(false); // Bunka Kaikan column
+    expect(city.isClear(6772.227, -2732.141, PLAYER_RADIUS)).toBe(false); // foyer door
+    expect(city.isClear(6775.323, -2731.528, PLAYER_RADIUS)).toBe(true);
+    expect(city.isClear(4970.516, 2027.329, PLAYER_RADIUS)).toBe(false); // Hibiya Public Hall pier
+    expect(city.isClear(4971.313, 2025.686, PLAYER_RADIUS)).toBe(true); // between piers
+  });
+
   it('keeps the addresses apart from the market, station, shrines and the electric district', () => {
     for (const [id, name] of [
       ['jy05', '上野駅'],

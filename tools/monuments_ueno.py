@@ -8,6 +8,7 @@ import shapely
 
 from common import PLAIN, SHOP, near, overture, polygons, primary_name, rings
 from handmade import Monument, Site, between_walls
+from monuments_harajuku import Axes
 from monuments_shibuya import blade, board, footprint, on_wall, outline, screen_block, standing_at, wall
 
 # a point in Radio Kaikan
@@ -181,8 +182,14 @@ def sanctuary(site: Site, key: str) -> Monument:
 def bunka_kaikan(site: Site) -> Monument:
     block = standing_at(site, 6750, -2690)
     base = block["geom"]
-    return Monument("bunka_kaikan", *base.centroid.coords[0], {"ring": rings(base)[0]},
-                    solids=[(base, block["y1"])], replaces=footprint(block))
+    origin, axis = (6774.55, -2730.15), (-0.872, -0.489)
+    axes = Axes(origin, axis)
+    columns = [(s, 0.25, -0.24, 0.58, 10) for s in range(-42, 43, 6)]
+    doors = [(s, 2.62, 0.12, 0.68, 4.2) for s in range(-15, 16, 6)]
+    spec = {"ring": rings(base)[0], "origin": origin, "axis": axis, "columns": columns, "doors": doors}
+    front = [(axes.rect(s - half, s + half, a, b), top) for s, half, a, b, top in columns + doors]
+    return Monument("bunka_kaikan", *base.centroid.coords[0], spec,
+                    solids=[(base, block["y1"]), *front], replaces=footprint(block))
 
 
 FOUNTAIN_BOX = shapely.box(6700, -3029, 6790, -2930)
