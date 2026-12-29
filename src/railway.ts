@@ -420,32 +420,36 @@ export class Railway {
     const gate = this.data.gates.find((gate) => this.level(gate) && segmentDistance(x, z, ...gate.line) < NEAR_GATE);
     if (gate) return { at: 'gate', station: gate.station, ja: gate.ja, en: gate.en };
     if (player.sheet === null || player.sheet < this.base) return null;
-    // all over a floor that has gates
-    const [here] = this.data.gates
-      .filter((g) => g.sheet !== undefined && this.level(g))
-      .sort((a, b) => segmentDistance(x, z, ...a.line) - segmentDistance(x, z, ...b.line));
-    if (here) return { at: 'gate', station: here.station, ja: here.ja, en: here.en };
-    // the side of the platform whose track is the nearer
     const sheet = player.sheet - this.base;
-    const far = (track: Track): number => {
-      const [tx, tz] = track.at(track.nearest(x, z));
-      return Math.hypot(tx - x, tz - z);
+    const far = (track: Track, [px, pz] = [x, z]): number => {
+      const [tx, tz] = track.at(track.nearest(px, pz));
+      return Math.hypot(tx - px, tz - pz);
     };
-    const sides = [
+    // the side of the platform whose track is the nearer
+    const [side] = [
       ...this.lines.flatMap(({ data, track, turns }, line) =>
         data.stops
           // where trains go back, they are those of the track they leave on
           .filter((stop, i) => stop.sheet === sheet && !(turns && i === data.stops.length - 1))
-          .map(({ station, platform }) => ({ place: { at: 'platform' as const, line, station, platform }, far: far(track) })),
+          .map(({ station, platform }) => ({ place: { at: 'platform' as const, line, station, platform }, track })),
       ),
       ...this.others
         .filter((other) => other.sheet === sheet)
         .map(({ station, platform, name, nameJa, code, color, track }) => ({
           place: { at: 'other' as const, station, platform, name, nameJa, code, color },
-          far: far(track),
+          track,
         })),
-    ];
-    return sides.length ? sides.reduce((a, b) => (b.far < a.far ? b : a)).place : null;
+    ].sort((a, b) => far(a.track) - far(b.track));
+    // all over a floor that has gates, but where trains stop at it too: there only further from their track than the gates
+    const [here] = this.data.gates
+      .filter((g) => g.sheet !== undefined && this.level(g))
+      .sort((a, b) => segmentDistance(x, z, ...a.line) - segmentDistance(x, z, ...b.line));
+    if (here) {
+      const [ax, az, bx, bz] = here.line;
+      if (!side || far(side.track) > far(side.track, [(ax + bx) / 2, (az + bz) / 2]))
+        return { at: 'gate', station: here.station, ja: here.ja, en: here.en };
+    }
+    return side?.place ?? null;
   }
 
   /**

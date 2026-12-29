@@ -560,7 +560,7 @@ def build(station: metro.Station) -> Model:
             if face.track is None:
                 rails = lambda points, floor=floor: np.full(len(points), floor.level - FLOOR)  # noqa: E731
                 _tunnel(model, station.side_line(face), rails, -a - metro.PAST, b + metro.PAST)
-                for end in (-a - metro.PAST, b + metro.PAST) if stop.beside.ends else ():
+                for end in (-a - metro.PAST, b + metro.PAST) if stop.beside.neighbours else ():
                     t = face.t(end)
                     end_wall(model, end, t - metro.TUBE - 0.3, t + metro.TUBE + 0.3, floor.level - 2, floor.roof, 0.0, TUNNEL, DARK)
     if station.shared:

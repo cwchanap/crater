@@ -92,14 +92,14 @@ class Hall:
 @dataclass(frozen=True)
 class Beside:
     """Another line's tracks on the far side of both platforms. `platforms`, `bound`: the numbers there and where its trains go,
-    first on the platform of `east`; `edge`: m from the middle of its tracks to the platforms; `ends`: whether its tunnels end a
-    little past them, for the rest of that line is not there."""
+    first on the platform of `east`; `edge`: m from the middle of its tracks to the platforms; `neighbours`: of a line that is
+    not there itself, its stations before and after this one, the way of `east`. Its tunnels end a little past the platforms."""
 
     about: dict
     platforms: tuple
     bound: tuple
     edge: float = 1.5
-    ends: bool = True
+    neighbours: tuple = ()
 
 
 @dataclass(frozen=True)

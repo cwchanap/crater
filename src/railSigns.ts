@@ -153,8 +153,8 @@ function face(ctx: CanvasRenderingContext2D, data: RailwayData, sign: RailSign, 
     const [before, after] = neighbours(data, sign.station, ...rightOf(sign), code);
     const left = sign.left ?? (before && `${before.nameJa} ${before.name}`);
     const right = sign.right ?? (after && `${after.name} ${after.nameJa}`);
-    if (left) write(ctx, `◀ ${left}`, h * 0.1, h * 0.86, h * 0.14, INK, w * 0.47, 'left');
-    if (right) write(ctx, `${right} ▶`, w - h * 0.1, h * 0.86, h * 0.14, INK, w * 0.47, 'right');
+    if (left) write(ctx, `◀ ${left}`, h * 0.1, h * 0.86, h * 0.14, INK, w * 0.44, 'left');
+    if (right) write(ctx, `${right} ▶`, w - h * 0.1, h * 0.86, h * 0.14, INK, w * 0.44, 'right');
   } else if (sign.kind === 'platform') {
     // the number in the line's colour, then where its trains go
     const platform = sign.platform ?? '';
