@@ -18,8 +18,7 @@ const lines = linesOf(railway);
 /** The signs of a line as they hang for a player between its two stations, who is near both. */
 function hung(data = railway): RailSigns {
   const signs = new RailSigns(data, 1);
-  signs.hang(70, 300);
-  signs.update(lines, 0);
+  signs.hang(70, 300, lines, 0);
   return signs;
 }
 const written = (): string[] => canvases.all.flatMap((context) => context.of('fillText').map((call) => call.args[0] as string));
@@ -174,6 +173,11 @@ describe('the signs of the line', () => {
     }
   });
 
+  it('tell the next trains from the moment they are hung', () => {
+    new RailSigns(railway, 1).hang(70, 300, lines, 0);
+    expect(written()).toContain('先発');
+  });
+
   it('tell the next two trains on their departure boards, drawn again only when that changes', () => {
     const signs = hung();
     const count = (): number => written().length;
@@ -199,7 +203,7 @@ describe('the signs of the line', () => {
   it('hang at a station only while the player is near', () => {
     const signs = new RailSigns(railway, 1);
     const at = (z: number): Mesh[] => {
-      signs.hang(70, z);
+      signs.hang(70, z, lines, 0);
       return [...signs.group.children] as Mesh[];
     };
     expect(signs.group.children).toHaveLength(0);
@@ -221,7 +225,8 @@ describe('the signs of the line', () => {
 
   it('say when some have been hung, so that they go to the GPU even where they are out of sight', () => {
     const signs = new RailSigns(railway, 1);
-    expect([170, 170, 300, 300, 170, -2000, 170].map((z) => signs.hang(70, z))).toEqual([true, false, true, false, false, false, true]);
+    const hang = (z: number): boolean => signs.hang(70, z, lines, 0);
+    expect([170, 170, 300, 300, 170, -2000, 170].map(hang)).toEqual([true, false, true, false, false, false, true]);
   });
 
   it('leave out a departure board that no platform answers to', () => {

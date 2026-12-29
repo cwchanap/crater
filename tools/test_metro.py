@@ -1,5 +1,5 @@
-"""Tests of how the lines under the streets are laid out, what of them comes up there, and the ways to the Marunouchi Line from
-Shinjuku's passages. Needs no downloads."""
+"""Tests of how the lines under the streets are laid out, what of them comes up there, the ways to the Marunouchi Line from
+Shinjuku's passages, and the stripes along the trains. Needs no downloads."""
 import json
 import unittest
 
@@ -7,6 +7,8 @@ import numpy as np
 import shapely
 
 import metro_street
+import train
+from meshes import linear
 from metro_stairs import Stair
 from station_walls import Opening, Piece
 
@@ -58,6 +60,27 @@ class Stairs(unittest.TestCase):
         stair = Stair((3.0, 4.0), (0.6, 0.8), 3.0, -12.0, -6.0, -9.0)
         self.assertAlmostEqual(stair.edge(stair.run).length, stair.width)
         self.assertAlmostEqual(stair.edge(0).distance(shapely.Point(stair.foot)), 0)
+
+
+class Trains(unittest.TestCase):
+    def test_a_stripe_keeps_its_height_over_windows_and_doorways(self):
+        for line, look in train.LOOKS.items():
+            faces = self.stripes(train._car(look, True)) + self.stripes(train._door(look)) if look.bands else []
+            for low, high in {(face[:, 1].min(), face[:, 1].max()) for face in faces}:
+                with self.subTest(line=line, low=round(low, 2), high=round(high, 2)):
+                    self.assertTrue(any(a - 1e-9 <= low and high <= b + 1e-9 for a, b in look.bands))
+
+    def test_a_stripe_over_all_the_openings_goes_along_the_whole_car(self):
+        sides = self.stripes(train._car(train.LOOKS["G"], False))
+        self.assertAlmostEqual(sum(np.ptp(face[:, 2]) for face in sides), 2 * train.BODY)
+
+    @staticmethod
+    def stripes(model) -> list:
+        """The faces of a car or of a door that are in the colour of the stripes along its sides."""
+        mesh = model.meshes["paint"]
+        first = np.cumsum([0, *mesh.sizes[:-1]])
+        faces = zip(np.split(np.array(mesh.pos), first[1:]), np.array(mesh.col)[first])
+        return [face for face, colour in faces if np.ptp(face[:, 0]) < 1e-9 and np.allclose(colour, linear(model.look.stripe))]
 
 
 class Street(unittest.TestCase):

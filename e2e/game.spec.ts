@@ -2361,6 +2361,13 @@ test('goes in at the Chuo Line’s gates and rides the orange and the yellow tra
   }
 });
 
+/** Do any numbers in the row of a line's stations lie on each other? */
+const numbersOverlap = (page: Page): Promise<boolean> =>
+  page.locator('#ride-line b').evaluateAll((badges) => {
+    const shown = badges.filter((badge) => getComputedStyle(badge).fontSize !== '0px').map((badge) => badge.getBoundingClientRect());
+    return shown.some(({ left }, i) => i > 0 && left < shown[i - 1].right);
+  });
+
 for (const { line, train, folder, stations, ends, count } of [
   {
     line: 'Marunouchi Line',
@@ -2416,7 +2423,10 @@ for (const { line, train, folder, stations, ends, count } of [
       await settled(page);
       expect((await stats(page)).place).toBe('train');
       await expect(page.locator('#ride-line small')).toHaveCount(count);
-      for (let i = 0; i < 90 && (await page.locator('#next-en').textContent()) !== 'Now at ' + end; i++) await step(page, 5);
+      for (let i = 0; i < 90 && (await page.locator('#next-en').textContent()) !== 'Now at ' + end; i++) {
+        await step(page, 5);
+        expect(await numbersOverlap(page)).toBe(false);
+      }
       await expect(page.locator('#next-en')).toHaveText('Now at ' + end);
       await settled(page);
       await step(page, 19);

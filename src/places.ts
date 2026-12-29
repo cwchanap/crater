@@ -252,7 +252,8 @@ const steps = (flight: Sheet, ax: number, az: number, bx: number, bz: number): {
 function underSteps(flight: Sheet, ax: number, ay: number, az: number, bx: number, bz: number): number {
   const over = steps(flight, ax, az, bx, bz);
   if (!over.length || over[0].y < OVER_STREET) return Infinity;
-  return Math.min(...over.map(({ part, y }) => ay + (y - BODY - ay) / part));
+  // what is right over the point is not between it and the camera
+  return Math.min(...over.filter(({ part }) => part > 0).map(({ part, y }) => ay + (y - BODY - ay) / part));
 }
 
 /** A sheet as walkers see it, who keep to theirs: inside its walls and on its floor, which they measure heights from. */
@@ -481,7 +482,7 @@ export class Places implements Ground {
       // someone who has just come down a flight has its steps behind them; a hall under the street is out of sight
       floor: (x, z) => {
         for (const way of hollow) {
-          const [first] = steps(way, at.x, at.z, x, z);
+          const first = steps(way, at.x, at.z, x, z).find(({ y }) => y >= 0);
           if (first && first.y < OVER_STREET) return Math.max(0, way.floorAt(x, z, ASIDE, 1) ?? 0) + TREADS;
         }
         for (let i = this.line.from; i < this.sheets.length; i++) {

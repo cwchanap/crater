@@ -396,4 +396,31 @@ describe('the camera on the raised line', () => {
     const around = line.surroundings(0, { x: middle, z }, top);
     expect(around.under!(middle, top + 1.6, z, middle, low + 1)).toBeGreaterThan(top + 1.6);
   });
+
+  describe('at a way in the open that comes up out of the ground', () => {
+    // 10 m along x under the street, then up to 5 m over it, and on at that height
+    const heights = [
+      [0, -1],
+      [10, -1],
+      [20, 5],
+      [40, 5],
+    ];
+    const points = heights.flatMap(([x, y]) => [x, y, -1, x, y, 1]);
+    const triangles = [0, 2, 4].flatMap((i) => [i, i + 1, i + 3, i, i + 3, i + 2]);
+    const sheet = { id: 'way', points, triangles, walls: [], wallFloors: [], headroom: 9, open: true as const };
+    const ways = { from: 0, feet: [], seen: [sheet] };
+    const way = new Places(street, { ...nowhere, sheets: [sheet] }, undefined, undefined, [], ways);
+
+    it('stands on it where that is over the street, and takes no notice of the rest', () => {
+      const { floor } = way.surroundings(null, { x: 5, z: 3 }, 0);
+      expect(floor(5, -3)).toBe(0);
+      expect(floor(18, -1)).toBeGreaterThan(3.8);
+    });
+
+    it('has a height to be at however near below it the player is', () => {
+      const { under } = way.surroundings(null, { x: 25, z: 0 }, 0);
+      // from the street, from as high as the camera may be under it, and from higher
+      for (const eyes of [1.6, 4.18, 4.5]) expect(Number.isFinite(under(25, eyes, 0, 25, 8)), `eyes at ${eyes} m`).toBe(true);
+    });
+  });
 });
