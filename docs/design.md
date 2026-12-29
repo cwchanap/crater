@@ -17,9 +17,18 @@ everywhere: no ECS, no physics engine, no state library, no plugin system.
 `prepare.py` also plans the station under the streets (`tools/station.py` and the `station_*.py` beside it, to
 `station.json` and `data/work/station_mesh.json`), which `tools/build_station.py` turns into `station.glb`.
 
-`public/world/` holds the western city and the shared models. The pipeline and the game also read the small Shibuya guide in
-`tools/districts/shibuya.json`. This lets a label or pin correction ship with the game between city builds.
-On the published city the loader adds Shinsen Station and its sign. After a rebuild it uses the generated pair.
+`public/world/` holds the western city and the shared models. For Shinjuku and Shibuya the game also reads
+`data/west/`, so corrections can ship between city builds. Edit the two files in `tools/districts/` and run
+`python tools/west.py` with the western Overture data to refresh the guide. It uses the same pins, camera targets,
+local sights and streets as `prepare.py`. The gate in Kabukicho and the underground arrivals still come from the map.
+
+`python tools/build_west.py` rebuilds the additional buildings against the published `public/world/` and
+`data/raw/`. Each point identifies an Overture footprint absent or only partly covered in the published city.
+Use the mapped height when present and the matching PLATEAU 2020 survey height otherwise. The mesh,
+collision and minimap share a footprint trimmed around existing streets, walks, signs, props and walls.
+Four Shinjuku roofs also have mapped building parts above the existing roofline. These add no ground footprint.
+When changing the underlying city, check those lots again and drop any that the new survey fills.
+
 `tools/build.sh` runs the western pipeline, with its unit tests (`tools/test_*.py`) before and `tools/check_world.py` at
 the end of it.
 
@@ -51,6 +60,13 @@ the roads that climb to the Rainbow Bridge, which are level or slope between hei
 looks over its railings and rises over its steps behind someone on the way down, and people in the street pass under it.
 `tools/sea.py` makes the bay and its far shore, one model that is always there and lies just under the tiles; over it the haze
 thins (`bay` of a district, `src/sky.ts`).
+
+Chiyoda and Taito span existing trips. After the rail entrances are in place, `src/central.ts` adds destinations
+and adjusts the numbered walks using `data/central/guide.json`. The map and Places use the same amended route.
+`tools/central.py` cuts each address block at section boundaries so that crossing a seam changes the district code.
+Named sights and shopping streets take priority over a block, with the older circular labels outside the mapped area.
+The Places map labels each split block once, using the widest visible part with room for its name.
+The extra buildings use one set of plans for their geometry, collision and map outlines on both sides of a seam.
 
 The Marunouchi and the Ginza Line lie under many of these sections and are none of them: `line.json` in `data/marunouchi/` and
 in `data/ginza/` has a box for each of a line's models, which `addLine` puts in `tiles.under`. They stream like tiles, but no
@@ -101,11 +117,11 @@ in reality: a solid canopy, with single trees along its paths and edges.
 | Source | Used for | Licence |
 |---|---|---|
 | PLATEAU 2023 (MLIT), via Pacific Spatial Solutions' "flateau" GeoPackages | building footprints, measured height, storeys, usage | CC BY 4.0 / PLATEAU site policy |
-| PLATEAU 2020 (MLIT), via indigo-lab and fukuda-A-HU | Shinjuku-dori building footprints and heights | CC BY 4.0 |
+| PLATEAU 2020 (MLIT), via indigo-lab and fukuda-A-HU | Shinjuku-dori buildings and additional building heights in Shinjuku, Shibuya, Chiyoda and Taito (indigo-lab) | CC BY 4.0 |
 | PLATEAU 2025 (MLIT), via Hikage | Tokyo Station building footprints, heights and roof faces | Public Data License 1.0 / CC BY 4.0 |
 | OpenStreetMap, via Overture Maps 2026-12-16 | roads, rail, landmark building parts, trees, lamps, crossings, vending machines, signals, parks | ODbL |
 | Overture Places | shop names on signs | CDLA-Permissive 2.0 |
-| 2020 Census small-area boundaries (e-Stat Japan), via Geolonia | Shibuya neighborhood label positions and radii | CC BY 4.0 |
+| 2020 Census small-area boundaries (e-Stat Japan), via Geolonia | Neighborhood outlines and labels in Shinjuku, Shibuya, Chiyoda and Taito | CC BY 4.0 |
 | PLATEAU 2025 underground model (MLIT), LOD4 | the station halls and stairs (`data/raw/station.parquet`) | CC BY 4.0 / PLATEAU site policy |
 
 Overture deletes a release after 60 days, so `tools/fetch_overture.py` keeps only what the pipeline reads (the
@@ -216,7 +232,7 @@ stairwell (its parapets are in `collision.json`), and a landmark below ground ca
                         "bay"?: [minX,minZ,maxX,maxZ] }],                     // open water, over which the haze is thinner
         "landmarks": [{ "id","district","name","nameJa","x","z","spawn": [x,z,yawRadians],"height","viewDistance"? }],
         "streets": [{ "name","nameEn"?, "points":[x,z,...] }],              // for the "where am I" label
-        "areas": [{ "name","nameJa","x","z","r" }],                           // Kabukicho, Nishi-Shinjuku, ...
+        "areas": [{ "name","nameJa","x","z","r","rings"? }],                  // optional list of x,z outlines
         "signs": [{ "t": text, "x","y","z","nx","nz", "w","h", "v": 0|1, "c": 0..7, "k"?: 0..7 }],
                  // centre, outward normal in xz, size in m; v=1 vertical blade sign projecting from the wall; c = palette index;
                  // k = its look (lightbox, neon, ...), picked by the text where it is left out
@@ -369,16 +385,18 @@ docs/games.md).
   Scramble Crossing, a few people in the back streets.
 - HUD: district code and area number, area and street name (Japanese + English), round minimap with heading (landmarks
   out of its reach show at its rim up to 1 km away), fast travel from a Places panel with a tab for each district,
-  controls hint, attribution. One is in the area one is deepest inside, whichever district lists it, and the code is
-  that district's. The circles approximate neighborhoods. A landmark named like an area has its arrival point inside it.
+  controls hint, attribution. In Shinjuku, Shibuya, Chiyoda and Taito, mapped sights, parks and shopping streets
+  take precedence over census neighborhoods. Outside the mapped outlines the nearest local sight or entrance
+  by distance relative to its radius wins. A landmark named like an area has its arrival point inside it.
   The Places map fills the screen. It opens on the 1.8 km round the player, is dragged and zoomed from single stores
   out to the whole city, and shows more the closer one gets: names of districts, then places, bike stations, apartments
   and areas, then names of places, and last the stores (the thresholds are at the top of `bigMap.ts`). What is tapped on it, or next
   to its middle on Enter, says what
   it is and leads there. Crowded numbers are shifted away from the player and connected to the original pins. District tabs
-  give straight-line distances to landmarks. The tabs of the eastern sections show distance along their yellow routes, and
-  about how far it is to what lies beside one. Choosing its first stop faces the player down the walk. The title's stops
-  are written out in `index.html`, as it shows before `world.json` is there.
+  give straight-line distances to landmarks. The eastern tabs show distance along the yellow route up to the
+  **Other places** heading, then estimated distance from the start via the nearest point on the route. Choose a sight on its own tab to face it. At the
+  start of a walk from another district, the player faces down the walk. The title's stops are written out
+  in `index.html`, as it shows before `world.json` is there.
 - Works on a laptop at 60 fps and on a phone with touch controls.
 - Served as static files from any relative path (`base: './'`, see [Hosting](#hosting)), and has to run inside a
   sandboxed iframe with a strict CSP: no external requests at all, pointer lock may be refused (drag-to-look must always

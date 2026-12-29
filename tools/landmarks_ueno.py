@@ -234,9 +234,133 @@ def museum(mesh: Mesh, spec: dict) -> None:
         mesh_ring.tube((x, 0.0, z), (x, 4.0, z), 0.28, 0.28, (190, 186, 178), 10)
 
 
-# with the gates and stairs of the JR stations, which are Shinjuku's
+def bunka_kaikan(mesh: Mesh, spec: dict) -> None:
+    """Tokyo Bunka Kaikan. The flared concrete canopy shelters the glazed foyer opposite the art museum."""
+    ring = spec["ring"]
+    concrete, shade, soffit = (198, 195, 182), (99, 103, 103), (81, 129, 149)
+    shell(mesh, ring, 0, 1, BRICK_DARK, PLAIN, "bunka")
+    shell(mesh, ring, 1, 10, (76, 97, 112), GLASS, "bunka", 4.5)
+    roof(mesh, ring, 10, shade)
+    f = Frame(mesh, 6774.55, -2730.15, (-0.872, -0.489), "bunka")
+    # Deep shade over the entrance, with a blue lining and an upturned edge.
+    for low, high, colour in [(9.7, 10.2, soffit), (10.2, 12.2, concrete), (12.2, 12.6, shade)]:
+        sections = []
+        for s in (-46, -38, -28, 0, 28, 38, 46):
+            y = (abs(s) / 46) ** 5 * 2.0
+            sections.append([(s, y + low, -83), (s, y + high, -83), (s, y + high, 7.4), (s, y + low, 7.4)])
+        f.loft(sections, colour, matte=True)
+    for s in np.linspace(-42, 42, 15):
+        f.box(s - 0.25, s + 0.25, 0, 10, -0.24, 0.58, concrete, matte=True)
+        f.box(s - 0.1, s + 0.1, 9.55, 9.8, 0, 7.12, shade, matte=True)
+    for y in (4.4, 8.9):
+        f.box(-43, 43, y, y + 0.38, 0.02, 0.35, shade, matte=True)
+    for s in range(-15, 16, 6):
+        f.box(s - 2.62, s + 2.62, 0, 4.2, 0.12, 0.68, BRICK, matte=True)
+        for dx in (-1.2, 1.2):
+            f.box(s + dx - 1.07, s + dx + 1.07, 0.52, 3.62, 0.67, 0.76, WINDOW, matte=True)
+    f.box(-19, 19, 4.5, 5.05, 0, 4.6, BRICK_DARK, matte=True)
+    # The two halls rise above the foyer, with a taller stage house over the large hall.
+    for a, b, t0, t1, top in [(-39, 11, -76, -9, 20), (13, 39, -68, -11, 17), (-34, 5, -74, -46, 26.8)]:
+        f.box(a, b, 12.5, top, t0, t1, concrete)
+        f.box(a - 0.5, b + 0.5, top - 0.55, top, t0 - 0.5, t1 + 0.5, shade, matte=True)
+        for s in np.arange(a + 1.8, b - 1.1, 3.1):
+            f.box(s - 0.74, s + 0.74, top - 2.45, top - 1.1, t1, t1 + 0.16, WINDOW, matte=True)
+
+
+def sanctuary(mesh: Mesh, spec: dict) -> None:
+    """Local s runs along the facade and positive t faces the approach."""
+    key, ring = spec["key"], spec["ring"]
+    shell(mesh, ring, 0, 0.88, STONE_DARK, PLAIN, key)
+    roof(mesh, ring, 0.88, STONE, key)
+    black = (53, 46, 43)
+    gold_leaf = (236, 182, 67)
+    gilded = key in {"toshogu", "karamon"}
+    panel, post = (gold_leaf, GOLD) if gilded else (PLASTER, VERMILION)
+    copper, ridge = ((68, 75, 76), (40, 48, 51)) if gilded else (COPPER, COPPER_DARK)
+
+    def hall(s0, s1, t0, t1, eave, peak, bays, porch=False):
+        f.box(s0, s1, 0.84, eave, t0, t1, panel, matte=True)
+        f.box(s0 - 0.22, s1 + 0.22, 0.84, 1.26, t0 - 0.22, t1 + 0.22, WOOD, matte=True)
+        for y, tint in ((eave - 1.05, post), (eave - 0.55, black), (eave - 0.31, GOLD)):
+            f.box(s0 - 0.38, s1 + 0.38, y, y + 0.22, t0 - 0.38, t1 + 0.38, tint, matte=True)
+        for t, sign in ((t1, 1), (t0, -1)):
+            plane = t + sign * 0.08
+            for s in np.linspace(s0, s1, bays + 1):
+                f.tube((s, 1.1, plane), (s, eave, plane), 0.2, 0.2, post, matte=True)
+                f.box(s - 0.4, s + 0.4, eave - 0.72, eave - 0.37, plane - 0.48, plane + 0.48, post, matte=True)
+                f.box(s - 0.24, s + 0.24, 1.2, 1.6, plane - 0.24, plane + 0.24, black, matte=True)
+            width = (s1 - s0) / bays
+            for i in range(bays):
+                a = s0 + width * i + 0.38
+                b = a + width - 0.76
+                f.box(a, b, 1.28, eave - 1.27, plane - 0.04, plane + 0.04, black if gilded else WOOD, matte=True)
+                for s in np.linspace(a + 0.13, b - 0.13, 7):
+                    f.box(s - 0.047, s + 0.047, 1.3, eave - 1.26, plane - 0.1, plane + 0.1, post, matte=True)
+                for y in (1.55, 2.62, eave - 1.58):
+                    f.box(a, b, y, y + 0.12, plane - 0.105, plane + 0.105, GOLD if gilded else post, matte=True)
+        Roof(f, s0, s1, t0, t1, eave, peak, over=1.62, lift=0.62).build(copper, ridge, WOOD, gold=GOLD, plaster=panel)
+        if not porch:
+            return
+        middle = (s0 + s1) / 2
+        for s in (middle - 3.2, middle + 3.2):
+            f.tube((s, 0.88, t1 + 2.05), (s, eave - 0.76, t1 + 2.05), 0.23, 0.23, post, matte=True)
+            for y in (1.22, eave - 1.33):
+                f.box(s - 0.26, s + 0.26, y, y + 0.2, t1 + 1.79, t1 + 2.31, GOLD, matte=True)
+        f.box(middle - 3.9, middle + 3.9, eave - 1.07, eave - 0.66, t1 + 1.78, t1 + 2.31, post, matte=True)
+        Roof(f, middle - 3.65, middle + 3.65, t1 - 4.9, t1 + 2.7, eave - 0.74, eave + 2.22, over=0.63,
+             hip=0.14).build(copper, ridge, post, gold=GOLD, plaster=panel)
+        f.box(middle - 0.63, middle + 0.63, eave - 1.47, eave, t1 + 2.31, t1 + 2.44, GOLD, matte=True)
+        f.box(middle - 0.5, middle + 0.5, eave - 1.36, eave - 0.1, t1 + 2.44, t1 + 2.5, black, matte=True)
+
+    if key == "myojin":
+        # Kanda Myojin. The large copper roof over the worship hall steps down towards the courtyard.
+        f = Frame(mesh, 6096, -1340.1, (0.827, 0.562), key)
+        hall(-22.4, 16.4, -18.8, -3, 7.4, 14.1, 9)
+        hall(-17.3, 22.4, -3.2, 10.4, 8.3, 15.0, 9)
+        hall(-10, 16, 10.2, 19.8, 6.5, 11.8, 7, True)
+    elif key == "toshogu":
+        # The gold-leaf front of the shrine faces east. The inner sanctuary is behind it.
+        f = Frame(mesh, 6341, -2817.5, (0.066, -0.998), key)
+        hall(-8.3, 3.5, -13.5, 0.6, 5.3, 9.1, 3)
+        hall(-13, 7.7, 0, 11.6, 5.8, 10.2, 5, True)
+    elif key == "karamon":
+        # Toshogu's closed Karamon gate. Dark cornices and gilded fittings on both faces.
+        f = Frame(mesh, 6362.4, -2813.2, (0.058, -0.998), key)
+        f.box(-2.42, 2.42, 0.85, 3.78, -1.65, 1.65, gold_leaf, matte=True)
+        for side in (-1, 1):
+            t = side * 1.7
+            for s in (-2.3, -1.45, 0, 1.45, 2.3):
+                f.tube((s, 0.85, t), (s, 3.92, t), 0.11, 0.11, black, matte=True)
+                for y in (1.04, 3.4):
+                    f.tube((s, y, t), (s, y + 0.24, t), 0.14, 0.14, GOLD, matte=True)
+            for y in (0.96, 1.38, 2.98, 3.24):
+                f.box(-2.52, 2.52, y, y + 0.08, t - 0.1, t + 0.1, black, matte=True)
+            for s in (-0.75, 0.75):
+                f.tube((s, 2.38, t), (s, 2.38, t + side * 0.18), 0.34, 0.27, WOOD, 12, matte=True)
+                f.tube((s, 2.38, t), (s, 2.38, t + side * 0.19), 0.24, 0.2, gold_leaf, 12, matte=True)
+        for y, tint in ((3.48, black), (3.62, GOLD), (3.76, post)):
+            f.box(-2.83, 2.83, y, y + 0.14, -2.13, 2.13, tint, matte=True)
+        Roof(f, -2.65, 2.65, -2.0, 2.0, 3.91, 5.43, over=0.84, lift=0.35).build(copper, ridge, black, gold=GOLD, plaster=panel)
+        Roof(f, -1.75, 1.75, -2.54, 2.54, 3.91, 5.24, over=0.45, hip=0, lift=0.18).build(copper, ridge, black, gold=GOLD, plaster=panel)
+    else:
+        # Kiyomizu Kannon-do and its projecting wooden stage look west across the pond.
+        f = Frame(mesh, 6602.5, -2519.8, (0.13, 0.992), key)
+        hall(-19.3, -5.3, -7.4, 5.4, 5, 8.5, 5)
+        hall(-5.5, 3.4, -3.1, 0.2, 4.1, 5.7, 3)
+        hall(3.2, 20.4, -9.9, 5.4, 6.1, 10.8, 5)
+        f.box(4.3, 19.8, 1.03, 1.4, 5.4, 10.6, WOOD, matte=True)
+        Roof(f, 4.6, 19.5, 3.1, 9.8, 5, 6.9, over=1.15).build(copper, ridge, WOOD)
+        for s in np.linspace(4.6, 19.5, 13):
+            f.box(s - 0.08, s + 0.08, 1.3, 2.5, 10.2, 10.36, post, matte=True)
+        for y in (1.69, 2.26):
+            f.box(4.4, 19.7, y, y + 0.12, 10.16, 10.4, post, matte=True)
+        for s in np.linspace(4.6, 19.5, 5):
+            f.tube((s, 1.35, 9.3), (s, 5, 9.3), 0.18, 0.18, post, matte=True)
+
+
+# With the gates and stairs of the JR stations, which are Shinjuku's.
 BUILDERS: dict = {
     **landmarks_shinjuku.BUILDERS,
     "screen_block": screen_block, "brick_arcade": brick_arcade, "ameyoko_arch": ameyoko_arch, "saigo": saigo,
-    "bentendo": bentendo, "fountain": fountain, "museum": museum,
+    "sanctuary": sanctuary, "bentendo": bentendo, "fountain": fountain, "museum": museum, "bunka_kaikan": bunka_kaikan,
 }

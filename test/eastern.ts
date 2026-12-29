@@ -1,5 +1,6 @@
 /** The guides of the eastern sections and of the lines through them, as the game loads them, and the city with all of them. */
 import { readFileSync } from 'node:fs';
+import { applyCentralGuide } from '../src/central';
 import { LINES, SECTIONS } from '../src/sections';
 import { addLine, addTokyo, type Line, type TokyoTile } from '../src/tokyo';
 import type { RailwayData, WorldData } from '../src/world';
@@ -15,6 +16,7 @@ export const lines = read<Line>(LINES);
 export function addEast(data: WorldData, polygons: number[][], railway: RailwayData) {
   const bounds = addTokyo(data, polygons, Object.values(guides), railway);
   for (const line of Object.values(lines)) addLine(data, railway, line);
+  applyCentralGuide(data, polygons);
   return bounds;
 }
 

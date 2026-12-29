@@ -28,7 +28,7 @@ export function fixtureFiles(): Files {
 /** Stands in for the web server and the image decoder; vi.unstubAllGlobals() takes both away. */
 export function serve(files: Files, respond: (name: string, data: Uint8Array<ArrayBuffer>) => Response = (_, d) => new Response(d)): void {
   vi.stubGlobal('fetch', async (url: string) => {
-    const name = url.slice(BASE.length);
+    const name = url.startsWith(BASE) ? url.slice(BASE.length) : url;
     const data = files.get(name);
     return data ? respond(name, data) : new Response(null, { status: 404 });
   });

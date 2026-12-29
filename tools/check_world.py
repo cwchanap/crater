@@ -852,10 +852,14 @@ def check_area_names(world: dict) -> None:
     """Whoever arrives at a landmark that is named like an area is told they are in it."""
 
     def area_at(x: float, z: float) -> str | None:
-        """By the rule of locate() in src/wayfinding.ts: the area that the point is deepest inside, if in any."""
-        depth, name = min(((math.hypot(x - a["x"], z - a["z"]) / a["r"], a["nameJa"]) for a in world["areas"]),
-                          key=lambda found: found[0])
-        return name if depth < 1 else None
+        """As in locate(): a local sight, then the first mapped outline that contains the point."""
+        depth, sight = min(((math.hypot(x - a["x"], z - a["z"]) / a["r"], a)
+                            for a in world["areas"] if "rings" not in a), key=lambda found: found[0])
+        if depth < 1 and district_of(sight["x"], sight["z"]) == district_of(x, z):
+            return sight["nameJa"]
+        return next((a["nameJa"] for a in world["areas"] for ring in a.get("rings", [])
+                     if shapely.contains_xy(shapely.Polygon(np.reshape(ring, (-1, 2))), x, z)),
+                    sight["nameJa"] if depth < 1 else None)
 
     named = {area["nameJa"] for area in world["areas"]}
     marks = [m for m in world["landmarks"] if m["nameJa"] in named]

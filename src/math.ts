@@ -48,3 +48,14 @@ export function segmentDistance(x: number, z: number, ax: number, az: number, bx
   const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1)));
   return Math.hypot(x - ax - dx * t, z - az - dz * t);
 }
+
+/** Whether a point lies inside a polygon stored as alternating x and z coordinates. */
+export function inRing(ring: readonly number[], x: number, z: number): boolean {
+  let inside = false;
+  for (let i = 0, j = ring.length - 2; i < ring.length; j = i, i += 2) {
+    const zi = ring[i + 1];
+    const zj = ring[j + 1];
+    if (zi > z !== zj > z && x < ((ring[j] - ring[i]) * (z - zi)) / (zj - zi) + ring[i]) inside = !inside;
+  }
+  return inside;
+}

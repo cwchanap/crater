@@ -1,6 +1,7 @@
 /** Drives the production build with real key presses, mouse and touch. */
 import { existsSync } from 'node:fs';
 import { test as base, expect, type Locator, type Page } from '@playwright/test';
+import central from '../data/central/guide.json';
 import { APARTMENTS } from '../src/apartments';
 import { CollisionWorld } from '../src/collision';
 import { doorstep } from '../src/homes';
@@ -189,7 +190,17 @@ async function checkNumbers(page: Page): Promise<void> {
       const { written } = window as unknown as { written: Record<string, [number, number]> };
       const map = document.getElementById('overview')!;
       const { x, y } = map.getBoundingClientRect();
-      return all.filter((n) => !written[n] || document.elementFromPoint(x + written[n][0], y + written[n][1]) !== map);
+      // A centre can still take a tap when half the number is behind the credits or off the map.
+      const offsets = [
+        [0, 0],
+        [-9, 0],
+        [9, 0],
+        [0, -9],
+        [0, 9],
+      ];
+      return all.filter(
+        (n) => !written[n] || offsets.some(([dx, dy]) => document.elementFromPoint(x + written[n][0] + dx, y + written[n][1] + dy) !== map),
+      );
     }, labels);
   // the map may still glide
   await expect.poll(lost, { message: `out of reach at ${JSON.stringify(page.viewportSize())}` }).toEqual([]);
@@ -532,6 +543,32 @@ test('opens Places on the district the player is in, and travels from another ta
   await expect(tabs.nth(next)).toContainText('現在地');
   await page.keyboard.press('Escape');
   await expect(page.locator('#places')).toBeHidden();
+});
+
+test('travels between Shinjuku and Shibuya and names the square, station gates and shopping street separately', async ({ page }) => {
+  test.skip(FIXTURE, 'the western guide belongs to the full city');
+  const { landmarks } = readWorld<WorldData>('world.json');
+  await enter(page);
+  for (const [id, area] of [
+    ['west_exit', '新宿駅西口'],
+    ['south_gate', '新宿駅南口'],
+    ['hachiko_gate', '渋谷駅ハチ公改札'],
+    ['hachiko', 'ハチ公前広場'],
+    ['center_gai', 'センター街'],
+    ['shibuya109', '道玄坂'],
+    ['shinsen_station', '神泉'],
+  ]) {
+    const mark = landmarks.find((l) => l.id === id)!;
+    await page.keyboard.press('KeyM');
+    const button = await listed(page, mark);
+    await expect(button).toContainText(mark.name);
+    await button.click();
+    await settled(page);
+    const { player, place } = await stats(page);
+    expect(place).toBe('street');
+    expect(Math.hypot(player.x - mark.spawn[0], player.z - mark.spawn[1])).toBeLessThan(0.5);
+    await expect(page.locator('#area-ja')).toHaveText(area);
+  }
 });
 
 test('drags and zooms the map, finds a place on it and goes there', async ({ page }) => {
@@ -1817,6 +1854,7 @@ test.describe('on a touch screen', () => {
     await readMap(page);
     await page.goto('./');
     await page.locator('#start').tap();
+    await page.evaluate(() => window.__crater.stop());
     for (const [width, height] of [
       [390, 844],
       [320, 568],
@@ -1838,11 +1876,13 @@ test.describe('on a touch screen', () => {
       await page.keyboard.press('Tab');
       await expect(page.locator('#spot .go')).toBeFocused();
       // each number of a walk is under the finger, with the list and without it
-      await page.getByRole('tab').last().click();
-      await checkNumbers(page);
-      await page.locator('#map-list').tap();
-      await checkNumbers(page);
-      await page.locator('#map-list').tap();
+      for (const tab of [page.getByRole('tab', { name: /Ueno/ }), page.getByRole('tab').last()]) {
+        await tab.click();
+        await checkNumbers(page);
+        await page.locator('#map-list').tap();
+        await checkNumbers(page);
+        await page.locator('#map-list').tap();
+      }
       for (const button of await page.locator('.sheet .map button:visible').all()) await expect(button).toBeInViewport({ ratio: 1 });
       const map = (await page.locator('#overview').boundingBox())!;
       expect(map.height, `${width} x ${height}`).toBeGreaterThan(height * 0.4);
@@ -1865,6 +1905,34 @@ test.describe('on a touch screen', () => {
     expect(await picture()).not.toBe(before);
     // the page itself has not zoomed
     expect(await page.evaluate(() => window.visualViewport!.scale)).toBe(1);
+  });
+
+  test('keeps the numbered station tappable and a long place name visible on a short phone', async ({ page }) => {
+    await readMap(page);
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.goto('./');
+    await page.locator('#start').tap();
+    await page.evaluate(() => window.__crater.stop());
+    await page.locator('#btn-places').tap();
+    await page.locator('#tab-ueno').click();
+    await page.locator('#map-list').tap();
+    await checkNumbers(page);
+    // The Chuo Line pin sits behind the left half of the Yamanote Line number.
+    const [x, y] = await page.evaluate(() => (window as unknown as { written: Record<string, [number, number]> }).written['1']);
+    const map = (await page.locator('#overview').boundingBox())!;
+    await page.touchscreen.tap(map.x + x - 7, map.y + y);
+    await expect.soft(page.locator('#spot')).toContainText('Tokyo · Yamanote Line');
+
+    await page.locator('#map-list').tap();
+    await page.setViewportSize({ width: 667, height: 260 });
+    await page.locator('#tab-akasaka').click();
+    const office = page.locator('#place-list button', { hasText: 'House of Representatives' });
+    await office.focus();
+    const row = (await office.boundingBox())!;
+    const heading = (await page.locator('#place-list .off-route').boundingBox())!;
+    const list = (await page.locator('#place-list').boundingBox())!;
+    expect(row.y).toBeGreaterThanOrEqual(heading.y + heading.height - 1);
+    expect(row.y + row.height).toBeLessThanOrEqual(list.y + list.height + 1);
   });
 
   test('shows a place on the map with one tap, and goes there with a second one on its card', async ({ page }) => {
@@ -2016,6 +2084,56 @@ test.describe('on a touch screen', () => {
   });
 });
 
+test('travels from the Chiyoda shrines to Ameyoko and Ueno Park with the right badges and view', async ({ page }) => {
+  await enter(page);
+  for (const [tab, id, badge] of [
+    [/Akasaka/, 'hie', '日枝神社'],
+    [/Kasumigaseki/, 'diet', '国会議事堂'],
+    [/Iidabashi/, 'daijingu', '東京大神宮'],
+    [/Ueno/, 'kanda_myojin', '神田明神'],
+    [/Ueno/, 'ameyoko', 'アメ横'],
+    [/Ueno/, 'toshogu', '上野東照宮'],
+  ] as const) {
+    const mark = central.landmarks.find((m) => m.id === id)!;
+    await page.keyboard.press('KeyM');
+    await page.getByRole('tab', { name: tab }).click();
+    if (id === 'hie') await expect(page.locator('#route-note')).toContainText('Walking distance from Misuji-dori');
+    if (id === 'kanda_myojin') {
+      await expect(page.locator('#place-list .off-route')).toContainText('Estimate from walk start');
+      await expect(page.locator('#place-list .off-route ~ li button')).toHaveCount(12);
+    }
+    await page
+      .locator(PLACES)
+      .filter({ has: page.getByText(mark.name, { exact: true }) })
+      .click();
+    await settled(page);
+    const { player, place } = await stats(page);
+    const [x, z, yaw] = mark.spawn;
+    expect(place).toBe('street');
+    expect(Math.hypot(player.x - x, player.z - z), id).toBeLessThan(0.1);
+    expect(Math.cos(player.yaw - yaw), id).toBeCloseTo(1);
+    await expect(page.locator('#area-ja')).toHaveText(badge);
+    if (id === 'ameyoko') await expect(page.locator('#street-ja')).toHaveText('アメ横通り');
+  }
+});
+
+test('keeps Daimyo-koji and Marunouchi on the badge when walking from the Ginza map to Tokyo Station', async ({ page }) => {
+  await enter(page);
+  await page.evaluate(() => window.__crater.setPose(5648, 1485, -0.267));
+  await settled(page);
+  await expect(page.locator('#area-code')).toHaveText('GZ');
+  await expect(page.locator('#street-ja')).toHaveText('大名小路');
+  await page.keyboard.down('KeyW');
+  await step(page, 17);
+  await page.keyboard.up('KeyW');
+  await settled(page);
+  expect((await stats(page)).player.z).toBeLessThan(1440);
+  await expect(page.locator('#area-code')).toHaveText('TY');
+  await expect(page.locator('#area-ja')).toHaveText('丸の内三丁目');
+  await expect(page.locator('#street')).toBeVisible();
+  await expect(page.locator('#street-en')).toHaveText('Daimyo-koji');
+});
+
 test('walks in Tokyo Station and travels back to the western map', async ({ page }) => {
   await page.addInitScript(() => Reflect.deleteProperty(window, 'OffscreenCanvas'));
   await enter(page);
@@ -2086,6 +2204,7 @@ test('walks across the Shinjuku and Gyoko-dori joins without opening Places', as
   await page.getByRole('tab', { name: /Yotsuya/ }).click();
   const stops = page.locator(PLACES);
   await expect(stops.first()).toContainText('Shinjuku Station East Exit');
+  await expect(page.locator('#place-list .terminus')).toHaveText(['SJ', 'TY']);
   const end = page.getByRole('button', { name: /Tokyo Station · Marunouchi/ });
   await expect(end).toBeVisible();
   await page.getByRole('button', { name: /Yotsuya-mitsuke/ }).click();
@@ -2273,19 +2392,17 @@ test('goes in at the Keikyu gates, down to the airport’s platforms, and rides 
   test.slow(); // Simulate the rides at 60 Hz: test/haneda.test.ts checks the whole line.
   await enter(page);
   const stations = [
-    ['Shinagawa', /Old Tokaido/, 7.29, 'tokaido', 'kk01'],
-    ['Keikyu Kamata', /Kamata/, 7.29, 'kamata', 'kk11'],
-    ['Haneda Airport Terminal 3', /Haneda Airport/, -7.29, 'haneda', 'kk16'],
+    ['Shinagawa', /Old Tokaido/, 7.29],
+    ['Keikyu Kamata', /Kamata/, 7.29],
+    ['Haneda Airport Terminal 3', /Haneda Airport/, -7.29],
   ] as const;
-  for (const [name, tab, height, part, id] of stations) {
+  for (const [name, tab, height] of stations) {
     await page.keyboard.press('KeyM');
     await page.getByRole('tab', { name: tab }).click();
     const places = await page.locator(`${PLACES} .en`).allTextContents();
     await pick(page, places.indexOf(name));
     expect((await stats(page)).place).toBe('street');
-    // At Shinagawa, the start of a walk, one looks along the yellow line first: turn to the gates.
-    const { landmarks } = readWorld<Pick<WorldData, 'landmarks'>>(`${part}.json`, 'data/keikyu');
-    await page.evaluate((pose) => window.__crater.setPose(...pose), landmarks.find((l) => l.id === id)!.spawn);
+    // The station's own tab faces the gates, even where a walk starts at Shinagawa.
     await page.keyboard.down('ShiftLeft');
     await page.keyboard.down('KeyW');
     await step(page, 7);

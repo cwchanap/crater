@@ -2,8 +2,9 @@
 handmade.py."""
 import shapely
 
+from common import rings
 from handmade import Monument, Site, mapped, seen_from
-from monuments_shibuya import outline
+from monuments_shibuya import footprint, outline, standing_at
 
 DIET, JUSTICE = "国会議事堂", "法務省旧本館"
 # the way the front of each looks: over the avenue to the palace, and over Sakurada-dori
@@ -37,5 +38,12 @@ def fountain() -> Monument:
                     clear=basin.buffer(12.0))
 
 
-def plan(_: Site) -> list[Monument]:
-    return [diet(), justice(), fountain()]
+def public_hall(site: Site) -> Monument:
+    block = standing_at(site, 4980, 2051)
+    base = block["geom"]
+    return Monument("hibiya_hall", *base.centroid.coords[0], {"ring": rings(base)[0]},
+                    solids=[(base, block["y1"])], replaces=footprint(block))
+
+
+def plan(site: Site) -> list[Monument]:
+    return [diet(), justice(), fountain(), public_hall(site)]

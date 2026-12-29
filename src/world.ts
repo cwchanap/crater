@@ -2,9 +2,11 @@
 import { type Group, type Object3D } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+import westernBuildings from '../data/west/buildings.glb?url';
+import footprints from '../data/west/footprints.json';
 import { APARTMENTS, type Apartment } from './apartments';
 import type { Bounds } from './collision';
-import { applyShibuyaGuide } from './shibuya';
+import { applyWestGuide } from './west';
 import { nextTask } from './task';
 import { START_FILES } from './worldFiles';
 
@@ -59,7 +61,10 @@ export interface Area {
   nameJa: string;
   x: number;
   z: number;
+  /** Radius of the local area, or a quick bound for an irregular footprint. */
   r: number;
+  /** Separate outlines for a neighbourhood or a park split by roads. */
+  rings?: number[][];
 }
 
 export interface Sign {
@@ -514,7 +519,7 @@ export async function loadWorld(
 
   const dataLoaded = get('world.json', (buffer) => {
     const data = json<WorldData>(buffer);
-    applyShibuyaGuide(data);
+    applyWestGuide(data);
     data.apartments ??= APARTMENTS;
     return data;
   });
@@ -527,21 +532,28 @@ export async function loadWorld(
     await Promise.allSettled(first.values());
   });
 
-  const [data, skyline, station, stationModel, collision, props, stores, character, railway, train, glow, minimap] = await Promise.all([
-    dataLoaded,
-    get('skyline.glb', model),
-    get('station.json', json<StationData>),
-    get('station.glb', model),
-    get('collision.json', json<{ polygons: number[][] }>),
-    get('props.glb', model),
-    get('stores.glb', model),
-    get('character.glb', model),
-    get('railway.json', json<RailwayData>),
-    get('train.glb', model),
-    get('glow.png', image),
-    get('minimap.png', image),
-    firstLoaded,
-  ]);
+  const [data, skyline, station, stationModel, collision, props, stores, character, railway, train, glow, minimap, buildings] =
+    await Promise.all([
+      dataLoaded,
+      get('skyline.glb', model),
+      get('station.json', json<StationData>),
+      get('station.glb', model),
+      get('collision.json', json<{ polygons: number[][] }>),
+      get('props.glb', model),
+      get('stores.glb', model),
+      get('character.glb', model),
+      get('railway.json', json<RailwayData>),
+      get('train.glb', model),
+      get('glow.png', image),
+      get('minimap.png', image),
+      dataLoaded.then((city) => (city.districts.some((d) => d.id === 'shinjuku') ? get('tiles/west.glb', model, westernBuildings) : null)),
+      firstLoaded,
+    ]);
+  if (buildings) {
+    skyline.add(buildings);
+    collision.polygons.push(...footprints);
+    data.attribution.push('Additional western building heights adapted from PLATEAU 2020, MLIT Japan, via indigo-lab (CC BY 4.0)');
+  }
   loading = false;
 
   return {

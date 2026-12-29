@@ -5,7 +5,7 @@
 import type { CityMap } from './cityMap';
 import { PanZoom, type View } from './panZoom';
 import { SERVICES } from './rental';
-import { drawArrow, drawDiamond, drawHouse, drawRing, mapView } from './wayfinding';
+import { drawArrow, drawDiamond, drawHouse, drawRing, locate, mapView } from './wayfinding';
 import type { Area, District, WorldData } from './world';
 
 /** Something on the map that one can go to. */
@@ -63,6 +63,8 @@ const BADGE_RADIUS = 9.5;
 /** Pixels between the places of a tab and what they must stay clear of, and between that and the middle of a number. */
 const CLEAR = 24;
 const EDGE = BADGE_RADIUS + 2;
+/** The furthest a number may move from its place to clear the other numbers. */
+const SPREAD = 128;
 /** How far (CSS pixels) the middle of a number stays from that of the player's arrow, and of a house. */
 const OFF_PLAYER = 24;
 const OFF_HOUSE = 20;
@@ -80,14 +82,17 @@ const NIGHT = '#0b0e1a';
  * The closest free spot for each number, in list order. The arrow and the houses are fixed: `taken`, each with the room it
  * needs. It goes by where things are to each other only, so that no number moves about while the map is dragged.
  */
-function badges(pins: Pixel[], taken: (Pixel & { room: number })[]): Pixel[] {
+function badges(pins: Pixel[], taken: (Pixel & { room: number })[], room?: Box): Pixel[] {
   const placed: Pixel[] = [];
   function place({ x, y }: Pixel): Pixel {
-    for (let radius = 0; radius <= 80; radius += 2) {
-      for (let i = 0; i < (radius ? 16 : 1); i++) {
-        const angle = (i * Math.PI) / 8;
+    for (let radius = 0; radius <= SPREAD; radius += 2) {
+      // Farther out, sample more directions so a gap between numbers cannot fall between two rays.
+      const steps = radius ? Math.max(16, radius) : 1;
+      for (let i = 0; i < steps; i++) {
+        const angle = (i * 2 * Math.PI) / steps;
         const u = x + radius * Math.sin(angle);
         const v = y - radius * Math.cos(angle);
+        if (room && (u < room.left || u > room.right || v < room.top || v > room.bottom)) continue;
         if (taken.some((t) => Math.hypot(u - t.x, v - t.y) < t.room)) continue;
         if (placed.every((p) => Math.hypot(u - p.x, v - p.y) >= 22)) return { x: u, y: v };
       }
@@ -142,6 +147,7 @@ class Labels {
 
 export class BigMap {
   private readonly hand: PanZoom;
+  private readonly areaLabels: Area[][];
   private spots: readonly Spot[] = [];
   private chosen: Chosen = { labels: new Map(), homes: [], station: null, all: [{ x: 0, z: 0 }] };
   private player: Player = { x: 0, z: 0, facing: 0, bike: null };
@@ -150,7 +156,7 @@ export class BigMap {
   /** The view of the chosen tab, whether or not it is the present one. */
   private fitted: View = { x: 0, z: 0, scale: 1 };
   /** What was drawn where, the topmost last. */
-  private marks: (Pixel & { tap(): void })[] = [];
+  private marks: (Pixel & { size: number; tap(): void })[] = [];
   /** The names that lead somewhere. */
   private names: (Box & { tap(): void })[] = [];
 
@@ -165,6 +171,16 @@ export class BigMap {
     private readonly on: { pick(spot: Spot | null): void; choose(district: number): void; covered(): { right: number; bottom: number } },
   ) {
     this.hand = new PanZoom(canvas, data.bounds, { change: () => this.draw(), tap: (x, y) => this.tap(x, y) });
+    // One address can be split across several sections. Try its widest part first, then the others if crowded or off screen.
+    const groups = new Map<string, Area[]>();
+    for (const area of data.areas) {
+      // A fallback circle can have its centre inside a newer, more precise neighbourhood.
+      if (!area.rings && locate(data, area.x, area.z).area !== area) continue;
+      const parts = groups.get(area.nameJa) ?? [];
+      parts.push(area);
+      groups.set(area.nameJa, parts);
+    }
+    this.areaLabels = [...groups.values()].map((parts) => parts.sort((a, b) => b.r - a.r));
     // the canvas changes its shape with the screen
     new ResizeObserver(() => this.resize()).observe(canvas);
     map.onLoad(() => this.draw());
@@ -236,27 +252,38 @@ export class BigMap {
     const { clientWidth, clientHeight } = this.canvas;
     const { right, bottom } = this.on.covered();
     const [width, height] = [clientWidth - right, clientHeight - bottom];
-    const { x, z, scale } = mapView(this.chosen.all, Math.max(width - 2 * CLEAR, 1), Math.max(height - 2 * CLEAR, 1), this.data.bounds);
-    // numbers that crowd each other stand beside their places: move on by what is still over the edge
-    const numbers = this.numbers((p) => ({ x: width / 2 + (p.x - x) * scale, y: height / 2 + (p.z - z) * scale }));
-    const over = (at: number[], size: number): number => Math.min(...at, EDGE) - EDGE || Math.max(...at, size - EDGE) - (size - EDGE);
-    const [xs, ys] = [numbers.map((n) => n.x), numbers.map((n) => n.y)];
-    return { x: x + (right / 2 + over(xs, width)) / scale, z: z + (bottom / 2 + over(ys, height)) / scale, scale };
+    // On a small phone, centre the walk so the numbers can spread to both sides, even at the edge of the city.
+    const bounds = Math.min(width, height) < 2 * SPREAD ? undefined : this.data.bounds;
+    const { x, z, scale } = mapView(this.chosen.all, Math.max(width - 2 * CLEAR, 1), Math.max(height - 2 * CLEAR, 1), bounds);
+    // A jump can draw immediately. Lay out the numbers against the same centre it will use.
+    return this.hand.allowed({ x: x + right / 2 / scale, z: z + bottom / 2 / scale, scale });
   }
 
-  /** Where the numbers of the list go, each as near its place as there is room. */
-  private numbers(at: (place: { x: number; z: number }) => Pixel): Pixel[] {
-    const taken = this.chosen.homes.map((home) => ({ ...at(home), room: OFF_HOUSE }));
-    taken.push({ ...at(this.player), room: OFF_PLAYER });
-    return badges([...this.chosen.labels.keys()].map(at), taken);
+  /** Reserve the space under the controls at the tab's fitted scale. Move the box with the pins on a drag. */
+  private numberRoom(at: (place: { x: number; z: number }) => Pixel): Box | undefined {
+    if (this.hand.view.scale !== this.fitted.scale) return;
+    const { clientWidth, clientHeight } = this.canvas;
+    const { right, bottom } = this.on.covered();
+    const middle = at(this.fitted);
+    const x = middle.x - clientWidth / 2;
+    const y = middle.y - clientHeight / 2;
+    return { left: x + EDGE, top: y + EDGE, right: x + clientWidth - right - EDGE, bottom: y + clientHeight - bottom - EDGE };
   }
 
-  /** The nearest mark within reach. */
+  /** Prefer the visible mark under the finger. In the gap between marks, take the nearest within reach. */
   private nearest(x: number, y: number, reach: number): BigMap['marks'][number] | null {
-    const away = (mark: Pixel): number => Math.hypot(mark.x - x, mark.y - y);
-    // of those as near as each other the one that is seen, which was drawn last
-    const nearest = this.marks.reduce<BigMap['marks'][number] | null>((a, b) => (a && away(a) < away(b) ? a : b), null);
-    return nearest && away(nearest) <= reach ? nearest : null;
+    let nearest: BigMap['marks'][number] | null = null;
+    let closest = Infinity;
+    for (let i = this.marks.length - 1; i >= 0; i--) {
+      const mark = this.marks[i];
+      const distance = Math.hypot(mark.x - x, mark.y - y);
+      if (distance <= mark.size) return mark;
+      if (distance < closest) {
+        nearest = mark;
+        closest = distance;
+      }
+    }
+    return closest <= reach ? nearest : null;
   }
 
   private tap(x: number, y: number): void {
@@ -325,7 +352,7 @@ export class BigMap {
       paint(place.x, place.y);
       if (spot === picked) ring(place, size + 5);
       labels.keep(place.x, place.y, size);
-      this.marks.push({ ...place, tap: () => this.on.pick(spot) });
+      this.marks.push({ ...place, size, tap: () => this.on.pick(spot) });
     };
     const dot = (radius: number) => (x: number, y: number) => {
       ctx.beginPath();
@@ -374,16 +401,29 @@ export class BigMap {
     drawArrow(ctx, me.x, me.y, -player.facing, 1.3, '#fff');
     labels.keep(me.x, me.y, 12);
 
-    if (scale < PLACES) this.drawDistricts(labels, at);
+    if (scale < PLACES) return this.drawDistricts(labels, at);
+    const named = new Map<string, Spot>();
     if (scale >= NAMES) {
       const first = (spot: Spot): number => Number(chosen.labels.has(spot));
       for (const spot of [...landmarks].sort((a, b) => first(b) - first(a))) {
         const place = at(spot);
         const box = seen(place) && labels.write(place.x, place.y + 12, [[spot.about, 12, 700]], YELLOW);
-        if (box) this.names.push({ ...box, tap: () => this.on.pick(spot) });
+        if (box) {
+          this.names.push({ ...box, tap: () => this.on.pick(spot) });
+          named.set(spot.nameJa, spot);
+        }
       }
     }
-    if (scale >= PLACES) for (const area of this.data.areas) this.drawArea(labels, area, at(area), seen);
+    for (const parts of this.areaLabels) {
+      // A landmark may share its name with a separate address, as at Akihabara Station.
+      const pin = named.get(parts[0].nameJa);
+      if (pin && parts.some((area) => Math.hypot(area.x - pin.x, area.z - pin.z) < area.r)) continue;
+      for (const area of parts) {
+        const { x, y } = at(area);
+        if (x < 0 || x > width || y < 14 || y > height - 15) continue;
+        if (this.drawArea(labels, area, { x, y })) break;
+      }
+    }
   }
 
   /** The numbers of the list, moved apart where they crowd, with a line to where each belongs. */
@@ -394,7 +434,9 @@ export class BigMap {
   ): void {
     const spots = [...this.chosen.labels.keys()];
     const pins = spots.map(at);
-    const numbers = this.numbers(at);
+    const taken = this.chosen.homes.map((home) => ({ ...at(home), room: OFF_HOUSE }));
+    taken.push({ ...at(this.player), room: OFF_PLAYER });
+    const numbers = badges(pins, taken, this.numberRoom(at));
     // the lines first, so that they never cross a number
     ctx.strokeStyle = YELLOW;
     ctx.lineWidth = 1.5;
@@ -452,12 +494,11 @@ export class BigMap {
     return own.reduce((a, b) => (away(b) < away(a) ? b : a));
   }
 
-  private drawArea(labels: Labels, { nameJa, name }: Area, { x, y }: Pixel, seen: (place: Pixel) => boolean): void {
-    if (!seen({ x, y })) return;
+  private drawArea(labels: Labels, { nameJa, name }: Area, { x, y }: Pixel): Box | null {
     const lines = [
       [nameJa, 13, 700],
       [name, 10, 600],
     ] as const;
-    labels.write(x, y - 14, lines, '#c9cede');
+    return labels.write(x, y - 14, lines, '#c9cede');
   }
 }

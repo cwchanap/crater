@@ -214,10 +214,15 @@ their slopes show. The monorail and the Yurikamome have their tracks and station
 
 ## Tokyo Station to Ueno
 
-Choose **M → Ueno → 1 Tokyo** to start at the Marunouchi North gates. The yellow line runs 6.4 km: through the passage
+Choose **M → Ueno → 1 Tokyo** to start at the Marunouchi North gates. The yellow line runs 6.5 km through the passage
 under the tracks, up to Kanda Station, over Manseibashi with its brick arches, along Akihabara's Electric Town, past
 Okachimachi and down Ameyoko to Ueno Station, then through Ueno Park by the statue of Saigo Takamori and Benten-do on
 Shinobazu Pond to the great fountain. Or ride: platform 4 at Tokyo, by Kanda, Akihabara and Okachimachi.
+
+The Ueno tab also lists Kanda Myojin in Chiyoda, the Ameyoko Center Building in Taito, and Kiyomizu Kannon-do and
+Ueno Toshogu in the park. Look under **Other places** for these side trips. Their distances are estimates from the start of the walk
+via the nearest point on the yellow line. Distances above that heading follow the yellow line from its first stop. The badge shows the local sight or the
+address block. Electric Town is in Sotokanda in Chiyoda. The block named Akihabara lies across the ward line in Taito.
 
 These are the mapped streets, pavements and buildings with the real names of the shops on their signs, as in Shinjuku and
 Shibuya. The advertisements on the big screens and posters of Electric Town are made up. There is no traffic, and the
@@ -268,8 +273,17 @@ Rebuild them with Python 3.13, the packages in `tools/requirements.txt` and Bun.
     CRATER_AREA=odaiba python tools/minato.py
     CRATER_AREA=odaiba python tools/sea.py
     bun tools/east-skyline.mjs
+    python tools/central.py
+    python tools/build_central.py
 
 Rebuild the shared skyline after changing any set of models. It keeps the tall facades of each section in one mesh.
+
+`data/central/` covers the parts of Chiyoda and Taito in these sections. After rebuilding the individual sections,
+`central.py` clips the census blocks, adds local names and updates the walk distances and arrival views. It caches
+the census in `data/work/census/`. If a walk has moved, check its anchors in `route_repairs` against the new path.
+`build_central.py` builds the extra buildings from the reviewed footprints, which the map and collision use too.
+Where an existing building ends at a section boundary, the extension shares its wall, height and finish.
+The shrine halls, Karamon gate and Tokyo Bunka Kaikan are part of the Ueno tiles. Hibiya Public Hall is in Kasumigaseki.
 
 The Yotsuya generator caches 18 pinned PLATEAU tiles in `data/work/bldg/`. It projects building outlines
 into game metres and trims them to leave room for the main walk. The road axes and crossings, moat,
@@ -397,12 +411,15 @@ stop.
   ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)). The source includes GSI Tiles
   (Geospatial Information Authority of Japan). The game uses a flat ground plane.
 - Western building footprints and heights: PLATEAU 2023, MLIT Japan (CC BY 4.0), via Pacific Spatial Solutions.
+  Additional buildings in Shinjuku, Shibuya, Chiyoda and Taito use OpenStreetMap footprints via Overture Maps and heights from the
+  map or MLIT Project PLATEAU 2020 via [indigo-lab](https://github.com/indigo-lab/plateau-tokyo23ku-building-mvt-2020/tree/977530a04d3c0b0d8c8acc92928bc58c037da976)
+  ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)).
 - Map data: © OpenStreetMap contributors (ODbL), via Overture Maps Foundation.
 - Shop names: Overture Maps Places (CDLA-Permissive 2.0).
 - Underground station: PLATEAU 2025 underground model, MLIT Japan (CC BY 4.0).
-- Shibuya neighborhoods use Japan's [2020 Census small-area boundaries](https://www.e-stat.go.jp/) via
+- The neighborhoods in Shinjuku, Shibuya, Chiyoda and Taito use Japan's [2020 Census small-area boundaries](https://www.e-stat.go.jp/) via
   [Geolonia](https://github.com/geolonia/e-stat-boundary-2020/tree/3ea8f0df8344af4f5cdea871cdb8ab3bb1d5c8ca)
-  ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)). We approximated the boundaries with circles for the location badge.
+  ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)). We clipped the outlines to the game and adapted the labels.
 
 The game's Places panel shows these credits. Facades, painted boards and street
 furniture are procedural or modelled for this project; the painted boards carry everyday words (居酒屋, 喫茶,

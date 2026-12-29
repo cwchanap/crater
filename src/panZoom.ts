@@ -77,7 +77,7 @@ export class PanZoom {
   }
 
   /** The nearest view to this one that is allowed: neither too close nor too far off, with some of the city in the middle. */
-  private allowed({ x, z, scale }: View): View {
+  allowed({ x, z, scale }: View): View {
     const { minX, maxX, minZ, maxZ } = this.bounds;
     return { x: clamp(x, minX, maxX), z: clamp(z, minZ, maxZ), scale: clamp(scale, this.furthest, CLOSEST) };
   }

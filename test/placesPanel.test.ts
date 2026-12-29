@@ -201,6 +201,8 @@ describe('the list of places', () => {
       ['SB', '交差点', 'Crossing', '2.43 km'],
     ]);
     expect(canvas().getAttribute('aria-label')).toContain('Walking distance from Gate');
+    expect(element('place-list').querySelector('.off-route')).toBeNull();
+    expect([...element('place-list').querySelectorAll('.terminus')].map((mark) => mark.textContent)).toEqual(['SJ', 'SB']);
     rows()[2].click();
     expect(travel).toHaveBeenCalledExactlyOnceWith(guide.landmarks[2]);
 
@@ -251,6 +253,12 @@ describe('the list of places', () => {
     guide.landmarks = [guide.landmarks[0], beside('Tower', 300, -1000, [260, -400, 0]), beside('Pond', -40, -700, [-52, -538, 0])];
     new PlacesPanel(guide, map, { isRented: () => false }, { travel, visit, cycle, shop }).show(at(0, -800));
     expect(rows().map((row) => row.querySelector('.distance')!.textContent)).toEqual(['0 m', 'about 1.6 km', 'about 410 m']);
+    const divider = element('place-list').querySelector('.off-route')!;
+    expect(divider.textContent).toContain('Estimate from walk start');
+    expect(divider.nextElementSibling?.querySelector('button')).toBe(rows()[1]);
+    expect(element('place-list').querySelector('.terminus')).toBeNull();
+    rows()[0].click();
+    expect(travel).toHaveBeenCalledExactlyOnceWith(guide.landmarks[0]);
   });
 
   it('numbers them and says how far each is, in metres or kilometres', () => {

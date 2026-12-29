@@ -1,22 +1,25 @@
 """Landmarks, the Kabukicho gate, named areas and attribution for world.json."""
+import json
 import math
 
 import numpy as np
 import shapely
 
+from area import NAME, ROOT
 from common import lines, overture, primary_name
 from grid import WalkGrid
 from handmade import between_walls
-from districts import AREAS, DISTRICTS, LANDMARK_PINS
-from districts.shibuya import GUIDE
+from districts import AREAS, DISTRICTS, LANDMARK_PINS, VIEW_OFFSET
 from districts.shinjuku import GATE, ID, STATION_LANDMARKS
 
+NEIGHBOURHOODS = ROOT / "data" / "west" / "neighbourhoods.json"
+CENSUS = "Shinjuku and Shibuya neighborhood labels adapted from the 2020 Census, e-Stat Japan, via Geolonia (CC BY 4.0)"
 ATTRIBUTION = [
     "Building footprints and heights: PLATEAU 2023, MLIT Japan (CC BY 4.0), via Pacific Spatial Solutions",
     "Map data: © OpenStreetMap contributors (ODbL), via Overture Maps Foundation",
     "Shop names: Overture Maps Places (CDLA-Permissive 2.0)",
     "Underground station: PLATEAU 2025, MLIT Japan (CC BY 4.0)",
-    GUIDE["credit"],
+    CENSUS,
 ]
 
 def ichibangai_gate(buildings) -> dict:
@@ -52,6 +55,19 @@ def _across_the_road(gate: dict, road_surface) -> tuple[float, float]:
     raise ValueError("no pavement opposite the Kabukicho gate")
 
 
+def landmark(district, key, name, name_ja, target, stand, height) -> dict:
+    """A map pin and the camera looking at its subject from the arrival point."""
+    sx, sz = stand
+    yaw = math.atan2(sx - target[0], sz - target[1]) + VIEW_OFFSET.get(key, 0)
+    pin = LANDMARK_PINS.get(key, target)
+    mark = {"id": key, "district": district, "name": name, "nameJa": name_ja,
+            "x": round(pin[0], 1), "z": round(pin[1], 1),
+            "spawn": [round(float(sx), 1), round(float(sz), 1), round(yaw, 3)], "height": height}
+    if pin != target:
+        mark["viewDistance"] = math.dist(stand, target)
+    return mark
+
+
 def landmarks(grid: WalkGrid, road_surface, gate: dict) -> list[dict]:
     """The landmark list; the first entry is the default spawn, looking at the Kabukicho gate."""
     out = []
@@ -62,13 +78,7 @@ def landmarks(grid: WalkGrid, road_surface, gate: dict) -> list[dict]:
         sx, sz = stand
         if grid.component(sx, sz) != grid.main:
             sx, sz = grid.nearest_main(sx, sz)
-        yaw = math.atan2(-(target[0] - sx), -(target[1] - sz))
-        pin = LANDMARK_PINS.get(key, target)
-        out.append({"id": key, "district": district, "name": name, "nameJa": name_ja,
-                    "x": round(pin[0], 1), "z": round(pin[1], 1),
-                    "spawn": [round(float(sx), 1), round(float(sz), 1), round(yaw, 3)], "height": height})
-        if pin != target:
-            out[-1]["viewDistance"] = math.dist((sx, sz), target)
+        out.append(landmark(district, key, name, name_ja, target, (sx, sz), height))
     return out
 
 
@@ -99,7 +109,10 @@ def districts() -> list[dict]:
 
 
 def areas() -> list[dict]:
-    return [{"name": n, "nameJa": ja, "x": x, "z": z, "r": r} for n, ja, x, z, r in AREAS]
+    local = [{"name": n, "nameJa": ja, "x": x, "z": z, "r": r} for n, ja, x, z, r in AREAS]
+    if NAME == "west":
+        local.extend(json.loads(NEIGHBOURHOODS.read_text(encoding="utf-8")))
+    return local
 
 
 def street_lines(roads) -> list:

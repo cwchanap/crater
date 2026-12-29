@@ -166,10 +166,29 @@ def museum(site: Site) -> Monument:
                     paved=geom, clear=geom.buffer(1.0))
 
 
+# Points inside the worship halls and the Karamon Gate, separate from the neighbouring buildings.
+HALLS = {"myojin": (6098, -1337), "toshogu": (6341, -2817), "karamon": (6362.4, -2813.2), "kiyomizu": (6603, -2518)}
+
+
+def sanctuary(site: Site, key: str) -> Monument:
+    solid = standing_at(site, *HALLS[key])
+    plan = solid["geom"]
+    # The stone platform, like the old block, occupies the actual outline down to the ground.
+    return Monument("sanctuary", *plan.centroid.coords[0], {"key": key, "ring": rings(plan)[0]},
+                    solids=[(plan, solid["y1"])], replaces=footprint(solid))
+
+
+def bunka_kaikan(site: Site) -> Monument:
+    block = standing_at(site, 6750, -2690)
+    base = block["geom"]
+    return Monument("bunka_kaikan", *base.centroid.coords[0], {"ring": rings(base)[0]},
+                    solids=[(base, block["y1"])], replaces=footprint(block))
+
+
 FOUNTAIN_BOX = shapely.box(6700, -3029, 6790, -2930)
 
 
 def plan(site: Site) -> list[Monument]:
     fronts = [front(n, site, *what) for n, what in enumerate(FRONTS)]
     return [radio_kaikan(site), *fronts, arcade(site), street_arch(site, AMEYOKO, ARCH_AT, ("アメヤ横丁", 0), ("AMEYOKO", 2)), saigo(site), bentendo(site), fountain(site),
-            museum(site)]
+            museum(site), bunka_kaikan(site), *(sanctuary(site, key) for key in HALLS)]
