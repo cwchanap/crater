@@ -28,7 +28,7 @@ BESIDE = {"akasaka": ["data/yotsuya/avenue.json"], "kasumigaseki": ["data/yotsuy
 def area() -> mapped.Area:
     line = yamanote.overhead() if NAME == "ginza" else mapped.Line([], shapely.Polygon(), shapely.Polygon(), [], [], [], [],
                                                             lambda solids, *_: (solids, []))
-    return mapped.Area(DEST, CREDIT, line, strip.walking_route, [], [ROOT / path for path in BESIDE[NAME]])
+    return mapped.Area(DEST, CREDIT, line, strip.walking_route, [], neighbours=[ROOT / path for path in BESIDE[NAME]])
 
 
 if __name__ == "__main__":

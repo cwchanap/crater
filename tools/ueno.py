@@ -29,6 +29,8 @@ CREDIT = (
     "Kanda to Ueno: buildings from MLIT Project PLATEAU 2023 via Pacific Spatial Solutions (CC BY 4.0), "
     "map © OpenStreetMap contributors (ODbL) and shop names (CDLA-Permissive 2.0) via Overture Maps Foundation."
 )
+# the guides of the tiles beside it that others have built
+BESIDE = {ueno.ID: ["data/tokyo/tile.json"]}
 # m from the middle of a Yamanote track within which a mapped railway is that track, which trains.py draws
 OURS = 2.6
 # m along the lane and back from its middle of a shop under the tracks
@@ -108,7 +110,7 @@ def area() -> mapped.Area:
     start = trains.place(line, len(gates), "tokyo")
     return mapped.Area(DEST, CREDIT, own, lambda marks, path: walking_route(marks, path, start),
                        [*(trains.place(line, i, ueno.ID) for i in range(len(gates))), chuo.place(chuo.KANDA, ueno.ID)],
-                       [ROOT / "data" / "tokyo" / "tile.json"])
+                       neighbours=[ROOT / path for path in BESIDE[NAME]])
 
 
 if __name__ == "__main__":

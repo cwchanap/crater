@@ -1,13 +1,15 @@
 /** What holds for every section in the east: a walk past its sights, room at each, and a crowd that keeps out of the buildings. */
 import { readFileSync } from 'node:fs';
-import { Box2, Box3, Vector2 } from 'three';
+import { Box2, Box3, Vector2, Vector3 } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { describe, expect, it } from 'vitest';
+import { CameraRig } from '../src/camera';
 import { CollisionWorld } from '../src/collision';
 import { Track } from '../src/consist';
+import { yawFromDirection } from '../src/math';
 import { Places, type Spot } from '../src/places';
-import { PLAYER_RADIUS } from '../src/player';
+import { PLAYER_RADIUS, RUN_SPEED } from '../src/player';
 import { withRailway } from '../src/railway';
 import { tileAt, tileGrid } from '../src/tiles';
 import { models } from '../src/tokyo';
@@ -97,5 +99,61 @@ describe.each(Object.entries(guides))('%s', (section, { district, tiles, landmar
       }
     }
     expect(covered).toEqual([]);
+  });
+});
+
+describe('the stairs from Shibaura up to the Rainbow Bridge', () => {
+  const sheet = station.sheets.findIndex(({ id }) => id === 'rainbow_bridge');
+  const bridge = places.sheets[sheet];
+  const dt = 1 / 60;
+  // each staircase from its head to its foot
+  const stairs = [
+    [5312.6, 5764.3, 5230, 5732.1],
+    [5295.3, 5808.7, 5212.7, 5776.4],
+  ].map(([x0, z0, x1, z1]) => ({ x0, z0, dx: x1 - x0, dz: z1 - z0, length: Math.hypot(x1 - x0, z1 - z0) }));
+
+  /** Moves the camera on behind someone at `at`, and says how high it is over them, and over the steps under it if any. */
+  const follow = (rig: CameraRig, at: Spot): { up: number; clear: number } => {
+    const ground = places.floor(at.sheet, at.x, at.z);
+    rig.update(dt, new Vector3(at.x, ground, at.z), 0, places.surroundings(at.sheet, at, ground));
+    const { x, y, z } = rig.camera.position;
+    return { up: y - ground, clear: y - (bridge.floorAt(x, z) ?? -Infinity) };
+  };
+
+  it.each([2, 5.5, 18])('pass under a camera %d m behind someone on the way down, and it glides to the street with them', (distance) => {
+    for (const { x0, z0, dx, dz, length } of stairs) {
+      const rig = new CameraRig();
+      Object.assign(rig, { distance, yaw: yawFromDirection(dx, dz) }).snap();
+      let at: Spot = { x: x0, z: z0, sheet };
+      let last = follow(rig, at).up;
+      // at a run, and on until the camera has left the steps too
+      for (let gone = 0; gone < length + 25; gone += RUN_SPEED * dt) {
+        at = places.move(at, (dx / length) * RUN_SPEED * dt, (dz / length) * RUN_SPEED * dt, PLAYER_RADIUS);
+        const { up, clear } = follow(rig, at);
+        const where = `${gone.toFixed(1)} m from the head at ${x0}`;
+        // the steps are drawn up to 0.35 m over the floor walked on
+        expect(clear, where).toBeGreaterThan(0.6);
+        expect(Math.abs(up - last), where).toBeLessThan(0.4);
+        last = up;
+      }
+      expect(at.sheet).toBeNull();
+    }
+  });
+
+  it('pass under it as one looks around on them, and it does not leap where it swings out over the railing', () => {
+    // the first of them: close beside the other stands the anchorage, a wall that the camera comes in for
+    const [{ x0, z0, dx, dz, length }] = stairs;
+    for (let gone = 1; gone < length + 6; gone += 3) {
+      const at = { x: x0 + (dx * gone) / length, z: z0 + (dz * gone) / length, sheet: gone < length ? sheet : null };
+      const rig = new CameraRig();
+      let last = follow(rig, at).up;
+      for (; rig.yaw < 2 * Math.PI; rig.yaw += 2 * dt) {
+        const { up, clear } = follow(rig, at);
+        const where = `${gone} m from the head, turned to ${rig.yaw.toFixed(2)}`;
+        expect(clear, where).toBeGreaterThan(0.6);
+        expect(Math.abs(up - last), where).toBeLessThan(0.4);
+        last = up;
+      }
+    }
   });
 });

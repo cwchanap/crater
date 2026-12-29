@@ -199,7 +199,6 @@ export class PlacesPanel {
     const { id, route } = this.data.districts[this.chosen];
     const own = this.data.landmarks.filter((l) => l.district === id);
     if (!route) return own.map((place, i) => ({ landmark: place, place, label: String(i + 1), distance: this.away(place) }));
-    const text = (metres: number): string => (metres < 1000 ? distanceText(metres) : `${(metres / 1000).toFixed(2)} km`);
     const stops = route.stops.map(({ id, label, metres }) => {
       const landmark = this.data.landmarks.find((l) => l.id === id)!;
       let place = landmark;
@@ -208,17 +207,19 @@ export class PlacesPanel {
         const [x, z, nextX, nextZ] = route.points;
         place = { ...place, spawn: [x, z, yawFromDirection(nextX - x, nextZ - z)] };
       }
-      return { landmark, place, label, distance: text(metres) };
+      const distance = metres < 1000 ? distanceText(metres) : `${(metres / 1000).toFixed(2)} km`;
+      return { landmark, place, label, distance };
     });
     const numbered = stops.filter(({ label }) => /^\d+$/.test(label)).length;
     const line = new Track(route.points);
     const others = own.filter((l) => !route.stops.some((s) => s.id === l.id));
-    // what lies off the walk is measured from its start as well: along it to the nearest point, and straight on from there
+    // to what lies off the walk an estimate from its start as well: along it, and straight on to where one arrives
     const beside = others.map((place, i) => {
-      const metres = line.nearest(place.x, place.z);
-      const [x, z] = line.at(metres);
-      const distance = text(metres + Math.hypot(place.x - x, place.z - z));
-      return { landmark: place, place, label: String(numbered + i + 1), distance };
+      const [x, z] = place.spawn;
+      const along = line.nearest(x, z);
+      const [leaveX, leaveZ] = line.at(along);
+      const metres = along + Math.hypot(x - leaveX, z - leaveZ);
+      return { landmark: place, place, label: String(numbered + i + 1), distance: `about ${distanceText(Math.round(metres / 10) * 10)}` };
     });
     return [...stops, ...beside];
   }

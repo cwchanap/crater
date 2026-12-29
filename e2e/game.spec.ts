@@ -2211,7 +2211,7 @@ test('visits all eleven Yamanote gates of the east and rides between Ueno and Sh
   }
 });
 
-test('has streets and sights in every part of Minato, and a way up to the Rainbow Bridge', async ({ page }) => {
+test('has streets and sights in every part of Minato, and a way up to the Rainbow Bridge at either end', async ({ page }) => {
   test.slow();
   await enter(page);
   for (const [name, section] of [
@@ -2250,6 +2250,23 @@ test('has streets and sights in every part of Minato, and a way up to the Rainbo
   expect(place).toBe('rainbow_bridge');
   expect(player.y).toBeGreaterThan(1.5);
   expect(camera[1]).toBeGreaterThan(player.y + 1);
+
+  // up the much steeper stairs at its other end, at Shibaura, then half a turn on them and down again
+  await page.evaluate(() => window.__crater.setPose(5227.2, 5731, 4.34));
+  await settled(page);
+  expect((await walk(page, 'KeyW', ({ y }) => y > 9)).place).toBe('rainbow_bridge');
+  for (let i = 0; i < 2; i++) {
+    await page.mouse.move(220, 150);
+    await page.mouse.down();
+    await page.mouse.move(569, 150, { steps: 4 });
+    await page.mouse.up();
+    await step(page, 0.2);
+  }
+  const down = await walk(page, 'KeyW', ({ y }) => y < 6);
+  const behind = Math.hypot(down.camera[0] - down.player.x, down.camera[2] - down.player.z);
+  expect(behind).toBeGreaterThan(4);
+  // by 5 m for every 8 m the steps under the camera are higher than those under the player, and drawn 0.35 m over the floor
+  expect(down.camera[1]).toBeGreaterThan(down.player.y + (behind * 5) / 8 + 0.35);
 });
 
 test('goes in at the Keikyu gates, down to the airport’s platforms, and rides from Kamata to either end', async ({ page }) => {
