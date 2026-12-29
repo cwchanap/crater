@@ -874,7 +874,9 @@ def check_world() -> None:
     check(set(world) == keys and len(world["attribution"]) >= 2, "world.json has the contract's keys")
 
     check(all(len(p) >= 7 and len(p) % 2 == 1 and p[0] > 0 for p in collision), f"{len(collision)} collision polygons")
-    check(all(o.is_valid and o.area > 0.05 for o in obstacles), "collision polygons are valid rings")
+    # twice the area over the outline is how thick a wall is, and half of what a post is: the thinnest posts have 18 cm
+    thick = [2 * o.area / o.length for o in obstacles]
+    check(all(o.is_valid for o in obstacles) and min(thick) > 0.07, f"collision polygons are valid rings, the thinnest {min(thick):.3f} m")
     union = shapely.union_all(obstacles)
     shapely.prepare(union)
 

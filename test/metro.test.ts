@@ -482,7 +482,7 @@ describe('the Ginza Line', () => {
   });
 
   it('stops one under the stairs up to Shibuya only where one sees them', async () => {
-    const solid = standing(lines[1]);
+    const solids = [standing(lines[1]), ...(isBuilt ? [city] : [])];
     const scene = await model('ginza', 'g01');
     expect(stairs).toHaveLength(2);
     for (const { run, spot } of stairs) {
@@ -492,8 +492,11 @@ describe('the Ginza Line', () => {
       for (const [from, to] of looks) {
         const far = from.distanceTo(to);
         const [seen] = new Raycaster(from, to.clone().sub(from).normalize(), 0, far).intersectObject(scene);
-        const stopped = far * solid.raycast(from.x, from.y, from.z, to.x, to.y, to.z);
-        expect(Math.abs((seen?.distance ?? far) - stopped), `from ${from.x.toFixed(1)}, ${from.z.toFixed(1)}`).toBeLessThan(0.3);
+        for (const solid of solids) {
+          const stopped = far * solid.raycast(from.x, from.y, from.z, to.x, to.y, to.z);
+          const where = `from ${from.x.toFixed(1)}, ${from.z.toFixed(1)}${solid === city ? ' in the city' : ''}`;
+          expect(Math.abs((seen?.distance ?? far) - stopped), where).toBeLessThan(0.3);
+        }
       }
     }
   });
