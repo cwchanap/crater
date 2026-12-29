@@ -232,15 +232,15 @@ describe('the list of places', () => {
     expect(travel.mock.lastCall![0].spawn).toEqual([0, -900, 0]);
   });
 
-  it('goes on after a walk with the places beside it, as far from its start as one has to go', () => {
+  it('goes on after a walk with the places beside it, and about how far from its start one has to go to arrive there', () => {
     const guide = structuredClone(data);
     const points = [0, -900, 0, 0, 200, 0, 200, -1100];
     guide.districts[0].route = { name: 'Walk', caption: '', points, stops: [{ id: 'Gate', label: '1', metres: 0 }] };
+    const beside = (name: string, x: number, z: number, spawn: Landmark['spawn']) => ({ ...place('north', name, name, x, z), spawn });
+    // both are seen from further along the walk than they stand
+    guide.landmarks = [guide.landmarks[0], beside('Tower', 300, -1000, [260, -400, 0]), beside('Pond', -40, -700, [-52, -538, 0])];
     new PlacesPanel(guide, map, { isRented: () => false }, { travel, visit, cycle, shop }).show(at(0, -800));
-    expect(listed()).toEqual([
-      ['1', '門', 'Gate', '0 m'],
-      ['2', '塔', 'Tower', '2.20 km'],
-    ]);
+    expect(rows().map((row) => row.querySelector('.distance')!.textContent)).toEqual(['0 m', 'about 1.6 km', 'about 410 m']);
   });
 
   it('numbers them and says how far each is, in metres or kilometres', () => {

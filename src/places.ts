@@ -40,6 +40,10 @@ const CLIMB = 0.6;
 const LANDING = 0.3;
 /** m over the street: a way in the open that is higher is one to pass under. */
 const OVER_STREET = 4;
+/** m beside a way in the open: from here in the view rises to look over its flights, by a metre for each metre nearer. */
+const ASIDE = 12;
+/** Where to look for those between the player and the camera, as parts of the way. */
+const BETWEEN = [1, 2, 3, 4, 5, 6, 7].map((i) => i / 8);
 /** The drawn steps of a stair stand up to this far over the floor walked on. */
 const TREADS = 0.35;
 /** No ceiling of the station comes nearer the street than this (CEILING_MAX in tools/station_mesh.py). */
@@ -153,10 +157,11 @@ export class Sheet {
       (_, i) => data.points[data.triangles[(i / 3) | 0] * 3 + (i % 3)],
     );
     const c = this.corners;
+    const margin = this.open ? ASIDE : SEAM * 2;
     for (let t = 0; t < c.length; t += 9) {
       const span = (axis: number): [number, number] => [
-        Math.floor((Math.min(c[t + axis], c[t + axis + 3], c[t + axis + 6]) - SEAM * 2) / CELL),
-        Math.floor((Math.max(c[t + axis], c[t + axis + 3], c[t + axis + 6]) + SEAM * 2) / CELL),
+        Math.floor((Math.min(c[t + axis], c[t + axis + 3], c[t + axis + 6]) - margin) / CELL),
+        Math.floor((Math.max(c[t + axis], c[t + axis + 3], c[t + axis + 6]) + margin) / CELL),
       ];
       const [i0, i1] = span(0);
       const [j0, j1] = span(2);
@@ -171,8 +176,11 @@ export class Sheet {
     }
   }
 
-  /** Floor height at (x, z): of the triangle there, or of the nearest within `reach` (at most 1 m), else null. */
-  floorAt(x: number, z: number, reach = HAIR): number | null {
+  /**
+   * Floor height at (x, z): of the triangle there, or of the nearest within `reach` (at most 1 m, or ASIDE of a way in the
+   * open), less `fall` for each metre to it further than a seam, else null.
+   */
+  floorAt(x: number, z: number, reach = HAIR, fall = 0): number | null {
     const c = this.corners;
     let nearest = reach * reach;
     let height: number | null = null;
@@ -202,7 +210,7 @@ export class Sheet {
         }
       }
     }
-    return height;
+    return height === null ? null : height - fall * Math.max(0, Math.sqrt(nearest) - SEAM);
   }
 }
 
@@ -453,15 +461,23 @@ export class Places implements Ground {
       if (cover.covers(x, z)) return LOW_CEILING;
       return (this.roofs.find((roof) => within(roof, x, z))?.y ?? Infinity) - UNDER;
     };
+    /** Whether the lower steps of a way in the open are between the player and (x, z). */
+    const climbs = (way: Sheet, x: number, z: number): boolean =>
+      way.open &&
+      BETWEEN.some((part) => {
+        const y = way.floorAt(at.x + (x - at.x) * part, at.z + (z - at.z) * part);
+        return y !== null && y >= 0 && y < OVER_STREET;
+      });
     const open: Surroundings = {
       raycast: (...ray) => street.raycast(...ray),
       wallDistance: (x, z, reach) => street.wallDistance(x, z, reach),
       // someone who has just come down a flight has its steps behind them; a hall under the street is out of sight
       floor: (x, z) => {
         for (let i = this.line.from; i < this.sheets.length; i++) {
-          const { top, open } = this.sheets[i];
-          const y = this.sheets[i].floorAt(x, z);
-          if (y !== null && y >= 0 && y < (open ? OVER_STREET : top - LANDING)) return y + TREADS;
+          const sheet = this.sheets[i];
+          const y = sheet.floorAt(x, z);
+          if (y !== null && y >= 0 && y < (sheet.open ? OVER_STREET : sheet.top - LANDING)) return y + TREADS;
+          if (climbs(sheet, x, z)) return Math.max(0, sheet.floorAt(x, z, ASIDE, 1) ?? 0) + TREADS;
         }
         return 0;
       },
@@ -516,6 +532,8 @@ export class Places implements Ground {
       for (let i = this.line.from; !found && i < this.sheets.length; i++) found = floorOf(this.sheets[i], x, z);
       return found;
     };
+    /** Where there is no floor the view stays up at the height it is from, or that of a flight in the open beside it. */
+    const level = (x: number, z: number): number => (own.open ? Math.max(ground, own.floorAt(x, z, ASIDE, 1) ?? ground) : ground);
     // the platform is the highest of the line's floors: below it one is on a stair, between walls unless that is in the open
     const onFlight = ground < own.top - LANDING && !own.open;
     // further up a flight, what hangs over its lower steps is behind the player, but still ahead of the camera
@@ -531,16 +549,16 @@ export class Places implements Ground {
         return free;
       },
       wallDistance: (_x, _z, reach) => reach,
-      // behind the foot of a flight is the street, and over the tracks the view stays up at the height it is from
+      // behind the foot of a flight is the street
       floor: (x, z) => {
-        const y = floorAt(x, z)?.floor ?? (onFlight ? 0 : ground);
+        const y = floorAt(x, z)?.floor ?? (onFlight ? 0 : level(x, z));
         return y > ground + 0.2 ? y + TREADS : y;
       },
       ceiling: (x, z) => {
         const seen = floorAt(x, z);
         if (seen) return seen.floor + seen.sheet.headroom - UNDER;
         // beside a way in the open, what hangs over it still stands in the view from higher up
-        return own.open ? ground + own.headroom - UNDER : Infinity;
+        return own.open ? level(x, z) + own.headroom - UNDER : Infinity;
       },
       under: (...view) => this.underBoards(boards, ...view),
       cap: Infinity,

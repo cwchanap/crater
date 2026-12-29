@@ -3,10 +3,11 @@ signs from the map as in the west, the sights made by hand, and the game's railw
 
 Whoever builds one (ueno.py, haneda.py) says what its railway is and which way its walk goes.
 """
+import json
 import math
 import subprocess
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import KW_ONLY, dataclass, field
 from pathlib import Path
 
 import numpy as np
@@ -80,6 +81,9 @@ class Area:
     # (the landmarks of the stations, those of the sights, what is solid, the ground's layers, the walks) -> the route
     route: Callable
     stations: list
+    _: KW_ONLY
+    # the guides of the tiles beside it that others have built: what reaches over from there is drawn there
+    neighbours: list[Path] = field(default_factory=list)
     extra: dict = field(default_factory=dict)  # what else the guide says
     # points on ground that no street joins to the rest, but some other way does
     shores: list = field(default_factory=list)
@@ -87,6 +91,14 @@ class Area:
 
 def tile_id(tile: str) -> str:
     return f"{NAME}_{tile}"
+
+
+def across_the_seams(neighbours: list[Path], window) -> list[tuple]:
+    """What stands in this area of the neighbours' own buildings, with its height."""
+    solid = [(shapely.Polygon(np.reshape(ring, (-1, 2))).buffer(0), height) for guide_path in neighbours
+             for height, *ring in json.loads(guide_path.read_bytes())["polygons"]]
+    return [(part, height) for geom, height in solid if geom.intersects(window)
+            for part in polygons(geom.intersection(window), 1.0)]
 
 
 def surroundings(area: Area):
@@ -109,6 +121,10 @@ def surroundings(area: Area):
     solids = buildings.close_bars(buildings.carve_streets([s for s in solids if window.intersects(s["geom"])], corridors), corridors)
     over_the_seam = shapely.union_all([s["geom"] for s in solids if not window.contains(s["geom"])]).difference(window)
     solids = [{**s, "geom": part} for s in solids for part in polygons(s["geom"].intersection(window), 6.0)]
+    theirs = across_the_seams(area.neighbours, window)
+    their_side = shapely.union_all([g for g, _ in theirs])
+    solids = [{**s, "geom": part} for s in solids if s["geom"].intersection(their_side).area < 0.5 * s["geom"].area
+              for part in polygons(s["geom"].difference(their_side), 6.0)]
     solids = skyways.make_way(expressway.cut_under(buildings.place_on_deck(solids, deck), flyover))
     solids = simplified(buildings.cut_passage(solids, open_ground))
     solids, own = line.fit(solids, deck, road, open_ground)
@@ -120,7 +136,7 @@ def surroundings(area: Area):
     sights += holy
     made = own + sights
     made_solids = [solid for m in made for solid in m.solids]
-    footprint = shapely.union(buildings.ground_union(solids), shapely.union_all([g for g, _ in made_solids]))
+    footprint = shapely.union(buildings.ground_union(solids), shapely.union_all([their_side, *(g for g, _ in made_solids)]))
     print(f"{len(solids)} solids, {len(own)} models of the railway, {len(sights)} sights")
 
     # nobody wades to the gates
@@ -170,7 +186,7 @@ def surroundings(area: Area):
     collision += [(piece, WATER_HEIGHT) for pond in polygons(layers["water"], 1.0)
                   for piece in without_holes(pond.simplify(0.35))]
     under = metro_street.holes()
-    obstacles = [*(g for g, _ in collision), *polygons(under)]
+    obstacles = [*(g for g, _ in [*collision, *theirs]), *polygons(under)]
     blocked = shapely.union_all([footprint, *obstacles, *kept_clear])
     walk_lines = walks.build_walks(roads, obstacles, layers["road"], [])
     walk_lines += [walk for m in made for walk in m.walks]
@@ -186,7 +202,7 @@ def surroundings(area: Area):
     signs = [s for s in signs if window.contains(shapely.Point(s["x"], s["z"]))]
     print(f"{len(walk_lines)} walk lines, {len(signs)} signs, stacks on {stacked} of {facing} buildings")
 
-    footprints = [(s["geom"], s["y1"]) for s in ground_solids] + made_solids
+    footprints = [(s["geom"], s["y1"]) for s in ground_solids] + made_solids + theirs
     overhead = shapely.union_all([deck, flyover, *(part for part, _, _ in air), *(m.overhead for m in made if m.overhead is not None)])
     write_atomic(area.dest / f"{NAME}-map.png", maps.minimap(layers, overhead.intersection(window), footprints, halls))
 

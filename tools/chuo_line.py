@@ -47,7 +47,7 @@ def area() -> mapped.Area:
                        in_the_way, lambda solids, *_: strip.make_way(solids, chuo))
     extra = {"railway": chuo.record()} if NAME == "ochanomizu" else {}
     return mapped.Area(DEST, CREDIT, line, strip.walking_route, [chuo.place(index, NAME) for index in here],
-                       [ROOT / path for path in BESIDE[NAME]], extra)
+                       neighbours=[ROOT / path for path in BESIDE[NAME]], extra=extra)
 
 
 if __name__ == "__main__":

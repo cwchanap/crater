@@ -372,10 +372,16 @@ describe('the camera on the raised line', () => {
     expect(around.raycast(middle, ground + 1.5, z, middle + 5, ground + 1.5, z)).toBe(1);
     // beside it as over it
     for (const x of [middle, middle + 5]) expect(around.ceiling(x, z)).toBeLessThan(ground + open[0].headroom);
-    // whoever is in the street has its foot to stand the camera on, but passes under the rest of it
+    // it has its room over all the steps behind someone on the way down, and beside those sinks by a metre for each metre
+    const [edge, up] = [middle + 1.2, z + 2];
+    for (const step of [up, high]) expect(around.floor(middle, step)).toBeGreaterThan(way.floor(0, middle, step) + 0.2);
+    expect(around.ceiling(middle, high)).toBeGreaterThan(around.floor(middle, high) + 1);
+    expect(around.floor(edge + 0.6, up) - around.floor(edge + 1.1, up)).toBeCloseTo(0.5, 5);
+    expect(way.sheets[0].floorAt(edge + 7.5, up, 12, 1)).toBeCloseTo(way.floor(0, middle, up) - 7, 5);
+    // whoever is in the street has its steps to stand the camera on from before its foot, but passes under it from the side
     const { floor } = way.surroundings(null, { x: middle, z: low - 5 }, 0);
-    expect(floor(middle, low + 4)).toBeGreaterThan(way.floor(0, middle, low + 4));
-    expect(floor(middle, high - 1)).toBe(0);
+    for (const step of [low + 4, high - 1]) expect(floor(middle, step)).toBeGreaterThan(way.floor(0, middle, step));
+    expect(way.surroundings(null, { x: middle + 8, z: high - 1 }, 0).floor(middle, high - 1)).toBe(0);
   });
 
   it('does not duck on a platform for what hangs in the hall below', () => {
