@@ -315,7 +315,8 @@ def sanctuary(mesh: Mesh, spec: dict) -> None:
     if key == "myojin":
         # Kanda Myojin. The large copper roof over the worship hall steps down towards the courtyard.
         f = Frame(mesh, 6096, -1340.1, (0.827, 0.562), key)
-        hall(-22.4, 16.4, -18.8, -3, 7.4, 14.1, 9)
+        # The platform steps inward at the west end of the rear hall. Leave room for the post bases.
+        hall(-21.6, 16.4, -18.8, -3, 7.4, 14.1, 9)
         hall(-17.3, 22.4, -3.2, 10.4, 8.3, 15.0, 9)
         hall(-10, 16, 10.2, 19.8, 6.5, 11.8, 7, True)
     elif key == "toshogu":

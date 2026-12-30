@@ -96,6 +96,27 @@ describe('Chiyoda and Taito on the joined map', () => {
     expect(city.isClear(4971.313, 2025.686, PLAYER_RADIUS)).toBe(true); // between piers
   });
 
+  it('keeps the walls and posts of the Ueno sanctuaries out of walkable space', async () => {
+    const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+    const halls = { ueno_0_3: ['myojin'], ueno_0_0: ['toshogu', 'karamon'], ueno_1_1: ['kiyomizu'] };
+    for (const [tile, names] of Object.entries(halls)) {
+      const file = new Uint8Array(readFileSync(`data/ueno/${tile}.glb`)).buffer;
+      const { scene } = await loader.parseAsync(file, '');
+      scene.updateMatrixWorld(true);
+      for (const name of names) {
+        const hall = scene.getObjectByName(`buildings_${name}`) as Mesh;
+        const positions = hall.geometry.getAttribute('position');
+        const point = new Vector3();
+        const exposed = [];
+        for (let i = 0; i < positions.count; i++) {
+          const { x, y, z } = point.fromBufferAttribute(positions, i).applyMatrix4(hall.matrixWorld);
+          if (y <= 1.8 && city.isClear(x, z, PLAYER_RADIUS)) exposed.push([x, y, z]);
+        }
+        expect(exposed, name).toEqual([]);
+      }
+    }
+  });
+
   it('keeps the addresses apart from the market, station, shrines and the electric district', () => {
     for (const [id, name] of [
       ['jy05', '上野駅'],
