@@ -39,8 +39,7 @@ function distance(walk: number[], from: number, to: number, x: number, z: number
 }
 
 describe.skipIf(!isBuilt)('pedestrians in the built city', () => {
-  const districts = isBuilt ? read<WorldData>('world.json').districts : [];
-  it.each(districts)('only cross the road at crossings in $name', { timeout: 180_000 }, async (district) => {
+  it('are on the drawn road only at crossings', { timeout: 540_000 }, async () => {
     const data = read<WorldData>('world.json');
     const surface = await wholeRoad(data);
     const traffic = new Traffic(data.traffic, data.walks);
@@ -61,7 +60,7 @@ describe.skipIf(!isBuilt)('pedestrians in the built city', () => {
     let furthest = 0;
     let fewest = Infinity;
     // the places below ground have a crowd of their own, away from any road
-    for (const { id, spawn } of data.landmarks.filter((l) => l.district === district.id && l.sheet === undefined)) {
+    for (const { id, spawn } of data.landmarks.filter((l) => l.sheet === undefined)) {
       const [x, z, yaw] = spawn;
       const [fx, fz] = forwardFromYaw(yaw);
       const view = { x, z, fx, fz, cosHalf: 0.5 };

@@ -17,7 +17,8 @@ from west import SOURCE, outline
 DEST = ROOT / "data" / "central"
 # A ward crosses several routes. The keys on the travel board still refer to the playable sections.
 GUIDES = ("yotsuya/avenue", "tokyo/tile", "minato/shimbashi", "ueno/ueno", "chuo/gaien", "chuo/iidabashi",
-          "chuo/ochanomizu", "marunouchi/akasaka", "marunouchi/kasumigaseki", "marunouchi/ginza")
+          "chuo/ochanomizu", "marunouchi/akasaka", "marunouchi/kasumigaseki", "marunouchi/ginza",
+          "ginza/asakusa", "ginza/toranomon")
 NAMES = {
     "丸の内": "Marunouchi", "大手町": "Otemachi", "内幸町": "Uchisaiwaicho", "有楽町": "Yurakucho",
     "霞が関": "Kasumigaseki", "永田町": "Nagatacho", "隼町": "Hayabusacho", "平河町": "Hirakawacho",
@@ -37,6 +38,8 @@ NAMES = {
     "神田花岡町": "Kanda-Hanaokacho", "神田佐久間河岸": "Kanda-Sakumagashi", "神田練塀町": "Kanda-Neribeicho",
     "神田相生町": "Kanda-Aioicho", "台東": "Taito", "秋葉原": "Akihabara", "東上野": "Higashi-Ueno",
     "上野": "Ueno", "上野公園": "Ueno Park", "池之端": "Ikenohata",
+    "寿": "Kotobuki", "駒形": "Komagata", "元浅草": "Moto-Asakusa", "松が谷": "Matsugaya",
+    "西浅草": "Nishi-Asakusa", "雷門": "Kaminarimon", "花川戸": "Hanakawado", "浅草": "Asakusa",
 }
 
 # Labels for roads and lanes missing an English name, or with different names on adjoining sections.
@@ -102,7 +105,7 @@ PLACES = [
     ("ueno", "akiba_daibiru", "Akihabara Daibiru", "秋葉原ダイビル", (6476, -1021), (6392.8, -1028.9), 146),
     ("ueno", "yodobashi_akiba", "Yodobashi Akiba", "ヨドバシAkiba", (6713, -979), (6629.3, -979), 59),
     ("ueno", "kanda_myojin", "Kanda Myojin Shrine", "神田明神", (6098, -1337), (6076, -1307), 15),
-    ("ueno", "ueno_frontier", "Ueno Frontier Tower", "上野フロンティアタワー", (6571, -1867), (6546.3, -1987.7), 117),
+    ("ueno", "ueno_frontier", "Ueno Frontier Tower", "上野フロンティアタワー", (6571, -1867), (6543, -1977), 117),
     ("ueno", "ameyoko_center", "Ameyoko Center Building", "アメ横センタービル", (6694, -2171), (6694, -2231.1), 35),
     ("ueno", "ueno_marui", "Ueno Marui", "上野マルイ", (6810, -2308), (6836.6, -2417.7), 52),
     ("ueno", "shitamachi", "Shitamachi Museum", "したまちミュージアム", (6533, -2245), (6504.1, -2242.2), 18),

@@ -146,6 +146,17 @@ describe('Chiyoda and Taito on the joined map', () => {
     expect(daimyo[1].points.at(-1)).toBeLessThan(1350);
   });
 
+  it('shows the address and district along the new Ginza Line walks in both wards', () => {
+    expect(locate(data, 8953, -2512)).toMatchObject({
+      district: { id: 'asakusa' },
+      area: { nameJa: '花川戸一丁目', name: 'Hanakawado 1-chome' },
+    });
+    expect(locate(data, 3996, 2025)).toMatchObject({
+      district: { id: 'toranomon' },
+      area: { nameJa: '霞が関三丁目', name: 'Kasumigaseki 3-chome' },
+    });
+  });
+
   it('gives every added or revised sight a single listing and room behind the player for the arrival camera', () => {
     const ids = new Set(data.landmarks.map((m) => m.id));
     expect(ids.size).toBe(data.landmarks.length);
