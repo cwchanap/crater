@@ -16,7 +16,7 @@ export function centralFootprints({ minX, minZ, maxX, maxZ }: Bounds) {
   return footprints.filter((row) => row.some((x, i) => i % 2 === 1 && x >= minX && x <= maxX && row[i + 1] >= minZ && row[i + 1] <= maxZ));
 }
 
-/** Chiyoda spans ten walking districts. Add the places after the through routes and station exits are in order. */
+/** Add the places after the through routes and station exits are in order. */
 export function applyCentralGuide(
   city: Pick<WorldData, 'areas' | 'attribution' | 'districts' | 'landmarks' | 'streets'>,
   polygons: number[][],
