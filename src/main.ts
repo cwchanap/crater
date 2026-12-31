@@ -660,8 +660,8 @@ async function boot(): Promise<CraterDebug> {
       // a bike goes on straight, not to where a free camera happened to look
       if (player.ride && !rig.turnsPlayer) rig.yaw = player.ride.yaw;
       rig.firstPerson = !rig.firstPerson;
-      // stepping back out of sight does not leave them facing the camera
-      if (!rig.firstPerson) player.halted = false;
+      // whichever way they last stepped out of sight, they are seen looking where the view did
+      if (!rig.firstPerson) player.face(rig.yaw);
       rig.snap();
       // first person has nothing to lock
       element<HTMLButtonElement>('btn-lock').disabled = rig.firstPerson;

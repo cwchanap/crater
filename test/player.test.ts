@@ -228,6 +228,25 @@ describe('the character', () => {
     expect(angleDelta(yaw, player.yaw)).toBeCloseTo(0, 3);
   });
 
+  it('faces another way at once when told, but not on a seat or a bike', () => {
+    for (const locked of [true, false]) {
+      const { player, run } = walker();
+      run(1, { y: -1 }, 0, true);
+      player.face(0);
+      expect(player.object.rotation.y).toBeCloseTo(Math.PI);
+      run(0.5, {}, 0, locked);
+      expect(player.yaw).toBeCloseTo(0);
+    }
+    const { player } = walker();
+    player.rest(0, 0, 0.45, 2);
+    player.face(0);
+    expect(player.yaw).toBe(2);
+    player.rise(0, 1);
+    player.mount(new Ride(1), town);
+    player.face(0);
+    expect(player.yaw).toBe(1);
+  });
+
   it('leans into a run', () => {
     const { run, model } = walker();
     run(1, { y: -1, run: true }, 0, true);

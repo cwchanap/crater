@@ -168,8 +168,8 @@ export class Player {
   private phase = 0;
   /** Where the camera looked in the last step they took, in the frame walked in; null after being put or turned otherwise. */
   private heading: number | null = null;
-  /** Under a locked view: stands the way they last went, until the view turns. */
-  halted = false;
+  /** Under a locked view: whether they face the way they go or last went, which holds until the view turns while they stand. */
+  private holdsFacing = false;
   private idle = 0;
   private readonly parts: Record<'body' | 'head' | 'arm_l' | 'arm_r' | 'leg_l' | 'leg_r', Object3D>;
   private readonly rig = new Group();
@@ -273,6 +273,16 @@ export class Player {
     this.animate(0);
   }
 
+  /** Faces `yaw` at once, unless a seat or a bike says which way. */
+  face(yaw: number): void {
+    if (this.seated || this.ride) return;
+    this.yaw = yaw;
+    this.facing = yaw - (this.carrier?.yaw ?? 0);
+    this.heading = null;
+    this.holdsFacing = false;
+    this.sync();
+  }
+
   /** Is carried from here on: the way they go goes over into the frame. */
   board(carrier: Carrier): void {
     this.turnVelocity(-carrier.yaw);
@@ -305,7 +315,7 @@ export class Player {
     this.facing = yaw;
     this.vx = this.vz = this.vy = this.speed = this.hop = 0;
     this.heading = null;
-    this.halted = false;
+    this.holdsFacing = false;
     this.pose();
   }
 
@@ -371,7 +381,7 @@ export class Player {
     this.yaw = yaw;
     this.vx = this.vz = this.vy = this.speed = this.hop = 0;
     this.heading = null;
-    this.halted = false;
+    this.holdsFacing = false;
     this.rig.rotation.x = 0;
     // a bike comes along
     if (this.ride) Object.assign(this.ride, { yaw, speed: 0, lean: 0 });
@@ -430,9 +440,9 @@ export class Player {
     const walking = length > 0.01;
     const turned = this.heading === null ? 0 : angleDelta(this.heading, heading);
     this.heading = heading;
-    this.halted = locked && (walking || (this.halted && Math.abs(turned) < 1e-6));
+    this.holdsFacing = locked && (walking || (this.holdsFacing && Math.abs(turned) < 1e-6));
     if (locked) this.yaw += turned;
-    const standing = locked && !this.halted ? heading : this.yaw;
+    const standing = locked && !this.holdsFacing ? heading : this.yaw;
     this.yaw += angleDelta(this.yaw, walking ? yawFromDirection(dx, dz) : standing) * (1 - Math.exp(-TURN * dt));
 
     this.animate(dt);
@@ -454,7 +464,7 @@ export class Player {
     this.yaw = ride.yaw;
     // whoever gets off turns to a locked view from here
     this.heading = null;
-    this.halted = false;
+    this.holdsFacing = false;
     this.pedal();
     this.sync();
   }

@@ -288,6 +288,18 @@ describe('a ride', () => {
   });
 });
 
+describe('facing', () => {
+  it('goes another way at once in the car too, and stays that way', () => {
+    const { player, run, enter } = walk();
+    enter();
+    run(0.5, forward);
+    player.face(1);
+    expect(player.yaw).toBeCloseTo(1);
+    run(0.5);
+    expect(player.yaw).toBeCloseTo(1);
+  });
+});
+
 describe('a seat', () => {
   it('is offered from beside it, taken, and left by moving', () => {
     const { player, railway, run, enter } = walk();
