@@ -29,11 +29,12 @@ import { withStaffDoor, WORKPLACE, WorkRecord } from './jobs';
 import { JobsApp } from './jobsApp';
 import { fillLine } from './line';
 import { angleDelta, forwardFromYaw, rightFromYaw } from './math';
-import { Notices, type Words } from './notices';
+import { Notices, yen, type Words } from './notices';
 import { Phone, type PhoneApp } from './phone';
 import { Places, type Ground } from './places';
 import { DINER_LIGHT, Player, PLAYER_RADIUS, SHOP_LIGHT } from './player';
 import { Post } from './post';
+import { Progress, type Walk } from './progress';
 import { createBeacons, Props } from './props';
 import { AdaptiveResolution } from './quality';
 import { Passengers } from './passengers';
@@ -50,6 +51,7 @@ import { Signs } from './signs';
 import { Sky, type TimeOfDay } from './sky';
 import { Sound } from './sound';
 import { StoreRooms, toWorld } from './storeRooms';
+import { showStart } from './startButtons';
 import { Stores } from './stores';
 import { nextTask } from './task';
 import { TILE_RANGE, tileAt, tileGrid, Tiles, tilesWithin } from './tiles';
@@ -108,7 +110,7 @@ function showProgress(fraction: number): void {
 
 function fail(message: string, retry: boolean): void {
   status.textContent = message;
-  element('start').hidden = true;
+  for (const id of ['start', 'start-over', 'sure']) element(id).hidden = true;
   const button = element('retry');
   button.hidden = !retry;
   button.addEventListener('click', () => location.reload());
@@ -133,8 +135,12 @@ const SETTLE = 0.8;
 /** rad: how the view of the player at a table is turned from the way they face, and how it looks down onto the dish. */
 const SEATED_VIEW = { behind: { yaw: 0.75, pitch: -0.36 }, own: { yaw: 0, pitch: -0.62 } };
 
-/** Where the walk starts: at the first landmark. */
-const startOf = (data: WorldData): [x: number, z: number, yaw: number] => data.landmarks[0]?.spawn ?? [0, 0, 0];
+/** s of play between two looks at where the player is, to go on from there another time. */
+const SAVE_EVERY = 5;
+
+/** Where the walk starts: where the last one was left, or at the first landmark. */
+const startOf = (data: WorldData, left: Walk | null): [x: number, z: number, yaw: number] =>
+  left ? [left.x, left.z, left.yaw] : (data.landmarks[0]?.spawn ?? [0, 0, 0]);
 
 function createRenderer(canvas: HTMLCanvasElement): WebGLRenderer {
   const renderer = new WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', stencil: false });
@@ -164,8 +170,10 @@ async function boot(): Promise<CraterDebug> {
   if (phone) document.body.classList.add('touch');
   const range = TILE_RANGE[phone ? 'phone' : 'desktop'];
 
+  const progress = new Progress();
+  const { left } = progress;
   const firstTiles = (data: WorldData): string[] => {
-    const [x, z] = startOf(data);
+    const [x, z] = startOf(data, left);
     return tilesWithin(tileGrid(data), x, z, range.near);
   };
   // Like the sound pack, the posters are absent on builds without DVC.
@@ -201,7 +209,8 @@ async function boot(): Promise<CraterDebug> {
   const { data } = world;
   const glow = new GlowWindow(maps.glow, phone ? 4 : 2);
   const uniforms = createSharedUniforms(glow.texture, bounds);
-  glow.follow(startOf(data)[0], startOf(data)[1], uniforms.uGlowRect.value);
+  const [startX, startZ, startYaw] = startOf(data, left);
+  glow.follow(startX, startZ, uniforms.uGlowRect.value);
   const scene = new Scene();
   const collision = new CollisionWorld(world.polygons, bounds);
   const anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
@@ -550,6 +559,8 @@ async function boot(): Promise<CraterDebug> {
       if (over) setTime('day');
       player.dress(false);
       sound.play('clockOut');
+      // the wages are in the bank: they are not to be owed any more
+      keep();
     },
     tell: (words) => notices.tell(words),
     sound: (cue) => {
@@ -716,9 +727,51 @@ async function boot(): Promise<CraterDebug> {
     button.setAttribute('aria-pressed', String(input.runLatched));
   });
 
+  /** s since the walk was last kept. */
+  let unkept = 0;
+  /** Keeps where the player is and what goes with it, for the next visit. */
+  const keep = (): void => {
+    if (!started) return;
+    unkept = 0;
+    const { x, z } = dining.standing ?? player.position;
+    // nobody can be put down in a train that will be elsewhere by then
+    const at = railway.nextPlatform ?? { x, z, yaw: rig.yaw, sheet: player.sheet };
+    const { from } = railway.ticket;
+    progress.save({
+      ...at,
+      sheet: at.sheet === null ? null : places.sheets[at.sheet].id,
+      home: homes.room && homes.at!.id,
+      time: sky.time,
+      bike: rental.kept,
+      from: from === null ? null : world.railway.stations[from].id,
+      wages: work.shift?.pay ?? 0,
+    });
+  };
+  /** Puts the player where they left off. A floor or an apartment that is there no more leaves them in the street by it. */
+  const goOn = (walk: Walk): void => {
+    const home = data.apartments.find(({ id }) => id === walk.home);
+    if (home && homes.isRented(home)) {
+      const { x, z, yaw } = homes.enter(home).arrival();
+      put(x, z, yaw);
+    } else {
+      const sheet = places.sheets.findIndex(({ id }) => id === walk.sheet);
+      teleport(walk.x, walk.z, walk.yaw, sheet < 0 ? null : sheet);
+    }
+    rig.pitch = -0.06;
+    const from = world.railway.stations.findIndex(({ id }) => id === walk.from);
+    if (from >= 0) railway.ticket.board(from);
+    if (walk.bike) rental.restore(walk.bike);
+    mountOrNot();
+  };
+  // a phone may end a hidden page without another word
+  document.addEventListener('visibilitychange', () => document.hidden && keep());
+  window.addEventListener('pagehide', keep);
+
   const roomLight = new Color();
   const simulate = (dt: number): void => {
     elapsed += dt;
+    unkept += dt;
+    if (unkept >= SAVE_EVERY) keep();
     uniforms.uTime.value = elapsed;
     const [dyaw, dpitch] = input.takeLook();
     rig.look(dyaw, dpitch);
@@ -883,12 +936,20 @@ async function boot(): Promise<CraterDebug> {
     title.classList.add('leaving');
     element('hud').hidden = false;
     canvas.focus({ preventScroll: true });
+    if (left?.wages) {
+      shop.earn(left.wages);
+      record.add(left.wages);
+      notices.tell(['お疲れさまでした', `Your last shift was cut short: ${yen(left.wages)} paid into your bank account.`]);
+    }
+    keep();
   };
 
-  setTime('night', true);
+  const time = left?.time ?? 'night';
+  setTime(time, true);
   const [first] = data.landmarks;
-  if (first) arrive(first);
-  else teleport(...startOf(data));
+  if (left) goOn(left);
+  else if (first) arrive(first);
+  else teleport(startX, startZ, startYaw);
   simulate(0);
   // the city around the start and the boards close by, so that the first view is complete
   while (!around(range.near, 200)) {
@@ -901,15 +962,18 @@ async function boot(): Promise<CraterDebug> {
   // shaders are only built at the first switch to day, each a hitch in mid-walk
   sky.set('day', true);
   drawEverything(scene, render);
-  sky.set('night', true);
+  sky.set(time, true);
 
   showProgress(1);
   status.textContent = '';
   title.classList.add('ready');
-  const start = element('start');
-  start.hidden = false;
-  start.addEventListener('click', enter);
-  start.focus();
+  showStart(left && whereabouts(player.position)[1], {
+    enter,
+    startOver: () => {
+      progress.erase();
+      location.reload();
+    },
+  });
   frame = requestAnimationFrame(loop);
 
   canvas.addEventListener('webglcontextlost', () => {

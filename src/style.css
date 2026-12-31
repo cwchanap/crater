@@ -1580,12 +1580,51 @@ h1 {
   font-size: 12px;
 }
 
+#start-over {
+  min-height: 44px;
+  padding: 0 16px;
+  background: none;
+  color: inherit;
+  font-size: 14px;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+#sure p {
+  font-size: 14px;
+}
+
+#sure-title {
+  font-weight: 700;
+}
+
+#sure .pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 170px));
+  justify-content: center;
+  gap: 12px;
+  margin-top: 6px;
+}
+
+#sure button {
+  min-height: 54px;
+  padding: 4px;
+  background: var(--paper);
+  color: var(--ink);
+  font-weight: 700;
+}
+
+#sure small {
+  display: block;
+  font-size: 12px;
+}
+
 .about {
   font-size: 12px;
   opacity: 0.75;
 }
 
-@media (max-height: 520px) {
+@media (max-height: 620px) {
   #title {
     gap: 8px;
   }
@@ -1597,7 +1636,9 @@ h1 {
   .about {
     display: none;
   }
+}
 
+@media (max-height: 520px) {
   /* there is no height for more than two rows */
   .sign .route {
     --columns: 14;

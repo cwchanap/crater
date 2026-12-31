@@ -86,6 +86,9 @@ Why the world is not in R2, and when it would have to move there, is in [docs/de
 | Rental bike         | E at a station; W, Shift, S; A D steer | Tap the prompt; the left stick |
 | Yamanote Line       | Walk in and out by the doors; E at a seat | Tap the prompt at a seat    |
 
+The game saves by itself in the browser: the title offers to continue, or to start over. See
+[what is kept](docs/progress.md).
+
 Sound starts with **Start walking**. Open **Places** (M or the minimap) and toggle **Sound** to mute or
 restore it. The browser remembers the choice and pauses playback in a hidden tab.
 
@@ -362,7 +365,8 @@ stop.
 - `src/` the game, one module per concern. `main.ts` wires them together.
 - `docs/` how the parts fit: `design.md`, the station (`station.md`), the walk-in stores
   (`stores.md`), the rental bikes (`bikes.md`), the railways (`railway.md`), the apartments to rent
-  (`apartments.md`), the player's phone (`phone.md`) and the games on it (`games.md`).
+  (`apartments.md`), the player's phone (`phone.md`), the games on it (`games.md`) and what is kept until the next
+  visit (`progress.md`).
 - `tools/` the data and Blender pipeline.
 - `test/` unit tests.
 - `e2e/` end-to-end tests and the generated world they fall back on.

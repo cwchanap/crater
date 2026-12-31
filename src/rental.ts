@@ -53,6 +53,9 @@ export interface RentedBike {
   ridden: boolean;
 }
 
+/** A bike as it is kept until the next visit: its station by where that is, as its number changes with the city. */
+export type KeptBike = Omit<RentedBike, 'home'> & { home: [x: number, z: number] };
+
 export type Offer = { act: 'rent'; station: number } | { act: 'return'; station: number } | { act: 'ride' } | { act: 'leave' };
 
 export interface Rider {
@@ -102,6 +105,22 @@ export class Rental {
   /** Whether a station takes back the bike the player is on: one of its service, but not the one it is only just from. */
   takesBack(station: number): boolean {
     return this.riding && station !== this.leaving && this.stations[station].service === this.bike!.service;
+  }
+
+  /** The bike they have out, to be handed to `restore` on the next visit. */
+  get kept(): KeptBike | null {
+    const { bike, stations } = this;
+    return bike && { ...bike, home: [stations[bike.home].x, stations[bike.home].z] };
+  }
+
+  /** Has that bike out again, unless its station is gone. */
+  restore({ service, home: [x, z], ...bike }: KeptBike): void {
+    const home = this.stations.findIndex((s) => s.service === service && s.x === x && s.z === z);
+    if (home < 0) return;
+    const dock = this.nearest(home, true);
+    if (dock !== null) this.docks[home][dock] = false;
+    this.bike = { ...bike, service, home };
+    this.changes++;
   }
 
   /** Follows the player about the streets; null while they are anywhere else, where no bike goes. */
