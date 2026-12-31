@@ -33,7 +33,7 @@ export interface Panel {
 export function travelBoard(districts: readonly District[]): Panel {
   const board = element('travel');
   const hud = element('hud');
-  const stops = buildLine(element('travel-line'), districts, 'div');
+  const stops = buildLine(element('travel-line'), districts);
   return {
     show({ nameJa, name, district }) {
       element('travel-ja').textContent = nameJa;

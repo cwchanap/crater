@@ -200,7 +200,7 @@ export function addLine(
   addRailway(railway, data.signs, own);
 }
 
-/** The maps of all sections for the game to draw from, with the walking routes on the street map. */
+/** The maps of all sections for the game to draw from; the street map knows the walking routes. */
 export function joinMaps(world: World, guides: Record<string, TokyoTile>): { minimap: CityMap; glow: CityMap } {
   const { bounds } = world.data;
   const west = { bounds, tiles: [bounds] };
@@ -211,7 +211,7 @@ export function joinMaps(world: World, guides: Record<string, TokyoTile>): { min
   }));
   const fetched = async (url: string) => createImageBitmap(await (await asset(url)).blob());
   const routes = world.data.districts.flatMap(({ route }) => (route ? [route.points] : []));
-  const withRoutes = (sheet: Bounds, streets: ImageBitmap): HTMLCanvasElement => {
+  const withBuildings = (sheet: Bounds, streets: ImageBitmap): HTMLCanvasElement => {
     const { minX, maxX, minZ, maxZ } = sheet;
     const canvas = document.createElement('canvas');
     canvas.width = streets.width;
@@ -229,20 +229,19 @@ export function joinMaps(world: World, guides: Record<string, TokyoTile>): { min
       for (let i = 0; i < ring.length; i += 2) ctx.lineTo(ring[i], ring[i + 1]);
       ctx.fill();
     }
-    ctx.strokeStyle = '#ffd400';
-    ctx.lineWidth = 6;
-    for (const points of routes) {
-      ctx.beginPath();
-      for (let i = 0; i < points.length; i += 2) ctx.lineTo(points[i], points[i + 1]);
-      ctx.stroke();
-    }
     return canvas;
   };
   return {
-    minimap: new CityMap([
-      { ...west, picture: withRoutes(bounds, world.minimap) },
-      ...east.map((sheet) => ({ ...sheet, picture: async () => withRoutes(sheet.bounds, await fetched(file(`${sheet.name}-map.png`))) })),
-    ]),
+    minimap: new CityMap(
+      [
+        { ...west, picture: withBuildings(bounds, world.minimap) },
+        ...east.map((sheet) => ({
+          ...sheet,
+          picture: async () => withBuildings(sheet.bounds, await fetched(file(`${sheet.name}-map.png`))),
+        })),
+      ],
+      routes,
+    ),
     glow: new CityMap([
       { ...west, picture: world.glow },
       ...east.map((sheet) => ({ ...sheet, picture: () => fetched(file(`${sheet.name}-glow.png`)) })),

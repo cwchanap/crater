@@ -3,7 +3,7 @@
  * more than a phone can paint, and grow with every district. A section's is fetched when its ground first comes into view.
  */
 import { SRGBColorSpace, Texture, LinearFilter, type Vector4 } from 'three';
-import { within, type Bounds } from './collision';
+import { boxAround, within, type Bounds } from './collision';
 
 export type Picture = ImageBitmap | HTMLCanvasElement;
 
@@ -19,6 +19,8 @@ export interface Sheet {
 /** m across the part of the light map that is held round the player, and how far they go before it is painted anew. */
 const HELD = 4096;
 const STRAY = 500;
+/** m: how wide a walking route is on the map. */
+const ROUTE_WIDTH = 6;
 /** ms until a picture that could not be fetched is asked for again. */
 const RETRY = 5000;
 
@@ -27,7 +29,15 @@ export class CityMap {
   private readonly fetched = new Map<Sheet, Picture | null>();
   private readonly listeners: (() => void)[] = [];
 
-  constructor(private readonly sheets: readonly Sheet[]) {}
+  private readonly routes: { points: readonly number[]; box: Bounds }[];
+
+  /** `routes` are the walks through the districts, each x, z, x, z, ... */
+  constructor(
+    private readonly sheets: readonly Sheet[],
+    routes: readonly (readonly number[])[] = [],
+  ) {
+    this.routes = routes.map((points) => ({ points, box: boxAround(points) }));
+  }
 
   /**
    * `listener` is told when to draw again what was drawn without a picture: once that has come in, or, if it could not be
@@ -64,6 +74,20 @@ export class CityMap {
         );
       }
     }
+  }
+
+  /** Paints the walking routes over that, at least `thinnest` pixels wide. */
+  drawRoutes(ctx: CanvasRenderingContext2D, x: number, z: number, scale: number, reach = Infinity, thinnest = 0): void {
+    ctx.strokeStyle = '#ffd400';
+    ctx.lineWidth = Math.max(ROUTE_WIDTH * scale, thinnest);
+    ctx.lineJoin = 'round';
+    ctx.beginPath();
+    for (const { points, box } of this.routes) {
+      if (!within(box, x, z, reach)) continue;
+      ctx.moveTo((points[0] - x) * scale, (points[1] - z) * scale);
+      for (let i = 2; i < points.length; i += 2) ctx.lineTo((points[i] - x) * scale, (points[i + 1] - z) * scale);
+    }
+    ctx.stroke();
   }
 
   /** Lets go of the pictures of what is further than that from (x, z). */

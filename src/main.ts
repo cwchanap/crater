@@ -46,6 +46,7 @@ import { City } from './scene';
 import { createSharedUniforms } from './shading';
 import { count, Shop } from './shop';
 import { ShiftHud } from './shiftHud';
+import { SettingsPanel } from './settingsPanel';
 import { ShopPanel } from './shopPanel';
 import { Signs } from './signs';
 import { Sky, type TimeOfDay } from './sky';
@@ -513,6 +514,12 @@ async function boot(): Promise<CraterDebug> {
     if (player.ride) player.ride.speed = 0;
     if (document.pointerLockElement) document.exitPointerLock();
   };
+  const openPlaces = (): void => {
+    letGo();
+    hud.togglePlaces(pose());
+    // the very next key is the panel's already
+    gateInput();
+  };
   const takeOver = {
     opening: (): void => {
       sound.click();
@@ -584,7 +591,7 @@ async function boot(): Promise<CraterDebug> {
     colour: '#c2442b',
     open: () => {
       handset.close();
-      hud.togglePlaces(pose());
+      openPlaces();
     },
   };
   const handset = new Phone(
@@ -613,7 +620,8 @@ async function boot(): Promise<CraterDebug> {
     sound: (cue) => sound.play(cue, cue === 'pay' ? 0.22 : 0.42),
   });
   const lease = new LeasePanel(homes, shop, { ...takeOver, paid: () => sound.play('stamp'), enter: goUp });
-  const dialogOpen = (): boolean => hud.placesOpen || panel.open || lease.open || jobPanel.open || handset.isOpen;
+  const settings = new SettingsPanel(takeOver);
+  const dialogOpen = (): boolean => hud.placesOpen || panel.open || lease.open || jobPanel.open || handset.isOpen || settings.open;
   /** Does what is on offer at an apartment. False if nothing is. */
   const useHome = (): boolean => {
     const { at, offer } = homes;
@@ -665,6 +673,7 @@ async function boot(): Promise<CraterDebug> {
     }
     if (action === 'bag') return handset.takeOut('bag');
     if (action === 'phone') return handset.takeOut();
+    if (action === 'settings') return settings.show();
     if (action === 'lock' && rig.firstPerson) return;
     sound.click();
     if (action === 'view') {
@@ -683,10 +692,7 @@ async function boot(): Promise<CraterDebug> {
       settling = rig.locked ? SETTLE : 0;
     } else if (action === 'time') {
       setTime(sky.time === 'night' ? 'day' : 'night');
-    } else {
-      letGo();
-      hud.togglePlaces(pose());
-    }
+    } else openPlaces();
   };
   const input = new Input(canvas, element('stick'), onAction, () => document.body.classList.add('touch'));
   /** Walking and looking are off on the title screen, under a dialog and on a trip. */
@@ -704,11 +710,15 @@ async function boot(): Promise<CraterDebug> {
   element('btn-phone').addEventListener('click', () => onAction('phone'));
   element('btn-time').addEventListener('click', () => onAction('time'));
   element('btn-view').addEventListener('click', () => onAction('view'));
-  // the dialog hands focus back to the button that opened it, where Space would open it again
-  element('places').addEventListener('close', () => canvas.focus({ preventScroll: true }));
-  // Includes the district tabs and the landmark buttons rebuilt on each tab change.
+  element('btn-settings').addEventListener('click', () => onAction('settings'));
+  element('places').addEventListener('close', () => {
+    gateInput();
+    // the dialog hands focus back to the button that opened it, where Space would open it again
+    canvas.focus({ preventScroll: true });
+  });
+  // Includes the choice of what the map shows, and the buttons of the list, made anew for each.
   element('places').addEventListener('click', (e) => {
-    if (e.target instanceof Element && e.target.closest('button:enabled:not(#sound)')) sound.click();
+    if (e.target instanceof Element && e.target.closest('button:enabled, #layers input')) sound.click();
   });
   // a button that puts the phone away has been heard as it did
   element('phone').addEventListener('click', (e) => {

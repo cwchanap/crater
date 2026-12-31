@@ -72,7 +72,7 @@ export class Hud {
     // on a small screen the purse stands under the plate, however tall that is with what it carries
     const plate = element('plate');
     new ResizeObserver(() => element('hud').style.setProperty('--plate', `${plate.offsetHeight}px`)).observe(plate);
-    this.panel = new PlacesPanel(data, map, homes, { travel, visit, cycle, shop });
+    this.panel = new PlacesPanel(data, map, railway, homes, { travel, visit, cycle, shop });
     this.plan = new StationPlan(station.sheets);
   }
 
@@ -132,7 +132,9 @@ export class Hud {
     ctx.rotate(pose.heading);
     if (pose.below === null) {
       // as far as its corners, whichever way it is turned
-      this.map.draw(ctx, pose.x, pose.z, perMetre, (radius * Math.SQRT2) / perMetre);
+      const reach = (radius * Math.SQRT2) / perMetre;
+      this.map.draw(ctx, pose.x, pose.z, perMetre, reach);
+      this.map.drawRoutes(ctx, pose.x, pose.z, perMetre, reach);
     } else {
       this.plan.draw(ctx, pose.below, pose.x, pose.z, perMetre);
     }

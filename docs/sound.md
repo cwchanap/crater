@@ -1,6 +1,6 @@
 # Sound pack
 
-The [Sound pack](../README.md#assets-dvc) lives in `src/sfx/`. Open Places to mute it.
+The [Sound pack](../README.md#assets-dvc) lives in `src/sfx/`. Open the settings (Esc) to mute it.
 The apartment door and lift overlap during the travel fade. The wake cue starts after 1.6 seconds of sleep.
 The train mix follows the nearest car on each train. The departure jingle starts five seconds before the doors
 begin closing, leaving the last second for the warning chime. Arrivals-only platforms skip the jingle.

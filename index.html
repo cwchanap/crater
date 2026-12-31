@@ -210,6 +210,26 @@
           d="M15 4.2 7.2 12l7.8 7.8"
         />
       </symbol>
+      <symbol id="i-train" viewBox="0 0 24 24">
+        <path
+          fill-rule="evenodd"
+          d="M7.500 1.500h9A3.500 3.500 0 0 1 20 5v10.500a3.500 3.500 0 0 1-3.500 3.500h-9A3.500 3.500 0 0 1 4 15.500V5a3.500 3.500 0 0 1 3.500-3.500zM6.500 6v5h11V6zM8 13.200a1.700 1.700 0 1 0 0 3.400 1.700 1.700 0 0 0 0-3.400zm8 0a1.700 1.700 0 1 0 0 3.400 1.700 1.700 0 0 0 0-3.400z"
+        />
+        <path d="M7.300 19.500h3L8.300 23h-3zM13.700 19.500h3l2 3.500h-3z" />
+      </symbol>
+      <symbol id="i-gear" viewBox="0 0 24 24">
+        <path
+          fill="none"
+          stroke="currentColor"
+          stroke-width="4.200"
+          stroke-dasharray="3.900 3.170"
+          d="M12 3a9 9 0 1 1 0 18 9 9 0 0 1 0-18z"
+        />
+        <path
+          fill-rule="evenodd"
+          d="M12 4.200a7.800 7.800 0 1 0 0 15.600 7.800 7.800 0 0 0 0-15.600zm0 4.600a3.200 3.200 0 1 1 0 6.400 3.200 3.200 0 0 1 0-6.400z"
+        />
+      </symbol>
       <symbol id="i-game" viewBox="0 0 24 24">
         <path
           fill-rule="evenodd"
@@ -274,6 +294,10 @@
         <button id="btn-lock" type="button" aria-label="Lock" aria-keyshortcuts="L" aria-pressed="true">
           <svg class="pictogram" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-lock" /></svg><kbd aria-hidden="true">L</kbd>
           <span class="tip"><span lang="ja">固定</span> <small>Lock</small></span>
+        </button>
+        <button id="btn-settings" type="button" aria-label="Settings" aria-keyshortcuts="Escape">
+          <svg class="pictogram" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-gear" /></svg><kbd aria-hidden="true">Esc</kbd>
+          <span class="tip"><span lang="ja">設定</span> <small>Settings</small></span>
         </button>
       </nav>
 
@@ -359,6 +383,32 @@
         </footer>
       </div>
     </dialog>
+    <dialog id="settings" class="shop" aria-labelledby="settings-title">
+      <div class="sheet">
+        <header>
+          <h2 id="settings-title"><span lang="ja">設定</span> Settings</h2>
+          <button id="settings-close" class="close" type="button" aria-label="Close">✕</button>
+        </header>
+        <button id="sound" type="button" aria-label="Sound" aria-pressed="true" autofocus>
+          <svg
+            width="24"
+            height="24"
+            viewBox="0 0 20 20"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.8"
+            stroke-linecap="round"
+            aria-hidden="true"
+          >
+            <path d="M2 7h3l5-4v14l-5-4H2Z" fill="currentColor" stroke="none" />
+            <path class="waves" d="M13 7q3 3 0 6M16 4q5 6 0 12" />
+            <path class="mute" d="m13 8 4 4m0-4-4 4" />
+          </svg>
+          <span><span lang="ja">音</span> <small>Sound</small></span>
+          <span id="sound-state" aria-hidden="true">On</span>
+        </button>
+      </div>
+    </dialog>
     <dialog id="job" class="shop" aria-labelledby="job-title">
       <div class="sheet">
         <header>
@@ -409,65 +459,71 @@
       </div>
     </div>
 
-    <dialog id="places" aria-labelledby="places-title">
-      <div class="sheet">
-        <header>
-          <h2 id="places-title"><span lang="ja">行き先</span> Places</h2>
-          <button id="sound" type="button" aria-label="Sound" aria-pressed="true">
-            <svg
-              width="18"
-              height="18"
-              viewBox="0 0 20 20"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="1.8"
-              stroke-linecap="round"
-              aria-hidden="true"
-            >
-              <path d="M2 7h3l5-4v14l-5-4H2Z" fill="currentColor" stroke="none" />
-              <path class="waves" d="M13 7q3 3 0 6M16 4q5 6 0 12" />
-              <path class="mute" d="m13 8 4 4m0-4-4 4" />
-            </svg>
-            Sound <span id="sound-state" aria-hidden="true">On</span>
+    <dialog id="places" aria-label="Map">
+      <div id="places-sheet" class="sheet map-only">
+        <div id="places-side" class="places">
+          <h2 id="side-title"></h2>
+          <select id="district" aria-label="Part of the city"></select>
+          <p id="route-note" hidden></p>
+          <ol id="place-list"></ol>
+        </div>
+        <div class="map">
+          <fieldset id="layers">
+            <legend>Show on the map</legend>
+            <label>
+              <input type="radio" name="layer" value="landmark" aria-label="Landmarks" autocomplete="off" checked />
+              <svg class="pictogram" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-pin"></use></svg>
+              <span aria-hidden="true"><span lang="ja">名所</span> <small>Landmarks</small></span>
+            </label>
+            <label>
+              <input type="radio" name="layer" value="station" aria-label="Trains" />
+              <svg class="pictogram" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-train"></use></svg>
+              <span aria-hidden="true"><span lang="ja">鉄道</span> <small>Trains</small></span>
+            </label>
+            <label>
+              <input type="radio" name="layer" value="bikes" aria-label="Bikes" />
+              <svg class="pictogram" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-bike"></use></svg>
+              <span aria-hidden="true"><span lang="ja">自転車</span> <small>Bikes</small></span>
+            </label>
+            <label>
+              <input type="radio" name="layer" value="home" aria-label="Apartments" />
+              <svg class="pictogram" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-house"></use></svg>
+              <span aria-hidden="true"><span lang="ja">部屋</span> <small>Apartments</small></span>
+            </label>
+            <label>
+              <input type="radio" name="layer" value="store" aria-label="Stores" />
+              <svg class="pictogram" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-basket"></use></svg>
+              <span aria-hidden="true"><span lang="ja">店</span> <small>Stores</small></span>
+            </label>
+          </fieldset>
+          <canvas id="overview" role="img" tabindex="0"></canvas>
+          <div class="foot">
+            <div id="spot" role="status" hidden></div>
+            <div id="rail-lines" role="group" aria-label="Lines" hidden></div>
+            <details id="credits">
+              <summary>© OpenStreetMap contributors · PLATEAU (MLIT)</summary>
+              <div id="attribution"></div>
+            </details>
+          </div>
+          <button id="map-list" type="button" aria-label="List of places" aria-controls="places-side" aria-expanded="false">
+            <svg class="pictogram" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-list"></use></svg>
           </button>
-          <button id="places-close" type="button" aria-label="Close">✕</button>
-          <div class="line">
-            <div class="route" id="districts" role="tablist" aria-label="Parts of the city"></div>
-          </div>
-        </header>
-        <div class="body" id="district-panel" role="tabpanel">
-          <div class="places">
-            <p id="route-note" hidden></p>
-            <ol id="place-list"></ol>
-          </div>
-          <div class="map">
-            <canvas id="overview" role="img" tabindex="0"></canvas>
-            <div class="foot">
-              <div id="spot" role="status" hidden></div>
-              <details id="credits">
-                <summary>© OpenStreetMap contributors · PLATEAU (MLIT)</summary>
-                <div id="attribution"></div>
-              </details>
-            </div>
-            <button id="map-list" type="button" aria-label="List of places" aria-controls="place-list" aria-expanded="true">
-              <svg class="pictogram" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-list"></use></svg>
+          <div class="zoom">
+            <button id="map-in" type="button" aria-label="Zoom in" aria-keyshortcuts="+">
+              <svg class="pictogram" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-plus"></use></svg>
             </button>
-            <div class="zoom">
-              <button id="map-in" type="button" aria-label="Zoom in" aria-keyshortcuts="+">
-                <svg class="pictogram" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-plus"></use></svg>
-              </button>
-              <button id="map-out" type="button" aria-label="Zoom out" aria-keyshortcuts="-">
-                <svg class="pictogram" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-minus"></use></svg>
-              </button>
-              <button id="map-me" type="button" aria-label="Where you are">
-                <svg class="pictogram" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-here"></use></svg>
-              </button>
-              <button id="map-city" type="button" aria-label="Whole city">
-                <svg class="pictogram" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-whole"></use></svg>
-              </button>
-            </div>
+            <button id="map-out" type="button" aria-label="Zoom out" aria-keyshortcuts="-">
+              <svg class="pictogram" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-minus"></use></svg>
+            </button>
+            <button id="map-me" type="button" aria-label="Where you are">
+              <svg class="pictogram" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-here"></use></svg>
+            </button>
+            <button id="map-city" type="button" aria-label="Whole city">
+              <svg class="pictogram" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-whole"></use></svg>
+            </button>
           </div>
         </div>
+        <button id="places-close" type="button" aria-label="Close">✕</button>
       </div>
     </dialog>
 

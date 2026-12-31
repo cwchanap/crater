@@ -75,12 +75,14 @@ Why the world is not in R2, and when it would have to move there, is in [docs/de
 | Day / night         | N                                    | Day / Night                    |
 | Places (fast travel)| M, Esc to close                      | Places, or tap the minimap     |
 | Move the map        | Drag, or arrow keys on the map       | Drag                           |
+| What the map shows  | Landmarks, Trains, Bikes, Apartments or Stores, at its edge | Their pictures along the top |
 | Pick on the map     | Click, or Enter for what is in the middle | Tap                       |
 | Zoom the map        | Mouse wheel, + and -                 | Pinch                          |
 | Shop (in a store)   | E at a shelf, till or ATM            | Tap the prompt                 |
 | Part-time job       | E at a store's staff door, by the end of the counter | Tap the prompt |
 | Eat (restaurant)    | E at the ticket machine, then a seat | Tap the prompt                 |
 | Phone               | P, Esc to put it away                | Phone                          |
+| Settings (sound)    | Esc                                  | Settings (the gear)            |
 | Bag                 | B, or click the purse                | Phone, or tap the purse        |
 | Apartment           | E at its street door, front door or bed | Tap the prompt              |
 | Rental bike         | E at a station; W, Shift, S; A D steer | Tap the prompt; the left stick |
@@ -89,12 +91,12 @@ Why the world is not in R2, and when it would have to move there, is in [docs/de
 The game saves by itself in the browser: the title offers to continue, or to start over. See
 [what is kept](docs/progress.md).
 
-Sound starts with **Start walking**. Open **Places** (M or the minimap) and toggle **Sound** to mute or
+Sound starts with **Start walking**. Open **Settings** (Esc or the gear) and toggle **Sound** to mute or
 restore it. The browser remembers the choice and pauses playback in a hidden tab.
 
 Vite bundles the short effects and ambience loops in `src/sfx/`. See [sound prompts and timing](docs/sound.md). The effects use
 OpenAI Sound and the bilingual Yamanote announcements use ElevenLabs. The loops use crossfades. To hear them in the fixture world, run
-`dvc pull src/sfx.dvc` before the tests. Without the pack the game runs silently and hides the toggle.
+`dvc pull src/sfx.dvc` before the tests. Without the pack the game runs silently and the toggle says **None here**.
 
 ## Assets (DVC)
 
@@ -118,6 +120,15 @@ Without a browser, use a service account that the folder is shared with: `dvc re
 gdrive_use_service_account true`, and its key's JSON in `GDRIVE_CREDENTIALS_DATA`. `.dvc/config.local` holds these
 settings and stays out of git.
 
+## The map
+
+**M** opens the map over the whole screen. It shows one kind of thing at a time: landmarks, trains, rental bikes, apartments or
+stores. **Trains** has every line in its colour with its stations; tap a line's badge to have it stand out alone. Tap anything
+on the map for a card that leads there. The list of what is shown is hidden until its button beside **✕** is pressed. For
+landmarks a district is chosen at its top.
+
+Below, **M → Yotsuya → SJ** means: open the map and its list, choose the district Yotsuya, then pick SJ.
+
 ## Shinjuku to Tokyo Station
 
 Choose **M → Yotsuya → SJ** to start at Shinjuku Station East Exit facing along the walk. The yellow line runs 6.65 km
@@ -126,7 +137,7 @@ then right by Isetan onto Shinjuku-dori. Pass Shinjuku Gyoen, Yotsuya Station an
 along the Imperial Palace moat. Follow Uchibori-dori past Sakuradamon, then turn right onto Gyoko-dori
 for Tokyo Station. Blue signs point in both directions along the extension. **M → Yotsuya** shows the whole walk.
 Choose **TY** to go straight to Marunouchi, or pick one of the seven numbered stops in between.
-Distances on this tab follow the yellow line from Shinjuku. Tabs without a walking route give straight-line distances from the player.
+Distances in this list follow the yellow line from Shinjuku. Districts without a walking route give straight-line distances from the player.
 
 **M → Tokyo Station** still takes you straight to the 1 km² station area. Cross the station
 on foot via the signed passage north of the red brick building. The stops cover the Marunouchi and Yaesu
@@ -138,7 +149,7 @@ entrances, Gyoko-dori, JP Tower, the Shin-Marunouchi Building and the Yamanote g
 yellow local one from platform 13, which also stops at Yoyogi, Sendagaya, Shinanomachi, Ichigaya, Iidabashi and Suidobashi
 and ends at Ochanomizu. There the orange trains to Tokyo stop across the platform.
 
-**On foot** the yellow line has three parts, each with its tab, 10.6 km in all:
+**On foot** the yellow line has three parts, each a district of its own, 10.6 km in all:
 
 - **Jingu Gaien**, 4.2 km from Yoyogi: by the Metropolitan Gymnasium, the National Stadium, the Memorial Picture Gallery
   and Akasaka Palace to St. Ignatius Church at Yotsuya.
@@ -185,7 +196,7 @@ There is no traffic in them and the ground is flat. The ginkgos stand in their a
 
 ## Tokyo Station to Shinagawa
 
-Choose **M → Tokyo Station → Tokyo · Yamanote Line** for the gates, or any other station in the tab of its district: Yurakucho
+Choose **M → Tokyo Station → Tokyo · Yamanote Line** for the gates, or any other station in the list of its district: Yurakucho
 in Ginza, Shimbashi and Hamamatsucho in Shimbashi, Tamachi in Mita, Takanawa Gateway and Shinagawa in Shinagawa.
 Walk through a gate and up to platform 5 for Shinagawa. Return from platform 1 there: the trains go on through Tokyo to Ueno.
 The Shibuya section is a separate service.
@@ -197,7 +208,7 @@ railway notes](docs/railway.md) for data and assumptions.
 
 ## Minato City
 
-All of the ward is there, in nine parts with their tabs. The yellow lines through them come to 24 km:
+All of the ward is there, in nine districts. The yellow lines through them come to 24 km:
 
 - **Nogizaka**, 2.0 km: from Nogi Shrine by the National Art Center and through Aoyama Cemetery to the Nezu Museum.
 - **Roppongi**, 1.4 km: from Tokyo Midtown over Roppongi Crossing to Roppongi Hills and Keyakizaka. Azabudai Hills, Suntory
@@ -222,7 +233,7 @@ under the tracks, up to Kanda Station, over Manseibashi with its brick arches, a
 Okachimachi and down Ameyoko to Ueno Station, then through Ueno Park by the statue of Saigo Takamori and Benten-do on
 Shinobazu Pond to the great fountain. Or ride: platform 4 at Tokyo, by Kanda, Akihabara and Okachimachi.
 
-The Ueno tab also lists Kanda Myojin in Chiyoda, the Ameyoko Center Building in Taito, and Kiyomizu Kannon-do and
+The Ueno district also lists Kanda Myojin in Chiyoda, the Ameyoko Center Building in Taito, and Kiyomizu Kannon-do and
 Ueno Toshogu in the park. Look under **Other places** for these side trips. Their distances are estimates from the start of the walk
 via the nearest point on the yellow line. Distances above that heading follow the yellow line from its first stop. The badge shows the local sight or the
 address block. Electric Town is in Sotokanda in Chiyoda. The block named Akihabara lies across the ward line in Taito.
@@ -237,7 +248,7 @@ ground is flat: Ueno's hill does not show.
 ride over the roofs to Keikyu Kamata and through the tunnel to Haneda Airport Terminal 3. It is a line of its own, with
 its own fare: go out through one line's gates and in through the other's to change.
 
-**On foot** the yellow line has three parts, each with its tab, 15.9 km in all:
+**On foot** the yellow line has three parts, each a district of its own, 15.9 km in all:
 
 - **Old Tokaido**, 5.2 km: over Yatsuyama Bridge and down the old highway through Shinagawa-juku, by Shinagawa Shrine, the
   red bridge of Ebara Shrine, the great Jizo of Honsenji and the statue of Sakamoto Ryoma, to Suzugamori.

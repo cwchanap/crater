@@ -18,6 +18,36 @@ const drawn = (map: CityMap, x: number, z: number, reach?: number): unknown[] =>
 
 afterEach(() => vi.unstubAllGlobals());
 
+describe('the walks through the districts', () => {
+  const walks = [
+    [0, 0, 400, 0, 400, 300],
+    [9000, 0, 9500, 0],
+  ];
+  const walked = (x: number, z: number, scale: number, ...more: number[]) => {
+    const ctx = new FakeContext({} as HTMLCanvasElement);
+    new CityMap([], walks).drawRoutes(ctx as unknown as CanvasRenderingContext2D, x, z, scale, ...more);
+    return { from: ctx.of('moveTo').map(({ args }) => args), to: ctx.of('lineTo').map(({ args }) => args), wide: ctx.lineWidth };
+  };
+
+  it('are lines round the middle of the view, those in reach of it', () => {
+    expect(walked(100, 50, 0.5, 200)).toEqual({
+      from: [[-50, -25]],
+      to: [
+        [150, -25],
+        [150, 125],
+      ],
+      wide: 3,
+    });
+    expect(walked(0, 0, 1).from).toHaveLength(2);
+    expect(walked(4500, 0, 1, 200).from).toEqual([]);
+  });
+
+  it('are as wide as a street, but from afar no thinner than asked', () => {
+    expect(walked(0, 0, 2, 100, 2).wide).toBe(12);
+    expect(walked(0, 0, 0.1, 100, 2).wide).toBe(2);
+  });
+});
+
 describe('the map of a section', () => {
   it('is fetched once, when its ground first comes into view, and those who drew without it are told', async () => {
     const [near, far] = [vi.fn(async () => image() as unknown as Picture), vi.fn(async () => image() as unknown as Picture)];

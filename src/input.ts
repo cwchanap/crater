@@ -1,7 +1,7 @@
 /** Keyboard, mouse and touch, reduced to movement, look, zoom and a few actions. */
 import { clamp } from './math';
 
-export type Action = 'view' | 'lock' | 'time' | 'map' | 'use' | 'bag' | 'phone';
+export type Action = 'view' | 'lock' | 'time' | 'map' | 'use' | 'bag' | 'phone' | 'settings';
 
 const MOVE_KEYS: Record<string, [x: number, y: number]> = {
   KeyW: [0, 1],
@@ -21,6 +21,7 @@ const ACTION_KEYS: Record<string, Action> = {
   KeyE: 'use',
   KeyB: 'bag',
   KeyP: 'phone',
+  Escape: 'settings',
 };
 const STICK_RADIUS = 56;
 /** Pushing the stick past its ring runs. */
@@ -70,13 +71,21 @@ export class Input {
       if (!this.enabled || e.ctrlKey || e.metaKey || e.altKey) return;
       // leave Space and Enter to a focused button
       if ((e.code === 'Space' || e.code === 'Enter') && e.target instanceof HTMLButtonElement) return;
-      if (e.code in MOVE_KEYS || e.code === 'Space') e.preventDefault();
+      // Escape would go on to close the dialog it has just opened
+      if (e.code in MOVE_KEYS || e.code === 'Space' || e.code === 'Escape') e.preventDefault();
       if (e.code in ACTION_KEYS && !e.repeat) onAction(ACTION_KEYS[e.code]);
       if (e.code === 'Space' && !e.repeat) this.jumpQueued = true;
       this.keys.add(e.code);
     });
     window.addEventListener('keyup', (e) => this.keys.delete(e.code));
     window.addEventListener('blur', () => this.release());
+    // While the mouse is held Escape only frees it, and the page is not told of the key. Leaving the window frees it too.
+    let held = false;
+    document.addEventListener('pointerlockchange', () => {
+      const freed = held && !document.pointerLockElement;
+      held = document.pointerLockElement === canvas;
+      if (freed && this.enabled && document.hasFocus()) onAction('settings');
+    });
 
     canvas.addEventListener('pointerdown', (e) => {
       if (!this.enabled) return;

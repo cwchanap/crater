@@ -578,3 +578,48 @@ body.touch #use kbd {
     margin-bottom: 8px;
   }
 }
+
+/* the settings: a line each, with what it is set to at its end */
+#settings {
+  margin: auto;
+  width: min(380px, calc(100vw - 24px));
+}
+
+#settings::backdrop {
+  background: rgb(5 7 16 / 0.45);
+}
+
+#sound {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 64px;
+  padding: 0 16px;
+  color: var(--ink);
+  font: 700 17px var(--ja);
+  text-align: left;
+}
+
+#sound small {
+  display: block;
+  color: var(--muted);
+}
+
+#sound-state {
+  min-width: 48px;
+  margin-left: auto;
+  padding: 6px 8px;
+  background: var(--exit);
+  font: 700 14px var(--latin);
+  text-align: center;
+}
+
+#sound[aria-pressed='false'] #sound-state {
+  background: var(--rail);
+}
+
+#sound[aria-pressed='true'] .mute,
+#sound[aria-pressed='false'] .waves {
+  display: none;
+}

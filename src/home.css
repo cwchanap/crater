@@ -60,7 +60,7 @@
   color: var(--ink);
 }
 
-/* apartments come after the landmarks of their district: a house where those have a number */
+/* a house where landmarks have a number */
 #place-list .home .number {
   background: #b5472f;
   color: #fff;
