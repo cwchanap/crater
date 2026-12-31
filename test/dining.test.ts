@@ -121,6 +121,16 @@ describe('a meal ticket', () => {
 });
 
 describe('taking a seat', () => {
+  it('leaves the place on the floor known that they get up to', () => {
+    expect(dining.standing).toBeNull();
+    sit(1);
+    const { x, z } = dining.standing!;
+    expect([x, z]).toEqual([expect.closeTo(38), expect.closeTo(10.5)]);
+    dining.steer(ahead);
+    expect(player.rise).toHaveBeenCalledWith(x, z);
+    expect(dining.standing).toBeNull();
+  });
+
   it('needs one within reach', () => {
     dining.update(0, 0, null);
     expect([dining.prompt, dining.use()]).toEqual([null, false]);

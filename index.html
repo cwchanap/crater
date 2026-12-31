@@ -517,6 +517,15 @@
       </div>
       <p id="status" role="status">Loading the city…</p>
       <button id="start" type="button" hidden><span lang="ja">街へ出る</span><small>Start walking</small></button>
+      <button id="start-over" type="button" hidden><span lang="ja">はじめから</span> Start over</button>
+      <div id="sure" role="alertdialog" aria-labelledby="sure-title" aria-describedby="sure-text" hidden>
+        <p id="sure-title"><span lang="ja">最初からやり直しますか？</span> Start over?</p>
+        <p id="sure-text">Your money, bag, apartments, work and game records will be erased.</p>
+        <div class="pair">
+          <button id="sure-no" type="button"><span lang="ja">やめる</span><small>Keep them</small></button>
+          <button id="sure-yes" type="button"><span lang="ja">消去する</span><small>Erase and start over</small></button>
+        </div>
+      </div>
       <button id="retry" type="button" hidden>Try again</button>
       <p class="about">
         A walk through Tokyo from Shinjuku and Shibuya to Ueno, Asakusa, Tokyo Tower, Odaiba and Haneda Airport, built from open map data.

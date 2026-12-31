@@ -198,6 +198,21 @@ describe('a ride', () => {
     expect(told[0][1]).toMatch('End of the line');
   });
 
+  it('has a platform to get off at all the way: this one until it leaves, and then the next', () => {
+    const { railway, run, enter, base } = walk();
+    expect(railway.nextPlatform).toBeNull();
+    enter();
+    const sheets: number[] = [];
+    for (let s = 0; s < 120 && railway.aboard; s++) {
+      const { x, z, sheet } = railway.nextPlatform!;
+      expect(places.findFree(x, z, sheet, 0.35)).toEqual({ x, z, sheet });
+      if (sheets.at(-1) !== sheet) sheets.push(sheet);
+      run(1);
+    }
+    expect(sheets).toEqual([base, base + 1]);
+    expect(railway.nextPlatform).toBeNull();
+  });
+
   it('puts one down even who sat down and would not get up', () => {
     const { railway, run, enter, base, player } = walk();
     enter();

@@ -3,6 +3,7 @@
  * what is within reach there is from stores.ts, the machine's screen from shopPanel.ts, and dishes.ts draws the dish.
  * The tickets are kept in localStorage where that is allowed.
  */
+import type { Point } from './collision';
 import { TRADES } from './goods';
 import { clamp } from './math';
 import type { Meal } from './meals';
@@ -72,6 +73,14 @@ export class Dining {
     return true;
   }
 
+  /** Where the player gets up to from their seat, while they have one. */
+  get standing(): Point | null {
+    if (!this.place) return null;
+    const { store, stand } = this.place;
+    const [x, z] = toWorld(this.rooms.data.sites[store], stand.x, stand.z);
+    return { x, z };
+  }
+
   /** What E does here, if it is for this. */
   get prompt(): Words | null {
     if (this.place) {
@@ -123,8 +132,8 @@ export class Dining {
 
   /** Gets up. The ticket is still good if the meal has not been touched. */
   private rise(): void {
-    const { store, stand } = this.place!;
-    this.player.rise(...toWorld(this.rooms.data.sites[store], stand.x, stand.z));
+    const { x, z } = this.standing!;
+    this.player.rise(x, z);
     this.place = null;
   }
 

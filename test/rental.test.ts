@@ -187,3 +187,38 @@ describe('on the bike', () => {
     expect(rental.changes).toBe(changes);
   });
 });
+
+describe('on the next visit', () => {
+  /** The rental as the page starts, given what was kept of this one, as JSON has it. */
+  const again = (sites = stations): Rental => {
+    const next = new Rental(sites, shop, tell);
+    const kept = JSON.parse(JSON.stringify(rental.kept)) as Rental['kept'];
+    if (kept) next.restore(kept);
+    return next;
+  };
+
+  it('they have no bike out who had none', () => {
+    expect(again().bike).toBeNull();
+  });
+
+  it('the bike is where it was left, and still from the station it was taken from', () => {
+    at(100, 1);
+    rental.use();
+    at(130, 5);
+    rental.leave();
+    const next = again();
+    expect(next.bike).toEqual(rental.bike);
+    expect([count(next), shop.purse]).toEqual([[2, 0, 2], 4840]);
+    next.update({ x: 130, z: 5, yaw: 0, speed: 0 });
+    expect(next.prompt?.[1]).toBe('Ride your bike');
+    // in a city with more stations too
+    expect(again([{ ...stations[0], x: -50 }, ...stations]).bike).toEqual({ ...rental.bike, home: 2 });
+  });
+
+  it('they are rid of a bike whose station is gone', () => {
+    at(100, 1);
+    rental.use();
+    const next = again([stations[0]]);
+    expect([next.bike, count(next)]).toEqual([null, [2]]);
+  });
+});

@@ -360,7 +360,7 @@ docs/station.md), `underground` (the station in the running game, drawn by `stat
 the `network`), `lights`, `sky` (day/night), `post` (bloom), `quality`, `input` (keyboard/mouse + touch), `hud` (with
 `plan`, the minimap below ground, and `placesPanel` with its `bigMap`, which `panZoom` moves), `wayfinding` (which area, street and district one is in), `line`
 (the line with a stop for each district, on the title, the Places panel and the travel board), `travel` (the dark
-between two places), `notices` (the prompt and what has just happened), `dom`, `task` and `math`, for the stores `stores`
+between two places), `progress` (where the walk was left, see docs/progress.md) with `startButtons`, `notices` (the prompt and what has just happened), `dom`, `task` and `math`, for the stores `stores`
 (with `storeRooms`, `storeModel` and `storeLabels`), `shop` (with `goods`) and `shopPanel` (with `packs`), for the restaurants among
 them `meals`, `dining` and `dishes`, for the bikes `bikes`, `rental` and `ride`,
 for the Yamanote Line `railway` and what it uses (see docs/railway.md), and for the apartments `apartments` (the list and

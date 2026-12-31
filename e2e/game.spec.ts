@@ -1268,6 +1268,108 @@ test('rents an apartment at its door, sleeps up there, comes down again, and fin
   await expect(page.locator('#places')).toBeVisible();
 });
 
+test('goes on where the last visit left off, and starts over when told to twice', async ({ page }) => {
+  const {
+    apartments = APARTMENTS,
+    bikes,
+    landmarks,
+  } = readWorld<Partial<WorldData> & Pick<WorldData, 'bikes' | 'landmarks'>>('world.json');
+  const start = page.locator('#start');
+  const over = page.locator('#start-over');
+  /** Opens the page anew. The live loop is stopped again. */
+  const again = async (): Promise<Stats> => {
+    await page.reload();
+    await expect(start).toContainText('Continue at ');
+    // there already behind the title
+    const there = await stats(page);
+    await start.click();
+    await page.evaluate(() => window.__crater.stop());
+    const now = await stats(page);
+    expect(Math.hypot(now.player.x - there.player.x, now.player.z - there.player.z)).toBeLessThan(0.5);
+    return now;
+  };
+  const near = (a: { x: number; z: number }, b: { x: number; z: number }): void =>
+    expect(Math.hypot(a.x - b.x, a.z - b.z)).toBeLessThan(1.5);
+
+  await page.goto('./');
+  await expect(start).toContainText('Start walking');
+  await expect(over).toBeHidden();
+  await start.click();
+  await page.evaluate(() => window.__crater.stop());
+
+  // off on a rented bike, by day
+  const [station] = bikes;
+  await page.evaluate(
+    ([x, z, yaw]) => window.__crater.setPose(x, z, yaw),
+    [station.x + Math.sin(station.yaw) * 1.2, station.z + Math.cos(station.yaw) * 1.2, station.yaw],
+  );
+  await page.evaluate(() => window.__crater.setTime('day'));
+  await settled(page);
+  await page.keyboard.press('KeyE');
+  await page.keyboard.down('KeyW');
+  await step(page, 2);
+  await page.keyboard.up('KeyW');
+  const riding = await stats(page);
+  expect(riding.bike).toMatchObject({ ridden: true });
+  const back = await again();
+  expect(back).toMatchObject({ time: 'day', place: 'street', purse: riding.purse, bike: { service: station.service, ridden: true } });
+  near(back.player, riding.player);
+  expect(Math.cos(back.player.yaw - riding.player.yaw)).toBeGreaterThan(0.9);
+
+  // out of a train, onto the platform it stands at, with the ride still to be paid for
+  await page.evaluate(() => window.__crater.ride(0, 0, 4, true));
+  const aboard = await stats(page);
+  expect(aboard.place).toBe('train');
+  const platform = await again();
+  expect(platform.place).not.toMatch(/^(train|street)$/);
+  expect(platform).toMatchObject({ rail: { aboard: null, from: (aboard as unknown as { rail: { from: number } }).rail.from } });
+
+  // at home, where it is known without anything done there
+  const [home] = apartments;
+  await page.evaluate((id) => localStorage.setItem('crater.homes', JSON.stringify([id])), home.id);
+  await page.reload();
+  await start.click();
+  await page.keyboard.press('KeyM');
+  await page.locator('#place-list .home.rented button').click();
+  await settled(page);
+  expect(await stats(page)).toMatchObject({ apartment: home.id });
+  const inside = await again();
+  expect(inside).toMatchObject({ apartment: home.id });
+  expect(inside.player.y).toBeCloseTo(home.y);
+
+  // all over again
+  await page.reload();
+  await over.click();
+  await page.locator('#sure-no').click();
+  await expect(start).toBeVisible();
+  await over.click();
+  await page.locator('#sure-yes').click();
+  await expect(start).toContainText('Start walking');
+  await expect(over).toBeHidden();
+  await start.click();
+  const anew = await stats(page);
+  expect(anew).toMatchObject({ purse: 5000, bike: null, apartment: null, time: 'night' });
+  const [x, z] = landmarks[0].spawn;
+  expect(Math.hypot(anew.player.x - x, anew.player.z - z)).toBeLessThan(6);
+});
+
+test('pays the wages of a shift that the end of a visit cut short, once', async ({ page }) => {
+  await enter(page);
+  for (const bank of [2600, 2600]) {
+    await page.reload();
+    await expect(page.locator('#start')).toBeVisible();
+    if (!(await stats(page)).bank) {
+      await page.evaluate(() => {
+        const left = JSON.parse(localStorage.getItem('crater.walk')!) as object;
+        localStorage.setItem('crater.walk', JSON.stringify({ ...left, wages: 2600 }));
+      });
+      await page.reload();
+    }
+    await page.locator('#start').click();
+    expect((await stats(page)).bank).toBe(bank);
+  }
+});
+
 test('draws the scene and its traffic', async ({ page }) => {
   await enter(page);
   // across the avenue from the Kabukicho gate, or facing the fixture's street

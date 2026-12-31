@@ -32,7 +32,7 @@ gives up a few of its places before it moves away. Three in five are within 5 m 
 - **A station always has a bike to rent.** If its last one is returned elsewhere, another takes its place on the rack.
 - **The station you rent at does not take the bike back** until you have ridden away from it, so that pressing E twice does
   not waste the fare.
-- Rentals are not kept over a reload. The lock clicks on rental and return. The wheel sound follows ground speed.
+- A bike that is out is still out on the next visit (`progress.md`). The lock clicks on rental and return. The wheel sound follows ground speed.
 
 ## Contract
 

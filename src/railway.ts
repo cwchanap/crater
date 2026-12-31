@@ -55,6 +55,12 @@ export interface Train {
   side: -1 | 1;
 }
 
+/** Somewhere to stand on a platform, whose `sheet` is its number among places'. */
+export interface PlatformSpot extends Point {
+  yaw: number;
+  sheet: number;
+}
+
 /** Where on the line the player is, for the plate. */
 export type RailPlace =
   | { at: 'gate'; station: number; ja: string; en: string }
@@ -548,11 +554,25 @@ export class Railway {
    * For tests: sets the line's clock to `seconds` after a train of `line` arrives at its stop `stop`, and returns where
    * to stand on the platform by a door of its middle car, facing it.
    */
-  seek(line: number, stop: number, seconds: number, elapsed: number): { x: number; z: number; yaw: number; sheet: number } {
-    const { timetable, data, track, consist } = this.lines[line];
+  seek(line: number, stop: number, seconds: number, elapsed: number): PlatformSpot {
+    const { timetable } = this.lines[line];
     // a run well into the day, so that the clock never goes before its start
     this.clock = timetable.when(stop, 20) + seconds;
     this.phase = this.clock - elapsed;
+    return this.byDoor(line, stop);
+  }
+
+  /** The platform where the player gets off the train they are aboard: that of the stop it is at or comes to. */
+  get nextPlatform(): PlatformSpot | null {
+    const { aboard } = this;
+    if (!aboard) return null;
+    const { data, timetable } = this.lines[aboard.line];
+    return this.byDoor(aboard.line, timetable.run(aboard.run, this.clock)?.next ?? data.stops.length - 1);
+  }
+
+  /** On the platform by a door of a train's middle car, facing it. */
+  private byDoor(line: number, stop: number): PlatformSpot {
+    const { data, track, consist } = this.lines[line];
     const { sheet, s, doors } = data.stops[stop];
     const car = Math.floor(consist.cars / 2);
     const door = consist.doors.filter((d) => d.car === car)[1];
