@@ -1,6 +1,9 @@
 /** The buttons of the title once the city is in: into the walk, on with the one that was left, or all over again. */
 import { element } from './dom';
 
+/** ms before the button that erases can be pressed: it comes up under the finger that a double tap still has to lift. */
+const NOT_YET = 600;
+
 /** `left` is where the last walk was left, in words; null if there is none to go on with. */
 export function showStart(left: string | null, on: { enter(): void; startOver(): void }): void {
   const [start, over, sure] = ['start', 'start-over', 'sure'].map((id) => element(id));
@@ -15,15 +18,18 @@ export function showStart(left: string | null, on: { enter(): void; startOver():
     over.hidden = asking || left === null;
     sure.hidden = !asking;
   };
+  const yes = element<HTMLButtonElement>('sure-yes');
   over.addEventListener('click', () => {
     ask(true);
+    yes.disabled = true;
+    setTimeout(() => (yes.disabled = false), NOT_YET);
     element('sure-no').focus();
   });
   element('sure-no').addEventListener('click', () => {
     ask(false);
     over.focus();
   });
-  element('sure-yes').addEventListener('click', on.startOver);
+  yes.addEventListener('click', on.startOver);
   ask(false);
   start.focus();
 }
