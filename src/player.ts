@@ -166,11 +166,10 @@ export class Player {
   private vz = 0;
   private vy = 0;
   private phase = 0;
-  /** The camera's heading, and how far off it the character faces, which a locked view keeps as it turns. */
-  private heading = 0;
-  private aside = 0;
+  /** Where the camera looked in the last step they took, in the frame walked in; null after being put or turned otherwise. */
+  private heading: number | null = null;
   /** Under a locked view: stands the way they last went, until the view turns. */
-  private halted = false;
+  halted = false;
   private idle = 0;
   private readonly parts: Record<'body' | 'head' | 'arm_l' | 'arm_r' | 'leg_l' | 'leg_r', Object3D>;
   private readonly rig = new Group();
@@ -279,6 +278,7 @@ export class Player {
     this.turnVelocity(-carrier.yaw);
     this.carrier = carrier;
     this.facing = this.yaw - carrier.yaw;
+    this.heading = null;
     this.sheet = null;
     this.ride = null;
   }
@@ -290,6 +290,7 @@ export class Player {
     this.stand();
     this.sync();
     this.carrier = null;
+    this.heading = null;
     this.sheet = sheet;
   }
 
@@ -302,7 +303,8 @@ export class Player {
   sit(yaw: number): void {
     this.seated = true;
     this.facing = yaw;
-    this.vx = this.vz = this.vy = this.speed = this.hop = this.aside = 0;
+    this.vx = this.vz = this.vy = this.speed = this.hop = 0;
+    this.heading = null;
     this.halted = false;
     this.pose();
   }
@@ -367,7 +369,8 @@ export class Player {
     this.ground = places.floor(at.sheet, at.x, at.z);
     this.position.set(at.x, this.ground, at.z);
     this.yaw = yaw;
-    this.vx = this.vz = this.vy = this.speed = this.hop = this.aside = 0;
+    this.vx = this.vz = this.vy = this.speed = this.hop = 0;
+    this.heading = null;
     this.halted = false;
     this.rig.rotation.x = 0;
     // a bike comes along
@@ -425,13 +428,12 @@ export class Player {
     this.position.y = this.ground + this.hop;
 
     const walking = length > 0.01;
-    if (walking) this.halted = locked;
-    else if (!locked || Math.abs(angleDelta(this.heading, heading)) > 1e-6) this.halted = false;
+    const turned = this.heading === null ? 0 : angleDelta(this.heading, heading);
     this.heading = heading;
-    if (locked) this.yaw = heading + this.aside;
+    this.halted = locked && (walking || (this.halted && Math.abs(turned) < 1e-6));
+    if (locked) this.yaw += turned;
     const standing = locked && !this.halted ? heading : this.yaw;
     this.yaw += angleDelta(this.yaw, walking ? yawFromDirection(dx, dz) : standing) * (1 - Math.exp(-TURN * dt));
-    this.aside = angleDelta(heading, this.yaw);
 
     this.animate(dt);
     if (carrier) {
@@ -451,7 +453,7 @@ export class Player {
     this.position.y = this.ground;
     this.yaw = ride.yaw;
     // whoever gets off turns to a locked view from here
-    this.aside = angleDelta(heading, this.yaw);
+    this.heading = null;
     this.halted = false;
     this.pedal();
     this.sync();

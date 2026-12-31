@@ -208,6 +208,26 @@ describe('the character', () => {
     }
   });
 
+  it('turns from where it faces, not in one jump, after a seat or being put elsewhere', () => {
+    const { player, run } = walker();
+    const most = 0.8;
+    // up from a seat that faces away from where the camera looks
+    run(0.5, {}, 0, true);
+    player.rest(0, 0, 0.45, 2.5);
+    run(0.5, {}, 0.3, true);
+    player.rise(0, 1);
+    run(DT, {}, 0.3, true);
+    expect(Math.abs(angleDelta(2.5, player.yaw))).toBeLessThan(most);
+    run(1, {}, 0.3, true);
+    expect(player.yaw).toBeCloseTo(0.3, 3);
+    // moved clear of a wall on the way to the side
+    run(1, { x: 1 }, 0.3, true);
+    const { yaw } = player;
+    player.teleport(3, 3, yaw, town);
+    run(DT, { x: 1 }, 0.3, true);
+    expect(angleDelta(yaw, player.yaw)).toBeCloseTo(0, 3);
+  });
+
   it('leans into a run', () => {
     const { run, model } = walker();
     run(1, { y: -1, run: true }, 0, true);
