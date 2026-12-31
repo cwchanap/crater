@@ -32,14 +32,8 @@ const CAR_LIGHT = new Color(1, 0.98, 0.95);
 /** Knee and elbow, as heights below the hip and shoulder joints of character.glb. */
 const KNEE = -0.42;
 const ELBOW = -0.265;
-/**
- * Going more than this far off to the side counts as backwards, and as forwards again below the second: past a right
- * angle, so that a sidestep stays one, and apart, so that a thumb trembling on the stick does not flip it.
- */
-const BACKWARDS = 1.85;
-const FORWARDS = 1.65;
-/** How much of a sidestep the whole body turns into; the legs do the rest and the head keeps looking ahead. */
-const BODY_TURN = 0.45;
+/** How quickly the character turns to where they go, or to where a locked view looks. */
+const TURN = 12;
 /** Those joints, and how long the limbs are above and below the knee and the elbow. */
 const HIP = 0.9;
 const SHOULDER = 1.39;
@@ -172,12 +166,11 @@ export class Player {
   private vz = 0;
   private vy = 0;
   private phase = 0;
-  /** How far off the camera's heading the character faces, which a locked view eases away. */
+  /** The camera's heading, and how far off it the character faces, which a locked view keeps as it turns. */
+  private heading = 0;
   private aside = 0;
-  /** Which way the legs carry the body, off from where it faces: eased, and at most a sidestep either way. */
-  private stray = 0;
-  /** 1 walking forwards or sideways, -1 backwards, where the gait runs in reverse. */
-  private gait = 1;
+  /** Under a locked view: stands the way they last went, until the view turns. */
+  private halted = false;
   private idle = 0;
   private readonly parts: Record<'body' | 'head' | 'arm_l' | 'arm_r' | 'leg_l' | 'leg_r', Object3D>;
   private readonly rig = new Group();
@@ -234,8 +227,6 @@ export class Player {
     };
     this.chopsticks = chopsticks(material);
     this.parts.arm_r.add(this.chopsticks);
-    // the legs swing along the way they are turned, and the body leans along it
-    for (const turned of [this.parts.leg_l, this.parts.leg_r, this.rig]) turned.rotation.order = 'YXZ';
     this.dress = wardrobe(part('body') as Mesh, part('arm_l') as Mesh, part('arm_r') as Mesh);
     this.load = new Mesh(crate(), material);
     this.load.position.set(0, 0.98, 0.42);
@@ -265,8 +256,7 @@ export class Player {
     this.ride = ride;
     const at = places.findFree(this.position.x, this.position.z, this.sheet, BIKE_RADIUS);
     this.position.set(at.x, this.ground, at.z);
-    this.vx = this.vz = this.vy = this.hop = this.stray = 0;
-    this.gait = 1;
+    this.vx = this.vz = this.vy = this.hop = 0;
     this.yaw = ride.yaw;
     this.pedal();
     this.sync();
@@ -312,7 +302,8 @@ export class Player {
   sit(yaw: number): void {
     this.seated = true;
     this.facing = yaw;
-    this.vx = this.vz = this.vy = this.speed = this.hop = this.aside = this.stray = 0;
+    this.vx = this.vz = this.vy = this.speed = this.hop = this.aside = 0;
+    this.halted = false;
     this.pose();
   }
 
@@ -376,8 +367,8 @@ export class Player {
     this.ground = places.floor(at.sheet, at.x, at.z);
     this.position.set(at.x, this.ground, at.z);
     this.yaw = yaw;
-    this.vx = this.vz = this.vy = this.speed = this.hop = this.aside = this.stray = 0;
-    this.gait = 1;
+    this.vx = this.vz = this.vy = this.speed = this.hop = this.aside = 0;
+    this.halted = false;
     this.rig.rotation.x = 0;
     // a bike comes along
     if (this.ride) Object.assign(this.ride, { yaw, speed: 0, lean: 0 });
@@ -385,9 +376,9 @@ export class Player {
   }
 
   /**
-   * `heading` is the camera yaw that input is relative to. `locked` keeps the character facing that way, stepping
-   * sideways and backwards; otherwise they turn to where they go. A bike follows a locked view, and is steered by
-   * `intent.x` alone under a free one.
+   * `heading` is the camera yaw that input is relative to. The character turns to where they go. Under a `locked` view
+   * they also turn along with it, and to where it looks once it turns while they stand. A bike follows a locked view,
+   * and is steered by `intent.x` alone under a free one.
    */
   update(dt: number, intent: MoveIntent, heading: number, locked: boolean, places: Ground): void {
     if (this.ride) return this.cycle(dt, this.ride, intent, heading, locked, places);
@@ -433,24 +424,14 @@ export class Player {
     }
     this.position.y = this.ground + this.hop;
 
-    let stray = 0;
-    if (locked) {
-      this.aside = damp(this.aside, 0, 12, dt);
-      this.yaw = heading + this.aside;
-    }
-    if (length > 0.01) {
-      const way = yawFromDirection(dx, dz);
-      if (locked) {
-        stray = angleDelta(this.yaw, way);
-        this.gait = Math.abs(stray) > (this.gait < 0 ? FORWARDS : BACKWARDS) ? -1 : 1;
-        if (this.gait < 0) stray -= Math.sign(stray) * Math.PI;
-      } else {
-        this.gait = 1;
-        this.yaw += angleDelta(this.yaw, way) * (1 - Math.exp(-12 * dt));
-      }
-    }
-    if (!locked) this.aside = angleDelta(heading, this.yaw);
-    this.stray = damp(this.stray, stray, 10, dt);
+    const walking = length > 0.01;
+    if (walking) this.halted = locked;
+    else if (!locked || Math.abs(angleDelta(this.heading, heading)) > 1e-6) this.halted = false;
+    this.heading = heading;
+    if (locked) this.yaw = heading + this.aside;
+    const standing = locked && !this.halted ? heading : this.yaw;
+    this.yaw += angleDelta(this.yaw, walking ? yawFromDirection(dx, dz) : standing) * (1 - Math.exp(-TURN * dt));
+    this.aside = angleDelta(heading, this.yaw);
 
     this.animate(dt);
     if (carrier) {
@@ -471,6 +452,7 @@ export class Player {
     this.yaw = ride.yaw;
     // whoever gets off turns to a locked view from here
     this.aside = angleDelta(heading, this.yaw);
+    this.halted = false;
     this.pedal();
     this.sync();
   }
@@ -497,7 +479,7 @@ export class Player {
     }
     this.folds.arm_l(-0.85);
     this.folds.arm_r(-0.85);
-    body.rotation.y = head.rotation.y = head.rotation.x = 0;
+    body.rotation.y = head.rotation.x = 0;
   }
 
   /** Sits the character on the bike, hands on the bar and feet on the pedals. */
@@ -533,7 +515,7 @@ export class Player {
     leg_r.rotation.x = right;
     this.folds.leg_l(leftKnee);
     this.folds.leg_r(rightKnee);
-    body.rotation.y = head.rotation.y = leg_l.rotation.y = leg_r.rotation.y = 0;
+    body.rotation.y = 0;
     head.rotation.x = -LEAN * 0.8;
   }
 
@@ -563,7 +545,7 @@ export class Player {
     const running = Math.min(1, Math.max(0, (this.speed - WALK_SPEED) / (RUN_SPEED - WALK_SPEED)));
     // metres per full gait cycle
     const stride = 1.7 + running * 1.5;
-    this.phase += this.gait * (this.speed / stride) * Math.PI * 2 * dt;
+    this.phase += (this.speed / stride) * Math.PI * 2 * dt;
     if (moving < 0.05) this.phase = damp(this.phase, Math.round(this.phase / Math.PI) * Math.PI, 10, dt);
     this.idle += dt;
 
@@ -581,11 +563,8 @@ export class Player {
     arm_r.rotation.z = -0.05 - air * 0.35;
     body.rotation.y = Math.sin(this.phase) * 0.07 * moving;
     head.rotation.x = breathe * 0.6 - running * 0.08;
-    // eased, as it swaps sides between running forwards and backwards
-    this.rig.rotation.x = damp(this.rig.rotation.x, running * 0.14 * this.gait, 10, dt);
-    this.rig.rotation.y = this.stray * BODY_TURN;
-    head.rotation.y = -this.rig.rotation.y;
-    leg_l.rotation.y = leg_r.rotation.y = this.stray - this.rig.rotation.y;
+    // eased, as a wall ends a run at once
+    this.rig.rotation.x = damp(this.rig.rotation.x, running * 0.14, 10, dt);
     this.rig.position.y = Math.abs(Math.cos(this.phase)) * (0.035 + running * 0.05) * moving + breathe * 0.2;
 
     // a knee folds while its leg swings forwards; elbows bend up as the pace picks up

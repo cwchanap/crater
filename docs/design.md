@@ -369,9 +369,9 @@ the layouts), `homes`, `apartmentRoom`, `interior` (with `furniture`), `entrance
 `homesApp`, `bagApp` and `gamesApp` (see docs/phone.md), the last with a module for each game in `src/games/` (see
 docs/games.md).
 
-- Third-person by default, first-person toggle. The camera starts locked behind the player: looking around turns them,
-  and the keys to the sides and back make them sidestep and walk backwards, as in first person. Unlocked (L), it circles
-  them freely and they turn to where they go. Walk, run, hop. Slides along walls. Camera never ends up inside a building.
+- Third-person by default, first-person toggle. They always turn to where they go. The camera starts locked to the
+  player: looking around turns them too, and the keys to the sides and back turn them that way while the view stays as it
+  is. Unlocked (L), it circles them freely. Walk, run, hop. Slides along walls. Camera never ends up inside a building.
   Within about 1.2 m of a wall, tilting down brings it closer instead of higher, so it stays near 3.1 m, under the
   canopies, awnings and eaves (which collision.json does not know).
 - Tiles within about 700 m are loaded, nearest first, and dropped beyond 900 m (450 and 650 m on phones), so the memory
