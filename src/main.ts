@@ -747,7 +747,7 @@ async function boot(): Promise<CraterDebug> {
       wages: work.shift?.pay ?? 0,
     });
   };
-  /** Puts the player where they left off. A floor or an apartment that is there no more leaves them in the street by it. */
+  /** Puts the player where they left off: in the street by it, if that is a floor or an apartment they cannot be in any more. */
   const goOn = (walk: Walk): void => {
     const home = data.apartments.find(({ id }) => id === walk.home);
     if (home && homes.isRented(home)) {
@@ -755,7 +755,8 @@ async function boot(): Promise<CraterDebug> {
       put(x, z, yaw);
     } else {
       const sheet = places.sheets.findIndex(({ id }) => id === walk.sheet);
-      teleport(walk.x, walk.z, walk.yaw, sheet < 0 ? null : sheet);
+      const { x, z } = home ? doorstep(home, 1.4) : walk;
+      teleport(x, z, walk.yaw, sheet < 0 ? null : sheet);
     }
     rig.pitch = -0.06;
     const from = world.railway.stations.findIndex(({ id }) => id === walk.from);
@@ -770,8 +771,6 @@ async function boot(): Promise<CraterDebug> {
   const roomLight = new Color();
   const simulate = (dt: number): void => {
     elapsed += dt;
-    unkept += dt;
-    if (unkept >= SAVE_EVERY) keep();
     uniforms.uTime.value = elapsed;
     const [dyaw, dpitch] = input.takeLook();
     rig.look(dyaw, dpitch);
@@ -880,6 +879,9 @@ async function boot(): Promise<CraterDebug> {
       passengers.update(dt, running, view, camera.position, player.position, rig.firstPerson, railway.aboard, onPlatform);
     }
     underground.update(dt, view, player.position, rig.firstPerson, player.sheet === null || onLine ? null : player.ground);
+    // last, when everything has caught up with a player who was moved
+    unkept += dt;
+    if (unkept >= SAVE_EVERY) keep();
   };
 
   /** What the camera has to deal with where the player is. */
