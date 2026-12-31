@@ -463,7 +463,12 @@
       <div id="places-sheet" class="sheet map-only">
         <div id="places-side" class="places">
           <h2 id="side-title"></h2>
-          <select id="district" aria-label="Part of the city"></select>
+          <div id="district-row">
+            <select id="district" aria-label="Part of the city"></select>
+            <button id="district-show" type="button" aria-label="Show all of it on the map">
+              <svg class="pictogram" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-whole"></use></svg>
+            </button>
+          </div>
           <p id="route-note" hidden></p>
           <ol id="place-list"></ol>
         </div>
@@ -476,22 +481,22 @@
               <span aria-hidden="true"><span lang="ja">名所</span> <small>Landmarks</small></span>
             </label>
             <label>
-              <input type="radio" name="layer" value="station" aria-label="Trains" />
+              <input type="radio" name="layer" value="station" aria-label="Trains" autocomplete="off" />
               <svg class="pictogram" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-train"></use></svg>
               <span aria-hidden="true"><span lang="ja">鉄道</span> <small>Trains</small></span>
             </label>
             <label>
-              <input type="radio" name="layer" value="bikes" aria-label="Bikes" />
+              <input type="radio" name="layer" value="bikes" aria-label="Bikes" autocomplete="off" />
               <svg class="pictogram" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-bike"></use></svg>
               <span aria-hidden="true"><span lang="ja">自転車</span> <small>Bikes</small></span>
             </label>
             <label>
-              <input type="radio" name="layer" value="home" aria-label="Apartments" />
+              <input type="radio" name="layer" value="home" aria-label="Apartments" autocomplete="off" />
               <svg class="pictogram" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-house"></use></svg>
               <span aria-hidden="true"><span lang="ja">部屋</span> <small>Apartments</small></span>
             </label>
             <label>
-              <input type="radio" name="layer" value="store" aria-label="Stores" />
+              <input type="radio" name="layer" value="store" aria-label="Stores" autocomplete="off" />
               <svg class="pictogram" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-basket"></use></svg>
               <span aria-hidden="true"><span lang="ja">店</span> <small>Stores</small></span>
             </label>

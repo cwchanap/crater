@@ -166,7 +166,7 @@ describe('the districts of the list', () => {
 
   it('are not to be chosen where there is only one', () => {
     build({ ...data, districts: data.districts.slice(0, 1) }).show(at(0, 0));
-    expect(districts().hidden).toBe(true);
+    expect(element('district-row').hidden).toBe(true);
     expect(names()).toEqual(['Gate', 'Tower']);
   });
 });
@@ -199,13 +199,13 @@ describe('what the map shows', () => {
       show(layer);
       expect(title()).toBe(heading);
       expect(names()).not.toContain('Shrine');
-      expect(districts().hidden).toBe(true);
+      expect(element('district-row').hidden).toBe(true);
       expect(element('route-note').hidden).toBe(true);
       expect(canvas().getAttribute('aria-label')).toBe(`${heading.split(' ').slice(1).join(' ')} on the map`);
     }
     show('landmark');
     expect(names()).toEqual(['Shrine']);
-    expect(districts().hidden).toBe(false);
+    expect(element('district-row').hidden).toBe(false);
   });
 
   it('is still the same when the panel is opened again', () => {
@@ -513,6 +513,13 @@ describe('the map', () => {
     expect(canvas().getAttribute('aria-label')).toBe('Map of Shibuya');
     turnTo(0);
     expect(canvas().getAttribute('aria-label')).toBe('Map of Shinjuku');
+    expect(high()).toBeLessThan(1800);
+  });
+
+  it('goes to the district that is chosen already on the button beside it', () => {
+    panel.show(at(0, 1500));
+    element('district-show').click();
+    expect(canvas().getAttribute('aria-label')).toBe('Map of Shibuya');
     expect(high()).toBeLessThan(1800);
   });
 

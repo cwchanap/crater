@@ -68,6 +68,8 @@ export class Input {
     onTouch: () => void,
   ) {
     window.addEventListener('keydown', (e) => {
+      // held a little long it would close the settings that it has just opened
+      if (e.code === 'Escape' && e.repeat) e.preventDefault();
       if (!this.enabled || e.ctrlKey || e.metaKey || e.altKey) return;
       // leave Space and Enter to a focused button
       if ((e.code === 'Space' || e.code === 'Enter') && e.target instanceof HTMLButtonElement) return;

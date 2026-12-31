@@ -988,11 +988,18 @@ body.touch #plate:has(#ride:not([hidden])) ~ #purse {
   font-size: 20px;
 }
 
-#district {
+#district-row {
+  --size: 44px;
   flex: none;
-  min-width: 0;
-  height: 44px;
+  display: flex;
+  gap: 6px;
   margin: 0 12px 10px;
+}
+
+#district {
+  flex: 1;
+  min-width: 0;
+  height: var(--size);
   padding: 0 8px;
   border: 2px solid var(--ink);
   border-radius: 0;
@@ -1000,6 +1007,25 @@ body.touch #plate:has(#ride:not([hidden])) ~ #purse {
   color: var(--ink);
   color-scheme: light;
   font: 700 14px var(--ja);
+}
+
+#district-show {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: var(--size);
+  height: var(--size);
+  background: var(--ink);
+  color: var(--paper);
+}
+
+#district-show:hover {
+  color: var(--exit);
+}
+
+#district-show .pictogram {
+  width: 20px;
+  height: 20px;
 }
 
 /* fills its place, whatever its own size: the map is drawn in the shape it has */
@@ -1434,8 +1460,8 @@ body.touch #plate:has(#ride:not([hidden])) ~ #purse {
     padding-right: 12px;
   }
 
-  #district {
-    height: 40px;
+  #district-row {
+    --size: 40px;
     margin-bottom: 6px;
   }
 
@@ -1510,8 +1536,8 @@ body.touch #plate:has(#ride:not([hidden])) ~ #purse {
     min-height: 52px;
   }
 
-  #district {
-    height: 36px;
+  #district-row {
+    --size: 36px;
     margin-bottom: 6px;
   }
 

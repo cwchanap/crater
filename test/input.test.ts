@@ -223,6 +223,14 @@ describe('Escape', () => {
     expect(onAction.mock.calls).toEqual([['settings']]);
   });
 
+  it('does not close them either when it is held a little long', () => {
+    down('Escape');
+    input.enabled = false;
+    expect(down('Escape', { repeat: true }).defaultPrevented).toBe(true);
+    expect(down('Escape').defaultPrevented).toBe(false);
+    expect(onAction).toHaveBeenCalledTimes(1);
+  });
+
   it('opens them too when all the page is told is that the mouse is free again', () => {
     vi.spyOn(document, 'hasFocus').mockReturnValue(true);
     held(canvas);

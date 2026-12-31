@@ -645,7 +645,9 @@ test('shows one kind of thing on the map at a time, with the trains by their lin
 test('opens the settings on Esc and on their button, holds the walk meanwhile, and closes them on Esc', async ({ page }) => {
   await enter(page);
   const settings = page.locator('#settings');
-  await page.keyboard.press('Escape');
+  // held a little long it does not close them again
+  for (let i = 0; i < 3; i++) await page.keyboard.down('Escape');
+  await page.keyboard.up('Escape');
   await expect(settings).toBeVisible();
   const before = (await stats(page)).player;
   await page.keyboard.down('KeyW');
@@ -2157,7 +2159,7 @@ test.describe('on a touch screen', () => {
       await checkApart(page, [...buttons, '#rail-lines']);
       await showLayer(page, 'landmark');
       await openList(page);
-      const parts = [...buttons, '#side-title > span', '#district', '#place-list'];
+      const parts = [...buttons, '#side-title > span', '#district', '#district-show', '#place-list'];
       await checkApart(page, parts);
       // and with the card of a place, whose button is the next stop of the keyboard
       await expect(async () => {

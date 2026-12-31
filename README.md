@@ -125,7 +125,7 @@ settings and stays out of git.
 **M** opens the map over the whole screen. It shows one kind of thing at a time: landmarks, trains, rental bikes, apartments or
 stores. **Trains** has every line in its colour with its stations; tap a line's badge to have it stand out alone. Tap anything
 on the map for a card that leads there. The list of what is shown is hidden until its button beside **✕** is pressed. For
-landmarks a district is chosen at its top.
+landmarks a district is chosen at its top, and the button beside it has the map show all of that district again.
 
 Below, **M → Yotsuya → SJ** means: open the map and its list, choose the district Yotsuya, then pick SJ.
 
