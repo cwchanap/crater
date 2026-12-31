@@ -687,16 +687,18 @@ test('turns the player and the camera behind them on mouse drag, and zooms on th
   expect(Math.hypot(turned.camera[0] - before.camera[0], turned.camera[2] - before.camera[2])).toBeGreaterThan(0.5);
   expect(Math.abs(turned.player.yaw - before.player.yaw)).toBeGreaterThan(0.2);
 
-  // a sidestep turns neither
+  // a step to the side turns the player to where they go, and leaves the camera as it looks
   await page.keyboard.down('KeyD');
   await step(page, 0.3);
   await page.keyboard.up('KeyD');
   await step(page, 0.5);
   const aside = await stats(page);
   expect(Math.hypot(aside.player.x - turned.player.x, aside.player.z - turned.player.z)).toBeGreaterThan(0.3);
-  expect(aside.player.yaw).toBe(turned.player.yaw);
+  expect(turned.player.yaw - aside.player.yaw).toBeGreaterThan(1.4);
+  const offset = (s: Stats): number[] => [s.camera[0] - s.player.x, s.camera[2] - s.player.z];
+  offset(turned).forEach((v, i) => expect(offset(aside)[i]).toBeCloseTo(v, 1));
 
-  // unlocked, the same step turns the player to where they go; the button locks the view behind them again
+  // unlocked, the same step turns them as well; the button locks the view behind them again
   await page.keyboard.press('KeyL');
   await expect(page.locator('#btn-lock')).toHaveAttribute('aria-pressed', 'false');
   await page.keyboard.down('KeyD');
@@ -2047,14 +2049,14 @@ test.describe('on a touch screen', () => {
     expect(Math.hypot(looked.camera[0] - still.camera[0], looked.camera[2] - still.camera[2])).toBeGreaterThan(0.5);
     expect(Math.hypot(looked.player.x - still.player.x, looked.player.z - still.player.z)).toBeLessThan(0.05);
 
-    // the stick held to a side is a sidestep under the locked camera
+    // the stick held to a side turns the player that way, not the locked camera
     await touch('touchStart', 80, 600);
     await touch('touchMove', 130, 600);
     await advance();
     const aside = await stats(page);
     await touch('touchEnd');
     expect(Math.hypot(aside.player.x - looked.player.x, aside.player.z - looked.player.z)).toBeGreaterThan(0.5);
-    expect(aside.player.yaw).toBe(looked.player.yaw);
+    expect(Math.abs(aside.player.yaw - looked.player.yaw)).toBeGreaterThan(1.4);
     await advance();
 
     // Jump, Run and Lock work for a second finger while the first holds the stick

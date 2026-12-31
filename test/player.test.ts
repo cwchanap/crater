@@ -138,14 +138,13 @@ describe('the character', () => {
     expect(player.speed).toBeLessThan(0.01);
   });
 
-  it('turns to face the way it goes under a free camera, stepping forwards', () => {
-    const { player, run, part, model } = walker();
+  it('turns to face the way it goes under a free camera', () => {
+    const { player, run } = walker();
     run(1, { x: 1 });
     // east
     expect(player.yaw).toBeCloseTo(-Math.PI / 2, 2);
     run(1, { y: -1 });
     expect(Math.abs(angleDelta(player.yaw, Math.PI))).toBeLessThan(0.01);
-    expect([part('leg_l').rotation.y, model.parent!.rotation.y]).toEqual([expect.closeTo(0), expect.closeTo(0)]);
     // and stays that way while the camera circles
     const { yaw } = player;
     run(0.5, {}, 2);
@@ -163,87 +162,64 @@ describe('the character', () => {
     expect(player.yaw).toBeCloseTo(0.4, 3);
   });
 
-  it('keeps its back to a locked camera, whichever way it walks and when it stands', () => {
+  it('faces the way it goes under a locked camera too', () => {
     const { player, run } = walker();
-    player.teleport(0, 0, 0.4, town);
-    for (const intent of [{ x: 1 }, { x: -1, y: 1 }, { y: -1 }, {}]) {
-      run(0.5, intent, 0.4, true);
-      expect(player.yaw).toBe(0.4);
-      expect(player.object.rotation.y).toBeCloseTo(0.4 + Math.PI);
+    const view = 0.4;
+    player.teleport(0, 0, view, town);
+    for (const [intent, turned] of [
+      [{ y: 1 }, 0],
+      [{ x: 1 }, -Math.PI / 2],
+      [{ x: -1 }, Math.PI / 2],
+      [{ y: -1 }, Math.PI],
+      [{ x: 1, y: 1 }, -Math.PI / 4],
+      [{ x: -1, y: -1 }, (Math.PI * 3) / 4],
+    ] as const) {
+      const { x, z } = player.position;
+      run(1, intent, view, true);
+      expect(angleDelta(view + turned, player.yaw)).toBeCloseTo(0, 3);
+      expect(angleDelta(player.object.rotation.y, player.yaw + Math.PI)).toBeCloseTo(0);
+      // and that is the way it went
+      const went = Math.atan2(x - player.position.x, z - player.position.z);
+      expect(Math.abs(angleDelta(went, player.yaw))).toBeLessThan(0.35);
     }
   });
 
-  it('turns its legs the way it goes, at most to a sidestep, with the head looking ahead', () => {
-    const { run, part, model } = walker();
-    const rig = model.parent!;
-    /** The way the legs swing, to the left of the way the camera looks. */
-    const legs = (intent: Partial<MoveIntent>): number => {
+  it('turns bit by bit, and stands the way it went until a locked camera turns', () => {
+    const { player, run } = walker();
+    run(DT, { x: -1 }, 0, true);
+    expect(player.yaw).toBeGreaterThan(0.1);
+    expect(player.yaw).toBeLessThan(0.6);
+    run(1, { x: -1 }, 0, true);
+    run(1, {}, 0, true);
+    expect(player.yaw).toBeCloseTo(Math.PI / 2, 3);
+    run(1, {}, -0.3, true);
+    expect(player.yaw).toBeCloseTo(-0.3, 3);
+  });
+
+  it('turns along with a locked camera, whichever way it walks', () => {
+    const { player, run } = walker();
+    for (const [intent, turned] of [
+      [{ y: 1 }, 0],
+      [{ x: -1 }, Math.PI / 2],
+    ] as const) {
       run(1, intent, 0, true);
-      expect(part('head').rotation.y + rig.rotation.y).toBeCloseTo(0);
-      expect(part('leg_r').rotation.y).toBe(part('leg_l').rotation.y);
-      return part('leg_l').rotation.y + rig.rotation.y;
-    };
-    const right = -Math.PI / 2;
-    expect(legs({ y: 1 })).toBeCloseTo(0, 2);
-    expect(legs({ x: 1 })).toBeCloseTo(right, 2);
-    expect(legs({ x: -1 })).toBeCloseTo(-right, 2);
-    expect(legs({ x: 1, y: 1 })).toBeCloseTo(right / 2, 2);
-    // backwards to the right is forwards to the left, in reverse
-    expect(legs({ x: 1, y: -1 })).toBeCloseTo(-right / 2, 2);
-    expect(legs({ y: -1 })).toBeCloseTo(0, 2);
-    legs({ x: 1 });
-    expect(legs({})).toBeCloseTo(0, 2);
+      run(DT, intent, 0.5, true);
+      expect(player.yaw).toBeCloseTo(0.5 + turned, 3);
+    }
   });
 
-  it('steps in reverse when it walks backwards, leaning away from where it looks', () => {
-    /** Whether the left leg swings on the way out or back as it passes under the body, from the same stance. */
-    const swing = (intent: Partial<MoveIntent>): number => {
-      const { run, part } = walker();
-      run(0.1, intent, 0, true);
-      return Math.sign(part('leg_l').rotation.x);
-    };
-    expect(swing({ y: 1 })).toBe(swing({ x: 1 }));
-    expect(swing({ y: -1 })).toBe(-swing({ y: 1 }));
+  it('leans into a run', () => {
     const { run, model } = walker();
-    run(1, { y: 1, run: true }, 0, true);
-    expect(model.parent!.rotation.x).toBeGreaterThan(0.1);
-    // over to the other side bit by bit
-    run(DT, { y: -1, run: true }, 0, true);
-    expect(model.parent!.rotation.x).toBeGreaterThan(0.05);
     run(1, { y: -1, run: true }, 0, true);
-    expect(model.parent!.rotation.x).toBeLessThan(-0.1);
-  });
-
-  it('does not flip between backwards and forwards for a thumb that trembles at the edge of the two', () => {
-    const { run, part, model } = walker();
-    /** The way the legs swing with the stick held `degrees` off the way ahead, to the right. */
-    const legs = (degrees: number): number => {
-      const angle = (degrees * Math.PI) / 180;
-      run(1, { x: Math.sin(angle), y: Math.cos(angle) }, 0, true);
-      return ((part('leg_l').rotation.y + model.parent!.rotation.y) * 180) / Math.PI;
-    };
-    // forwards to the right until well past a sidestep, then backwards until close to one
-    expect(legs(103)).toBeCloseTo(-103, 0);
-    expect(legs(110)).toBeCloseTo(70, 0);
-    expect(legs(97)).toBeCloseTo(83, 0);
-    expect(legs(90)).toBeCloseTo(-90, 0);
-  });
-
-  it('keeps its legs to the way it goes while it turns its back to a camera just locked', () => {
-    const { run, part, model } = walker();
-    run(1, { x: 1 });
-    // it faces the way it goes already
-    run(DT, { x: 1 }, 0, true);
-    expect(Math.abs(part('leg_l').rotation.y + model.parent!.rotation.y)).toBeLessThan(0.1);
+    expect(model.parent!.rotation.x).toBeGreaterThan(0.1);
   });
 
   it('arrives upright and straight, however it was running', () => {
-    const { player, run, part, model } = walker();
+    const { player, run, model } = walker();
     run(1, { x: 1, y: -1, run: true }, 0, true);
     player.teleport(0, 0, 0, town);
     run(DT, {}, 0, true);
-    const { x, y } = model.parent!.rotation;
-    expect([x, y, part('leg_l').rotation.y]).toEqual([expect.closeTo(0), expect.closeTo(0), expect.closeTo(0)]);
+    expect([model.parent!.rotation.x, player.yaw]).toEqual([expect.closeTo(0), expect.closeTo(0)]);
   });
 
   it('stops at a wall', () => {
@@ -436,11 +412,10 @@ describe('on a bike', () => {
     expect(player.yaw).toBeLessThan(-0.3);
   });
 
-  it('sits straight however it was walking, and turns to a locked camera bit by bit after getting off', () => {
-    const { player, model, run, part } = walker();
+  it('turns to a locked camera bit by bit after getting off', () => {
+    const { player, run } = walker();
     run(1, { x: 1 }, 0, true);
     player.mount(new Ride(0), town);
-    expect([model.parent!.rotation.y, part('head').rotation.y, part('leg_l').rotation.y]).toEqual([0, 0, 0]);
     run(DT, {}, 1);
     player.dismount(town);
     run(DT, {}, 1, true);
