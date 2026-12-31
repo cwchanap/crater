@@ -68,6 +68,8 @@ export class PlacesPanel {
       input.addEventListener('change', () => this.turnTo(input.value as Layer));
     });
     this.district.addEventListener('change', () => this.choose(this.district.selectedIndex));
+    // picking the one that is chosen already is no change
+    element('district-show').addEventListener('click', () => this.choose(this.chosen));
     this.lines.replaceChildren(...this.rail.lines.map((line) => this.lineButton(line)));
     element('map-in').addEventListener('click', () => this.map.zoom(1));
     element('map-out').addEventListener('click', () => this.map.zoom(-1));
@@ -275,7 +277,7 @@ export class PlacesPanel {
     const landmarks = layer === 'landmark';
     const [ja, en] = TITLES[layer];
     element('side-title').replaceChildren(make('span', { lang: 'ja', textContent: ja }), ` ${en}`);
-    this.district.hidden = !landmarks || this.data.districts.length < 2;
+    element('district-row').hidden = !landmarks || this.data.districts.length < 2;
     const note = element('route-note');
     note.hidden = !landmarks || !route;
     note.replaceChildren(...(route ? [make('b', { textContent: route.name }), make('span', { textContent: route.caption })] : []));
