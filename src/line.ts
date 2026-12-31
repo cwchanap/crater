@@ -1,7 +1,6 @@
 /**
- * The line through the city with a stop for each district: on the title sign, as the tabs of the Places panel and on
- * the travel board. The title shows before world.json is there, so its stops stand in index.html. The look is `.route`
- * and `.stop` in style.css.
+ * A line with its stops, a district or a station each: on the title sign, on the travel board and on the plate aboard a train.
+ * The title shows before world.json is there, so its stops stand in index.html. The look is `.route` and `.stop` in style.css.
  */
 import { make } from './dom';
 import type { District } from './world';
@@ -16,18 +15,14 @@ export function fillLine(line: HTMLElement, done: number): void {
 }
 
 /** Puts a stop for each district on a line, fills it all the way and returns the stops. */
-export function buildLine<K extends 'div' | 'button'>(
-  line: HTMLElement,
-  districts: readonly Pick<District, 'code' | 'name' | 'nameJa'>[],
-  tag: K,
-): HTMLElementTagNameMap[K][] {
+export function buildLine(line: HTMLElement, districts: readonly Pick<District, 'code' | 'name' | 'nameJa'>[]): HTMLElement[] {
   const stops = districts.map(({ code, name, nameJa }) => {
     const parts = [
       make('b', { textContent: code }),
       make('span', { lang: 'ja', textContent: nameJa }),
       make('small', { textContent: name }),
     ];
-    const stop = make(tag, {}, ...parts);
+    const stop = make('div', {}, ...parts);
     stop.className = 'stop';
     return stop;
   });

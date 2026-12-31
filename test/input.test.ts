@@ -211,6 +211,40 @@ describe('looking with the mouse', () => {
   });
 });
 
+describe('Escape', () => {
+  /** What the browser tells of the mouse being held by the page, or let go of. */
+  const held = (by: Element | null): void => {
+    Object.defineProperty(document, 'pointerLockElement', { value: by, configurable: true });
+    document.dispatchEvent(new Event('pointerlockchange'));
+  };
+
+  it('opens the settings, and does not go on to close them', () => {
+    expect(down('Escape').defaultPrevented).toBe(true);
+    expect(onAction.mock.calls).toEqual([['settings']]);
+  });
+
+  it('opens them too when all the page is told is that the mouse is free again', () => {
+    vi.spyOn(document, 'hasFocus').mockReturnValue(true);
+    held(canvas);
+    expect(onAction).not.toHaveBeenCalled();
+    held(null);
+    held(null);
+    expect(onAction.mock.calls).toEqual([['settings']]);
+  });
+
+  it('is not what freed the mouse for a dialog, or as the window was left', () => {
+    const focus = vi.spyOn(document, 'hasFocus').mockReturnValue(false);
+    held(canvas);
+    held(null);
+    focus.mockReturnValue(true);
+    held(canvas);
+    input.enabled = false;
+    held(null);
+    expect(onAction).not.toHaveBeenCalled();
+    focus.mockRestore();
+  });
+});
+
 describe('zooming with the wheel', () => {
   const wheel = (deltaY: number, deltaMode = 0): WheelEvent => {
     const event = new WheelEvent('wheel', { deltaY, deltaMode, cancelable: true });

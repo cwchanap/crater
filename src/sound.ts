@@ -70,7 +70,12 @@ export class Sound {
 
   /** Called by Start walking, while the browser allows audio. Never hold up the game for a download. */
   start(): void {
-    const button = element('sound');
+    const button = element<HTMLButtonElement>('sound');
+    const none = (): void => {
+      button.disabled = true;
+      button.setAttribute('aria-pressed', 'false');
+      element('sound-state').textContent = 'None here';
+    };
     const sync = (confirm = false): void => {
       button.setAttribute('aria-pressed', String(this.enabled));
       element('sound-state').textContent = this.enabled ? 'On' : 'Off';
@@ -85,7 +90,7 @@ export class Sound {
           this.context = new AudioContext();
         } catch {
           this.enabled = false;
-          button.hidden = true;
+          none();
           return;
         }
         // The first press is confirmed when the click sample loads.
@@ -98,7 +103,7 @@ export class Sound {
       void this.resume(confirm);
     };
     if (!window.AudioContext || !Object.keys(this.assets).length) {
-      button.hidden = true;
+      none();
       return;
     }
     try {

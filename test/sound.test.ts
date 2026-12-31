@@ -54,7 +54,8 @@ it('lets the walk start silently when the browser cannot create an audio context
   });
   vi.stubGlobal('AudioContext', unavailable);
   new Sound({ './sfx/click.mp3': 'click' }).start();
-  expect(document.querySelector('button')!.hidden).toBe(true);
+  expect(document.querySelector('button')!.disabled).toBe(true);
+  expect(document.getElementById('sound-state')!.textContent).toBe('None here');
   document.dispatchEvent(new Event('visibilitychange'));
   expect(unavailable).toHaveBeenCalledOnce();
 });

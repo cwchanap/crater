@@ -1,51 +1,55 @@
 /**
- * The Places panel: the map of the city over the whole screen (bigMap.ts), and a tab for each district with its bike station,
- * landmarks and apartments to travel to.
+ * The Places panel: the map of the city over the whole screen (bigMap.ts), which shows one kind of thing at a time, and a list
+ * of those at its side, shown when asked for. Whatever is on either can be travelled to.
  */
 import type { Apartment } from './apartments';
-import { BigMap, type Spot } from './bigMap';
+import { BigMap, type Covered, type Layer, type Spot } from './bigMap';
 import type { CityMap } from './cityMap';
 import { Track } from './consist';
 import { element, make, pictogram } from './dom';
 import { TRADES } from './goods';
 import type { Homes } from './homes';
 import type { Pose } from './hud';
-import { buildLine } from './line';
 import { yawFromDirection } from './math';
 import { yen } from './notices';
+import { RailMap, type MapLine, type MapStation } from './railMap';
 import { SERVICES } from './rental';
-import { distanceText, districtAt, locate } from './wayfinding';
-import type { BikeStation, Landmark, StoreSite, WorldData } from './world';
+import { distanceText, locate } from './wayfinding';
+import type { BikeStation, Landmark, RailwayData, StoreSite, WorldData } from './world';
 
 type Whereabouts = Pick<Pose, 'x' | 'z' | 'facing' | 'bike'>;
 
-const HOUSE = '<svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path d="M10 2 1.5 9.5H4V18h4.5v-5h3v5H16V9.5h2.5Z"/></svg>';
+/** What the list is headed with. */
+const TITLES: Record<Layer, [ja: string, en: string]> = {
+  landmark: ['名所', 'Landmarks'],
+  station: ['鉄道', 'Trains'],
+  bikes: ['自転車', 'Rental bikes'],
+  home: ['部屋', 'Apartments'],
+  store: ['店', 'Stores'],
+};
 
 export class PlacesPanel {
   private readonly dialog = element<HTMLDialogElement>('places');
+  private readonly sheet = element('places-sheet');
   private readonly canvas = element<HTMLCanvasElement>('overview');
   private readonly map: BigMap;
+  private readonly rail: RailMap;
   private readonly card = element('spot');
-  /** All one can go to, and which of it stands for each landmark, station and apartment. */
-  private spots = new Map<Landmark | BikeStation | Apartment | StoreSite, Spot>();
+  /** All one can go to, and which of it stands for each landmark, station, apartment and store. */
+  private spots = new Map<Landmark | MapStation | BikeStation | Apartment | StoreSite, Spot>();
   private readonly list = element<HTMLOListElement>('place-list');
-  private readonly tabs: HTMLButtonElement[];
-  /** Marks the tab of the district the player is in. */
-  private readonly mark = make(
-    'span',
-    { className: 'here' },
-    make('span', { lang: 'ja', textContent: '現在地' }),
-    make('small', { textContent: ' Here' }),
-  );
+  private readonly district = element<HTMLSelectElement>('district');
+  private readonly lines = element('rail-lines');
+  private layer: Layer = 'landmark';
   /** Where the player was when the panel was opened, and their bike. */
   private at: Whereabouts = { x: 0, z: 0, facing: 0, bike: null };
-  /** Numbers in `data.districts`: the one the player is in, and the one whose tab is chosen. */
-  private here = 0;
+  /** The number in `data.districts` of the one whose landmarks are listed. */
   private chosen = 0;
 
   constructor(
     private readonly data: WorldData,
     map: CityMap,
+    railway: RailwayData,
     private readonly homes: Pick<Homes, 'isRented'>,
     private readonly go: {
       travel(landmark: Landmark): void;
@@ -54,30 +58,17 @@ export class PlacesPanel {
       shop(store: StoreSite): void;
     },
   ) {
-    const line = element('districts');
-    this.tabs = buildLine(line, data.districts, 'button');
-    this.tabs.forEach((tab, i) => {
-      tab.type = 'button';
-      tab.id = `tab-${data.districts[i].id}`;
-      tab.setAttribute('role', 'tab');
-      tab.setAttribute('aria-controls', 'district-panel');
-      tab.addEventListener('click', () => this.choose(i));
-    });
-    line.addEventListener('keydown', (e) => {
-      const step = e.code === 'ArrowRight' ? 1 : e.code === 'ArrowLeft' ? -1 : 0;
-      if (!step) return;
-      e.preventDefault();
-      const next = (this.chosen + step + this.tabs.length) % this.tabs.length;
-      this.choose(next);
-      this.tabs[next].focus();
-    });
-    // more tabs than fit: a mouse without a sideways wheel gets to the last ones too
-    line.addEventListener('wheel', (e) => void (line.scrollLeft += e.deltaX ? 0 : e.deltaY), { passive: true });
-    this.map = new BigMap(this.canvas, map, data, {
+    this.rail = new RailMap(railway);
+    this.map = new BigMap(this.canvas, map, data, this.rail, {
       pick: (spot) => this.pick(spot),
       choose: (district) => this.choose(district),
       covered: () => this.covered(),
     });
+    this.dialog.querySelectorAll<HTMLInputElement>('#layers input').forEach((input) => {
+      input.addEventListener('change', () => this.turnTo(input.value as Layer));
+    });
+    this.district.addEventListener('change', () => this.choose(this.district.selectedIndex));
+    this.lines.replaceChildren(...this.rail.lines.map((line) => this.lineButton(line)));
     element('map-in').addEventListener('click', () => this.map.zoom(1));
     element('map-out').addEventListener('click', () => this.map.zoom(-1));
     element('map-me').addEventListener('click', () => this.map.toPlayer());
@@ -87,7 +78,7 @@ export class PlacesPanel {
     });
     const toggle = element('map-list');
     toggle.addEventListener('click', () => {
-      const hidden = element('district-panel').classList.toggle('map-only');
+      const hidden = this.sheet.classList.toggle('map-only');
       toggle.setAttribute('aria-expanded', String(!hidden));
     });
     element('places-close').addEventListener('click', () => this.close());
@@ -109,41 +100,70 @@ export class PlacesPanel {
     return this.dialog.open;
   }
 
-  /** Opens on the district the player is in, the one the street plate names. */
+  /** Opens on the streets round the player, with the landmarks of their district numbered: the one the street plate names. */
   show(at: Whereabouts): void {
     this.at = at;
-    this.here = this.data.districts.indexOf(locate(this.data, at.x, at.z).district);
-    this.tabs[this.here].append(this.mark);
+    const here = this.data.districts.indexOf(locate(this.data, at.x, at.z).district);
+    this.district.replaceChildren(
+      ...this.data.districts.map(({ nameJa, name }, i) =>
+        make('option', { textContent: `${nameJa} ${name}${i === here ? ' · 現在地 Here' : ''}` }),
+      ),
+    );
     this.dialog.showModal();
     this.spots = this.allSpots();
     this.map.open(at, [...this.spots.values()]);
+    this.follow(null);
     this.pick(null);
-    this.choose(this.here, false);
-    this.tabs[this.here].focus();
+    this.choose(here, false);
+    this.dialog.querySelector<HTMLInputElement>('#layers input:checked')!.focus();
   }
 
   close(): void {
     this.dialog.close();
   }
 
-  /** How much of the map's right and bottom lies under its buttons and the credits, in pixels. */
-  private covered(): { right: number; bottom: number } {
+  /** Has the map and the list show things of one kind alone. */
+  private turnTo(layer: Layer): void {
+    this.layer = layer;
+    this.pick(null);
+    this.follow(null);
+    this.fill();
+    this.map.show(layer);
+  }
+
+  /** How much of the map's edges lies under its buttons, the lines and the credits, in pixels. */
+  private covered(): Covered {
+    const box = (selector: string): DOMRect => this.dialog.querySelector(selector)!.getBoundingClientRect();
     const map = this.canvas.getBoundingClientRect();
-    const buttons = this.dialog.querySelector('.zoom')!.getBoundingClientRect();
+    const layers = box('#layers');
+    // down the left side, or on a phone along the top
+    const beside = layers.height > layers.width;
     // the line that is always there: opened the credits are for reading, and the map does not make way for them
-    const credits = this.dialog.querySelector('#credits summary')!.getBoundingClientRect();
-    return { right: map.right - buttons.left, bottom: credits.height };
+    const foot = this.lines.hidden ? box('#credits summary') : this.lines.getBoundingClientRect();
+    return {
+      left: beside ? layers.right - map.left : 0,
+      top: beside ? 0 : layers.bottom - map.top,
+      right: map.right - Math.min(box('.zoom').left, beside ? box('#map-list').left : Infinity),
+      bottom: map.bottom - foot.top,
+    };
   }
 
   private allSpots(): PlacesPanel['spots'] {
     const { landmarks, bikes, apartments, stores } = this.data;
     const { go } = this;
-    return new Map<Landmark | BikeStation | Apartment | StoreSite, Spot>([
+    return new Map<Landmark | MapStation | BikeStation | Apartment | StoreSite, Spot>([
       ...landmarks.map((l) => {
         const { x, z, name, nameJa } = l;
         // the start of a walk from another district looks down the street, as from the list
         const travel = (): void => go.travel(this.stops().find(({ landmark }) => landmark === l)?.place ?? l);
         return [l, { kind: 'landmark', x, z, nameJa, about: name, go: travel }] as const;
+      }),
+      ...this.rail.stations.map((station) => {
+        const { x, z, name, stops } = station;
+        const numbers = stops.map(({ code }) => code);
+        const about = `${name} Station · ${numbers.join(', ')}`;
+        const travel = (): void => go.travel(this.entrance(station, numbers));
+        return [station, { kind: 'station', x, z, nameJa: `${station.nameJa}駅`, about, station, go: travel }] as const;
       }),
       ...bikes.map((station) => {
         const { en, colour } = SERVICES[station.service];
@@ -229,98 +249,108 @@ export class PlacesPanel {
     return distanceText(Math.hypot(x - this.at.x, z - this.at.z));
   }
 
-  private apartments(): Apartment[] {
-    const { apartments, districts } = this.data;
-    return apartments.filter(({ x, z }) => districtAt(districts, x, z) === districts[this.chosen]);
+  /** Where one arrives for a station: the landmark that has one of its numbers, or else the nearest that has its name. */
+  private entrance(station: MapStation, numbers: readonly string[]): Landmark {
+    const { landmarks } = this.data;
+    const away = ({ x, z }: Landmark): number => Math.hypot(x - station.x, z - station.z);
+    const own = numbers.flatMap((number) => landmarks.filter(({ id }) => id === number.toLowerCase()));
+    if (own.length) return own[0];
+    const named = landmarks.filter(({ nameJa }) => nameJa.startsWith(station.nameJa));
+    return (named.length ? named : landmarks).reduce((a, b) => (away(b) < away(a) ? b : a));
   }
 
-  private stations(): BikeStation[] {
-    const { bikes, districts } = this.data;
-    return bikes.filter(({ x, z }) => districtAt(districts, x, z) === districts[this.chosen]);
-  }
-
-  /**
-   * The bike station nearest to the player, or in another district to its first landmark; null in one without any. Whoever
-   * rides is led to one that takes the bike back.
-   */
-  private station(): BikeStation | null {
-    const here = this.chosen === this.here;
-    const from = here ? this.at : this.stops()[0].place;
-    const { bike } = this.at;
-    const fits = ({ service }: BikeStation): boolean => !bike?.ridden || service === bike.service;
-    const stations = this.stations().filter(fits);
-    // near a border the nearest may be over it
-    const among = here && this.stations().length ? this.data.bikes.filter(fits) : stations;
-    const away = ({ x, z }: BikeStation): number => Math.hypot(x - from.x, z - from.z);
-    return among.reduce<BikeStation | null>((a, b) => (a && away(a) <= away(b) ? a : b), null);
-  }
-
-  /** Lists the places of a district, and has the map go there unless told not to. */
+  /** Lists the landmarks of a district, and has the map go there unless told not to. */
   private choose(index: number, go = true): void {
     this.chosen = index;
-    this.tabs.forEach((tab, i) => {
-      tab.setAttribute('aria-selected', String(i === index));
-      // the line is one stop of the Tab key, and the arrows move along it
-      tab.tabIndex = i === index ? 0 : -1;
-    });
-    // the line scrolls sideways where it has no room for all of them
-    this.tabs[index].scrollIntoView({ block: 'nearest', inline: 'center' });
-    element('district-panel').setAttribute('aria-labelledby', this.tabs[index].id);
-    const station = this.station();
-    const stops = this.stops();
-    const homes = this.apartments();
-    const { name, route } = this.data.districts[index];
-    const rows = stops.map(({ place, label, distance }) => {
+    this.district.selectedIndex = index;
+    if (go) this.pick(null);
+    this.fill();
+    this.map.choose(new Map(this.stops().map(({ landmark, label }) => [this.spots.get(landmark)!, label])), go);
+  }
+
+  /** Fills the list with what the map shows. */
+  private fill(): void {
+    const { layer } = this;
+    const { name, route } = this.data.districts[this.chosen];
+    const landmarks = layer === 'landmark';
+    const [ja, en] = TITLES[layer];
+    element('side-title').replaceChildren(make('span', { lang: 'ja', textContent: ja }), ` ${en}`);
+    this.district.hidden = !landmarks || this.data.districts.length < 2;
+    const note = element('route-note');
+    note.hidden = !landmarks || !route;
+    note.replaceChildren(...(route ? [make('b', { textContent: route.name }), make('span', { textContent: route.caption })] : []));
+    const about = route ? `${route.name}. ${route.caption}` : `Map of ${name}`;
+    this.canvas.setAttribute('aria-label', landmarks ? about : `${en} on the map`);
+    this.list.replaceChildren(...(landmarks ? this.landmarks() : layer === 'station' ? this.stations() : this.nearby(layer)));
+    this.list.scrollTop = 0;
+  }
+
+  private landmarks(): HTMLLIElement[] {
+    const { route } = this.data.districts[this.chosen];
+    const rows = this.stops().map(({ place, label, distance }) => {
       const mark = make('b', { className: 'number', textContent: label });
       if (/^[A-Z]{2}$/.test(label)) mark.classList.add('terminus');
       return this.item(mark, place.nameJa, place.name, distance, () => this.go.travel(place));
     });
-    if (route && route.stops.length < rows.length) {
-      // Side trips include the distance from the yellow line to the arrival point.
-      const divider = make(
-        'li',
-        { className: 'off-route' },
-        make('b', { textContent: 'Other places' }),
-        make('span', { textContent: 'From walk start' }),
-      );
-      rows.splice(route.stops.length, 0, divider);
-    }
-    this.list.replaceChildren(...(station ? [this.bikes(station)] : []), ...rows, ...homes.map((home) => this.home(home)));
-    this.list.scrollTop = 0;
-    const note = element('route-note');
-    note.hidden = !route;
-    note.replaceChildren(...(route ? [make('b', { textContent: route.name }), make('span', { textContent: route.caption })] : []));
-    this.canvas.setAttribute('aria-label', route ? `${route.name}. ${route.caption}` : `Map of ${name}`);
-    if (go) this.pick(null);
-    this.map.choose(
-      {
-        labels: new Map(stops.map(({ landmark, label }) => [this.spots.get(landmark)!, label])),
-        homes: homes.map((home) => this.spots.get(home)!),
-        station: station && this.spots.get(station)!,
-        all: [...stops.map(({ landmark }) => landmark), ...homes, ...this.stations(), ...(station ? [station] : [])],
-      },
-      go,
-    );
+    // Side trips include the distance from the yellow line to the arrival point.
+    if (route && route.stops.length < rows.length) rows.splice(route.stops.length, 0, this.divider('Other places', 'From walk start'));
+    return rows;
   }
 
-  private bikes(station: BikeStation): HTMLLIElement {
-    const { colour, ink } = SERVICES[station.service];
-    const mark = make('b', { className: 'number', innerHTML: pictogram('bike') });
-    Object.assign(mark.style, { background: colour, color: ink });
-    return this.listed(station, mark, 'bikes');
+  /** Every line with its stations in the order of the ride. */
+  private stations(): HTMLLIElement[] {
+    return this.rail.lines.flatMap((line) => [
+      this.divider(line.name, line.nameJa),
+      ...line.stations.map((station) => {
+        const { code } = station.stops.find((stop) => stop.line === line)!;
+        const mark = make('b', { className: 'number code', textContent: code });
+        mark.style.setProperty('--of', line.color);
+        // to the side of the station that this line is on
+        return this.item(mark, station.nameJa, station.name, this.away(station), () => this.go.travel(this.entrance(station, [code])));
+      }),
+    ]);
   }
 
-  private home(home: Apartment): HTMLLIElement {
-    const mark = make('b', { className: 'number', innerHTML: HOUSE });
-    return this.listed(home, mark, this.homes.isRented(home) ? 'home rented' : 'home');
+  /** The nearest first. Whoever rides is led only to those that take the bike back. */
+  private nearby(layer: 'bikes' | 'home' | 'store'): HTMLLIElement[] {
+    const { bike } = this.at;
+    const away = ({ x, z }: Spot): number => Math.hypot(x - this.at.x, z - this.at.z);
+    return [...this.spots.values()]
+      .filter((spot) => spot.kind === layer && (layer !== 'bikes' || !bike?.ridden || spot.colour === SERVICES[bike.service].colour))
+      .sort((a, b) => away(a) - away(b))
+      .map((spot) => {
+        const mark = make('b', { className: 'number', innerHTML: pictogram({ bikes: 'bike', home: 'house', store: 'basket' }[layer]) });
+        // an apartment's is in home.css
+        if (spot.colour) mark.style.background = spot.colour;
+        if (layer === 'bikes') mark.style.color = Object.values(SERVICES).find(({ colour }) => colour === spot.colour)!.ink;
+        const item = this.item(mark, spot.nameJa, spot.about, this.away(spot), spot.go);
+        item.className = spot.rented ? 'home rented' : layer;
+        return item;
+      });
   }
 
-  /** The line for something that is the same in the list as on the map. */
-  private listed(place: BikeStation | Apartment, mark: HTMLElement, className: string): HTMLLIElement {
-    const spot = this.spots.get(place)!;
-    const item = this.item(mark, spot.nameJa, spot.about, this.away(spot), spot.go);
-    item.className = className;
-    return item;
+  private divider(name: string, note: string): HTMLLIElement {
+    return make('li', { className: 'divider' }, make('b', { textContent: name }), make('span', { textContent: note }));
+  }
+
+  /** The button that has a line stand out on the map. */
+  private lineButton(line: MapLine): HTMLButtonElement {
+    const badge = make('b', { textContent: line.code });
+    badge.style.setProperty('--of', line.color);
+    const button = make('button', { type: 'button', ariaLabel: line.name }, badge, make('span', { textContent: line.name }));
+    button.addEventListener('click', () => {
+      const on = button.getAttribute('aria-pressed') !== 'true';
+      this.pick(null);
+      this.follow(on ? line : null);
+      this.map.follow(on ? line : null);
+    });
+    return button;
+  }
+
+  /** Has the buttons of the lines say which one stands out. */
+  private follow(line: MapLine | null): void {
+    this.lines.hidden = this.layer !== 'station';
+    [...this.lines.children].forEach((button, i) => button.setAttribute('aria-pressed', String(this.rail.lines[i] === line)));
   }
 
   private item(mark: HTMLElement, japanese: string, english: string, distance: string, go: () => void): HTMLLIElement {

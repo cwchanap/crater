@@ -199,7 +199,9 @@ export class BikesApp implements PhoneApp {
     const pz = (z: number): number => (height + HEADROOM) / 2 + (z - view.z) * view.scale;
     ctx.save();
     ctx.translate(width / 2, (height + HEADROOM) / 2);
-    this.map.draw(ctx, view.x, view.z, view.scale, Math.max(width, height + HEADROOM) / 2 / view.scale);
+    const reach = Math.max(width, height + HEADROOM) / 2 / view.scale;
+    this.map.draw(ctx, view.x, view.z, view.scale, reach);
+    this.map.drawRoutes(ctx, view.x, view.z, view.scale, reach);
     ctx.restore();
 
     const pins: Pin[] = [];

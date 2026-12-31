@@ -358,8 +358,8 @@ the city is there), `scene` (model and materials), `facade` and `ground` (their 
 docs/station.md), `underground` (the station in the running game, drawn by `station` and `stationSigns`), `player`,
 `camera`, `collision`, `roadSurface`, `crowd` (draws the `walkers`), `vehicles` (draws the `traffic`, which runs on
 the `network`), `lights`, `sky` (day/night), `post` (bloom), `quality`, `input` (keyboard/mouse + touch), `hud` (with
-`plan`, the minimap below ground, and `placesPanel` with its `bigMap`, which `panZoom` moves), `wayfinding` (which area, street and district one is in), `line`
-(the line with a stop for each district, on the title, the Places panel and the travel board), `travel` (the dark
+`plan`, the minimap below ground, and `placesPanel` with its `bigMap`, which `panZoom` moves and on which `railMap` draws the railways), `settingsPanel` (what Esc opens), `wayfinding` (which area, street and district one is in), `line`
+(the line with a stop for each district, on the title and the travel board, and with one for each station aboard a train), `travel` (the dark
 between two places), `progress` (where the walk was left, see docs/progress.md) with `startButtons`, `notices` (the prompt and what has just happened), `dom`, `task` and `math`, for the stores `stores`
 (with `storeRooms`, `storeModel` and `storeLabels`), `shop` (with `goods`) and `shopPanel` (with `packs`), for the restaurants among
 them `meals`, `dining` and `dishes`, for the bikes `bikes`, `rental` and `ride`,
@@ -384,17 +384,20 @@ docs/games.md).
 - A crowd of instanced pedestrians on the walk lines, as dense as `busy` says: packed on Takeshita Street and at the
   Scramble Crossing, a few people in the back streets.
 - HUD: district code and area number, area and street name (Japanese + English), round minimap with heading (landmarks
-  out of its reach show at its rim up to 1 km away), fast travel from a Places panel with a tab for each district,
+  out of its reach show at its rim up to 1 km away), fast travel from a Places panel,
   controls hint, attribution. In Shinjuku, Shibuya, Chiyoda and Taito, mapped sights, parks and shopping streets
   take precedence over census neighborhoods. Outside the mapped outlines the nearest local sight or entrance
   by distance relative to its radius wins. A landmark named like an area has its arrival point inside it.
   The Places map fills the screen. It opens on the 1.8 km round the player, is dragged and zoomed from single stores
-  out to the whole city, and shows more the closer one gets: names of districts, then places, bike stations, apartments
-  and areas, then names of places, and last the stores (the thresholds are at the top of `bigMap.ts`). What is tapped on it, or next
+  out to the whole city. It shows one layer at a time: landmarks, trains, bike stations, apartments or stores. From afar
+  it names the districts, closer in the areas and the things themselves (the thresholds are at the top of `bigMap.ts`).
+  The trains' layer dims the city, has no other names, and draws lines that share a way side by side, each in its own lane
+  (`LANES` in `railMap.ts`: a new line that runs along another needs one). The list at the side has what the layer shows and
+  is hidden until asked for; that of the landmarks goes by district. What is tapped on it, or next
   to its middle on Enter, says what
-  it is and leads there. Crowded numbers are shifted away from the player and connected to the original pins. District tabs
-  give straight-line distances to landmarks. The eastern tabs show distance along the yellow route up to the
-  **Other places** heading, then estimated distance from the start via the nearest point on the route. Choose a sight on its own tab to face it. At the
+  it is and leads there. Crowded numbers are shifted away from the player and connected to the original pins. The list
+  gives straight-line distances to landmarks. For the eastern districts it shows distance along the yellow route up to the
+  **Other places** heading, then estimated distance from the start via the nearest point on the route. Choose a sight in its own district to face it. At the
   start of a walk from another district, the player faces down the walk. The title's stops are written out
   in `index.html`, as it shows before `world.json` is there.
 - Works on a laptop at 60 fps and on a phone with touch controls.

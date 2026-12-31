@@ -12,7 +12,6 @@ import { SERVICES } from '../src/rental';
 import { LINES, SECTIONS } from '../src/sections';
 import { toWorld } from '../src/storeRooms';
 import { TILE_RANGE, tileAt, tileGrid, tilesWithin } from '../src/tiles';
-import { districtAt } from '../src/wayfinding';
 import type { RailwayData, StationData, WorldData } from '../src/world';
 import { FIXTURE, readWorld } from './world';
 
@@ -85,27 +84,48 @@ const stats = (page: Page): Promise<Stats> => page.evaluate(() => window.__crate
 const step = (page: Page, seconds: number): Promise<void> => page.evaluate((s) => window.__crater.step(s), seconds);
 const settled = (page: Page): Promise<void> => page.evaluate(() => window.__crater.settled());
 
-/** The landmarks and apartments in the open places panel, without the bike station before them. */
-const PLACES = '#place-list li:not(.bikes) button';
+/** What the open places panel lists. */
+const PLACES = '#place-list button';
 
-/** Picks a place from the list the open places panel shows, and waits to have arrived. */
+/** Opens the list of the open places panel, which leaves the map all the room until it is asked for. */
+async function openList(page: Page): Promise<void> {
+  if (!(await page.locator('#place-list').isVisible())) await page.locator('#map-list').click();
+  await expect(page.locator('#place-list')).toBeVisible();
+}
+
+/** Has the open places panel show things of this kind, by the value of its button. */
+const showLayer = (page: Page, layer: string): Promise<void> =>
+  page.locator('#layers label', { has: page.locator(`[value=${layer}]`) }).click();
+
+/** Chooses a district in the list of the open places panel, by its number or by its name. */
+async function choose(page: Page, district: number | RegExp): Promise<void> {
+  await openList(page);
+  const names = page.locator('#district option');
+  const index = typeof district === 'number' ? district : (await names.allTextContents()).findIndex((name) => district.test(name));
+  expect(index, String(district)).toBeGreaterThanOrEqual(0);
+  await page.locator('#district').selectOption({ index });
+}
+
+/** Picks a place from the list of the open places panel, and waits to have arrived. */
 async function pick(page: Page, index: number): Promise<void> {
+  await openList(page);
   await page.locator(PLACES).nth(index).click();
   await settled(page);
 }
 
-/** The number of the district with this id, north to south: its tab in the places panel. */
-const tabOf = (id: string): number => readWorld<WorldData>('world.json').districts.findIndex((d) => d.id === id);
+/** The number of the district with this id, north to south, as the places panel has them. */
+const numberOf = (id: string): number => readWorld<WorldData>('world.json').districts.findIndex((d) => d.id === id);
 
 const landmarksOf = (district: string): WorldData['landmarks'] =>
   [readWorld<WorldData>('world.json'), ...LINES.map((line) => readWorld<WorldData>(`${line}.json`, 'data'))]
     .flatMap(({ landmarks }) => landmarks)
     .filter((l) => l.district === district);
 
-/** Shows the tab of a landmark's district in the open places panel, and returns its button there. */
+/** Shows the district of a landmark in the list of the open places panel, and returns its button there. */
 async function listed(page: Page, { id, district }: WorldData['landmarks'][number]): Promise<Locator> {
-  // a city of one district shows no tabs
-  if (readWorld<WorldData>('world.json').districts.length > 1) await page.getByRole('tab').nth(tabOf(district)).click();
+  // a city of one district has none to choose from
+  if (readWorld<WorldData>('world.json').districts.length > 1) await choose(page, numberOf(district));
+  else await openList(page);
   return page.locator(PLACES).nth(landmarksOf(district).findIndex((l) => l.id === id));
 }
 
@@ -208,22 +228,24 @@ async function checkNumbers(page: Page): Promise<void> {
   await expect.poll(lost, { message: `out of reach at ${JSON.stringify(page.viewportSize())}` }).toEqual([]);
 }
 
-/** Waits for the large map to end its glide: a tap stops it, and would miss what has moved since. Needs `readMap`. */
+/** Waits for the large map to fill its place and to end its glide: a tap stops it, and would miss what has moved since. Needs `readMap`. */
 async function mapRests(page: Page): Promise<void> {
   await page.evaluate(async () => {
     const { written } = window as unknown as { written: Record<string, [number, number]> };
-    for (let last = ''; last !== JSON.stringify(written); await new Promise(requestAnimationFrame)) last = JSON.stringify(written);
+    const map = document.getElementById('overview') as HTMLCanvasElement;
+    const fits = (): boolean => map.height === Math.round(map.clientHeight * devicePixelRatio);
+    for (let last = ''; !fits() || last !== JSON.stringify(written); await new Promise(requestAnimationFrame))
+      last = JSON.stringify(written);
   });
 }
 
 /** One tap on any number of a district's walk shows its card, also where that comes up under the finger, and does no more. */
 async function tapNumbers(page: Page, district: RegExp): Promise<void> {
-  const tab = page.getByRole('tab', { name: district });
-  await tab.click();
+  await choose(page, district);
   const items = page.locator('#place-list li', { has: page.locator('.number', { hasText: /\w/ }) });
   for (const item of await items.all()) {
     // puts the card before this away
-    await tab.click();
+    await choose(page, district);
     await expect(page.locator('#spot')).toBeHidden();
     await mapRests(page);
     await checkNumbers(page);
@@ -342,18 +364,18 @@ test('starts the walk silently if the browser cannot open audio', async ({ page 
   });
   await enter(page);
   await expect(page.locator('#hud')).toBeVisible();
-  await page.keyboard.press('KeyM');
-  await expect(page.locator('#places')).toBeVisible();
-  await expect(page.locator('#sound')).toBeHidden();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#settings')).toBeVisible();
+  await expect(page.locator('#sound')).toBeDisabled();
+  await expect(page.locator('#sound-state')).toHaveText('None here');
 });
 
-test('plays sounds and mutes from Places when the sound pack is installed', async ({ page }) => {
+test('plays sounds and mutes from the settings when the sound pack is installed', async ({ page }) => {
   // CI plays the generated world without access to the Drive remote.
   if (!existsSync('src/sfx')) {
     await enter(page);
-    await page.keyboard.press('KeyM');
-    await expect(page.locator('#places')).toBeVisible();
-    await expect(page.locator('#sound')).toBeHidden();
+    await page.keyboard.press('Escape');
+    await expect(page.locator('#sound')).toBeDisabled();
     return;
   }
   // Observe the real Web Audio nodes so a broken URL or undecodable file fails this test.
@@ -393,16 +415,16 @@ test('plays sounds and mutes from Places when the sound pack is installed', asyn
   expect((await stats(page)).player.y).toBeGreaterThan(0.3);
   const shots = Number(await html.getAttribute('data-shot'));
   expect(shots).toBeGreaterThan(5);
-  await page.keyboard.press('KeyM');
+  await page.keyboard.press('Escape');
   const sound = page.getByRole('button', { name: 'Sound' });
   await sound.click();
   await expect(sound).toHaveAttribute('aria-pressed', 'false');
   await expect(html).toHaveAttribute('data-audio', 'suspended');
-  await page.locator('#places-close').click();
+  await page.locator('#settings-close').click();
   await step(page, 1); // Land while muted.
   expect((await stats(page)).player.y).toBe(0);
-  await page.locator('#minimap-button').click();
-  await expect(html).toHaveAttribute('data-shot', String(shots + 1)); // Only M before mute
+  await page.locator('#btn-settings').click();
+  await expect(html).toHaveAttribute('data-shot', String(shots + 1)); // Only Esc before mute
   await sound.click();
   await expect(html).toHaveAttribute('data-shot', String(shots + 2));
   await expect(html).toHaveAttribute('data-audio', 'running');
@@ -410,7 +432,7 @@ test('plays sounds and mutes from Places when the sound pack is installed', asyn
   expect(await html.getAttribute('data-shot')).toBe(String(shots + 2)); // No delayed landing.
   await page.evaluate(() => document.dispatchEvent(new Event('interrupt')));
   await expect(html).toHaveAttribute('data-audio', 'suspended');
-  await page.locator('#places-close').click();
+  await page.locator('#settings-close').click();
   await expect(html).toHaveAttribute('data-audio', 'running');
   await page.evaluate(() => document.dispatchEvent(new Event('interrupt')));
   await expect(html).toHaveAttribute('data-audio', 'suspended');
@@ -523,36 +545,37 @@ test('switches view and time of day and opens the places panel from the keyboard
   expect(Math.hypot(after.x - before.x, after.z - before.z)).toBeGreaterThan(20);
 });
 
-test('opens Places on the district the player is in, and travels from another tab by keyboard', async ({ page }) => {
-  test.skip(readWorld<WorldData>('world.json').districts.length < 2, 'a city of one district shows no tabs');
+test('opens the map with its list hidden, which has the district the player is in, and travels to another by keyboard', async ({
+  page,
+}) => {
+  test.skip(readWorld<WorldData>('world.json').districts.length < 2, 'a city of one district has none to choose from');
   await enter(page);
-  const { districts, landmarks, apartments = APARTMENTS } = readWorld<WorldData>('world.json');
-  const start = tabOf(landmarks[0].district);
+  const { districts, landmarks } = readWorld<WorldData>('world.json');
+  const start = numberOf(landmarks[0].district);
   const next = (start + 1) % districts.length;
-  const tabs = page.getByRole('tab');
+  const chosen = page.locator('#district option:checked');
   const items = page.locator(PLACES);
-  /** That this tab is chosen, and its district's places are the ones listed. */
-  const expectTab = async (index: number): Promise<void> => {
-    await expect(tabs.nth(index)).toBeFocused();
-    await expect(tabs.nth(index)).toHaveAttribute('aria-selected', 'true');
-    await expect(page.locator('#places [aria-selected="true"]')).toHaveCount(1);
-    const homes = apartments.filter(({ x, z }) => districtAt(districts, x, z) === districts[index]);
-    const names = [...landmarksOf(districts[index].id).map((l) => l.name), ...homes.map((home) => home.number)];
+  /** That this district is chosen, and its places are the ones listed. */
+  const expectDistrict = async (index: number): Promise<void> => {
+    await expect(chosen).toContainText(districts[index].name);
+    const names = landmarksOf(districts[index].id).map((l) => l.name);
     await expect(items).toHaveCount(names.length);
     await expect(items).toContainText(names);
   };
 
   await page.keyboard.press('KeyM');
-  await expect(tabs).toHaveCount(districts.length + SECTIONS.length);
-  await expectTab(start);
-  await expect(tabs.nth(start)).toContainText('現在地');
-  await page.keyboard.press('ArrowRight');
-  await expectTab(next);
-  await expect(tabs.nth(next)).not.toContainText('現在地');
-  await page.keyboard.press('ArrowLeft');
-  await expectTab(start);
+  await expect(page.getByRole('radio', { name: 'Landmarks' })).toBeFocused();
+  await expect(page.locator('#place-list')).toBeHidden();
+  await page.locator('#map-list').focus();
+  await page.keyboard.press('Enter');
+  await expect(page.locator('#place-list')).toBeVisible();
+  await expect(page.locator('#district option')).toHaveCount(districts.length + SECTIONS.length);
+  await expectDistrict(start);
+  await expect(chosen).toContainText('現在地');
+  await page.locator('#district').selectOption({ index: next });
+  await expectDistrict(next);
+  await expect(chosen).not.toContainText('現在地');
 
-  await page.keyboard.press('ArrowRight');
   await items.first().focus();
   await page.keyboard.press('Enter');
   await settled(page);
@@ -562,10 +585,94 @@ test('opens Places on the district the player is in, and travels from another ta
   await expect(page.locator('#plate .badge')).toContainText(districts[next].code);
 
   await page.keyboard.press('KeyM');
-  await expectTab(next);
-  await expect(tabs.nth(next)).toContainText('現在地');
+  await expectDistrict(next);
+  await expect(chosen).toContainText('現在地');
   await page.keyboard.press('Escape');
   await expect(page.locator('#places')).toBeHidden();
+  await expect(page.locator('#settings')).toBeHidden();
+});
+
+test('shows one kind of thing on the map at a time, with the trains by their lines, and goes to a station', async ({ page }) => {
+  await readMap(page);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await enter(page);
+  const written = (): Promise<string[]> => page.evaluate(() => Object.keys((window as unknown as { written: object }).written));
+  const { apartments = APARTMENTS, landmarks, stores, bikes } = readWorld<WorldData>('world.json');
+  const railway = readWorld<RailwayData>('railway.json');
+  await page.keyboard.press('KeyM');
+  await openList(page);
+  await expect(page.locator('#rail-lines')).toBeHidden();
+  expect(await written()).toContain('1');
+
+  // the arrow keys go from one kind to the next
+  await page.getByRole('radio', { name: 'Landmarks' }).focus();
+  await page.keyboard.press('ArrowDown');
+  await expect(page.getByRole('radio', { name: 'Trains' })).toBeChecked();
+  await expect(page.locator('#side-title')).toContainText('Trains');
+  expect(await written()).not.toContain('1');
+  expect(await written()).toContain(railway.stations[0].name);
+  const lines = page.locator('#rail-lines button');
+  await expect(lines).toHaveCount(await page.locator('#place-list .divider').count());
+  const line = lines.last();
+  await line.click();
+  await expect(line).toHaveAttribute('aria-pressed', 'true');
+  const last = await page.locator('#place-list .en').last().textContent();
+  expect(await written()).toContain(last);
+  await line.click();
+  await expect(line).toHaveAttribute('aria-pressed', 'false');
+
+  for (const [layer, count] of [
+    ['bikes', bikes.length],
+    ['home', apartments.length],
+    ['store', stores.sites.length],
+  ] as const) {
+    await showLayer(page, layer);
+    await expect(page.locator('#rail-lines')).toBeHidden();
+    await expect(page.locator('#district')).toBeHidden();
+    await expect.poll(() => page.locator(PLACES).count()).toBeGreaterThanOrEqual(count);
+    expect(await written()).not.toContain('1');
+  }
+
+  // back among the trains the list leads to the gates
+  await showLayer(page, 'station');
+  await page.locator(PLACES).first().click();
+  await settled(page);
+  const { player } = await stats(page);
+  const gate = Math.min(...landmarks.map(({ spawn }) => Math.hypot(spawn[0] - player.x, spawn[1] - player.z)));
+  expect(gate).toBeLessThan(20);
+});
+
+test('opens the settings on Esc and on their button, holds the walk meanwhile, and closes them on Esc', async ({ page }) => {
+  await enter(page);
+  const settings = page.locator('#settings');
+  await page.keyboard.press('Escape');
+  await expect(settings).toBeVisible();
+  const before = (await stats(page)).player;
+  await page.keyboard.down('KeyW');
+  await step(page, 0.5);
+  await page.keyboard.up('KeyW');
+  expect((await stats(page)).player).toMatchObject({ x: before.x, z: before.z });
+  await page.keyboard.press('Escape');
+  await expect(settings).toBeHidden();
+  await step(page, 0.1);
+  await page.keyboard.down('KeyW');
+  await step(page, 0.5);
+  await page.keyboard.up('KeyW');
+  const after = (await stats(page)).player;
+  expect(Math.hypot(after.x - before.x, after.z - before.z)).toBeGreaterThan(0.5);
+
+  await page.locator('#btn-settings').click();
+  await expect(settings).toBeVisible();
+  await page.locator('#settings-close').click();
+  await expect(settings).toBeHidden();
+  await step(page, 0.1);
+  // the map has no sound to turn off, and Esc there closes the map alone
+  await page.keyboard.press('KeyM');
+  await expect(page.locator('#places')).toBeVisible();
+  await expect(page.locator('#places').getByRole('button', { name: 'Sound' })).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#places')).toBeHidden();
+  await expect(settings).toBeHidden();
 });
 
 test('travels between Shinjuku and Shibuya and names the square, station gates and shopping street separately', async ({ page }) => {
@@ -600,13 +707,12 @@ test('drags and zooms the map, finds a place on it and goes there', async ({ pag
   await page.keyboard.press('KeyM');
   const map = page.locator('#overview');
   const box = (await map.boundingBox())!;
-  // most of the screen, and all of what the header leaves without the list
-  expect(box.width * box.height).toBeGreaterThan(0.55 * 1000 * 640);
+  // all of the screen, until the list is asked for
+  expect(box).toEqual({ x: 0, y: 0, width: 1000, height: 640 });
+  await openList(page);
+  expect((await map.boundingBox())!.width).toBeLessThan(800);
   await page.locator('#map-list').click();
   await expect(page.locator('#place-list')).toBeHidden();
-  expect((await map.boundingBox())!.width).toBe(1000);
-  await page.locator('#map-list').click();
-  await expect(page.locator('#place-list')).toBeVisible();
 
   const picture = (): Promise<string> => map.evaluate((canvas) => (canvas as HTMLCanvasElement).toDataURL());
   /** Waits for a glide to end. */
@@ -1230,6 +1336,8 @@ test('rents an apartment at its door, sleeps up there, comes down again, and fin
   await page.evaluate(() => window.__crater.ride(0, 0, 4, true));
   expect(await stats(page)).toMatchObject({ apartment: null, place: 'train' });
   await page.keyboard.press('KeyM');
+  await showLayer(page, 'home');
+  await openList(page);
   await page.locator('#place-list .home.rented button').click();
   await settled(page);
   const again = await stats(page);
@@ -1562,7 +1670,7 @@ test("travels in the dark under the place's name, with the keys off, and arrives
   await expect(panel).toContainText(landmark.nameJa);
   await expect(panel).toContainText(landmark.name);
   // the line under the name has the stop of its district marked
-  const { code } = readWorld<WorldData>('world.json').districts[tabOf(landmark.district)];
+  const { code } = readWorld<WorldData>('world.json').districts[numberOf(landmark.district)];
   await expect(panel.locator('[aria-current="true"]')).toContainText(code);
   await page.keyboard.press('Escape');
   await page.keyboard.press('KeyM');
@@ -2016,9 +2124,11 @@ test.describe('on a touch screen', () => {
     await page.evaluate(() => window.__crater.stop());
     await expect(page.locator('#hint')).toBeVisible();
     // pictures, but not to a screen reader
-    for (const name of ['Places', 'Phone', 'Switch to day', 'View', 'Lock', 'Run', 'Jump'])
+    for (const name of ['Places', 'Phone', 'Switch to day', 'View', 'Lock', 'Settings', 'Run', 'Jump'])
       await expect(page.getByRole('button', { name, exact: true })).toBeVisible();
     await page.locator('#btn-places').tap();
+    await showLayer(page, 'home');
+    await openList(page);
     await page.locator('#place-list .home button').first().tap();
     await settled(page);
     await step(page, 0.1);
@@ -2041,7 +2151,13 @@ test.describe('on a touch screen', () => {
     ]) {
       await page.setViewportSize({ width, height });
       await page.locator('#btn-places').tap();
-      const parts = ['#districts', '#map-list', '.zoom', '#credits', '.sheet .places', '#places-close'];
+      const buttons = ['#layers', '#map-list', '.zoom', '#credits', '#places-close'];
+      await checkApart(page, buttons);
+      await showLayer(page, 'station');
+      await checkApart(page, [...buttons, '#rail-lines']);
+      await showLayer(page, 'landmark');
+      await openList(page);
+      const parts = [...buttons, '#side-title > span', '#district', '#place-list'];
       await checkApart(page, parts);
       // and with the card of a place, whose button is the next stop of the keyboard
       await expect(async () => {
@@ -2053,8 +2169,8 @@ test.describe('on a touch screen', () => {
       await page.keyboard.press('Tab');
       await expect(page.locator('#spot .go')).toBeFocused();
       // each number of a walk is under the finger, with the list and without it
-      for (const tab of [page.getByRole('tab', { name: /Ueno/ }), page.getByRole('tab').last()]) {
-        await tab.click();
+      for (const district of [/Ueno/, (await page.locator('#district option').count()) - 1]) {
+        await choose(page, district);
         await checkNumbers(page);
         await page.locator('#map-list').tap();
         await checkNumbers(page);
@@ -2062,6 +2178,8 @@ test.describe('on a touch screen', () => {
       }
       for (const button of await page.locator('.sheet .map button:visible').all()) await expect(button).toBeInViewport({ ratio: 1 });
       const map = (await page.locator('#overview').boundingBox())!;
+      // hidden again for the next size
+      await page.locator('#map-list').tap();
       expect(map.height, `${width} x ${height}`).toBeGreaterThan(height * 0.4);
       await page.locator('#places-close').tap();
     }
@@ -2091,8 +2209,9 @@ test.describe('on a touch screen', () => {
     await page.locator('#start').tap();
     await page.evaluate(() => window.__crater.stop());
     await page.locator('#btn-places').tap();
-    await page.locator('#tab-ueno').click();
+    await choose(page, /Ueno/);
     await page.locator('#map-list').tap();
+    await mapRests(page);
     await checkNumbers(page);
     // The Chuo Line pin sits behind the left half of the Yamanote Line number.
     const [x, y] = await page.evaluate(() => (window as unknown as { written: Record<string, [number, number]> }).written['1']);
@@ -2102,11 +2221,11 @@ test.describe('on a touch screen', () => {
 
     await page.locator('#map-list').tap();
     await page.setViewportSize({ width: 667, height: 260 });
-    await page.locator('#tab-akasaka').click();
+    await choose(page, /Akasaka/);
     const office = page.locator('#place-list button', { hasText: 'House of Representatives' });
     await office.focus();
     const row = (await office.boundingBox())!;
-    const heading = (await page.locator('#place-list .off-route').boundingBox())!;
+    const heading = (await page.locator('#place-list .divider').boundingBox())!;
     const list = (await page.locator('#place-list').boundingBox())!;
     expect(row.y).toBeGreaterThanOrEqual(heading.y + heading.height - 1);
     expect(row.y + row.height).toBeLessThanOrEqual(list.y + list.height + 1);
@@ -2273,13 +2392,13 @@ test('travels from the Chiyoda shrines to Ameyoko and Ueno Park with the right b
   ] as const) {
     const mark = central.landmarks.find((m) => m.id === id)!;
     await page.keyboard.press('KeyM');
-    await page.getByRole('tab', { name: tab }).click();
+    await choose(page, tab);
     if (id === 'hie') await expect(page.locator('#route-note')).toContainText('Walking distance from Misuji-dori');
     if (id === 'kanda_myojin') {
-      await expect(page.locator('#place-list .off-route')).toContainText('From walk start');
+      await expect(page.locator('#place-list .divider')).toContainText('From walk start');
       const walk = central.repairs.find((route) => route.id === 'ueno')!;
       const sideTrips = central.landmarks.filter((m) => m.district === 'ueno' && !walk.stops.some((stop) => stop.id === m.id));
-      const names = await page.locator('#place-list .off-route ~ li .en').allTextContents();
+      const names = await page.locator('#place-list .divider ~ li .en').allTextContents();
       expect(names).toEqual(expect.arrayContaining(sideTrips.map((m) => m.name)));
     }
     await page
@@ -2319,7 +2438,7 @@ test('walks in Tokyo Station and travels back to the western map', async ({ page
   await enter(page);
   const origin = (await stats(page)).player;
   await page.keyboard.press('KeyM');
-  await page.getByRole('tab', { name: /Tokyo Station/ }).click();
+  await choose(page, /Tokyo Station/);
   await expect(page.locator('#overview')).toHaveAttribute('aria-label', /Tokyo → Yurakucho/);
   await expect(page.locator('#attribution')).toContainText('Chiyoda 2025');
   await page.getByRole('button', { name: /Tokyo Station · Marunouchi/ }).click();
@@ -2334,27 +2453,12 @@ test('walks in Tokyo Station and travels back to the western map', async ({ page
   expect((await stats(page)).player.x).toBeGreaterThan(station.player.x + 2);
   await page.setViewportSize({ width: 320, height: 640 });
   await page.keyboard.press('KeyM');
-  await expect(page.getByRole('tab', { selected: true })).toContainText('Tokyo Station');
-  // At the end of the line even the smallest phone must leave all district badges unobstructed.
-  const clear = await page.locator('#districts').evaluate((line) => {
-    const marker = line.querySelector('.here')!.getBoundingClientRect();
-    return [...line.querySelectorAll('b')].every((badge) => marker.bottom <= badge.getBoundingClientRect().top);
-  });
-  expect(clear).toBe(true);
-  // and break no name in the middle of a word
-  const lines = await page.locator('#districts .stop > small').evaluateAll((names) =>
-    names.map((name) => {
-      const text = document.createRange();
-      text.selectNodeContents(name);
-      return { words: name.textContent.split(' ').length, rows: new Set([...text.getClientRects()].map((box) => box.top)).size };
-    }),
-  );
-  for (const { words, rows } of lines) expect(rows).toBeLessThanOrEqual(words);
+  await expect(page.locator('#district option:checked')).toContainText('Tokyo Station');
   await page.getByRole('button', { name: /Yaesu/ }).click();
   await settled(page);
   await expect(page.locator('#plate')).toContainText('Yaesu');
   await page.keyboard.press('KeyM');
-  await page.getByRole('tab').first().click();
+  await choose(page, 0);
   await pick(page, 0);
   const back = await stats(page);
   expect(back.tiles).not.toContain('tokyo');
@@ -2381,7 +2485,7 @@ test('walks across the Shinjuku and Gyoko-dori joins without opening Places', as
     await expect(page.locator('#travel')).toBeHidden();
   }
   await page.keyboard.press('KeyM');
-  await page.getByRole('tab', { name: /Yotsuya/ }).click();
+  await choose(page, /Yotsuya/);
   const stops = page.locator(PLACES);
   await expect(stops.first()).toContainText('Shinjuku Station East Exit');
   await expect(page.locator('#place-list .terminus')).toHaveText(['SJ', 'TY']);
@@ -2391,14 +2495,14 @@ test('walks across the Shinjuku and Gyoko-dori joins without opening Places', as
   await settled(page);
   await expect(page.locator('#plate')).toContainText('Yotsuya');
   expect((await stats(page)).tiles).toContain('yotsuya');
-  // the crossing lies in the streets along the Chuo Line, whose tab opens there
+  // the crossing lies in the streets along the Chuo Line, whose district is chosen there
   await page.keyboard.press('KeyM');
-  await page.getByRole('tab', { name: /Yotsuya/ }).click();
+  await choose(page, /Yotsuya/);
   await end.click();
   await settled(page);
   await expect(page.locator('#plate')).toContainText('Marunouchi');
   await page.keyboard.press('KeyM');
-  await page.getByRole('tab', { name: /Yotsuya/ }).click();
+  await choose(page, /Yotsuya/);
   await pick(page, 0);
   const start = (await stats(page)).player;
   expect(start.x).toBeCloseTo(120, 0);
@@ -2414,10 +2518,9 @@ test('leads to the nearest bike station from Places', async ({ page }) => {
   // looking up at the sky
   await page.evaluate(([x, z, yaw]) => window.__crater.setPose(x, z, yaw, 0.6), landmarks[0].spawn);
   await page.keyboard.press('KeyM');
-  await expect(page.locator('#place-list .bikes')).toHaveCount(1);
-  // the first thing the keyboard comes to in the list
-  await page.keyboard.press('Tab');
-  await expect(page.locator('#place-list .bikes button')).toBeFocused();
+  await showLayer(page, 'bikes');
+  await openList(page);
+  await page.locator('#place-list .bikes button').first().focus();
   await page.keyboard.press('Enter');
   await settled(page);
   await step(page, 0.1);
@@ -2468,7 +2571,7 @@ test('visits all eleven Yamanote gates of the east and rides between Ueno and Sh
   const names: string[] = stops.map(({ name }) => name);
   for (const { guide, tab, name } of stops) {
     await page.keyboard.press('KeyM');
-    await page.getByRole('tab', { name: tab }).click();
+    await choose(page, tab);
     // Tokyo and Kanda have gates of the Chuo Line too
     const called = ['Tokyo', 'Kanda'].includes(name) ? `${name} · Yamanote Line` : name;
     await pick(page, (await page.locator(`${PLACES} .en`).allTextContents()).indexOf(called));
@@ -2525,7 +2628,7 @@ test('has streets and sights in every part of Minato, and a way up to the Rainbo
     ['Odaiba', 'odaiba'],
   ]) {
     await page.keyboard.press('KeyM');
-    await page.getByRole('tab', { name: new RegExp(name) }).click();
+    await choose(page, new RegExp(name));
     const { landmarks } = readWorld<Pick<WorldData, 'landmarks'>>(`minato/${section}.json`, 'data');
     // the last of its sights, not where the walk through it begins
     const [sight] = landmarks.filter((l) => !l.id.startsWith('jy')).slice(-1);
@@ -2578,7 +2681,7 @@ test('goes in at the Keikyu gates, down to the airport’s platforms, and rides 
   ] as const;
   for (const [name, tab, height] of stations) {
     await page.keyboard.press('KeyM');
-    await page.getByRole('tab', { name: tab }).click();
+    await choose(page, tab);
     const places = await page.locator(`${PLACES} .en`).allTextContents();
     await pick(page, places.indexOf(name));
     expect((await stats(page)).place).toBe('street');
@@ -2621,7 +2724,7 @@ test('goes in at the Chuo Line’s gates and rides the orange and the yellow tra
   ] as const;
   for (const [name, tab, part, id] of stations) {
     await page.keyboard.press('KeyM');
-    await page.getByRole('tab', { name: tab }).click();
+    await choose(page, tab);
     const places = await page.locator(`${PLACES} .en`).allTextContents();
     await pick(page, places.indexOf(name));
     expect((await stats(page)).place).toBe('street');
@@ -2697,7 +2800,7 @@ for (const { line, train, folder, stations, ends, count } of [
     const { landmarks } = readWorld<Pick<WorldData, 'landmarks'>>('line.json', `data/${folder}`);
     for (const [name, tab, id] of stations) {
       await page.keyboard.press('KeyM');
-      await page.getByRole('tab', { name: tab }).click();
+      await choose(page, tab);
       const places = await page.locator(`${PLACES} .en`).allTextContents();
       await pick(page, places.indexOf(landmarks.find((l) => l.id === id)!.name));
       expect((await stats(page)).place).toBe('street');

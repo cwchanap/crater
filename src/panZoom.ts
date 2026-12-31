@@ -12,7 +12,7 @@ export interface View {
 /** The closest one gets: closer, the map's picture (half a pixel per metre) is a blur. */
 const CLOSEST = 1.6;
 /** Room left round the whole city, the furthest one gets. */
-const ROOM = 0.92;
+const ROOM = 0.6;
 /** How much closer a press of the zoom button gets. */
 const STEP = 1.6;
 /** Pixels a finger or the mouse may stray for a press to be a tap. */

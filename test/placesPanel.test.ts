@@ -3,9 +3,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CityMap } from '../src/cityMap';
 import { APARTMENTS, type Apartment } from '../src/apartments';
 import { element } from '../src/dom';
+import type { Layer } from '../src/bigMap';
 import { PlacesPanel } from '../src/placesPanel';
 import type { BikeStation, District, Landmark, StoreSite, WorldData } from '../src/world';
 import { fakeCanvas, pageBody } from './canvas.fixture';
+import { railway } from './rail.fixture';
 
 const district = (id: string, code: string, name: string, nameJa: string, north: number, south: number): District => ({
   id,
@@ -60,12 +62,22 @@ const map = new CityMap([{ bounds: data.bounds, tiles: [data.bounds], picture }]
 
 const at = (x: number, z: number, facing = 0): Parameters<PlacesPanel['show']>[0] => ({ x, z, facing, bike: null });
 const canvas = (): HTMLCanvasElement => element<HTMLCanvasElement>('overview');
-const tabs = (): HTMLButtonElement[] => [...element('districts').querySelectorAll('button')];
+const districts = (): HTMLSelectElement => element<HTMLSelectElement>('district');
+const options = (): string[] => [...districts().options].map(({ textContent }) => textContent);
+/** Chooses a district as a person does. */
+const turnTo = (index: number): void => {
+  districts().selectedIndex = index;
+  districts().dispatchEvent(new Event('change'));
+};
+const layers = (): HTMLInputElement[] => [...element('layers').querySelectorAll('input')];
+const show = (layer: Layer): void =>
+  layers()
+    .find(({ value }) => value === layer)!
+    .click();
 const rows = (): HTMLButtonElement[] => [...element('place-list').querySelectorAll('button')];
 const listed = (): (string | null)[][] => rows().map((row) => [...row.children].map((part) => part.textContent));
 const names = (): (string | null)[] => rows().map((row) => row.querySelector('.en')!.textContent);
-const selected = (): string[] => tabs().map((tab) => tab.getAttribute('aria-selected')!);
-const marked = (): number[] => tabs().flatMap((tab, i) => (tab.querySelector('.here') ? [i] : []));
+const marked = (): number[] => options().flatMap((option, i) => (option.includes('Here') ? [i] : []));
 
 /** A key pressed where the keyboard is. */
 function press(code: string, more: KeyboardEventInit = {}): KeyboardEvent {
@@ -84,11 +96,17 @@ let panel: PlacesPanel;
 let size: { width: number; height: number };
 let resize: (width: number, height: number) => void;
 
-beforeEach(() => {
+/** Makes the panel, in a page of its own. */
+function build(world: WorldData, isRented: (home: Apartment) => boolean = () => false): PlacesPanel {
   document.body.innerHTML = pageBody();
+  Object.defineProperties(canvas(), { clientWidth: { get: () => size.width }, clientHeight: { get: () => size.height } });
+  panel = new PlacesPanel(world, map, railway, { isRented }, { travel, visit, cycle, shop });
+  return panel;
+}
+
+beforeEach(() => {
   canvases = fakeCanvas();
   size = { width: 400, height: 300 };
-  Object.defineProperties(canvas(), { clientWidth: { get: () => size.width }, clientHeight: { get: () => size.height } });
   // happy-dom's never reports anything
   vi.stubGlobal(
     'ResizeObserver',
@@ -108,7 +126,7 @@ beforeEach(() => {
   shop = vi.fn();
   // the map is where it goes at once
   vi.stubGlobal('matchMedia', () => ({ matches: true }));
-  panel = new PlacesPanel(data, map, { isRented: () => false }, { travel, visit, cycle, shop });
+  build(data);
 });
 
 afterEach(() => {
@@ -116,29 +134,13 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-describe('the tabs of the places panel', () => {
-  it('are a stop on the line for each district', () => {
-    expect(tabs().map((tab) => [...tab.children].map((part) => part.textContent))).toEqual([
-      ['SJ', '新宿', 'Shinjuku'],
-      ['HR', '原宿', 'Harajuku'],
-      ['SB', '渋谷', 'Shibuya'],
-    ]);
-    expect(tabs().map((tab) => [tab.type, tab.getAttribute('role'), tab.getAttribute('aria-controls')])).toEqual(
-      Array(3).fill(['button', 'tab', 'district-panel']),
-    );
-  });
-
-  it('open on the district the player is in, which is marked and has the keyboard', () => {
+describe('the districts of the list', () => {
+  it('are all to choose from, the one the player is in chosen and marked', () => {
     expect(panel.open).toBe(false);
     panel.show(at(0, 100));
     expect(panel.open).toBe(true);
-    expect(selected()).toEqual(['false', 'true', 'false']);
-    expect(marked()).toEqual([1]);
-    expect(tabs()[1].querySelector('.here')!.textContent).toBe('現在地 Here');
-    expect(document.activeElement).toBe(tabs()[1]);
-    // the line is one stop of the Tab key
-    expect(tabs().map((tab) => tab.tabIndex)).toEqual([-1, 0, -1]);
-    expect(element('district-panel').getAttribute('aria-labelledby')).toBe(tabs()[1].id);
+    expect(options()).toEqual(['新宿 Shinjuku', '原宿 Harajuku · 現在地 Here', '渋谷 Shibuya']);
+    expect(districts().selectedIndex).toBe(1);
     expect(names()).toEqual(['Shrine']);
   });
 
@@ -148,27 +150,11 @@ describe('the tabs of the places panel', () => {
     expect(names()).toEqual(['Gate', 'Tower']);
   });
 
-  it('show the places of the one clicked, the mark staying where the player is', () => {
+  it('show the places of the one chosen, the mark staying where the player is', () => {
     panel.show(at(0, 100));
-    tabs()[2].click();
-    expect(selected()).toEqual(['false', 'false', 'true']);
-    expect(tabs().map((tab) => tab.tabIndex)).toEqual([-1, -1, 0]);
-    expect(element('district-panel').getAttribute('aria-labelledby')).toBe(tabs()[2].id);
+    turnTo(2);
     expect(names()).toEqual(['Crossing', 'Statue']);
     expect(marked()).toEqual([1]);
-  });
-
-  it('are moved along with the arrow keys, round from either end', () => {
-    panel.show(at(0, -900));
-    const along = (code: string): [number, string[]] => {
-      expect(press(code).defaultPrevented).toBe(true);
-      return [tabs().indexOf(document.activeElement as HTMLButtonElement), names() as string[]];
-    };
-    expect(along('ArrowLeft')).toEqual([2, ['Crossing', 'Statue']]);
-    expect(along('ArrowRight')).toEqual([0, ['Gate', 'Tower']]);
-    expect(along('ArrowRight')).toEqual([1, ['Shrine']]);
-    expect(press('ArrowDown').defaultPrevented).toBe(false);
-    expect(selected()).toEqual(['false', 'true', 'false']);
   });
 
   it('move the mark when the panel is opened somewhere else', () => {
@@ -176,7 +162,134 @@ describe('the tabs of the places panel', () => {
     panel.close();
     panel.show(at(0, 1500));
     expect(marked()).toEqual([2]);
-    expect(element('districts').querySelectorAll('.here')).toHaveLength(1);
+  });
+
+  it('are not to be chosen where there is only one', () => {
+    build({ ...data, districts: data.districts.slice(0, 1) }).show(at(0, 0));
+    expect(districts().hidden).toBe(true);
+    expect(names()).toEqual(['Gate', 'Tower']);
+  });
+});
+
+describe('what the map shows', () => {
+  const title = (): string => element('side-title').textContent;
+
+  it('is one of five things, the landmarks to begin with, and has the keyboard', () => {
+    panel.show(at(0, 100));
+    expect(layers().map(({ value, checked }) => [value, checked])).toEqual([
+      ['landmark', true],
+      ['station', false],
+      ['bikes', false],
+      ['home', false],
+      ['store', false],
+    ]);
+    expect(document.activeElement).toBe(layers()[0]);
+    expect(title()).toBe('名所 Landmarks');
+    expect(canvas().getAttribute('aria-label')).toBe('Map of Harajuku');
+  });
+
+  it('is what the list has too, with districts for the landmarks alone', () => {
+    panel.show(at(0, 100));
+    for (const [layer, heading] of [
+      ['station', '鉄道 Trains'],
+      ['bikes', '自転車 Rental bikes'],
+      ['home', '部屋 Apartments'],
+      ['store', '店 Stores'],
+    ] as const) {
+      show(layer);
+      expect(title()).toBe(heading);
+      expect(names()).not.toContain('Shrine');
+      expect(districts().hidden).toBe(true);
+      expect(element('route-note').hidden).toBe(true);
+      expect(canvas().getAttribute('aria-label')).toBe(`${heading.split(' ').slice(1).join(' ')} on the map`);
+    }
+    show('landmark');
+    expect(names()).toEqual(['Shrine']);
+    expect(districts().hidden).toBe(false);
+  });
+
+  it('is still the same when the panel is opened again', () => {
+    panel.show(at(0, 100));
+    show('station');
+    panel.close();
+    panel.show(at(0, 1500));
+    expect(title()).toBe('鉄道 Trains');
+    expect(document.activeElement).toBe(layers()[1]);
+    expect(element('rail-lines').hidden).toBe(false);
+  });
+
+  it('leaves the list closed until it is asked for', () => {
+    expect(element('places-sheet').classList.contains('map-only')).toBe(true);
+    expect(element('map-list').getAttribute('aria-expanded')).toBe('false');
+  });
+});
+
+describe('the trains', () => {
+  const lines = (): HTMLButtonElement[] => [...element('rail-lines').querySelectorAll('button')];
+  const pressed = (): (string | null)[] => lines().map((line) => line.getAttribute('aria-pressed'));
+  const west = place('middle', 'West Exit', '西口', -900, 50);
+  const middle = { ...place('middle', 'Middle Station', '中駅', 0, 60), id: 'r2' };
+  const written = (): unknown[] => {
+    const { calls } = canvases.of(canvas());
+    return calls.slice(calls.map(({ op }) => op).lastIndexOf('fillRect')).flatMap(({ op, args }) => (op === 'fillText' ? [args[0]] : []));
+  };
+
+  beforeEach(() => {
+    build({ ...data, landmarks: [...data.landmarks, west, middle] });
+    panel.show(at(0, 0));
+    show('station');
+  });
+
+  it('are listed line by line, in the order of the ride', () => {
+    expect([...element('place-list').querySelectorAll('.divider')].map((line) => line.textContent)).toEqual([
+      'Blue Line青線',
+      'Red Line赤線',
+    ]);
+    expect(listed()).toEqual([
+      ['B1', '西', 'West', '1.0 km'],
+      ['B2', '中', 'Middle', '0 m'],
+      ['B3', '東', 'East', '1.0 km'],
+      ['R1', '西', 'West', '1.0 km'],
+      ['R2', '中', 'Middle', '0 m'],
+      ['R3', '南', 'South', '1.0 km'],
+    ]);
+  });
+
+  it('lead to the landmark with the number of the station, or else to that with its name, or the nearest', () => {
+    const led = (row: number): string => {
+      rows()[row].click();
+      panel.show(at(0, 0));
+      return travel.mock.lastCall![0].name;
+    };
+    expect([led(0), led(1), led(4), led(5)]).toEqual(['West Exit', 'Middle Station', 'Middle Station', 'Crossing']);
+  });
+
+  it('have one line stand out when it is tapped, until it is tapped again or something else is shown', () => {
+    expect(lines().map((line) => [line.ariaLabel, line.textContent])).toEqual([
+      ['Blue Line', 'BBlue Line'],
+      ['Red Line', 'RRed Line'],
+    ]);
+    expect(pressed()).toEqual(['false', 'false']);
+    lines()[1].click();
+    expect(pressed()).toEqual(['false', 'true']);
+    expect(written()).toContain('South');
+    expect(written()).not.toContain('East');
+    lines()[0].click();
+    expect(pressed()).toEqual(['true', 'false']);
+    lines()[0].click();
+    expect(pressed()).toEqual(['false', 'false']);
+    lines()[0].click();
+    show('bikes');
+    expect(element('rail-lines').hidden).toBe(true);
+    show('station');
+    expect(pressed()).toEqual(['false', 'false']);
+  });
+
+  it('say on the card which lines stop at a station, and lead there', () => {
+    canvas().dispatchEvent(new KeyboardEvent('keydown', { code: 'Enter' }));
+    expect(element('spot').querySelector('p')!.textContent).toBe('中駅Middle Station · B2, R20 m');
+    element('spot').querySelector('button')!.click();
+    expect(travel).toHaveBeenCalledExactlyOnceWith(middle);
   });
 });
 
@@ -193,7 +306,7 @@ describe('the list of places', () => {
         { id: 'Crossing', label: 'SB', metres: 2434 },
       ],
     };
-    const walk = new PlacesPanel(guide, map, { isRented: () => false }, { travel, visit, cycle, shop });
+    const walk = build(guide);
     walk.show(at(-200, 100));
     expect(listed()).toEqual([
       ['SJ', '門', 'Gate', '0 m'],
@@ -201,7 +314,7 @@ describe('the list of places', () => {
       ['SB', '交差点', 'Crossing', '2.43 km'],
     ]);
     expect(canvas().getAttribute('aria-label')).toContain('Walking distance from Gate');
-    expect(element('place-list').querySelector('.off-route')).toBeNull();
+    expect(element('place-list').querySelector('.divider')).toBeNull();
     expect([...element('place-list').querySelectorAll('.terminus')].map((mark) => mark.textContent)).toEqual(['SJ', 'SB']);
     rows()[2].click();
     expect(travel).toHaveBeenCalledExactlyOnceWith(guide.landmarks[2]);
@@ -209,7 +322,7 @@ describe('the list of places', () => {
     // Picking the start on the route looks down the street. The ordinary tab still faces the gate.
     walk.show(at(0, 1500));
     expect(element('route-note').hidden).toBe(true);
-    tabs()[1].click();
+    turnTo(1);
     expect(element('route-note').hidden).toBe(false);
     expect(element('route-note').textContent).toBe('Gate → CrossingWalking distance from Gate');
     rows()[0].click();
@@ -222,7 +335,7 @@ describe('the list of places', () => {
       element('spot').querySelector('button')!.click();
     };
     travel.mockClear();
-    tabs()[1].click();
+    turnTo(1);
     element('map-me').click();
     fromMap();
     expect(travel.mock.lastCall![0].spawn).toEqual(down);
@@ -239,7 +352,7 @@ describe('the list of places', () => {
     const points = [0, -900, 0, -1000];
     guide.districts[0].route = { name: 'Walk', caption: '', points, stops: [{ id: 'Gate', label: '1', metres: 0 }] };
     guide.landmarks[0].spawn = [0, -900, 2];
-    new PlacesPanel(guide, map, { isRented: () => false }, { travel, visit, cycle, shop }).show(at(0, -800));
+    build(guide).show(at(0, -800));
     rows()[0].click();
     expect(travel.mock.lastCall![0].spawn).toEqual([0, -900, 2]);
   });
@@ -251,9 +364,9 @@ describe('the list of places', () => {
     const beside = (name: string, x: number, z: number, spawn: Landmark['spawn']) => ({ ...place('north', name, name, x, z), spawn });
     // both are seen from further along the walk than they stand
     guide.landmarks = [guide.landmarks[0], beside('Tower', 300, -1000, [260, -400, 0]), beside('Pond', -40, -700, [-52, -538, 0])];
-    new PlacesPanel(guide, map, { isRented: () => false }, { travel, visit, cycle, shop }).show(at(0, -800));
+    build(guide).show(at(0, -800));
     expect(rows().map((row) => row.querySelector('.distance')!.textContent)).toEqual(['0 m', 'about 1.6 km', 'about 410 m']);
-    const divider = element('place-list').querySelector('.off-route')!;
+    const divider = element('place-list').querySelector('.divider')!;
     expect(divider.textContent).toContain('From walk start');
     expect(divider.nextElementSibling?.querySelector('button')).toBe(rows()[1]);
     expect(element('place-list').querySelector('.terminus')).toBeNull();
@@ -268,32 +381,22 @@ describe('the list of places', () => {
       ['2', '塔', 'Tower', '361 m'],
     ]);
     expect(rows()[0].querySelector<HTMLElement>('.ja')!.lang).toBe('ja');
-    tabs()[2].click();
+    turnTo(2);
     expect(rows().map((row) => row.querySelector('.distance')!.textContent)).toEqual(['2.3 km', '2.3 km']);
   });
 
   it('takes the player to the place they pick', () => {
     panel.show(at(0, 0));
-    tabs()[2].click();
+    turnTo(2);
     rows()[1].click();
     expect(travel).toHaveBeenCalledExactlyOnceWith(data.landmarks[4]);
     expect(panel.open).toBe(false);
   });
 
-  it('has its row of districts moved along by a mouse wheel, which turns only one way', () => {
-    panel.show(at(0, 0));
-    const line = element('districts');
-    line.dispatchEvent(new WheelEvent('wheel', { deltaY: 90 }));
-    expect(line.scrollLeft).toBe(90);
-    // a wheel or a finger that goes sideways moves it by itself
-    line.dispatchEvent(new WheelEvent('wheel', { deltaX: 40, deltaY: 5 }));
-    expect(line.scrollLeft).toBe(90);
-  });
-
   it('is back at its top when another district is chosen', () => {
     panel.show(at(0, 0));
     element('place-list').scrollTop = 40;
-    tabs()[0].click();
+    turnTo(0);
     expect(element('place-list').scrollTop).toBe(0);
   });
 });
@@ -328,56 +431,21 @@ describe('the apartments', () => {
     { ...APARTMENTS[1], x: 60, z: 1700 },
   ];
   beforeEach(() => {
-    element('districts').replaceChildren();
-    panel = new PlacesPanel(
-      { ...data, apartments: [free, mine] },
-      map,
-      { isRented: (home) => home === mine },
-      { travel, visit, cycle, shop },
-    );
+    build({ ...data, apartments: [free, mine] }, (home) => home === mine);
     panel.show(at(0, 1500));
+    show('home');
   });
 
-  it('come after the landmarks of their district, and are houses on its map', () => {
-    expect(names()).toEqual(['Crossing', 'Statue', 'For rent · ¥98,000 a month', 'Your home · go in']);
-    expect(rows().map((row) => row.parentElement!.className)).toEqual(['', '', 'home', 'home rented']);
-    expect(listed()[2].slice(1)).toEqual([`${free.nameJa} 1303`, 'For rent · ¥98,000 a month', '300 m']);
+  it('are listed the nearest first, and are houses on the map', () => {
+    expect(names()).toEqual(['Your home · go in', 'For rent · ¥98,000 a month']);
+    expect(rows().map((row) => row.parentElement!.className)).toEqual(['home rented', 'home']);
+    expect(listed()[1].slice(1)).toEqual([`${free.nameJa} 1303`, 'For rent · ¥98,000 a month', '300 m']);
     const fills = canvases.of(canvas()).of('fill');
     expect(fills.some((call) => call.fillStyle === '#8fc31f') && fills.some((call) => call.fillStyle === '#d9553a')).toBe(true);
-    tabs()[0].click();
-    expect(names()).toEqual(['Gate', 'Tower']);
-  });
-
-  it.each([1500, -900])('are kept clear of the numbers of the places by them, seen from z = %i', (z) => {
-    size = { width: 322, height: 185 };
-    element('districts').replaceChildren();
-    // on the very spot of the first landmark
-    panel = new PlacesPanel(
-      { ...data, apartments: [{ ...free, x: 0, z: 1500 }] },
-      map,
-      { isRented: () => false },
-      { travel, visit, cycle, shop },
-    );
-    panel.show(at(0, z));
-    canvases.of(canvas()).calls.length = 0;
-    tabs()[2].click();
-    const { calls } = canvases.of(canvas());
-    const painted = calls.findIndex((c) => c.op === 'fill' && c.fillStyle === '#d9553a');
-    // a house is begun at its ridge, 8.5 px over its middle
-    const [x, ridge] = calls
-      .slice(0, painted)
-      .filter((c) => c.op === 'moveTo')
-      .at(-1)!.at;
-    const numbers = canvases
-      .of(canvas())
-      .of('arc')
-      .filter((c) => c.args[2] === 9.5);
-    expect(numbers).toHaveLength(2);
-    for (const { at: number } of numbers) expect(Math.hypot(number[0] - x, number[1] - (ridge + 8.5))).toBeGreaterThanOrEqual(18);
   });
 
   it('are visited, not travelled to as a landmark', () => {
-    rows()[3].click();
+    rows()[0].click();
     expect(panel.open).toBe(false);
     expect(visit.mock.calls).toEqual([[mine]]);
     expect(travel).not.toHaveBeenCalled();
@@ -392,82 +460,38 @@ describe('the bike stations', () => {
     { service: 'docomo', name: '北口', x: 0, z: 900, yaw: 0, docks: 4, bikes: 2 },
   ];
   beforeEach(() => {
-    element('districts').replaceChildren();
-    panel = new PlacesPanel({ ...data, bikes }, map, { isRented: () => false }, { travel, visit, cycle, shop });
+    build({ ...data, bikes });
     panel.show(at(200, -900));
+    show('bikes');
   });
 
-  it('are led by the nearest, before the landmarks', () => {
-    expect(listed()[0].slice(1)).toEqual(['公園', 'Rental bikes · HELLO CYCLING', '100 m']);
-    expect(names().slice(1)).toEqual(['Gate', 'Tower']);
+  it('are listed the nearest first, whatever their district', () => {
+    expect(listed().map((row) => row.slice(1))).toEqual([
+      ['公園', 'Rental bikes · HELLO CYCLING', '100 m'],
+      ['役所', 'Rental bikes · Docomo Bike Share', '224 m'],
+      ['北口', 'Rental bikes · Docomo Bike Share', '1.8 km'],
+      ['駅前', 'Rental bikes · Docomo Bike Share', '2.5 km'],
+    ]);
     rows()[0].click();
     expect(panel.open).toBe(false);
     expect(cycle.mock.calls).toEqual([[bikes[1]]]);
   });
 
-  it('are led by the one nearest the first landmark in a district the player is not in', () => {
-    tabs()[2].click();
-    // not 北口, which is nearer to the player
-    expect(listed()[0].slice(1)).toEqual(['駅前', 'Rental bikes · Docomo Bike Share', '2.5 km']);
-  });
-
-  it('are led by the nearest over a border too', () => {
-    // in the area of the north, a little south of its border
-    const south: BikeStation = { service: 'docomo', name: '境', x: 0, z: -480, yaw: 0, docks: 4, bikes: 2 };
-    element('districts').replaceChildren();
-    panel = new PlacesPanel({ ...data, bikes: [...bikes, south] }, map, { isRented: () => false }, { travel, visit, cycle, shop });
-    panel.show(at(0, -490));
-    expect(selected()[0]).toBe('true');
-    expect(listed()[0].slice(1)).toEqual(['境', 'Rental bikes · Docomo Bike Share', '10 m']);
-    // and on the map as well, with the larger diamond: its top is 8 px over the station
-    const { args, at: corner } = canvases.of(canvas()).of('drawImage').at(-1)!;
-    const [left, top, width, height] = [...corner, ...(args.slice(3) as number[])];
-    const { minX, maxX, minZ, maxZ } = data.bounds;
-    const x = left + ((south.x - minX) / (maxX - minX)) * width;
-    const y = top + ((south.z - minZ) / (maxZ - minZ)) * height;
-    const tops = canvases.of(canvas()).of('moveTo');
-    expect(tops.map((c) => c.args)).toContainEqual([expect.closeTo(x), expect.closeTo(y - 8)]);
-    expect(y).toBeLessThan(size.height);
-  });
-
-  it('are led by one over the border where none of the district takes the bike back', () => {
-    element('districts').replaceChildren();
-    const [, hello, docomo] = bikes;
-    panel = new PlacesPanel({ ...data, bikes: [hello, docomo] }, map, { isRented: () => false }, { travel, visit, cycle, shop });
-    panel.show({ ...at(200, -900), bike: { service: 'docomo', x: 200, z: -900, ridden: true } });
-    expect(listed()[0][1]).toBe('駅前');
-  });
-
-  it('are led by the nearest that takes the bike back for whoever rides', () => {
+  it('are only those that take the bike back for whoever rides', () => {
     const bike = { service: 'docomo', x: 200, z: -900, ridden: true } as const;
     panel.close();
     panel.show({ ...at(200, -900), bike });
-    expect(listed()[0][1]).toBe('役所');
+    expect(listed().map((row) => row[1])).toEqual(['役所', '北口', '駅前']);
     panel.close();
     panel.show({ ...at(200, -900), bike: { ...bike, ridden: false } });
-    expect(listed()[0][1]).toBe('公園');
+    expect(rows()).toHaveLength(4);
   });
 
-  it('are not in the list of a district without any', () => {
-    tabs()[1].click();
-    expect(names()).toEqual(['Shrine']);
-  });
-
-  it('are all on the map, in the colours of their services', () => {
+  it('are on the map in the colours of their services', () => {
     canvases.of(canvas()).calls.length = 0;
-    tabs()[0].click();
+    element('map-me').click();
     const fills = canvases.of(canvas()).of('fill');
     expect(['#d3202b', '#f4c400'].map((colour) => fills.filter((c) => c.fillStyle === colour).length)).toEqual([1, 1]);
-  });
-
-  it('widen the map of a district to hold them', () => {
-    tabs()[2].click();
-    const { args, at: corner } = canvases.of(canvas()).of('drawImage').at(-1)!;
-    const [top, height] = [corner[1], args[4] as number];
-    // where 北口, far north of the landmarks, is on the canvas
-    const y = top + ((900 - data.bounds.minZ) / (data.bounds.maxZ - data.bounds.minZ)) * height;
-    expect(y).toBeGreaterThan(0);
-    expect(y).toBeLessThan(size.height);
   });
 });
 
@@ -483,11 +507,11 @@ describe('the map', () => {
   };
   const card = (): HTMLElement => element('spot');
 
-  it('opens round the player, and goes to the district of a tab', () => {
+  it('opens round the player, and goes to the district chosen', () => {
     panel.show(at(0, 1500));
     expect(high()).toBeCloseTo(1800);
     expect(canvas().getAttribute('aria-label')).toBe('Map of Shibuya');
-    tabs()[0].click();
+    turnTo(0);
     expect(canvas().getAttribute('aria-label')).toBe('Map of Shinjuku');
     expect(high()).toBeLessThan(1800);
   });
@@ -513,10 +537,11 @@ describe('the map', () => {
 
   it('leads to the door of a store', () => {
     const store: StoreSite = { kind: 'ramen', name: '麺屋', x: 300, z: 1500, yaw: 0 };
-    element('districts').replaceChildren();
     const stores = { kinds: {}, sites: [store] };
-    panel = new PlacesPanel({ ...data, stores }, map, { isRented: () => false }, { travel, visit, cycle, shop });
+    build({ ...data, stores });
     panel.show(at(300, 1500));
+    show('store');
+    expect(names()).toEqual(['Ramen shop']);
     for (let i = 0; i < 3; i++) element('map-in').click();
     tap(200, 150);
     expect(card().textContent).toContain('麺屋Ramen shop0 m');
@@ -547,7 +572,7 @@ describe('the map', () => {
     // Shibuya's name stands on its landmark in the middle
     const scale = size.height / high();
     tap(200 + 10 * scale, 150 + (1530 - 500) * scale);
-    expect(selected()).toEqual(['false', 'false', 'true']);
+    expect(districts().selectedIndex).toBe(2);
     expect(high()).toBeLessThan(1800);
     element('map-me').click();
     expect(high()).toBeCloseTo(1800);
@@ -555,11 +580,11 @@ describe('the map', () => {
 
   it('has the list beside it or the whole panel to itself', () => {
     panel.show(at(0, 0));
-    const [toggle, body] = [element('map-list'), element('district-panel')];
-    toggle.click();
-    expect([toggle.getAttribute('aria-expanded'), body.classList.contains('map-only')]).toEqual(['false', true]);
+    const [toggle, body] = [element('map-list'), element('places-sheet')];
     toggle.click();
     expect([toggle.getAttribute('aria-expanded'), body.classList.contains('map-only')]).toEqual(['true', false]);
+    toggle.click();
+    expect([toggle.getAttribute('aria-expanded'), body.classList.contains('map-only')]).toEqual(['false', true]);
   });
 
   it('is as sharp as the screen, and drawn again when the canvas changes its shape', () => {

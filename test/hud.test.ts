@@ -88,6 +88,8 @@ const pose = (x: number, z: number, more: Partial<Pose> = {}): Pose => ({
   rail: null,
   ...more,
 });
+/** Has the places panel show things of this kind. */
+const show = (layer: string): void => element('layers').querySelector<HTMLInputElement>(`[value=${layer}]`)!.click();
 const text = (id: string): string => element(id).textContent ?? '';
 const plate = (): string[] => ['area-code', 'area-number', 'area-ja', 'area-en'].map(text);
 const street = () => [text('street-ja'), text('street-en'), element('street').hidden];
@@ -134,20 +136,21 @@ describe('the display', () => {
     expect(hud.placesOpen).toBe(false);
     hud.togglePlaces(pose(0, 300));
     expect(hud.placesOpen).toBe(true);
-    expect(element('tab-south').getAttribute('aria-selected')).toBe('true');
+    expect(element<HTMLSelectElement>('district').selectedIndex).toBe(1);
     hud.togglePlaces(pose(0, 0));
     expect(hud.placesOpen).toBe(false);
   });
 
   it('travels to the place picked on the panel', () => {
     hud.togglePlaces(pose(0, 0));
-    element('place-list').querySelector<HTMLButtonElement>('li:not(.bikes) button')!.click();
+    element('place-list').querySelector('button')!.click();
     expect(travel.mock.calls).toEqual([[data.landmarks[0]]]);
   });
 
   it('goes to the bike station picked on the panel', () => {
     hud.togglePlaces(pose(0, 0));
-    element('place-list').querySelector<HTMLButtonElement>('.bikes button')!.click();
+    show('bikes');
+    element('place-list').querySelector('button')!.click();
     expect(cycle.mock.calls).toEqual([[data.bikes[0]]]);
   });
 });
@@ -174,7 +177,8 @@ describe('the apartments', () => {
 
   it('are visited from the panel', () => {
     hud.togglePlaces(pose(0, 1500));
-    element('place-list').querySelector<HTMLElement>('.home button')!.click();
+    show('home');
+    element('place-list').querySelector('button')!.click();
     expect(visit.mock.calls).toEqual([[data.apartments[0]]]);
     expect(travel).not.toHaveBeenCalled();
   });

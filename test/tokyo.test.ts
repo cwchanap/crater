@@ -60,7 +60,7 @@ describe('a platform of the west that gets its trains from a section', () => {
 });
 
 describe('Tokyo Station', () => {
-  it('has a map of every section, fetched as it comes into view, with the walking routes on the street maps alone', async () => {
+  it('has a map of every section, fetched as it comes into view, with the buildings, and the walking routes over the street map alone', async () => {
     const contexts: FakeContext[] = [];
     vi.stubGlobal('document', {
       createElement: () => ({
@@ -101,8 +101,6 @@ describe('Tokyo Station', () => {
       expect(painted(maps.minimap, 0, 0, 0.5)).toHaveLength(1);
       await vi.waitFor(() => expect(came).toHaveBeenCalledTimes(SECTIONS.length));
       expect(new Set(fetch.mock.calls.map(([url]) => url.replace(/.*data\/|-map\.png.*/g, '')))).toEqual(new Set(SECTIONS));
-      // each with all the routes, the west's own as well
-      const routes = data.districts.flatMap(({ route }) => route?.points ?? []);
       expect(contexts).toHaveLength(1 + SECTIONS.length);
       expect(close).toHaveBeenCalledTimes(contexts.length);
       for (const context of contexts) {
@@ -118,8 +116,16 @@ describe('Tokyo Station', () => {
           : isBuilt
             ? footprints
             : [];
-        expect(context.of('lineTo').flatMap((call) => call.args)).toEqual([...plans.flatMap((p) => p.slice(1)), ...routes]);
+        expect(context.of('lineTo').flatMap((call) => call.args)).toEqual(plans.flatMap((p) => p.slice(1)));
       }
+
+      const walked = (map: typeof maps.glow): unknown[][] => {
+        const ctx = new FakeContext({} as HTMLCanvasElement);
+        map.drawRoutes(ctx as unknown as CanvasRenderingContext2D, 0, 0, 1);
+        return ctx.of('moveTo').map(({ args }) => args);
+      };
+      expect(walked(maps.minimap)).toEqual(data.districts.flatMap(({ route }) => (route ? [route.points.slice(0, 2)] : [])));
+      expect(walked(maps.glow)).toEqual([]);
 
       // every tile from its own section's picture, two metres to the pixel, and half a pixel over its edges
       const sections = new Map(contexts.map((c) => [c.canvas, pictures.get(c.of('drawImage')[0].args[0])]));

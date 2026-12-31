@@ -416,8 +416,8 @@ body:has(#shift:not([hidden])) #map-key {
   color: var(--muted);
 }
 
-/* narrow screens: under the plate, where the purse is otherwise */
-@media (max-width: 860px) {
+/* where the tools leave no room in the middle: under the plate, where the purse is otherwise */
+@media (max-width: 1080px) {
   #shift {
     top: calc(max(12px, env(safe-area-inset-top)) + 108px);
     left: var(--edge);

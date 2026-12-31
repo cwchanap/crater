@@ -91,7 +91,7 @@ export class RidePlate {
     if (this.shown !== place.line) {
       this.shown = place.line;
       const stops = stations.map((i) => ({ ...this.data.stations[i], code: badge(this.codeOf(i, track))[1] }));
-      this.stops = buildLine(this.line, stops, 'div');
+      this.stops = buildLine(this.line, stops);
     }
     fillLine(this.line, place.done);
     this.stops.forEach((stop, i) => {

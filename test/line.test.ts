@@ -16,7 +16,7 @@ const style = (line: HTMLElement): string[] => ['--done', '--stops'].map((name) 
 describe('a line through the city', () => {
   it('has a stop for each district in their order, with its code and both its names', () => {
     const line = document.createElement('div');
-    const stops = buildLine(line, DISTRICTS, 'div');
+    const stops = buildLine(line, DISTRICTS);
     expect([...line.children]).toEqual(stops);
     expect(stops.map((stop) => [stop.tagName, stop.className.split(' ')[0]])).toEqual(Array(3).fill(['DIV', 'stop']));
     expect(stops.map((stop) => [...stop.children].map((part) => part.textContent))).toEqual([
@@ -29,17 +29,17 @@ describe('a line through the city', () => {
 
   it('takes the place of what was there, filled all the way', () => {
     const line = document.createElement('div');
-    buildLine(line, DISTRICTS, 'div');
-    const stops = buildLine(line, DISTRICTS.slice(0, 2), 'button');
+    buildLine(line, DISTRICTS);
+    const stops = buildLine(line, DISTRICTS.slice(0, 2));
     expect([...line.children]).toEqual(stops);
-    expect(stops.map((stop) => stop.tagName)).toEqual(['BUTTON', 'BUTTON']);
+    expect(stops).toHaveLength(2);
     expect(lit(line)).toEqual([true, true]);
     expect(style(line)).toEqual(['1', '2']);
   });
 
   it('lights each stop once it is filled that far', () => {
     const line = document.createElement('div');
-    buildLine(line, DISTRICTS, 'div');
+    buildLine(line, DISTRICTS);
     const filled = (done: number): boolean[] => {
       fillLine(line, done);
       return lit(line);
