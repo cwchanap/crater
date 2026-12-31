@@ -487,7 +487,13 @@ test('switches view and time of day and opens the places panel from the keyboard
   // there is nothing to lock in first person
   await page.keyboard.press('KeyL');
   await expect(page.locator('#btn-lock')).toBeDisabled();
+  // walking backwards there does not leave the player facing the camera
+  const ahead = (await stats(page)).player.yaw;
+  await page.keyboard.down('KeyS');
+  await step(page, 0.5);
+  await page.keyboard.up('KeyS');
   await page.keyboard.press('KeyV');
+  expect(Math.cos((await stats(page)).player.yaw - ahead)).toBeCloseTo(1, 3);
   await expect(page.locator('#btn-lock')).toBeEnabled();
   await expect(page.locator('#btn-lock')).toHaveAttribute('aria-pressed', 'true');
   await page.keyboard.press('KeyN');
@@ -698,14 +704,15 @@ test('turns the player and the camera behind them on mouse drag, and zooms on th
   const offset = (s: Stats): number[] => [s.camera[0] - s.player.x, s.camera[2] - s.player.z];
   offset(turned).forEach((v, i) => expect(offset(aside)[i]).toBeCloseTo(v, 1));
 
-  // unlocked, the same step turns them as well; the button locks the view behind them again
+  // unlocked, a step to the other side turns them as well; the button locks the view behind them again
   await page.keyboard.press('KeyL');
   await expect(page.locator('#btn-lock')).toHaveAttribute('aria-pressed', 'false');
-  await page.keyboard.down('KeyD');
+  await page.keyboard.down('KeyA');
   await step(page, 0.5);
-  await page.keyboard.up('KeyD');
+  await page.keyboard.up('KeyA');
   const free = await stats(page);
-  expect(turned.player.yaw - free.player.yaw).toBeGreaterThan(1.4);
+  // round to the left of the view, whichever way they went about
+  expect(Math.sin(free.player.yaw - turned.player.yaw)).toBeGreaterThan(0.98);
   await page.locator('#btn-lock').click();
   await expect(page.locator('#btn-lock')).toHaveAttribute('aria-pressed', 'true');
   await step(page, 1);
