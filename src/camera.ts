@@ -56,7 +56,7 @@ export class CameraRig {
   pitch = -0.06;
   distance = 5.5;
   firstPerson = false;
-  /** Stay behind the player, who then faces where the camera looks, rather than circle them freely. */
+  /** Turn the player along when looking around, rather than circle them freely. */
   locked = true;
   /** Distance after pulling in for obstructions. */
   private reach = 5.5;
