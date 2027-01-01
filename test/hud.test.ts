@@ -160,8 +160,7 @@ describe('the display', () => {
 
 describe('the apartments', () => {
   it('are houses on the minimap, those near enough, and green if they are rented', () => {
-    const canvas = element<HTMLCanvasElement>('minimap');
-    Object.defineProperty(canvas, 'clientWidth', { value: 200 });
+    const canvas = sized();
     hud.update(0, pose(0, 1500));
     const fills = canvases.of(canvas).of('fill');
     expect(fills.filter((call) => call.fillStyle === '#8fc31f')).toHaveLength(1);
@@ -261,6 +260,13 @@ describe('the place plate', () => {
   });
 });
 
+/** The minimap with a size, without which it is not drawn. */
+function sized(): HTMLCanvasElement {
+  const canvas = element<HTMLCanvasElement>('minimap');
+  Object.defineProperty(canvas, 'clientWidth', { value: 200 });
+  return canvas;
+}
+
 describe('a mall', () => {
   it('is on the plate with its floor and the shop or what the floor is for, and on the minimap as its plan', () => {
     const ground = new MallGround(MALLS[1]);
@@ -269,15 +275,23 @@ describe('a mall', () => {
     expect(street()).toEqual(['GAP・カフェ', 'GAP and café', false]);
     hud.refresh(pose(0, 0, { mall: { ground, shop: { name: 'GAP', kind: 'mall-fashion' } } }));
     expect(street()).toEqual(['GAP', 'Fashion', false]);
+
+    const canvas = sized();
+    const fills = () =>
+      canvases
+        .of(canvas)
+        .of('fill')
+        .map(({ fillStyle }) => fillStyle);
+    const hall = '#8b92a5';
+    hud.refresh(pose(0, 0));
+    expect(fills().length).toBeGreaterThan(0);
+    expect(fills()).not.toContain(hall);
+    hud.refresh(pose(0, 0, { mall: { ground, shop: null } }));
+    expect(fills()).toContain(hall);
   });
 });
 
 describe('the minimap', () => {
-  const sized = (): HTMLCanvasElement => {
-    const canvas = element<HTMLCanvasElement>('minimap');
-    Object.defineProperty(canvas, 'clientWidth', { value: 200 });
-    return canvas;
-  };
   /** The dots of the landmarks, not the one the N stands on. */
   const dots = (canvas: HTMLCanvasElement) =>
     canvases
