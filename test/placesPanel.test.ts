@@ -97,10 +97,10 @@ let size: { width: number; height: number };
 let resize: (width: number, height: number) => void;
 
 /** Makes the panel, in a page of its own. */
-function build(world: WorldData, isRented: (home: Apartment) => boolean = () => false): PlacesPanel {
+function build(world: WorldData, isRented: (home: Apartment) => boolean = () => false, rail = railway): PlacesPanel {
   document.body.innerHTML = pageBody();
   Object.defineProperties(canvas(), { clientWidth: { get: () => size.width }, clientHeight: { get: () => size.height } });
-  panel = new PlacesPanel(world, map, railway, { isRented }, { travel, visit, cycle, shop });
+  panel = new PlacesPanel(world, map, rail, { isRented }, { travel, visit, cycle, shop });
   return panel;
 }
 
@@ -250,7 +250,8 @@ describe('the trains', () => {
       ['B2', '中', 'Middle', '0 m'],
       ['B3', '東', 'East', '1.0 km'],
       ['R1', '西', 'West', '1.0 km'],
-      ['R2', '中', 'Middle', '0 m'],
+      // to the line's own platform
+      ['R2', '中', 'Middle', '10 m'],
       ['R3', '南', 'South', '1.0 km'],
     ]);
   });
@@ -290,6 +291,40 @@ describe('the trains', () => {
     expect(element('spot').querySelector('p')!.textContent).toBe('中駅Middle Station · B2, R20 m');
     element('spot').querySelector('button')!.click();
     expect(travel).toHaveBeenCalledExactlyOnceWith(middle);
+  });
+
+  it('lead to the gates that have neither the number nor the name of the station', () => {
+    const metro = structuredClone(railway);
+    metro.tracks[2].stops[0].code = 'M08';
+    const gates = { ...place('middle', 'Promenade', '地下道', 0, 900), id: 'metro_promenade' };
+    const led = (landmarks: Landmark[], row: number): string => {
+      build({ ...data, landmarks: [...data.landmarks, west, ...landmarks] }, undefined, metro);
+      panel.show(at(0, 0));
+      show('station');
+      rows()[row].click();
+      return travel.mock.lastCall![0].name;
+    };
+    // the other line's gates stay those with the name
+    expect([led([gates], 3), led([gates], 0), led([], 3)]).toEqual(['Promenade', 'West Exit', 'West Exit']);
+  });
+
+  it('lead from a platform with a mark of its own to the gates of its line', () => {
+    const apart = structuredClone(railway);
+    apart.tracks[2].points = [-1000, 200, 0, 200, 0, 1200];
+    const red = { ...middle, name: 'Red Gate', z: 260 };
+    const blue = { ...middle, name: 'Blue Gate', id: 'b2' };
+    build({ ...data, landmarks: [...data.landmarks, blue, red] }, undefined, apart);
+    const led = (z: number): string[] => {
+      panel.show(at(0, z));
+      show('station');
+      for (let i = 0; i < 5; i++) element('map-in').click();
+      canvas().dispatchEvent(new KeyboardEvent('keydown', { code: 'Enter' }));
+      const said = element('spot').querySelector('p')!.textContent;
+      element('spot').querySelector('button')!.click();
+      return [said, travel.mock.lastCall![0].name];
+    };
+    expect(led(0)).toEqual(['中駅Middle Station · B20 m', 'Blue Gate']);
+    expect(led(200)).toEqual(['中駅Middle Station · R20 m', 'Red Gate']);
   });
 
   it('lead from the card to the side of the line that stands out', () => {

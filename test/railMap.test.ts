@@ -34,8 +34,9 @@ describe('the railways on the map', () => {
   it('take what two lines call by one name for one station, with its number on each', () => {
     expect(rail.stations).toHaveLength(4);
     expect(named('Middle').stops).toEqual([
-      { code: 'B2', line: blue },
-      { code: 'R2', line: red },
+      { code: 'B2', line: blue, x: 0, z: 0 },
+      // where its own platform is
+      { code: 'R2', line: red, x: 0, z: 10 },
     ]);
     // a number of its own on a line that is not the first there
     expect(named('West').stops.map(({ code }) => code)).toEqual(['B1', 'R1']);
@@ -57,9 +58,9 @@ describe('the railways on the map', () => {
 
   it('are where their tracks are from close by, and from afar as wide apart as they can be told', () => {
     const close = draw(1).of('West');
-    expect(close).toEqual([
-      { x: expect.closeTo(-1000), y: expect.closeTo(0) },
-      { x: expect.closeTo(-1000), y: expect.closeTo(10) },
+    expect(close.map(({ x, y, stop }) => [x, y, stop.code])).toEqual([
+      [expect.closeTo(-1000), expect.closeTo(0), 'B1'],
+      [expect.closeTo(-1000), expect.closeTo(10), 'R1'],
     ]);
     // 10 m would be a pixel here
     const [a, b] = draw(0.1).of('West');
@@ -76,14 +77,14 @@ describe('the railways on the map', () => {
   });
 
   it('have one mark for a station whose platforms are close together, and one each from so close by that they are not', () => {
-    const marks = (scale: number): number[] =>
+    const marks = (scale: number): string[][] =>
       draw(scale)
         .places.get(named('West'))!
-        .map((pixels) => pixels.length);
-    expect(marks(1)).toEqual([2]);
+        .map((platforms) => platforms.map(({ stop }) => stop.code));
+    expect(marks(1)).toEqual([['B1', 'R1']]);
     // the platforms are 10 m apart
-    expect(marks(3.6)).toEqual([2]);
-    expect(marks(3.7)).toEqual([1, 1]);
+    expect(marks(3.6)).toEqual([['B1', 'R1']]);
+    expect(marks(3.7)).toEqual([['B1'], ['R1']]);
   });
 
   it('are drawn smaller where the whole city is on a small phone', () => {
