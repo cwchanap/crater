@@ -12,7 +12,7 @@ import type { Homes } from './homes';
 import type { Pose } from './hud';
 import { yawFromDirection } from './math';
 import { yen } from './notices';
-import { RailMap, type MapLine, type MapStation } from './railMap';
+import { RailMap, type MapLine, type MapStation, type MapStop } from './railMap';
 import { SERVICES } from './rental';
 import { distanceText, locate } from './wayfinding';
 import type { BikeStation, Landmark, RailwayData, StoreSite, WorldData } from './world';
@@ -28,6 +28,9 @@ const TITLES: Record<Layer, [ja: string, en: string]> = {
   store: ['店', 'Stores'],
 };
 
+/** The landmarks at the gates of stations that have neither the number of the station nor its name. */
+const GATES: Record<string, string> = { M08: 'metro_promenade' };
+
 export class PlacesPanel {
   private readonly dialog = element<HTMLDialogElement>('places');
   private readonly sheet = element('places-sheet');
@@ -41,8 +44,6 @@ export class PlacesPanel {
   private readonly district = element<HTMLSelectElement>('district');
   private readonly lines = element('rail-lines');
   private layer: Layer = 'landmark';
-  /** The line that stands out on the map. */
-  private line: MapLine | null = null;
   /** Where the player was when the panel was opened, and their bike. */
   private at: Whereabouts = { x: 0, z: 0, facing: 0, bike: null };
   /** The number in `data.districts` of the one whose landmarks are listed. */
@@ -163,17 +164,7 @@ export class PlacesPanel {
         const travel = (): void => go.travel(this.stops().find(({ landmark }) => landmark === l)?.place ?? l);
         return [l, { kind: 'landmark', x, z, nameJa, about: name, go: travel }] as const;
       }),
-      ...this.rail.stations.map((station) => {
-        const { x, z, name, stops } = station;
-        const numbers = stops.map(({ code }) => code);
-        const about = `${name} Station · ${numbers.join(', ')}`;
-        // to the side of the line that stands out, if one does
-        const travel = (): void => {
-          const own = stops.find(({ line }) => line === this.line);
-          go.travel(this.entrance(station, own ? [own.code] : numbers));
-        };
-        return [station, { kind: 'station', x, z, nameJa: `${station.nameJa}駅`, about, station, go: travel }] as const;
-      }),
+      ...this.rail.stations.map((station) => [station, this.stationSpot(station, station.stops)] as const),
       // whoever rides is led only to those that take the bike back
       ...bikes
         .filter(({ service }) => !bike?.ridden || service === bike.service)
@@ -196,6 +187,22 @@ export class PlacesPanel {
         return [store, { kind: 'store', x, z, nameJa: name, about: en, colour: pin, go: () => go.shop(store) }] as const;
       }),
     ]);
+  }
+
+  /** A station with these of its lines. It is where the first of them stops, and leads to the gates there. */
+  private stationSpot(station: MapStation, stops: readonly MapStop[]): Spot {
+    const [{ x, z }] = stops;
+    return {
+      kind: 'station',
+      x,
+      z,
+      nameJa: `${station.nameJa}駅`,
+      about: `${station.name} Station · ${stops.map(({ code }) => code).join(', ')}`,
+      station,
+      stops,
+      part: (some) => this.stationSpot(station, some),
+      go: () => this.go.travel(this.entrance(station, stops[0])),
+    };
   }
 
   /** What was tapped on the map, with a button to go there. */
@@ -259,12 +266,12 @@ export class PlacesPanel {
     return distanceText(Math.hypot(x - this.at.x, z - this.at.z));
   }
 
-  /** Where one arrives for a station: the landmark that has one of its numbers, or else the nearest that has its name. */
-  private entrance(station: MapStation, numbers: readonly string[]): Landmark {
+  /** Where one arrives for a line's stop at a station: the landmark that has its number, or else the nearest with the station's name. */
+  private entrance(station: MapStation, { code, x, z }: MapStop): Landmark {
     const { landmarks } = this.data;
-    const away = ({ x, z }: Landmark): number => Math.hypot(x - station.x, z - station.z);
-    const own = numbers.flatMap((number) => landmarks.filter(({ id }) => id === number.toLowerCase()));
-    if (own.length) return own[0];
+    const away = (landmark: Landmark): number => Math.hypot(landmark.x - x, landmark.z - z);
+    const own = landmarks.find(({ id }) => id === (GATES[code] ?? code.toLowerCase()));
+    if (own) return own;
     const named = landmarks.filter(({ nameJa }) => nameJa.startsWith(station.nameJa));
     return (named.length ? named : landmarks).reduce((a, b) => (away(b) < away(a) ? b : a));
   }
@@ -312,11 +319,10 @@ export class PlacesPanel {
     return this.rail.lines.flatMap((line) => [
       this.divider(line.name, line.nameJa),
       ...line.stations.map((station) => {
-        const { code } = station.stops.find((stop) => stop.line === line)!;
-        const mark = make('b', { className: 'number code', textContent: code });
+        const stop = station.stops.find((s) => s.line === line)!;
+        const mark = make('b', { className: 'number code', textContent: stop.code });
         mark.style.setProperty('--of', line.color);
-        // to the side of the station that this line is on
-        return this.item(mark, station.nameJa, station.name, this.away(station), () => this.go.travel(this.entrance(station, [code])));
+        return this.item(mark, station.nameJa, station.name, this.away(stop), () => this.go.travel(this.entrance(station, stop)));
       }),
     ]);
   }
@@ -358,7 +364,6 @@ export class PlacesPanel {
 
   /** Has the buttons of the lines say which one stands out. */
   private follow(line: MapLine | null): void {
-    this.line = line;
     this.lines.hidden = this.layer !== 'station';
     [...this.lines.children].forEach((button, i) => button.setAttribute('aria-pressed', String(this.rail.lines[i] === line)));
   }

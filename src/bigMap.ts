@@ -4,7 +4,7 @@
  */
 import type { CityMap } from './cityMap';
 import { PanZoom, type View } from './panZoom';
-import type { MapLine, MapStation, RailMap } from './railMap';
+import type { MapLine, MapStation, MapStop, Platform, RailMap } from './railMap';
 import { SERVICES } from './rental';
 import { drawArrow, drawDiamond, drawHouse, drawRing, locate, mapView } from './wayfinding';
 import type { Area, BikeStation, District, WorldData } from './world';
@@ -24,7 +24,10 @@ export interface Spot {
   colour?: string;
   service?: BikeStation['service'];
   rented?: boolean;
+  /** Of a station, or of some of its lines there alone: which those are, and the same for fewer of them. */
   station?: MapStation;
+  stops?: readonly MapStop[];
+  part?(stops: readonly MapStop[]): Spot;
   go(): void;
 }
 
@@ -262,7 +265,7 @@ export class BigMap {
   /** Has one line stand out and all of it in view, or none. */
   follow(line: MapLine | null): void {
     this.line = line;
-    if (line) this.hold(line.stations);
+    if (line) this.hold(line.stations.map(({ stops }) => stops.find((stop) => stop.line === line)!));
     else this.draw();
   }
 
@@ -418,7 +421,8 @@ export class BigMap {
     const mark: Mark = (spot, size, paint, place = at(spot)) => {
       if (!seen(place)) return;
       paint(place.x, place.y);
-      if (spot === picked) {
+      // the marks of a station part and join as the map is zoomed, so there it goes by the lines
+      if (spot === picked || spot.stops?.some((stop) => picked?.stops?.includes(stop))) {
         ctx.beginPath();
         ctx.arc(place.x, place.y, size + 5, 0, Math.PI * 2);
         ctx.strokeStyle = PAPER;
@@ -514,24 +518,34 @@ export class BigMap {
   }
 
   /** The stations' names beside their marks, which are there already: first the ends of the lines, then where one changes. */
-  private drawStations(labels: Labels, spots: readonly Spot[], marks: Map<MapStation, Pixel[][]>, mark: Mark): void {
+  private drawStations(labels: Labels, spots: readonly Spot[], marks: Map<MapStation, Platform[][]>, mark: Mark): void {
     const { clientWidth: width, clientHeight: height } = this.canvas;
     const shown = spots.filter(({ station }) => marks.has(station!));
-    for (const spot of shown) for (const place of marks.get(spot.station!)!.flat()) mark(spot, 6, () => {}, place);
+    /** What a mark stands for: its station, or only the lines there that it covers. */
+    const own = (spot: Spot, platforms: readonly Platform[]): Spot => {
+      const stops = spot.stops!.filter((stop) => platforms.some((platform) => platform.stop === stop));
+      return stops.length === spot.stops!.length ? spot : spot.part!(stops);
+    };
+    for (const spot of shown) {
+      for (const platforms of marks.get(spot.station!)!) for (const place of platforms) mark(own(spot, platforms), 6, () => {}, place);
+    }
     const ends = (station: MapStation): boolean =>
       station.stops.some(({ line: { stations } }) => station === stations[0] || station === stations[stations.length - 1]);
     const weight = ({ station }: Spot): number => station!.stops.length + (ends(station!) ? 10 : 0);
     for (const spot of shown.sort((a, b) => weight(b) - weight(a))) {
-      const { name, nameJa, stops } = spot.station!;
-      const text: Line[] = [
-        [nameJa, 13, 700],
-        [name, 10, 600],
-      ];
+      const { name, nameJa } = spot.station!;
       const close = this.hand.view.scale >= NAMES;
-      if (close) text.push([stops.map(({ code }) => code).join(' · '), 10, 700]);
-      const { wide, high } = labels.measure(text);
-      for (const pixels of marks.get(spot.station!)!) {
-        const [xs, ys] = [pixels.map((p) => p.x), pixels.map((p) => p.y)];
+      const all = marks.get(spot.station!)!;
+      for (const platforms of all) {
+        // from afar one name is for all its marks
+        const named = close || all.length === 1 ? own(spot, platforms) : spot;
+        const text: Line[] = [
+          [nameJa, 13, 700],
+          [name, 10, 600],
+        ];
+        if (close) text.push([named.stops!.map(({ code }) => code).join(' · '), 10, 700]);
+        const { wide, high } = labels.measure(text);
+        const [xs, ys] = [platforms.map((p) => p.x), platforms.map((p) => p.y)];
         const [middleX, middleY] = [(Math.min(...xs) + Math.max(...xs)) / 2, (Math.min(...ys) + Math.max(...ys)) / 2];
         const [besideX, besideY] = [wide / 2 + 10, middleY - high / 2];
         const box = [
@@ -541,8 +555,7 @@ export class BigMap {
           [middleX, Math.min(...ys) - 9 - high],
         ].reduce<Box | null>((found, [x, y]) => found ?? labels.write(x, y, text, PAPER, { width, height }), null);
         if (!box) continue;
-        this.names.push({ ...box, tap: () => this.on.pick(spot) });
-        // from afar its marks are near enough for one name
+        this.names.push({ ...box, tap: () => this.on.pick(named) });
         if (!close) break;
       }
     }

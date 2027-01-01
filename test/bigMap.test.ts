@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { BigMap, type Chosen, type Covered, type Spot } from '../src/bigMap';
 import { CityMap } from '../src/cityMap';
-import { RailMap } from '../src/railMap';
+import { RailMap, type MapStation, type MapStop } from '../src/railMap';
 import type { District, Landmark } from '../src/world';
 import { fakeCanvas, type Call } from './canvas.fixture';
 import { railway } from './rail.fixture';
@@ -53,7 +53,9 @@ const store = spot('store', 'store', -200, 0, { colour: '#333333' });
 const homes = [spot('home', 'for rent', -300, 200), spot('home', 'mine', -400, -300, { rented: true })];
 const numbered = (spots: Spot[]): Chosen => new Map(spots.map((p, i) => [p, String(i + 1)]));
 const chosen = numbered([places[0], places[1]]);
-const stations = rail.stations.map((station) => spot('station', station.name, station.x, station.z, { station }));
+const stop = (station: MapStation, stops: readonly MapStop[]): Spot =>
+  spot('station', station.name, stops[0].x, stops[0].z, { station, stops, part: (some) => stop(station, some) });
+const stations = rail.stations.map((station) => stop(station, station.stops));
 const player = { x: 0, z: 0, facing: 0, bike: null };
 
 let canvas: HTMLCanvasElement;
@@ -168,6 +170,48 @@ it('backs off to show the railways with their stations, and comes back after the
   big.zoom(-3);
   big.show('bikes');
   expect(wide()).toBeCloseTo(1800);
+});
+
+it('tells the platforms of a station apart from so close by that each has a mark of its own', () => {
+  const codes = (): string[] => pick.mock.lastCall![0]!.stops!.map(({ code }) => code);
+  const rings = (): number => calls().filter((c) => c.op === 'arc' && c.args[2] === 11).length;
+  const apart = structuredClone(railway);
+  apart.tracks[2].points = [-1000, 60, 0, 60, 0, 1060];
+  const wide = new RailMap(apart);
+  const view = new BigMap(canvas, map, data, wide, { pick, choose, covered: () => covered });
+  view.open(
+    { ...player, x: -1000, z: 30 },
+    wide.stations.map((station) => stop(station, station.stops)),
+  );
+  view.show('station');
+  view.zoom(3);
+  // 27 pixels from one to the other: one mark for both, also between them
+  expect(texts()).toContain('B1 · R1');
+  tap(300, 300);
+  expect(codes()).toEqual(['B1', 'R1']);
+  view.pick(pick.mock.lastCall![0]);
+  expect(rings()).toBe(2);
+
+  view.zoom(2);
+  expect(texts()).not.toContain('B1 · R1');
+  // both are still the picked station
+  expect(rings()).toBe(2);
+  const [blue, red] = [where('B1'), where('R1')];
+  expect(red[1] - blue[1]).toBeGreaterThan(36);
+  tap(...blue);
+  expect(codes()).toEqual(['B1']);
+  tap(...red);
+  expect(codes()).toEqual(['R1']);
+  // the marks themselves, 60 m apart
+  tap(300, 300 - 34);
+  expect(codes()).toEqual(['B1']);
+  tap(300, 300 + 34);
+  expect(codes()).toEqual(['R1']);
+  view.pick(pick.mock.lastCall![0]);
+  expect(rings()).toBe(1);
+  // joined again, the mark has the ring for it
+  view.zoom(-2);
+  expect(rings()).toBe(2);
 });
 
 it('comes back from the railways as close as the map is opened, or stays as far off as it was sent', () => {

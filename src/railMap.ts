@@ -12,8 +12,16 @@ export interface MapStation {
   nameJa: string;
   x: number;
   z: number;
-  /** Its number on each of its lines, "JY17", in the order of the lines. */
-  stops: { code: string; line: MapLine }[];
+  /** One for each of its lines, in the order of the lines. */
+  stops: MapStop[];
+}
+
+/** Where a line stops at a station, and the station's number on it, "JY17". */
+export interface MapStop {
+  code: string;
+  line: MapLine;
+  x: number;
+  z: number;
 }
 
 export interface MapLine extends RailLine {
@@ -23,6 +31,11 @@ export interface MapLine extends RailLine {
 interface Pixel {
   x: number;
   y: number;
+}
+
+/** Where on the canvas a stop is drawn. */
+export interface Platform extends Pixel {
+  stop: MapStop;
 }
 
 /** A stretch of track that a line's trains run along, from its first stop to its last. */
@@ -74,14 +87,14 @@ export class RailMap {
       const calls = stops.map((stop) => {
         const [x, z] = track.at(stop.s);
         const station = railway.stations[stop.station];
-        return { s: stop.s, station: this.station(station.name, station.nameJa, x, z), code: stop.code ?? station.code };
+        return { s: stop.s, x, z, station: this.station(station.name, station.nameJa, x, z), code: stop.code ?? station.code };
       });
       // the way back is the same line on the map
       if (calls.every(({ station }) => line.stations.includes(station))) continue;
-      for (const { station, code: number } of calls) {
+      for (const { station, code: number, x, z } of calls) {
         if (line.stations.includes(station)) continue;
         line.stations.push(station);
-        station.stops.push({ code: number, line });
+        station.stops.push({ code: number, line, x, z });
       }
       this.ways.push(this.lay(line, track, calls));
     }
@@ -143,7 +156,7 @@ export class RailMap {
   }
 
   /**
-   * Draws the lines, those but `only` faint, and gives back the marks of each station, each as the places it covers. `at` says where on the
+   * Draws the lines, those but `only` faint, and gives back the marks of each station, each as the stops it covers. `at` says where on the
    * canvas a point of the ground is, at `scale` pixels to the metre.
    */
   draw(
@@ -151,7 +164,7 @@ export class RailMap {
     at: (place: { x: number; z: number }) => Pixel,
     scale: number,
     only: MapLine | null,
-  ): Map<MapStation, Pixel[][]> {
+  ): Map<MapStation, Platform[][]> {
     const near = smooth(FAR, NEAR, scale);
     const size = clamp(scale / FULL, 0.4, 1);
     const place = ({ line }: Way, p: Way['points'][number]): Pixel => {
@@ -177,12 +190,12 @@ export class RailMap {
       ctx.stroke();
     }
     ctx.globalAlpha = 1;
-    const marks = new Map<MapStation, Pixel[][]>();
+    const marks = new Map<MapStation, Platform[][]>();
     for (const way of ways) {
       // the others' tracks may be 250 m off: a mark over those too would lie across what is faint
       if (only && way.line !== only) continue;
       for (const { s, station } of way.stops) {
-        const pixel = place(way, this.pointAt(way, s));
+        const pixel = { ...place(way, this.pointAt(way, s)), stop: station.stops.find(({ line }) => line === way.line)! };
         const own = marks.get(station) ?? [];
         const mark = own.find((pixels) => pixels.every(({ x, y }) => Math.hypot(x - pixel.x, y - pixel.y) <= JOINED));
         if (mark) mark.push(pixel);
