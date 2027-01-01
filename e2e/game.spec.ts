@@ -2500,6 +2500,8 @@ test.describe('on a touch screen', () => {
     const entry = page.locator('#gallery-entry');
     await expect(entry).toBeVisible();
     expect(await entry.evaluate((dialog) => dialog.scrollTop)).toBe(0);
+    await entry.locator('.close').tap({ timeout: 3000 });
+    await expect(entry).toBeHidden();
   });
 
   test('shows a place on the map with one tap, and goes there with a second one on its card', async ({ page }) => {

@@ -687,6 +687,8 @@
   font-size: 12px;
 }
 #gallery-entry .close {
+  /* over the card, which comes after it */
+  z-index: 1;
   position: absolute;
   right: 8px;
   top: 8px;
