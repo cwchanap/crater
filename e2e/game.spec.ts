@@ -210,8 +210,11 @@ async function checkNumbers(page: Page): Promise<void> {
   const lost = (): Promise<string[]> =>
     page.evaluate((all) => {
       const { written } = window as unknown as { written: Record<string, [number, number]> };
-      const map = document.getElementById('overview')!;
+      const map = document.getElementById('overview') as HTMLCanvasElement;
       const { x, y } = map.getBoundingClientRect();
+      // until it is drawn anew at a new size, what was written is where it no longer will be
+      if (map.height !== Math.round(map.clientHeight * devicePixelRatio) || map.width !== Math.round(map.clientWidth * devicePixelRatio))
+        return all;
       // A centre can still take a tap when half the number is behind the credits or off the map.
       const offsets = [
         [0, 0],
