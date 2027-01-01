@@ -6,6 +6,8 @@ import { TRADES } from './goods';
 import { ordinal, type Homes } from './homes';
 import { segmentDistance } from './math';
 import type { Places } from './places';
+import { drawMallFloor } from './mallMap';
+import type { MallGround } from './mallGround';
 import { PlacesPanel } from './placesPanel';
 import { StationPlan } from './plan';
 import type { RailPlace } from './railway';
@@ -38,6 +40,8 @@ export interface Pose {
   /** The apartment they are in, or at the street door of. */
   home: Apartment | null;
   indoors: boolean;
+  /** The floor of a mall they are on, and the shop there. */
+  mall: { ground: MallGround; shop: { name: string; kind: string } | null } | null;
   /** The bike station they are at, and the bike they have out. */
   station: number | null;
   /** Where on the line, if on a platform of it or aboard. */
@@ -123,14 +127,17 @@ export class Hud {
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
     const radius = size / 2;
-    const perMetre = radius / (pose.below === null ? MAP_METRES : PLAN_METRES);
+    /** Whether it shows the city, not a floor of the station or of a mall. */
+    const up = pose.below === null && !pose.mall;
+    const perMetre = radius / (up ? MAP_METRES : PLAN_METRES);
     ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
     ctx.fillStyle = '#10141d';
     ctx.fillRect(0, 0, size, size);
     ctx.save();
     ctx.translate(radius, radius);
     ctx.rotate(pose.heading);
-    if (pose.below === null) {
+    if (pose.mall) drawMallFloor(ctx, pose.mall.ground, pose.x, pose.z, perMetre);
+    else if (pose.below === null) {
       // as far as its corners, whichever way it is turned
       const reach = (radius * Math.SQRT2) / perMetre;
       this.map.draw(ctx, pose.x, pose.z, perMetre, reach);
@@ -144,7 +151,7 @@ export class Hud {
     const sin = Math.sin(pose.heading);
     // the stores one can walk into, those on the map only
     const shown = new Set<string>();
-    if (pose.below === null) {
+    if (up) {
       ctx.strokeStyle = '#f6f4ee';
       ctx.lineWidth = 1;
       for (const site of this.data.stores.sites) {
@@ -161,7 +168,7 @@ export class Hud {
     }
     this.listStores(shown);
 
-    if (pose.below === null) {
+    if (up) {
       for (const home of this.data.apartments) {
         const dx = (home.x - pose.x) * perMetre;
         const dz = (home.z - pose.z) * perMetre;
@@ -189,7 +196,7 @@ export class Hud {
       ctx.fill();
     });
     // over the landmarks, which crowd the rim
-    if (pose.below === null) this.drawBikes(ctx, pose, radius, perMetre);
+    if (up) this.drawBikes(ctx, pose, radius, perMetre);
     ctx.font = '700 11px system-ui, sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
@@ -262,7 +269,8 @@ export class Hud {
   }
 
   /** What stands where the street's name would: the store, the bike station or the apartment building one is at. */
-  private site({ store, station, home, indoors }: Pose): [name: string, kind: string] | null {
+  private site({ store, station, home, indoors, mall }: Pose): [name: string, kind: string] | null {
+    if (mall) return mall.shop ? [mall.shop.name, TRADES[mall.shop.kind].en] : [...mall.ground.mall.floors[mall.ground.level].theme];
     if (store !== null) {
       const { name, kind } = this.data.stores.sites[store];
       return [name, TRADES[kind].en];
@@ -283,6 +291,15 @@ export class Hud {
       const hall = this.halls.areaAt(x, z);
       this.setPlate(hall?.nameJa ?? '新宿駅', hall?.name ?? 'Shinjuku Station', district.code, hall?.level ?? 'B1');
       element('street').hidden = true;
+      return;
+    }
+    if (pose.mall) {
+      const { mall, level } = pose.mall.ground;
+      const [what, kind] = this.site(pose)!;
+      this.setPlate(mall.nameJa, mall.name, district.code, mall.floors[level].label);
+      this.setText('street-ja', what);
+      this.setText('street-en', kind);
+      element('street').hidden = false;
       return;
     }
     const { nameJa, name } = area ?? district;

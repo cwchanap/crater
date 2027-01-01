@@ -6,6 +6,7 @@ import {
   Group,
   InstancedBufferAttribute,
   InstancedMesh,
+  type Material,
   Matrix4,
   MeshLambertMaterial,
   Object3D,
@@ -215,6 +216,15 @@ export class Crowd {
   /** Forget everyone, so the next update fills the streets around the new position. */
   reset(): void {
     this.walkers.reset();
+  }
+
+  /** Gives back what it is drawn with, once it is done with for good. */
+  dispose(): void {
+    for (const mesh of [...this.meshes, this.blobs]) {
+      mesh.geometry.dispose();
+      (mesh.material as Material).dispose();
+      mesh.dispose();
+    }
   }
 
   /**

@@ -365,7 +365,8 @@ between two places), `progress` (where the walk was left, see docs/progress.md) 
 them `meals`, `dining` and `dishes`, for the bikes `bikes`, `rental` and `ride`,
 for the Yamanote Line `railway` and what it uses (see docs/railway.md), and for the apartments `apartments` (the list and
 the layouts), `homes`, `apartmentRoom`, `interior` (with `furniture`), `entrances` and `leasePanel` (with `floorPlan`).
-`dialog` is what the dialogs of stores, apartments and the phone share. The phone is `phone`, with an app in each of
+The shopping malls are `malls` with the modules that docs/malls.md lists, and `wallOpenings`, which cuts their doors into the city.
+`dialog` is what the dialogs of stores, apartments, malls and the phone share. The phone is `phone`, with an app in each of
 `homesApp`, `bagApp` and `gamesApp` (see docs/phone.md), the last with a module for each game in `src/games/` (see
 docs/games.md).
 

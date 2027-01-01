@@ -1,0 +1,237 @@
+{
+  "id": "takashimaya",
+  "name": "Takashimaya Times Square",
+  "nameJa": "タカシマヤ タイムズスクエア",
+  "colour": "#a3182f",
+  "at": [197.8, 249.4, 0.1661],
+  "open": true,
+  "source": "https://asomanabi.jp/column/shinjuku-guide/walk/station-buildings/takashimaya-shinjuku/",
+  "plans": {
+    "full": {
+      "halls": [[-73.4, -70.7, -21.2, 0.4], [-73.4, 0.4, -0.4, 52.8], [-73.4, 52.8, -26.2, 77.6], [-73.4, 77.6, -50.4, 106]],
+      "blocks": [
+        [-31.5, -70.7, -21.2, -3.6, "w"], [-11.4, 0.4, -0.4, 24, "w"], [-11.4, 28.4, -0.4, 52.8, "w"],
+        [-31.5, 0.4, -23.5, 24, "w"], [-23.5, 0.4, -15.5, 24, "e"], [-31.5, 28.4, -23.5, 50, "w"], [-23.5, 28.4, -15.5, 50, "e"],
+        [-73.4, -70.7, -63, -3.6, "e"], [-73.4, 0.4, -63, 50, "e"], [-59, -67, -52, -38, "w"], [-52, -67, -45, -38, "e"],
+        [-59, -34, -52, -3.6, "w"], [-52, -34, -45, -3.6, "e"], [-59, 0.4, -52, 24, "w"], [-52, 0.4, -45, 24, "e"],
+        [-59, 28.4, -52, 50, "w"], [-52, 28.4, -45, 50, "e"], [-73.4, 57, -63, 106, "e"], [-59, 57, -26.2, 77.6, "n"],
+        [-59, 77.6, -50.4, 106, "w"]
+      ],
+      "aisles": [
+        [-61, -69, -61, 104], [-43, -69, -43, 51], [-33.4, -69, -33.4, 51], [-13.4, 2, -13.4, 51], [-61, -36, -33.4, -36],
+        [-61, -1.6, -22.2, -1.6], [-61, 26.2, -2, 26.2], [-61, 53.4, -27.2, 53.4], [-61, -68.8, -33.4, -68.8]
+      ]
+    },
+    "street": {
+      "halls": [
+        [-73.4, -70.7, -21.2, 0.4], [-73.4, 0.4, -0.4, 52.8], [-73.4, 52.8, -26.2, 77.6], [-73.4, 77.6, -50.4, 106],
+        [-45, -80.3, -34, -70.7]
+      ],
+      "blocks": [
+        [-31.5, -70.7, -21.2, -3.6, "w"], [-11.4, 0.4, -0.4, 24, "w"], [-11.4, 28.4, -0.4, 52.8, "w"],
+        [-31.5, 0.4, -23.5, 24, "w"], [-23.5, 0.4, -15.5, 24, "e"], [-31.5, 28.4, -23.5, 50, "w"], [-23.5, 28.4, -15.5, 50, "e"],
+        [-73.4, -70.7, -63, -3.6, "e"], [-73.4, 0.4, -63, 50, "e"], [-59, -67, -52, -38, "w"], [-52, -67, -45, -38, "e"],
+        [-59, -34, -52, -3.6, "w"], [-52, -34, -45, -3.6, "e"], [-59, 0.4, -52, 24, "w"], [-52, 0.4, -45, 24, "e"],
+        [-59, 28.4, -52, 50, "w"], [-52, 28.4, -45, 50, "e"], [-73.4, 57, -63, 106, "e"], [-59, 57, -26.2, 77.6, "n"],
+        [-59, 77.6, -50.4, 106, "w"]
+      ],
+      "aisles": [
+        [-61, -69, -61, 104], [-43, -69, -43, 51], [-33.4, -69, -33.4, 51], [-13.4, 2, -13.4, 51], [-61, -36, -33.4, -36],
+        [-61, -1.6, -22.2, -1.6], [-61, 26.2, -2, 26.2], [-61, 53.4, -27.2, 53.4], [-61, -68.8, -33.4, -68.8],
+        [-39.5, -79, -39.5, -69]
+      ]
+    },
+    "tower": {
+      "halls": [[-73.4, -70.7, -21.2, 0.4], [-73.4, 0.4, -0.4, 52.8], [-73.4, 52.8, -26.2, 55.6]],
+      "blocks": [
+        [-31.5, -70.7, -21.2, -3.6, "w"], [-11.4, 0.4, -0.4, 24, "w"], [-11.4, 28.4, -0.4, 52.8, "w"],
+        [-31.5, 0.4, -23.5, 24, "w"], [-23.5, 0.4, -15.5, 24, "e"], [-31.5, 28.4, -23.5, 50, "w"], [-23.5, 28.4, -15.5, 50, "e"],
+        [-73.4, -70.7, -63, -3.6, "e"], [-73.4, 0.4, -63, 50, "e"], [-59, -67, -52, -38, "w"], [-52, -67, -45, -38, "e"],
+        [-59, -34, -52, -3.6, "w"], [-52, -34, -45, -3.6, "e"], [-59, 0.4, -52, 24, "w"], [-52, 0.4, -45, 24, "e"],
+        [-59, 28.4, -52, 50, "w"], [-52, 28.4, -45, 50, "e"]
+      ],
+      "aisles": [
+        [-61, -69, -61, 54], [-43, -69, -43, 51], [-33.4, -69, -33.4, 51], [-13.4, 2, -13.4, 51], [-61, -36, -33.4, -36],
+        [-61, -1.6, -22.2, -1.6], [-61, 26.2, -2, 26.2], [-61, 53.4, -27.2, 53.4], [-61, -68.8, -33.4, -68.8]
+      ]
+    }
+  },
+  "cores": [[-41, -60], [-41, 6]],
+  "lifts": [[-38.2, -40, "s"], [-38.2, 24, "s"]],
+  "doors": [[0, 26.2, 90, 5], [-39.5, -80.72, 180, 6]],
+  "floors": [
+    {
+      "label": "B1",
+      "y": -5,
+      "plan": "full",
+      "theme": ["食品", "Food hall"],
+      "shops": [
+        ["和菓子", "sweets"], ["洋菓子", "sweets"], ["ベーカリー", "sweets"], ["お弁当", "sweets"], ["お惣菜", "sweets"], ["紅茶・コーヒー", "sweets"],
+        ["銘茶", "sweets"], ["和洋酒", "sweets"], ["鮮魚", "sweets"], ["精肉", "sweets"], ["青果", "sweets"], ["グローサリー", "sweets"],
+        ["チョコレート", "sweets"], ["米・乾物", "sweets"], ["イートイン", "cafe"], ["ギフト", "sweets"], ["漬物", "sweets"],
+        ["B1 フードマーケット", "sweets"]
+      ]
+    },
+    {
+      "label": "1F",
+      "y": 0,
+      "plan": "street",
+      "theme": ["婦人雑貨・化粧品・ニトリ", "Women’s goods, cosmetics and Nitori"],
+      "shops": [
+        ["化粧品 COSMETICS", "cosmetics"], ["香水 FRAGRANCE", "cosmetics"], ["スキンケア", "cosmetics"], ["メイクアップ", "cosmetics"],
+        ["アクセサリー", "jewelry"], ["ハンドバッグ", "accessories"], ["帽子", "accessories"], ["スカーフ", "accessories"],
+        ["傘・手袋", "accessories"], ["サングラス", "accessories"], ["ネイル", "cosmetics"], ["ヘアケア", "cosmetics"], ["ジュエリー", "jewelry"],
+        ["財布", "accessories"], ["靴下", "accessories"], ["ギフト", "accessories"], ["カフェ", "cafe"], ["ニトリ", "goods"]
+      ]
+    },
+    {
+      "label": "2F",
+      "y": 4.7,
+      "plan": "full",
+      "theme": ["婦人靴・ハンドバッグ・化粧品", "Shoes, handbags and cosmetics"],
+      "shops": [
+        ["婦人靴 SHOES", "shoes"], ["ハンドバッグ HANDBAGS", "accessories"], ["化粧品 COSMETICS", "cosmetics"], ["アクセサリー", "jewelry"],
+        ["パンプス", "shoes"], ["スニーカー", "shoes"], ["ブーツ", "shoes"], ["オーガニックコスメ", "cosmetics"], ["財布・小物", "accessories"],
+        ["フレグランス", "cosmetics"], ["ジュエリー", "jewelry"], ["旅行かばん", "accessories"], ["カフェ", "cafe"], ["ストール", "accessories"],
+        ["ヘアアクセサリー", "jewelry"], ["コンフォートシューズ", "shoes"], ["腕時計", "jewelry"], ["ニトリ", "goods"]
+      ]
+    },
+    {
+      "label": "3F",
+      "y": 9.4,
+      "plan": "full",
+      "theme": ["インターナショナルブティック", "International boutiques"],
+      "shops": [
+        ["インターナショナルブティック", "fashion"], ["コート", "fashion"], ["ドレス", "fashion"], ["バッグ", "accessories"], ["靴", "shoes"],
+        ["ジュエリー", "jewelry"], ["ニット", "fashion"], ["ジャケット", "fashion"], ["香水", "cosmetics"], ["スーツ", "fashion"],
+        ["アイウェア", "accessories"], ["革小物", "accessories"], ["シルク", "fashion"], ["セレクト", "fashion"], ["サロン", "fashion"],
+        ["コレクション", "fashion"], ["時計", "jewelry"], ["ニトリ", "goods"]
+      ]
+    },
+    {
+      "label": "4F",
+      "y": 14.1,
+      "plan": "full",
+      "theme": ["デザイナーズ・宝飾・時計", "Designer wear, jewellery and watches"],
+      "shops": [
+        ["宝飾 JEWELLERY", "jewelry"], ["時計 WATCHES", "jewelry"], ["デザイナーズ", "fashion"], ["ブライダルリング", "jewelry"],
+        ["真珠", "jewelry"], ["修理サロン", "jewelry"], ["フォーマル", "fashion"], ["デニム", "fashion"], ["ブラウス", "fashion"],
+        ["レザー", "fashion"], ["ワンピース", "fashion"], ["ニット", "fashion"], ["シューズ", "shoes"], ["バッグ", "accessories"], ["カフェ", "cafe"],
+        ["セレクト", "fashion"], ["コート", "fashion"], ["ニトリ", "goods"]
+      ]
+    },
+    {
+      "label": "5F",
+      "y": 18.8,
+      "plan": "full",
+      "theme": ["紳士服・旅行用品", "Men’s wear and travel goods"],
+      "shops": [
+        ["紳士服 MEN", "fashion"], ["旅行用品 TRAVEL", "accessories"], ["ワイシャツ・ネクタイ", "fashion"], ["スーツ", "fashion"], ["紳士靴", "shoes"],
+        ["革小物", "accessories"], ["カジュアル", "fashion"], ["コート", "fashion"], ["万年筆", "goods"], ["帽子", "accessories"],
+        ["ベルト", "accessories"], ["ニット", "fashion"], ["オーダーサロン", "fashion"], ["下着・靴下", "accessories"], ["眼鏡", "accessories"],
+        ["スニーカー", "shoes"], ["デニム", "fashion"], ["ニトリ", "goods"]
+      ]
+    },
+    {
+      "label": "6F",
+      "y": 23.5,
+      "plan": "full",
+      "theme": ["紳士服・婦人服・紀伊國屋書店", "Men’s and women’s wear, Kinokuniya"],
+      "shops": [
+        ["婦人服 WOMEN", "fashion"], ["紳士服 MEN", "fashion"], ["制服 UNIFORMS", "fashion"], ["ブラウス", "fashion"], ["パンツ", "fashion"],
+        ["スカート", "fashion"], ["ジャケット", "fashion"], ["ニット", "fashion"], ["コート", "fashion"], ["ワンピース", "fashion"],
+        ["フォーマル", "fashion"], ["大きいサイズ", "fashion"], ["小さいサイズ", "fashion"], ["ナイトウェア", "fashion"], ["下着", "fashion"],
+        ["バッグ", "accessories"], ["靴", "shoes"], ["紀伊國屋書店", "books"]
+      ]
+    },
+    {
+      "label": "7F",
+      "y": 28.2,
+      "plan": "full",
+      "theme": ["紳士服・婦人服・劇場", "Men’s and women’s wear, theatre"],
+      "shops": [
+        ["婦人服 WOMEN", "fashion"], ["紳士服 MEN", "fashion"], ["セーター", "fashion"], ["シャツ", "fashion"], ["デニム", "fashion"],
+        ["アウター", "fashion"], ["ワンピース", "fashion"], ["パンツ", "fashion"], ["ルームウェア", "fashion"], ["ストール", "accessories"],
+        ["バッグ", "accessories"], ["靴", "shoes"], ["カフェ", "cafe"], ["セレクト", "fashion"], ["フォーマル", "fashion"], ["カットソー", "fashion"],
+        ["スカート", "fashion"], ["紀伊國屋サザンシアター", "gallery"]
+      ]
+    },
+    {
+      "label": "8F",
+      "y": 32.9,
+      "plan": "tower",
+      "theme": ["紳士服・スポーツ・ハンズ", "Men’s wear, sports and Hands"],
+      "shops": [
+        ["ハンズ", "goods"], ["ハンズ", "goods"], ["ハンズ", "goods"], ["スポーツ SPORTS", "sports"], ["アウトドア", "sports"],
+        ["ランニング", "sports"], ["紳士服 MEN", "fashion"], ["登山", "sports"], ["スイム", "sports"], ["ハンズ 文具", "goods"],
+        ["ハンズ 工具", "goods"], ["ハンズ 旅行", "accessories"], ["ヨガ", "sports"], ["スニーカー", "shoes"], ["ハンズ キッチン", "goods"],
+        ["カジュアル", "fashion"], ["ゴルフウェア", "fashion"]
+      ]
+    },
+    {
+      "label": "9F",
+      "y": 37.6,
+      "plan": "tower",
+      "theme": ["ゴルフ・こども・おもちゃ", "Golf, children’s wear and toys"],
+      "shops": [
+        ["ゴルフ GOLF", "sports"], ["おもちゃ TOYS", "goods"], ["こども服 KIDS", "fashion"], ["ベビー服", "fashion"], ["ランドセル", "accessories"],
+        ["ゴルフクラブ", "sports"], ["ゴルフウェア", "fashion"], ["絵本", "books"], ["ぬいぐるみ", "goods"], ["子供靴", "shoes"], ["ベビーカー", "goods"],
+        ["スクール", "goods"], ["知育玩具", "goods"], ["マタニティ", "fashion"], ["ゲーム", "goods"], ["カフェ", "cafe"], ["写真室", "gallery"]
+      ]
+    },
+    {
+      "label": "10F",
+      "y": 42.3,
+      "plan": "tower",
+      "theme": ["リビング・美術画廊", "Home, gallery and gifts"],
+      "shops": [
+        ["美術画廊 GALLERY", "gallery"], ["和食器", "goods"], ["洋食器", "goods"], ["キッチン", "goods"], ["寝具", "goods"], ["タオル", "goods"],
+        ["ギフトサロン", "sweets"], ["インテリア", "goods"], ["花瓶", "goods"], ["照明", "goods"], ["調理家電", "gadgets"], ["漆器", "goods"],
+        ["グラス", "goods"], ["アロマ", "cosmetics"], ["工芸品", "gallery"], ["カーテン", "goods"], ["仏具", "goods"]
+      ]
+    },
+    {
+      "label": "11F",
+      "y": 47,
+      "plan": "tower",
+      "theme": ["催会場・呉服・家電", "Event hall, kimono and electronics"],
+      "shops": [
+        ["催会場 EVENT HALL", "sweets"], ["呉服 KIMONO", "fashion"], ["ノジマ", "gadgets"], ["ノジマ", "gadgets"],
+        ["メガネサロン", "accessories"], ["催会場", "sweets"], ["催会場", "goods"], ["帯・和装小物", "accessories"], ["ノジマ カメラ", "gadgets"],
+        ["補聴器", "accessories"], ["ノジマ 美容家電", "gadgets"], ["写真スタジオ", "gallery"], ["友の会", "gallery"], ["旅行サロン", "gallery"],
+        ["宝石修理", "jewelry"], ["カフェ", "cafe"], ["ノジマ", "gadgets"]
+      ]
+    },
+    {
+      "label": "12F",
+      "y": 51.7,
+      "plan": "tower",
+      "theme": ["レストランズパーク", "Restaurants Park"],
+      "shops": [
+        ["鼎泰豐", "restaurant"], ["こしろ", "restaurant"], ["寿司", "restaurant"], ["天ぷら", "restaurant"], ["うなぎ", "restaurant"],
+        ["とんかつ", "restaurant"], ["そば", "restaurant"], ["中国料理", "restaurant"], ["和カフェ", "cafe"]
+      ]
+    },
+    {
+      "label": "13F",
+      "y": 56.4,
+      "plan": "tower",
+      "theme": ["レストランズパーク", "Restaurants Park"],
+      "shops": [
+        ["ミゲル フアニ", "restaurant"], ["ニャーヴェトナム", "restaurant"], ["イタリアン", "restaurant"], ["洋食", "restaurant"],
+        ["しゃぶしゃぶ", "restaurant"], ["韓国料理", "restaurant"], ["ステーキ", "restaurant"], ["カフェ", "cafe"], ["串揚げ", "restaurant"]
+      ]
+    },
+    {
+      "label": "14F",
+      "y": 61.1,
+      "plan": "tower",
+      "theme": ["レストランズパーク", "Restaurants Park"],
+      "shops": [
+        ["人形町今半", "restaurant"], ["日本料理", "restaurant"], ["フレンチ", "restaurant"], ["鉄板焼", "restaurant"], ["すき焼", "restaurant"],
+        ["ラウンジ", "cafe"], ["鮨", "restaurant"]
+      ]
+    }
+  ],
+  "top": 65.8
+}

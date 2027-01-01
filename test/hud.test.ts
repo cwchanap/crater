@@ -4,6 +4,8 @@ import { CityMap } from '../src/cityMap';
 import { APARTMENTS, type Apartment } from '../src/apartments';
 import { element } from '../src/dom';
 import { TRADES } from '../src/goods';
+import { MallGround } from '../src/mallGround';
+import { MALLS } from '../src/malls';
 import { Hud, type Pose } from '../src/hud';
 import type { District, Landmark, WorldData } from '../src/world';
 import { railway } from '../e2e/fixtureRailway';
@@ -86,6 +88,7 @@ const pose = (x: number, z: number, more: Partial<Pose> = {}): Pose => ({
   station: null,
   bike: null,
   rail: null,
+  mall: null,
   ...more,
 });
 /** Has the places panel show things of this kind. */
@@ -255,6 +258,17 @@ describe('the place plate', () => {
     expect(text('area-en')).toBe('Nishi');
     hud.refresh(pose(0, 0));
     expect(text('area-en')).toBe('Kabukicho');
+  });
+});
+
+describe('a mall', () => {
+  it('is on the plate with its floor and the shop or what the floor is for, and on the minimap as its plan', () => {
+    const ground = new MallGround(MALLS[1]);
+    hud.refresh(pose(0, 0, { mall: { ground, shop: null } }));
+    expect(plate()).toEqual(['SJ', '1F', 'フラッグス', 'Flags']);
+    expect(street()).toEqual(['GAP・カフェ', 'GAP and café', false]);
+    hud.refresh(pose(0, 0, { mall: { ground, shop: { name: 'GAP', kind: 'mall-fashion' } } }));
+    expect(street()).toEqual(['GAP', 'Fashion', false]);
   });
 });
 

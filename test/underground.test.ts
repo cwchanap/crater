@@ -69,6 +69,15 @@ describe('the station in the game', () => {
     expect(show(0, -1, 60)).toBe(true);
   });
 
+  it('is out of sight from the floors of another building, and the city from those below the street', () => {
+    const { station, scene, sky, city, dome } = underground();
+    expect(station.leave(scene, sky, city, true)).toBe(true);
+    expect([station.inside.visible, city.visible, dome.visible, scene.background]).toEqual([false, true, true, null]);
+    expect(station.leave(scene, sky, city, false)).toBe(false);
+    expect([station.inside.visible, city.visible, dome.visible]).toEqual([false, false, false]);
+    expect((scene.background as Color).getHex()).toBeLessThan(0x202020);
+  });
+
   it('is seen from the line beside it through its doors, and the line from it, but no sky', () => {
     // the hall is the line's here, with a door 60 m east of the stairwell
     const { station, city, dome, show } = underground(world, { from: 1, feet: [], doors: [[60, Z]], seen: [world.station.sheets[1]] });

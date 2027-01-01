@@ -1,0 +1,184 @@
+{
+  "id": "lumine-est",
+  "name": "Lumine Est",
+  "nameJa": "ルミネエスト新宿",
+  "colour": "#c8102e",
+  "at": [63.8, -201.3, 0.103],
+  "open": false,
+  "source": "https://www.lumine.ne.jp/est/floorguide/",
+  "plans": {
+    "full": {
+      "halls": [[-31.5, 0.4, -0.4, 46.6], [-29.5, 46.6, -0.4, 67.6], [-24.5, 67.6, -0.4, 119.2]],
+      "blocks": [
+        [-8, 0.4, -0.4, 44, "w"], [-8, 47, -0.4, 65, "w"], [-8, 68, -0.4, 119.2, "w"], [-21, 0.4, -11, 7.5, "s"],
+        [-31.5, 0.4, -24, 46.6, "e"], [-21, 32.5, -16, 44, "w"], [-16, 32.5, -11, 44, "e"], [-29.5, 49.6, -24, 67.6, "e"],
+        [-21, 47, -16, 65, "w"], [-16, 47, -11, 65, "e"], [-24.5, 70.6, -17.5, 119.2, "e"], [-14.6, 70, -10.8, 92, "e"]
+      ],
+      "aisles": [
+        [-9.5, 2, -9.5, 118], [-22.5, 2, -22.5, 66.5], [-22.5, 45.5, -9.5, 45.5], [-22.5, 9.5, -9.5, 9.5], [-22.5, 28, -9.5, 28],
+        [-22.5, 66.5, -9.5, 66.5], [-16.75, 68, -16.75, 118]
+      ]
+    },
+    "street": {
+      "halls": [[-31.5, 0.4, -0.4, 41.6], [-24.2, 41.6, -19.8, 47], [-24.5, 91.2, -0.4, 119.2], [-24.5, 78, -11.5, 91.2]],
+      "blocks": [
+        [-8, 0.4, -0.4, 7.4, "w"], [-8, 12.6, -0.4, 29.4, "w"], [-8, 34.6, -0.4, 41.6, "w"], [-21, 0.4, -11, 7.5, "s"],
+        [-31.5, 0.4, -24.2, 41.6, "e"], [-19.8, 32.5, -15.4, 41.6, "w"], [-15.4, 32.5, -11, 41.6, "e"],
+        [-24.5, 78, -17.5, 119.2, "e"], [-8, 91.2, -0.4, 101.5, "w"], [-8, 106.5, -0.4, 119.2, "w"]
+      ],
+      "aisles": [
+        [-9.5, 2, -9.5, 41], [-22, 2, -22, 46], [-22, 9.5, -2, 9.5], [-22, 28, -9.5, 28], [-9.5, 32, -2, 32],
+        [-9.5, 92, -9.5, 118], [-16.75, 80, -16.75, 118], [-9.5, 104, -2, 104], [-16.75, 93.6, -9.2, 93.6]
+      ]
+    }
+  },
+  "cores": [[-18.8, 12.6], [-16, 95]],
+  "lifts": [[-16, 30.2, "n"], [-13.2, 113, "n"]],
+  "doors": [[0, 10, 90, 4], [0, 32, 90, 4], [-22.1, 48.28, -5.9, 3.6], [0, 104, 90, 4], [-13, 120.05, 1.1, 4]],
+  "floors": [
+    {
+      "label": "B2",
+      "y": -9.2,
+      "plan": "full",
+      "theme": ["ファッション・カフェ", "Fashion and café"],
+      "shops": [
+        ["BEAMS", "fashion"], ["FREAK'S STORE WOMEN'S", "fashion"], ["Onitsuka Tiger", "shoes"], ["NICE WEATHER", "goods"],
+        ["HYSTERIC GLAMOUR", "fashion"], ["SHOLAYERED", "fashion"], ["DIESEL", "fashion"], ["SLOBE IENA", "fashion"],
+        ["ete", "jewelry"], ["FREAK'S STORE MEN'S", "fashion"], ["Uby SPICK&SPAN", "fashion"], ["Biople", "cosmetics"],
+        ["TLIP", "accessories"], ["CANAL JEAN", "fashion"], ["Make↗Kitchen", "cafe"], ["LE TALON", "shoes"],
+        ["BEAUTY&YOUTH", "fashion"], ["IL BISONTE", "accessories"], ["OVERRIDE", "accessories"], ["Happy Socks", "accessories"],
+        ["destination Tokyo", "fashion"], ["SORIN", "fashion"], ["atmos pink", "shoes"], ["BAG'n'NOUN", "accessories"],
+        ["ROSE BUD", "fashion"], ["gelato pique", "fashion"], ["ReFa", "cosmetics"], ["GOLDY", "fashion"],
+        ["JILL by JILL STUART", "fashion"], ["HARBS", "cafe"], ["@cosme STORE", "cosmetics"]
+      ]
+    },
+    {
+      "label": "B1",
+      "y": -4.6,
+      "plan": "full",
+      "theme": ["ファッション・コスメ・フード", "Fashion, cosmetics and food"],
+      "shops": [
+        ["NANATEA", "cafe"], ["ベルク", "cafe"], ["PORTER STAND", "accessories"], ["TULLY'S COFFEE", "cafe"],
+        ["HMV&BOOKS SPOT", "books"], ["信州そば本陣", "restaurant"], ["PRESS BUTTER SAND", "sweets"], ["CA4LA", "accessories"],
+        ["SHIRO", "cosmetics"], ["Sea Room lynn", "fashion"], ["M me eme", "fashion"], ["ペンスタ", "goods"],
+        ["CALNAMUR", "fashion"], ["MERCURYDUO", "fashion"], ["pium", "accessories"], ["アクロトーキョー。", "cosmetics"],
+        ["SELVE", "fashion"], ["PAUL&JOE", "cosmetics"], ["Aiam", "fashion"], ["Ungrid", "fashion"], ["バターのいとこ", "sweets"],
+        ["MOUSSY", "fashion"], ["GRVR", "fashion"], ["SLY", "fashion"], ["rienda", "fashion"], ["LEJA", "fashion"],
+        ["EDITAL", "fashion"], ["RAVIJOUR", "fashion"], ["NARS", "cosmetics"], ["ROYAL PARTY", "fashion"], ["MURUA", "fashion"],
+        ["EMODA", "fashion"], ["Roine", "fashion"], ["ANDMARY", "fashion"], ["M·A·C", "cosmetics"], ["ACLENT", "fashion"],
+        ["SPIRALGIRL", "fashion"], ["DIANA", "shoes"], ["LAGUA GEM", "fashion"], ["GYDA", "fashion"], ["春水堂", "cafe"],
+        ["Rosé Muse", "fashion"], ["Darich", "fashion"], ["hince", "cosmetics"], ["CHARLES & KEITH", "accessories"],
+        ["フルーツクチュールTAKANO", "sweets"], ["EVRIS", "fashion"], ["fwee Agit", "cosmetics"], ["RESEXXY", "fashion"]
+      ]
+    },
+    {
+      "label": "1F",
+      "y": 0,
+      "plan": "street",
+      "theme": ["スイーツ・ファッション", "Sweets and fashion"],
+      "shops": [
+        ["東京ミルクチーズ工場", "sweets"], ["PAPABUBBLE", "sweets"], ["GODIVA", "sweets"], ["Ray BEAMS", "fashion"],
+        ["STYLEMIXER", "fashion"], ["Pacific BAKE HOUSE", "cafe"], ["MARITHÉ+FRANÇOIS GIRBAUD", "fashion"], ["F.F.", "fashion"],
+        ["MARTE", "fashion"], ["LILY BROWN", "fashion"], ["New Era", "accessories"], ["Onitsuka Tiger", "shoes"]
+      ]
+    },
+    {
+      "label": "2F",
+      "y": 5.4,
+      "plan": "full",
+      "theme": ["レディスファッション", "Women’s fashion"],
+      "shops": [
+        ["LOWRYS FARM", "fashion"], ["lilLilly", "fashion"], ["リズリサ", "fashion"], ["スターバックス", "cafe"], ["BUBBLES", "fashion"],
+        ["merry jenny", "fashion"], ["jouetie", "fashion"], ["Ciara", "fashion"], ["Heather", "fashion"],
+        ["tiny tiny", "fashion"], ["Tnewties", "fashion"], ["MAJESTIC LEGON", "fashion"], ["MARQUISE", "jewelry"],
+        ["ADDICTION", "cosmetics"], ["auca", "jewelry"], ["archives", "fashion"], ["ラ・プティ・メルスリー", "cafe"]
+      ]
+    },
+    {
+      "label": "3F",
+      "y": 9.2,
+      "plan": "full",
+      "theme": ["レディスファッション・雑貨", "Women’s fashion and goods"],
+      "shops": [
+        ["Dear Luv", "fashion"], ["3COINS", "goods"], ["dazzlin", "fashion"], ["w closet", "fashion"], ["evelyn", "fashion"],
+        ["コンタクトのアイシティ", "accessories"], ["Kastane", "fashion"], ["coton.cot", "fashion"], ["LiLiy", "fashion"],
+        ["DOUBLE NAME", "fashion"], ["VIS", "fashion"], ["靴下屋", "accessories"], ["CIAOPANIC", "fashion"],
+        ["JEANASIS", "fashion"], ["NARUMIYA HAPPY PARK", "goods"], ["PAGEBOY", "fashion"], ["RAY CASSIN", "fashion"],
+        ["COTOMONO MARCHE", "jewelry"], ["common gull", "fashion"], ["EATME", "fashion"], ["ORIENTAL TRAFFIC", "shoes"],
+        ["NICE CLAUP", "fashion"], ["SALON by Chico", "fashion"], ["NICOLE CLUB", "fashion"], ["KBF", "fashion"],
+        ["Sanrio now!!!", "goods"], ["FREE'S MART", "fashion"], ["MILKFED.", "fashion"], ["TINA:JOJUN", "fashion"],
+        ["ante", "fashion"], ["mystic", "fashion"], ["An MILLE", "fashion"]
+      ]
+    },
+    {
+      "label": "4F",
+      "y": 13,
+      "plan": "full",
+      "theme": ["レディスファッション・靴", "Women’s fashion and shoes"],
+      "shops": [
+        ["PLAZA", "goods"], ["REDYAZEL", "fashion"], ["MISCH MASCH", "fashion"], ["Flora Notis", "cosmetics"],
+        ["Lycka", "jewelry"], ["Swingle", "fashion"], ["WILLSELECTION", "fashion"], ["Risa Magli", "fashion"],
+        ["新宿津田家", "fashion"], ["tocco closet", "fashion"], ["LILLIAN CARAT", "fashion"], ["Francfranc", "goods"],
+        ["Labrary by Failer", "fashion"], ["F i.n.t", "fashion"], ["Andemiu", "fashion"], ["Dorry Doll", "fashion"],
+        ["PROPORTION", "fashion"], ["RANDA", "shoes"], ["A part by", "fashion"], ["Samantha Thavasa", "accessories"],
+        ["RANDA POP UP", "shoes"], ["CAPRICIEUX LE'MAGE", "fashion"], ["ESPERANZA", "shoes"], ["flower", "fashion"],
+        ["NATURAL BEAUTY BASIC", "fashion"], ["mysty woman", "fashion"], ["HARUTA", "shoes"], ["San-ai Resort", "fashion"],
+        ["ROPÉ PICNIC", "fashion"], ["PEAK&PINE", "fashion"], ["Laline", "cosmetics"]
+      ]
+    },
+    {
+      "label": "5F",
+      "y": 16.8,
+      "plan": "full",
+      "theme": ["メンズ・レディス・雑貨", "Men’s and women’s wear"],
+      "shops": [
+        ["ベースヤード トーキョー", "goods"], ["417 ÉDIFICE", "fashion"], ["MIZUNO SPORTSTYLE", "shoes"], ["オグラ眼鏡店", "accessories"],
+        ["Youngersong", "fashion"], ["URBAN RESEARCH iD", "fashion"], ["CONZ", "fashion"], ["STUDIOUS", "fashion"],
+        ["Anker Store", "gadgets"], ["GREGORY", "accessories"], ["Calvin Klein", "fashion"], ["Lui's", "fashion"],
+        ["DESERT SNOW", "fashion"], ["Casper John", "fashion"], ["tk.TAKEO KIKUCHI", "fashion"], ["HTH", "fashion"],
+        ["NO ID.", "fashion"], ["L.H.P", "fashion"], ["That's life", "fashion"], ["TULLY'S COFFEE", "cafe"]
+      ]
+    },
+    {
+      "label": "6F",
+      "y": 20.6,
+      "plan": "full",
+      "theme": ["メンズ・ストリート", "Men’s and street wear"],
+      "shops": [
+        ["Lee", "fashion"], ["Lattice", "jewelry"], ["RULEZ by RAWDRIP", "fashion"], ["Manhattan Portage", "accessories"],
+        ["WaKsnap", "fashion"], ["HARE", "fashion"], ["ABC-MART GRAND STAGE", "shoes"], ["WHO'S WHO gallery", "fashion"],
+        ["Carhartt WIP", "fashion"], ["XLARGE/X-girl", "fashion"], ["RAGEBLUE", "fashion"],
+        ["AVALANCHE GOLD&JEWELRY", "jewelry"], ["OBEY", "fashion"], ["9090", "fashion"], ["LFM(U)", "fashion"],
+        ["CAMPHOR WOOD", "fashion"], ["A'GEM/9", "fashion"], ["Zoff", "accessories"], ["Saturday comet", "jewelry"],
+        ["ふりそでMODE", "fashion"], ["Form-i", "fashion"]
+      ]
+    },
+    {
+      "label": "7F",
+      "y": 24.4,
+      "plan": "full",
+      "theme": ["レストラン", "Restaurants"],
+      "shops": [
+        ["The Original Pancake House", "restaurant"], ["チーズ＆ドリア.スイーツ", "restaurant"], ["ABC canteen", "restaurant"],
+        ["eat more SOUP&BREAD", "restaurant"], ["こめらく", "restaurant"], ["めん、色いろ。", "restaurant"], ["鎌倉パスタ フレスカ", "restaurant"],
+        ["アジアンダイニングPRIMO", "restaurant"], ["甜點菜楼", "restaurant"], ["ザ・ステーショングリル", "restaurant"], ["クア・アイナ", "cafe"],
+        ["TONVEGE", "restaurant"], ["黒十", "restaurant"], ["韓国ごはんパプサン", "restaurant"], ["牛たん炭焼 利久", "restaurant"],
+        ["馬馬虎虎", "restaurant"], ["サンマルクカフェ", "cafe"]
+      ]
+    },
+    {
+      "label": "8F",
+      "y": 28.2,
+      "plan": "full",
+      "theme": ["レストラン・カフェ", "Restaurants and cafés"],
+      "shops": [
+        ["一風堂", "restaurant"], ["マリオンクレープ", "cafe"], ["Pacific DRIVE-IN", "restaurant"], ["ゴンチャ", "cafe"],
+        ["Moku Ora Dixie Diner", "restaurant"], ["マルモキッチン", "restaurant"], ["KollaBo Lite", "restaurant"],
+        ["nana's green tea", "cafe"], ["WIRED CAFE", "cafe"], ["GUMBO&OYSTER BAR", "restaurant"],
+        ["Pho Hanoi Yatai 33", "restaurant"], ["こなな+TOKYOPASTA", "restaurant"], ["すしこたま", "restaurant"], ["おちょぼ飯", "restaurant"],
+        ["BOX cafe&space", "cafe"]
+      ]
+    }
+  ],
+  "top": 32
+}

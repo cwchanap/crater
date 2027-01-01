@@ -20,6 +20,7 @@ import { TRADES } from './goods';
 import { doorstep, Homes } from './homes';
 import { GamesApp } from './gamesApp';
 import { HomesApp } from './homesApp';
+import { FloorGuide } from './floorGuide';
 import { Hud, type Pose } from './hud';
 import { Input, onPress, type Action } from './input';
 import { DAYLIT, Interior, LAMPLIT } from './interior';
@@ -28,6 +29,7 @@ import { JobPanel } from './jobPanel';
 import { withStaffDoor, WORKPLACE, WorkRecord } from './jobs';
 import { JobsApp } from './jobsApp';
 import { fillLine } from './line';
+import { cutsFor, inDoorway, mallLandmarks, Malls, MALLS, MALL_LIGHT } from './malls';
 import { angleDelta, forwardFromYaw, rightFromYaw } from './math';
 import { Notices, yen, type Words } from './notices';
 import { Phone, type PhoneApp } from './phone';
@@ -85,6 +87,8 @@ interface CraterDebug {
    * stopped it does that work itself.
    */
   settled(): Promise<void>;
+  /** Puts the player before a lift of a mall on a floor, by their names in data/malls/, or at a place on it. */
+  visit(mall: string, floor: string, at?: { x: number; z: number; yaw: number }): void;
   /** Carries the player on to (x, z) without starting anything afresh, for the benchmark's straight run. */
   glide(x: number, z: number, yaw: number): void;
   renderOnce(): void;
@@ -208,6 +212,10 @@ async function boot(): Promise<CraterDebug> {
     });
 
   const { data } = world;
+  const inCity = MALLS.filter(
+    ({ at: [x, z] }) => x > data.bounds.minX && x < data.bounds.maxX && z > data.bounds.minZ && z < data.bounds.maxZ,
+  );
+  data.landmarks.push(...mallLandmarks(inCity));
   const glow = new GlowWindow(maps.glow, phone ? 4 : 2);
   const uniforms = createSharedUniforms(glow.texture, bounds);
   const [startX, startZ, startYaw] = startOf(data, left);
@@ -217,7 +225,7 @@ async function boot(): Promise<CraterDebug> {
   const anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
   const words = createWordAtlas(anisotropy);
   const grid = tileGrid(data);
-  const city = new City(world.skyline, data, uniforms, words);
+  const city = new City(world.skyline, data, uniforms, words, cutsFor(inCity));
   const rooms = new StoreRooms(withStaffDoor(data.stores));
   const line = withRailway(world.station, world.railway);
   const places = new Places(collision, line.station, city.ceiling, rooms, data.boards, line.raised, data.roofs);
@@ -237,6 +245,7 @@ async function boot(): Promise<CraterDebug> {
     surface: city.road,
     busy: data.busy,
   });
+  const malls = new Malls(inCity, world.props, uniforms, { people: phone ? 16 : 40, anisotropy });
   const rig = new CameraRig();
   const shop = new Shop();
   const sound = new Sound();
@@ -274,7 +283,7 @@ async function boot(): Promise<CraterDebug> {
   const railSigns = new RailSigns(world.railway, anisotropy, posters);
   const signs = new Signs(uniforms, { density: phone ? 26 : 52, pageSize: phone ? 1024 : 2048, anisotropy });
   const signsOfTile = new Map<string, Sign[]>(grid.names.map((name) => [name, []]));
-  for (const sign of data.signs) signsOfTile.get(tileAt(grid, sign.x, sign.z))?.push(sign);
+  for (const sign of data.signs) if (!inDoorway(inCity, sign)) signsOfTile.get(tileAt(grid, sign.x, sign.z))?.push(sign);
   const tiles = new Tiles(grid, range, {
     load: (name) => world.loadTile(name, models[name]),
     *show(name, model) {
@@ -304,10 +313,11 @@ async function boot(): Promise<CraterDebug> {
     passengers.group,
     railSigns.group,
     entrances.group,
+    malls.outer,
     createBeacons(world.polygons, uniforms),
     underground.street,
   );
-  scene.add(outdoors, sky.group, player.object, underground.inside, interior.group);
+  scene.add(outdoors, sky.group, player.object, underground.inside, interior.group, malls.inner);
 
   const post = new Post(renderer, phone ? 2 : 4);
   // a 2x screen has four times the pixels of a 1x one: start at 1.5, and let a fast desktop climb
@@ -331,7 +341,7 @@ async function boot(): Promise<CraterDebug> {
   let elapsed = 0;
 
   /** Whatever the player walks about in. */
-  const ground = (): Ground => homes.room ?? places;
+  const ground = (): Ground => homes.room ?? malls.inside ?? places;
 
   const pose = (): Pose => ({
     x: player.position.x,
@@ -342,13 +352,14 @@ async function boot(): Promise<CraterDebug> {
     store: stores.inside,
     home: homes.at,
     indoors: homes.room !== null,
+    mall: malls.inside && { ground: malls.inside, shop: malls.shop },
     station: rental.station,
     bike: rental.bike,
     rail: railway.place(),
   });
 
-  /** Is the player on the ground of the city, rather than on a floor of the station or the line, aboard a train or up in an apartment? */
-  const inStreet = (): boolean => player.sheet === null && !player.carrier && !homes.room;
+  /** Is the player on the ground of the city, rather than on a floor of the station or the line, aboard a train, in a mall or up in an apartment? */
+  const inStreet = (): boolean => player.sheet === null && !player.carrier && !homes.room && !malls.inside;
 
   /** Cars are solid: moves the player out of any, sliding along walls rather than into them. */
   const clearOfCars = (): void => {
@@ -371,9 +382,10 @@ async function boot(): Promise<CraterDebug> {
     underground.reset();
     underground.light(Infinity, player.position.x, player.position.z, player.room.value);
   };
-  /** Puts the player anywhere in the city; out of an apartment, if they were in one. */
+  /** Puts the player anywhere in the city; out of an apartment or a mall, if they were in one. */
   const teleport: typeof put = (...at) => {
     homes.leave();
+    malls.leave();
     put(...at);
   };
   /** As `teleport`, with `room` metres behind them for the camera. */
@@ -414,7 +426,7 @@ async function boot(): Promise<CraterDebug> {
     // before the walk there is nothing to hide
     if (!started) return arrive(landmark);
     input.release();
-    trip.start(landmark, { move: () => arrive(landmark), ready: () => around(250, 120) });
+    trip.start(landmark, { move: () => arrive(landmark), ready: () => around(250, 120) && malls.complete });
     // at once: a key pressed before the next frame would be held all the way
     gateInput();
   };
@@ -422,7 +434,7 @@ async function boot(): Promise<CraterDebug> {
   const goTo = ({ x, z }: { x: number; z: number }, nameJa: string, name: string, move: Trip['move']): void => {
     input.release();
     const { id: district } = districtAt(data.districts, x, z);
-    trip.start({ nameJa, name, district }, { move, ready: () => around(250, 120) });
+    trip.start({ nameJa, name, district }, { move, ready: () => around(250, 120) && malls.complete });
     gateInput();
   };
   const goHome = (home: Apartment, move: Trip['move']): void =>
@@ -449,6 +461,19 @@ async function boot(): Promise<CraterDebug> {
       } else stand(x, z, yaw, 3.5);
       rig.pitch = 0.02;
     });
+  /** To another floor of the mall they are in, out of the same lift. */
+  const rideLift = (level: number): void => {
+    const { at, inside } = malls;
+    if (!inside || !at || !('lift' in at)) return;
+    const { mall } = inside;
+    const { label, theme } = mall.floors[level];
+    goTo(player.position, `${label} ${theme[0]}`, `${mall.name} ${label}, ${theme[1]}`, () => {
+      const { x, z, yaw } = malls.enter(mall.id, level).atLift(at.lift);
+      put(x, z, yaw);
+      sound.play('lift', 0.2);
+      rig.pitch = -0.06;
+    });
+  };
   const sleep = (): void => {
     const morning = sky.time === 'night';
     sound.play('bed');
@@ -621,8 +646,10 @@ async function boot(): Promise<CraterDebug> {
     sound: (cue) => sound.play(cue, cue === 'pay' ? 0.22 : 0.42),
   });
   const lease = new LeasePanel(homes, shop, { ...takeOver, paid: () => sound.play('stamp'), enter: goUp });
+  const floorGuide = new FloorGuide({ ...takeOver, ride: rideLift });
   const settings = new SettingsPanel(takeOver);
-  const dialogOpen = (): boolean => hud.placesOpen || panel.open || lease.open || jobPanel.open || handset.isOpen || settings.open;
+  const dialogOpen = (): boolean =>
+    hud.placesOpen || panel.open || lease.open || floorGuide.open || jobPanel.open || handset.isOpen || settings.open;
   /** Does what is on offer at an apartment. False if nothing is. */
   const useHome = (): boolean => {
     const { at, offer } = homes;
@@ -640,7 +667,7 @@ async function boot(): Promise<CraterDebug> {
   /** Keeps the player on the bike they have, or off it, whichever rental.ts says. `yaw` is the way it stands, if it is to stay that way. */
   const mountOrNot = (yaw?: number): void => {
     if (rental.riding === (player.ride !== null)) return;
-    if (!rental.riding) return player.dismount(places);
+    if (!rental.riding) return player.dismount(ground());
     player.mount(new Ride(yaw ?? rideOff()), places);
     settling = SETTLE;
   };
@@ -668,6 +695,7 @@ async function boot(): Promise<CraterDebug> {
     if (trip.active || work.behind) return;
     if (action === 'use') {
       if (work.use() || panel.use()) return;
+      if (malls.inside && malls.prompt) return floorGuide.show(malls.inside.mall, malls.inside.level);
       if (dining.use() || railway.use()) sound.click();
       else if (!useHome()) useBike();
       return;
@@ -745,7 +773,7 @@ async function boot(): Promise<CraterDebug> {
   const keep = (): void => {
     if (!started) return;
     unkept = 0;
-    const { x, z } = dining.standing ?? player.position;
+    const { x, z } = malls.doorstep ?? dining.standing ?? player.position;
     // nobody can be put down in a train that will be elsewhere by then
     const at = railway.nextPlatform ?? { x, z, yaw: rig.yaw, sheet: player.sheet };
     const { from } = railway.ticket;
@@ -804,6 +832,11 @@ async function boot(): Promise<CraterDebug> {
     const steered = railway.steer(dining.steer({ ...movement, jump }), rig.yaw, ride ? follows : rig.turnsPlayer);
     player.update(dt, steered.intent, steered.heading, steered.locked, ground());
     railway.walked(steered.intent, steered.heading);
+    if (malls.inside) {
+      const along = malls.inside.carried(player.position.x, player.position.z, dt);
+      if (along.x || along.z) player.push(along.x, along.z, malls.inside);
+    }
+    malls.follow(player.position, inStreet());
     if (ride && !follows) {
       rig.yaw += ride.yaw - headed;
       if (settling > 0) rig.yaw += angleDelta(rig.yaw, ride.yaw) * Math.min(1, dt * 6);
@@ -832,7 +865,12 @@ async function boot(): Promise<CraterDebug> {
     dishes.update(dining.dish);
     const { room } = homes;
     roomLight.lerpColors(DAYLIT, LAMPLIT, uniforms.uNight.value);
-    player.shopLight(dt, stores.inside !== null || room !== null, room ? roomLight : stores.serves ? DINER_LIGHT : SHOP_LIGHT);
+    const { inside: mall, shop: unit } = malls;
+    player.shopLight(
+      dt,
+      stores.inside !== null || room !== null || mall !== null,
+      room ? roomLight : mall ? MALL_LIGHT : stores.serves ? DINER_LIGHT : SHOP_LIGHT,
+    );
     const { x, z } = player.position;
     const outside = inStreet() && stores.inside === null;
     rental.update(outside ? { x, z, yaw: player.yaw, speed: player.speed } : null);
@@ -848,7 +886,7 @@ async function boot(): Promise<CraterDebug> {
     if (started)
       sound.update(
         player,
-        room ? 'apartment' : stores.inside !== null ? 'store' : null,
+        room ? 'apartment' : stores.inside !== null || mall ? 'store' : null,
         outside && city.inConcourse(x, z),
         sky.time === 'night',
       );
@@ -857,8 +895,13 @@ async function boot(): Promise<CraterDebug> {
       work.update(dt, stores.inside, stores.spot, dialogOpen());
       player.carrying = work.duty?.crate ?? false;
       const atSpot = work.minds ? null : stores.spot;
-      panel.update(stores.inside, stores.kind, atSpot, rental.offer?.act === 'rent' || homes.offer === 'see');
-      const elsewhere = railway.prompt ?? homes.prompt(sky.time === 'night') ?? rental.prompt;
+      panel.update(
+        stores.inside ?? unit?.id ?? null,
+        stores.kind ?? unit?.kind ?? null,
+        atSpot ?? unit?.spot ?? null,
+        rental.offer?.act === 'rent' || homes.offer === 'see',
+      );
+      const elsewhere = malls.prompt ?? railway.prompt ?? homes.prompt(sky.time === 'night') ?? rental.prompt;
       notices.offer(dialogOpen() || work.behind ? null : (work.prompt ?? panel.prompt ?? dining.prompt ?? elsewhere));
     }
     const seen = { lens: rig.camera.position, player: player.position, firstPerson: rig.firstPerson };
@@ -876,9 +919,14 @@ async function boot(): Promise<CraterDebug> {
     const wasShown = outdoors.visible;
     /** The floor of the street or of the station, where their crowds draw the player's shadow: not on the line. */
     const onLine = player.carrier !== null || places.onLine(player.sheet);
-    const visible = underground.show(scene, sky, outdoors, player.sheet, player.ground, camera.position);
+    const visible = mall
+      ? underground.leave(scene, sky, outdoors, player.ground > -1.5)
+      : underground.show(scene, sky, outdoors, player.sheet, player.ground, camera.position);
+    city.open = mall !== null;
+    malls.update(dt, player.position, !visible);
+    malls.walk(dt, view, player.position, rig.firstPerson, player.ground);
     const running = visible ? railway.trains() : [];
-    if (started) sound.trains(railway, room || stores.inside !== null ? [] : running, player.position, previousClock);
+    if (started) sound.trains(railway, room || mall || stores.inside !== null ? [] : running, player.position, previousClock);
     if (visible) {
       // whoever was left standing when the city went out of sight may be far behind by now
       if (!wasShown) {
@@ -901,6 +949,7 @@ async function boot(): Promise<CraterDebug> {
   /** What the camera has to deal with where the player is. */
   const inView = (): Surroundings => {
     if (homes.room) return homes.room.surroundings();
+    if (malls.inside) return malls.inside.surroundings();
     const { aboard } = railway;
     if (aboard) {
       const { track, timetable, consist } = railway.lines[aboard.line];
@@ -912,6 +961,11 @@ async function boot(): Promise<CraterDebug> {
     }
     const seen = places.surroundings(player.sheet, player.position, player.ground);
     const around = places.onLine(player.sheet) ? railway.platformView(seen) : seen;
+    if (inStreet()) {
+      // the city's walls know nothing of the malls' doorways
+      const { raycast } = around;
+      around.raycast = (...ray) => malls.through(...ray) ?? raycast(...ray);
+    }
     return player.seated ? { ...around, pivot: around.pivot - player.sunk, eye: EYE_HEIGHT - player.sunk } : around;
   };
 
@@ -1025,10 +1079,11 @@ async function boot(): Promise<CraterDebug> {
         if (!frame) {
           trip.update();
           stream(40);
+          malls.build(200);
         }
         // a running loop does the work between these looks
         await (frame ? new Promise((resolve) => setTimeout(resolve, 50)) : nextTask());
-      } while (trip.active || !around(range.near, 0) || !signs.done);
+      } while (trip.active || !around(range.near, 0) || !signs.done || !malls.complete);
       // with the loop stopped, the camera and the keys are left where the trip put them
       gateInput();
       if (!frame) simulate(0);
@@ -1094,9 +1149,29 @@ async function boot(): Promise<CraterDebug> {
         /** The apartment in, and the one in or at the door of. */
         apartment: homes.room && homes.at?.id,
         entrance: homes.at?.id ?? null,
+        mall: malls.inside && {
+          id: malls.inside.mall.id,
+          floor: malls.inside.mall.floors[malls.inside.level].label,
+          shop: malls.shop?.name ?? null,
+        },
         homeOffer: homes.offer,
         people: crowd.walkers.list.filter((w) => w.walk).map((w) => [w.x, w.z]),
       };
+    },
+    visit(id, floor, at) {
+      enter();
+      title.hidden = true;
+      trip.cancel();
+      homes.leave();
+      const { floors } = inCity.find((mall) => mall.id === id)!;
+      const inside = malls.enter(
+        id,
+        floors.findIndex(({ label }) => label === floor),
+      );
+      const { x, z, yaw } = at ?? inside.atLift(0);
+      put(x, z, yaw);
+      simulate(0);
+      hud.refresh(pose());
     },
     ride(line, stop, seconds, aboard = false) {
       enter();
