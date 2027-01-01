@@ -19,10 +19,12 @@ export function showStart(left: string | null, on: { enter(): void; startOver():
     sure.hidden = !asking;
   };
   const yes = element<HTMLButtonElement>('sure-yes');
+  let waiting = 0;
   over.addEventListener('click', () => {
     ask(true);
     yes.disabled = true;
-    setTimeout(() => (yes.disabled = false), NOT_YET);
+    clearTimeout(waiting);
+    waiting = window.setTimeout(() => (yes.disabled = false), NOT_YET);
     element('sure-no').focus();
   });
   element('sure-no').addEventListener('click', () => {

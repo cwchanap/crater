@@ -1307,6 +1307,13 @@ test('goes on where the last visit left off, and starts over when told to twice'
   await page.keyboard.down('KeyW');
   await step(page, 2);
   await page.keyboard.up('KeyW');
+  // looking aside from the saddle, which does not turn the bike
+  await page.keyboard.press('KeyL');
+  await page.mouse.move(400, 300);
+  await page.mouse.down();
+  await page.mouse.move(800, 300, { steps: 4 });
+  await page.mouse.up();
+  await step(page, 0.1);
   const riding = await stats(page);
   expect(riding.bike).toMatchObject({ ridden: true });
   const back = await comeBack(page);
@@ -1325,8 +1332,10 @@ test('goes on where the last visit left off, and starts over when told to twice'
   // all over again
   await page.reload();
   await over.click();
+  await expect(page.locator('#sure-no')).toBeFocused();
   await page.locator('#sure-no').click();
   await expect(start).toBeVisible();
+  await expect(over).toBeFocused();
   await over.click();
   await page.locator('#sure-yes').click();
   await expect(start).toContainText('Start walking');
