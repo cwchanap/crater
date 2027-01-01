@@ -214,6 +214,27 @@ it('follows one line over the map, with its stations alone', () => {
   expect(texts()).toContain('East');
 });
 
+it('has all of a line in view with another size too, until it is moved by hand', () => {
+  const wide = (): number => (600 / (calls().find((c) => c.op === 'drawImage')!.args[3] as number)) * 10000;
+  big.show('station');
+  big.follow(rail.lines[1]);
+  const before = wide();
+  // the list opens
+  size = { width: 300, height: 600 };
+  resized();
+  for (const name of ['West', 'Middle', 'South']) expect(Math.abs(where(name)[0] - 150)).toBeLessThan(150);
+  const narrow = wide();
+  expect(narrow).toBeGreaterThan(before * 1.5);
+  size = { width: 600, height: 600 };
+  resized();
+  expect(wide()).toBeCloseTo(before);
+
+  canvas.dispatchEvent(new KeyboardEvent('keydown', { code: 'ArrowRight' }));
+  size = { width: 300, height: 600 };
+  resized();
+  expect(wide()).toBeCloseTo(before);
+});
+
 it('goes where there is something to see if there is nothing in view', () => {
   const lone = spot('home', 'far off', 4000, 0);
   big.open(player, [lone, spot('home', 'further', -4900, 0)]);

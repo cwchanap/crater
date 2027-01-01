@@ -16,7 +16,7 @@ function draw(scale: number, only: MapLine | null = null) {
   const ctx = new FakeContext({} as HTMLCanvasElement);
   const at = ({ x, z }: { x: number; z: number }) => ({ x: x * scale, y: z * scale });
   const places = rail.draw(ctx as unknown as CanvasRenderingContext2D, at, scale, only);
-  return { ctx, places, of: (name: string) => places.get(named(name))! };
+  return { ctx, places, of: (name: string) => places.get(named(name))!.flat() };
 }
 
 describe('the railways on the map', () => {
@@ -68,8 +68,22 @@ describe('the railways on the map', () => {
     lanes.tracks[2].line!.code = 'JC';
     const beside = new RailMap(lanes);
     const ctx = new FakeContext({} as HTMLCanvasElement) as unknown as CanvasRenderingContext2D;
-    const [c, d] = beside.draw(ctx, ({ x, z }) => ({ x: x / 10, y: z / 10 }), 0.1, null).get(beside.stations[0])!;
+    const [c, d] = beside
+      .draw(ctx, ({ x, z }) => ({ x: x / 10, y: z / 10 }), 0.1, null)
+      .get(beside.stations[0])!
+      .flat();
     expect(Math.hypot(c.x - d.x, c.y - d.y)).toBeCloseTo(6);
+  });
+
+  it('have one mark for a station whose platforms are close together, and one each from so close by that they are not', () => {
+    const marks = (scale: number): number[] =>
+      draw(scale)
+        .places.get(named('West'))!
+        .map((pixels) => pixels.length);
+    expect(marks(1)).toEqual([2]);
+    // the platforms are 10 m apart
+    expect(marks(3.6)).toEqual([2]);
+    expect(marks(3.7)).toEqual([1, 1]);
   });
 
   it('are drawn smaller where the whole city is on a small phone', () => {

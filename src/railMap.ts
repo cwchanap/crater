@@ -54,6 +54,9 @@ const NEAR = 1;
 /** The same from which lines and stations are drawn in full: from further off, as on a small phone, they would hide each other. */
 const FULL = 0.025;
 
+/** Pixels that the platforms of a station may be apart for one mark over them all: a tap anywhere on it is then near one of them. */
+const JOINED = 36;
+
 const INK = '#16181d';
 const PAPER = '#f6f4ee';
 
@@ -140,7 +143,7 @@ export class RailMap {
   }
 
   /**
-   * Draws the lines, those but `only` faint, and gives back where each of the stations is on the map. `at` says where on the
+   * Draws the lines, those but `only` faint, and gives back the marks of each station, each as the places it covers. `at` says where on the
    * canvas a point of the ground is, at `scale` pixels to the metre.
    */
   draw(
@@ -148,7 +151,7 @@ export class RailMap {
     at: (place: { x: number; z: number }) => Pixel,
     scale: number,
     only: MapLine | null,
-  ): Map<MapStation, Pixel[]> {
+  ): Map<MapStation, Pixel[][]> {
     const near = smooth(FAR, NEAR, scale);
     const size = clamp(scale / FULL, 0.4, 1);
     const place = ({ line }: Way, p: Way['points'][number]): Pixel => {
@@ -174,20 +177,25 @@ export class RailMap {
       ctx.stroke();
     }
     ctx.globalAlpha = 1;
-    const marks = new Map<MapStation, Pixel[]>();
+    const marks = new Map<MapStation, Pixel[][]>();
     for (const way of ways) {
       // the others' tracks may be 250 m off: a mark over those too would lie across what is faint
       if (only && way.line !== only) continue;
       for (const { s, station } of way.stops) {
-        marks.set(station, [...(marks.get(station) ?? []), place(way, this.pointAt(way, s))]);
+        const pixel = place(way, this.pointAt(way, s));
+        const own = marks.get(station) ?? [];
+        const mark = own.find((pixels) => pixels.every(({ x, y }) => Math.hypot(x - pixel.x, y - pixel.y) <= JOINED));
+        if (mark) mark.push(pixel);
+        else own.push([pixel]);
+        marks.set(station, own);
       }
     }
-    // white, and where one changes between lines one long mark over all of them
+    // white, and where one changes between lines close by one long mark over all of them
     for (const [colour, wider] of [
       [INK, 2],
       [PAPER, 0],
     ] as const) {
-      for (const pixels of marks.values()) {
+      for (const pixels of [...marks.values()].flat()) {
         const radius = ((pixels.length > 1 ? 5 : 4) + wider) * size;
         ctx.fillStyle = ctx.strokeStyle = colour;
         ctx.beginPath();
