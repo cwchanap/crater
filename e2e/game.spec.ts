@@ -492,8 +492,17 @@ test('switches view and time of day and opens the places panel from the keyboard
   await page.keyboard.down('KeyS');
   await step(page, 0.5);
   await page.keyboard.up('KeyS');
+  await step(page, 0.05);
   await page.keyboard.press('KeyV');
   expect(Math.cos((await stats(page)).player.yaw - ahead)).toBeCloseTo(1, 3);
+  // and while they still walk backwards, they go on facing that way
+  await page.keyboard.press('KeyV');
+  await page.keyboard.down('KeyS');
+  await step(page, 0.5);
+  await page.keyboard.press('KeyV');
+  await step(page, 0.02);
+  expect(Math.cos((await stats(page)).player.yaw - ahead)).toBeCloseTo(-1, 3);
+  await page.keyboard.up('KeyS');
   await expect(page.locator('#btn-lock')).toBeEnabled();
   await expect(page.locator('#btn-lock')).toHaveAttribute('aria-pressed', 'true');
   await page.keyboard.press('KeyN');
@@ -704,6 +713,13 @@ test('turns the player and the camera behind them on mouse drag, and zooms on th
   const offset = (s: Stats): number[] => [s.camera[0] - s.player.x, s.camera[2] - s.player.z];
   offset(turned).forEach((v, i) => expect(offset(aside)[i]).toBeCloseTo(v, 1));
 
+  // a short press turns them all the way, too
+  await page.keyboard.down('KeyS');
+  await step(page, 0.1);
+  await page.keyboard.up('KeyS');
+  await step(page, 1);
+  expect(Math.cos((await stats(page)).player.yaw - turned.player.yaw)).toBeCloseTo(-1, 3);
+
   // unlocked, a step to the other side turns them as well; the button locks the view behind them again
   await page.keyboard.press('KeyL');
   await expect(page.locator('#btn-lock')).toHaveAttribute('aria-pressed', 'false');
@@ -716,7 +732,7 @@ test('turns the player and the camera behind them on mouse drag, and zooms on th
   await page.locator('#btn-lock').click();
   await expect(page.locator('#btn-lock')).toHaveAttribute('aria-pressed', 'true');
   await step(page, 1);
-  expect((await stats(page)).player.yaw).toBeCloseTo(turned.player.yaw, 3);
+  expect(Math.cos((await stats(page)).player.yaw - turned.player.yaw)).toBeCloseTo(1, 5);
 
   // off the button, back over the view
   await page.mouse.move(320, 200);
