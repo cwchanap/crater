@@ -1456,10 +1456,15 @@ test('walks into a mall from the street, rides its escalator and its lift, buys 
   await put('10F', { ...shelf, yaw: 0 });
   expect((await stats(page)).mall!.shop).toBe('TOWER RECORDS');
   const dialog = page.locator('#shop');
+  /** Closes the shop's window; the game has its keys again with its next frame, which the stopped loop does not draw. */
+  const back = async (): Promise<void> => {
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeHidden();
+    await step(page, 0.1);
+  };
   await page.keyboard.press('KeyE');
   await dialog.locator('.take').nth(0).click();
-  await page.keyboard.press('Escape');
-  await expect(dialog).toBeHidden();
+  await back();
   const [tx, tz] = toWorld(frame, ...top.fittings[0].till);
   await put('10F', { x: tx, z: tz, yaw: 0 });
   const { purse } = await stats(page);
@@ -1469,8 +1474,7 @@ test('walks into a mall from the street, rides its escalator and its lift, buys 
   const paid = await stats(page);
   expect(paid).toMatchObject({ basket: 0, bag: 1 });
   expect(paid.purse).toBeLessThan(purse);
-  await page.keyboard.press('Escape');
-  await expect(dialog).toBeHidden();
+  await back();
 
   // and out to the street
   const [ix, iz] = toWorld(door, 0, -3);
