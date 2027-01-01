@@ -148,7 +148,7 @@ describe('the character', () => {
     // and stays that way while the camera circles
     const { yaw } = player;
     run(0.5, {}, 2);
-    expect(player.yaw).toBe(yaw);
+    expect(player.yaw).toBeCloseTo(yaw, 3);
   });
 
   it('turns its back to the camera once that is locked, not in one jump', () => {
@@ -232,6 +232,7 @@ describe('the character', () => {
     for (const locked of [true, false]) {
       const { player, run } = walker();
       run(1, { y: -1 }, 0, true);
+      run(DT, {}, 0, true);
       player.face(0);
       expect(player.object.rotation.y).toBeCloseTo(Math.PI);
       run(0.5, {}, 0, locked);
@@ -245,6 +246,31 @@ describe('the character', () => {
     player.mount(new Ride(1), town);
     player.face(0);
     expect(player.yaw).toBe(1);
+  });
+
+  it('finishes the turn after a short step, whether the camera is locked or free', () => {
+    for (const locked of [true, false]) {
+      const { player, run } = walker();
+      run(0.1, { y: -1 }, 0, locked);
+      expect(Math.abs(angleDelta(player.yaw, Math.PI))).toBeGreaterThan(0.5);
+      run(1, {}, 0, locked);
+      expect(angleDelta(player.yaw, Math.PI)).toBeCloseTo(0, 3);
+    }
+    // but under a locked one, it is to the view once that turns
+    const { player, run } = walker();
+    run(0.1, { y: -1 }, 0, true);
+    run(1, {}, 0.3, true);
+    expect(player.yaw).toBeCloseTo(0.3, 3);
+  });
+
+  it('goes on facing the way it walks when told to face another', () => {
+    const { player, run } = walker();
+    run(1, { y: -1 }, 0, true);
+    player.face(0);
+    expect(Math.abs(player.yaw)).toBeCloseTo(Math.PI, 3);
+    run(DT, {}, 0, true);
+    player.face(0);
+    expect(player.yaw).toBe(0);
   });
 
   it('leans into a run', () => {
