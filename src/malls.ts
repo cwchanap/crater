@@ -9,7 +9,7 @@ import takashimaya from '../data/malls/takashimaya.json';
 import { within as near, type Point } from './collision';
 import { Crowd } from './crowd';
 import { boundsOf, doorwayAt, MallGround, type Within } from './mallGround';
-import { cells, clearance, doorInCity, DOOR_HIGH, flightsFrom, frameOf, streetFloor, type Mall } from './mallPlan';
+import { cells, clearance, doorInCity, DOOR_HIGH, flightsFrom, frameOf, streetFloor, type Mall, type Rect } from './mallPlan';
 import { LevelModel, mallMaterials, Mannequins, Steps, type Materials } from './mallModel';
 import { Painter } from './mallPainter';
 import { damp } from './math';
@@ -44,16 +44,21 @@ export function cutsFor(malls: readonly Mall[]): Cut[] {
       const [x, z] = toWorld(at, 0, -0.45);
       return { x, z, yaw: at.yaw, w: door[3], d: 1.5, y0: -1, y1: DOOR_HIGH };
     });
-    const rooms = (level: number, y0: number, y1: number, keep: boolean): Cut[] =>
-      cells(mall.plans[mall.floors[level].plan].halls).map(([x0, z0, x1, z1]) => {
+    const rooms = (halls: readonly Rect[], y0: number, y1: number, keep: boolean): Cut[] =>
+      cells(halls).map(([x0, z0, x1, z1]) => {
         const [x, z] = toWorld(frame, (x0 + x1) / 2, (z0 + z1) / 2);
         return { x, z, yaw: frame.yaw, w: x1 - x0, d: z1 - z0, y0, y1, keep };
       });
     const street = streetFloor(mall);
-    const over = mall.floors.flatMap(({ y }, level) =>
-      level < street ? [] : rooms(level, level === street ? 0.3 : y - 0.6, y + clearance(mall, level), true),
-    );
-    return [...doors, ...rooms(street, -1, 0.3, false), ...over];
+    const { halls } = mall.floors[street];
+    // from the first floor up all of the building, whose walls inside stand behind no shop of the mall
+    const upper = mall.floors.slice(street + 1).flatMap((floor) => floor.halls);
+    return [
+      ...doors,
+      ...rooms(halls, -1, 0.3, false),
+      ...rooms(halls, 0.3, clearance(mall, street), true),
+      ...rooms([...mall.shell, ...upper], mall.floors[street + 1].y - 0.6, mall.top, true),
+    ];
   });
 }
 

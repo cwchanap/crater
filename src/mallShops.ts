@@ -24,7 +24,7 @@ export interface Fitting {
   people: Figure[];
   labels: StoreLabel[];
   /** Before its till, where one pays. */
-  till: readonly [x: number, z: number] | null;
+  till: readonly [x: number, z: number];
 }
 
 interface Look {
@@ -64,7 +64,7 @@ const LOW = 1.35;
 type Put = (a0: number, a1: number, y0: number, y1: number, b0: number, b1: number, colour: number, glow?: boolean) => void;
 
 class Kit {
-  readonly fitting: Fitting = { pieces: [], obstacles: [], people: [], labels: [], till: null };
+  readonly fitting: Fitting = { pieces: [], obstacles: [], people: [], labels: [], till: [0, 0] };
   readonly random: () => number;
   readonly look: Look;
   readonly w: number;
@@ -343,8 +343,9 @@ function bar(kit: Kit): void {
   kit.setTill(Math.min(1.6, w / 2), v - 0.65);
 }
 
-/** Pictures on all three walls and a bench to look at them from. */
+/** Pictures on all three walls, a desk for those who buy one, and a bench to look at them from. */
 function gallery(kit: Kit): void {
+  counter(kit);
   for (const { long, put } of kit.walls()) {
     for (let a = 1; a + 1.2 < long; a += 2.1) {
       const high = kit.open ? 0 : 0.5;
@@ -353,7 +354,7 @@ function gallery(kit: Kit): void {
       put(a + 0.3, a + 0.8, 1.25, 1.5 + high, 0.13, 0.135, kit.pick(CLOTHES[2]));
     }
   }
-  for (const [u, v] of kit.grid(1.6, 0.5, 2.4, 2, 1.5, 1.5)) {
+  for (const [u, v] of kit.grid(1.6, 0.5, 2.4, 2, 2.6, 1.5)) {
     kit.box(u - 0.8, u + 0.8, 0.36, 0.44, v - 0.22, v + 0.22, WOOD);
     for (const a of [-0.7, 0.62]) kit.box(u + a, u + a + 0.08, 0, 0.36, v - 0.18, v + 0.18, INK);
     kit.block(u - 0.8, u + 0.8, v - 0.22, v + 0.22, 0.45);
@@ -433,7 +434,7 @@ const reading = (text: string): number => [...text].reduce((sum, c) => sum + (c.
 
 /** Fits a unit out as the shop it is. `high` is from the floor to the ceiling, `open` whether it is a counter in a department store. */
 export function fitOut(unit: Unit, [name, kind]: MallShop, high: number, open: boolean): Fitting {
-  const kit = new Kit(unit, name, high, open, hash(name) + unit.shop);
+  const kit = new Kit(unit, name, high, open, hash(name));
   const { w, d, look } = kit;
   if (kind === 'sweets' || kind === 'cosmetics' || kind === 'jewelry') look.wall = WHITE;
   const tall = open ? LOW : high;

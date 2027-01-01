@@ -444,6 +444,7 @@ async function boot(): Promise<CraterDebug> {
       // the bike waits in the street
       rental.leave();
       mountOrNot();
+      malls.leave();
       const { x, z, yaw } = homes.enter(home).arrival();
       put(x, z, yaw);
       sound.play('lift', 0.2);

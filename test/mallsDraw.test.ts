@@ -126,10 +126,10 @@ describe('a floor as it is drawn', () => {
   it('has ground under every aisle and a ceiling over it, but for the escalators', () => {
     for (const mall of MALLS) {
       for (const level of [0, streetFloor(mall), mall.floors.length - 1]) {
-        const { y, plan } = mall.floors[level];
+        const { y, aisles } = mall.floors[level];
         const { group } = build(mall, level);
         const meshes = group.children.filter((child) => !(child instanceof InstancedMesh));
-        for (const aisle of mall.plans[plan].aisles) {
+        for (const aisle of aisles) {
           const [x, z] = [(aisle[0] + aisle[2]) / 2 + 0.01, (aisle[1] + aisle[3]) / 2 + 0.01];
           const look = (down: 1 | -1) => new Raycaster(new Vector3(x, y + 1.5, z), new Vector3(0, -down, 0)).intersectObjects(meshes)[0];
           const over = [...flightsFrom(mall, level), ...flightsFrom(mall, level - 1)].some(
@@ -222,7 +222,7 @@ describe('the malls in the game', () => {
       `mall-${flags.floors[2].shops[0][1]}`,
       'shelf',
     ]);
-    const [x, z] = toWorld(frameOf(flags), ...fittings[0].till!);
+    const [x, z] = toWorld(frameOf(flags), ...fittings[0].till);
     malls.follow({ x, z }, false);
     expect([malls.shop!.id, malls.shop!.spot.kind]).toEqual([shelf.id, 'till']);
   });

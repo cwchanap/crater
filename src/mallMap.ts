@@ -29,11 +29,12 @@ export function drawMallFloor(ctx: CanvasRenderingContext2D, ground: MallGround,
     trace(rect);
     ctx.fill();
   };
-  for (const hall of mall.plans[floor.plan].halls) fill(hall, '#8b92a5');
+  for (const hall of floor.halls) fill(hall, '#8b92a5');
   ctx.strokeStyle = '#e8eaf0';
   ctx.lineWidth = 1;
-  for (const { rect, shop } of ground.at(level).units) {
-    fill(rect, COLOURS.get(floor.shops[shop][1])!);
+  for (const [, kind, ...room] of floor.shops) {
+    const [x0, z0, x1, z1] = room;
+    fill([x0, z0, x1, z1], COLOURS.get(kind)!);
     ctx.stroke();
   }
   for (const { rect } of [...flightsFrom(mall, level), ...flightsFrom(mall, level - 1)]) fill(rect, '#e9ecf2');

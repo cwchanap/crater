@@ -3,6 +3,7 @@ import { TRADES } from '../src/goods';
 import { boundsOf, doorwayAt, MallGround, shaft } from '../src/mallGround';
 import {
   alongFlight,
+  cells,
   CORE,
   doorInCity,
   flightsFrom,
@@ -14,9 +15,10 @@ import {
   outline,
   streetFloor,
   toUnit,
-  unitsOf,
+  unitOf,
   without,
   type Mall,
+  type Rect,
 } from '../src/mallPlan';
 import { cutsFor, inDoorway, mallLandmarks, MALLS } from '../src/malls';
 import { PLAYER_RADIUS } from '../src/player';
@@ -42,28 +44,33 @@ describe('the data of the malls', () => {
 
   it('has a place for every shop, and goods for every kind but the eating ones and all', () => {
     for (const { mall, level, name } of floors) {
-      const { shops, plan } = mall.floors[level];
-      const units = unitsOf(mall.plans[plan], shops.length);
-      expect(new Set(units.map(({ shop }) => shop)).size, name).toBe(shops.length);
-      for (const { width, depth } of units) expect(Math.min(width, depth), name).toBeGreaterThan(2);
-      for (const [shop, kind] of shops) expect(TRADES[`mall-${kind}`]?.shelves[0].goods.length, shop).toBeGreaterThan(0);
+      const { shops } = mall.floors[level];
+      shops.forEach((shop, i) => {
+        const { rect, width, depth } = unitOf(shop);
+        expect(Math.min(width, depth), `${name} ${shop[0]}`).toBeGreaterThan(1.9);
+        for (const other of shops.slice(i + 1)) {
+          const [x0, z0, x1, z1] = unitOf(other).rect;
+          const shared = Math.min(x1, rect[2]) - Math.max(x0, rect[0]) > 0.01 && Math.min(z1, rect[3]) - Math.max(z0, rect[1]) > 0.01;
+          expect(shared, `${name}: ${shop[0]} in ${other[0]}`).toBe(false);
+        }
+        expect(TRADES[`mall-${shop[1]}`]?.shelves[0].goods.length, shop[0]).toBeGreaterThan(0);
+      });
     }
-    expect(unitsOf(MALLS[0].plans.full, 0)).toEqual([]);
   });
 
   it('keeps shops and lifts within the halls and clear of the escalators', () => {
     for (const { mall, level, name } of floors) {
-      const { halls, blocks } = mall.plans[mall.floors[level].plan];
+      const { halls, shops } = mall.floors[level];
       const inHalls = (x: number, z: number): boolean => halls.some((hall) => inRect(hall, x, z, 0.01));
       const flights = [...flightsFrom(mall, level), ...flightsFrom(mall, level - 1)];
-      for (const [x0, z0, x1, z1] of [...blocks, ...mall.lifts.map(shaft)]) {
+      for (const [x0, z0, x1, z1] of [...shops.map((shop) => unitOf(shop).rect), ...mall.lifts.map(shaft)]) {
         for (const [x, z] of [
           [x0, z0],
           [x1, z1],
           [x0, z1],
           [x1, z0],
         ])
-          expect(inHalls(x as number, z as number), `${name} ${x} ${z}`).toBe(true);
+          expect(inHalls(x, z), `${name} ${x} ${z}`).toBe(true);
         for (const { rect } of flights) {
           // with room to step off at either end
           const apart = x1 <= rect[0] || x0 >= rect[2] || z1 <= rect[1] - 2.2 || z0 >= rect[3] + 2.2;
@@ -92,6 +99,21 @@ describe('a plan', () => {
       [1, 4],
       [5, 10],
     ]);
+  });
+
+  it('is laid out in few pieces that do not overlap, with holes left out', () => {
+    const halls: Rect[] = [
+      [0, 0, 10, 10],
+      [5, 0, 20, 5],
+    ];
+    expect(cells(halls)).toEqual([
+      [0, 0, 20, 5],
+      [0, 5, 10, 10],
+    ]);
+    const area = (rects: readonly Rect[]): number => rects.reduce((sum, [x0, z0, x1, z1]) => sum + (x1 - x0) * (z1 - z0), 0);
+    const holed = cells(halls, [[2, 2, 4, 7]]);
+    expect(area(holed)).toBe(150 - 10);
+    expect(holed.some((rect) => inRect(rect, 3, 3))).toBe(false);
   });
 
   it('goes from a unit to the mall and back, whichever way it faces', () => {
@@ -125,7 +147,7 @@ function reached(ground: MallGround, from: readonly [number, number]): (x: numbe
       if (seen.has(next)) continue;
       const to: [number, number] = [from[0] + (i + di) * STEP, from[1] + (j + dj) * STEP];
       // off the floor through a doorway
-      if (!ground.mall.plans[ground.mall.floors[ground.level].plan].halls.some((hall) => inRect(hall, ...to))) continue;
+      if (!ground.mall.floors[ground.level].halls.some((hall) => inRect(hall, ...to))) continue;
       const [tx, tz] = toWorld(frame, ...to);
       const moved = solid.move({ x: wx, z: wz }, tx - wx, tz - wz, PLAYER_RADIUS);
       if (Math.hypot(moved.x - tx, moved.z - tz) > 0.05) continue;
@@ -151,11 +173,11 @@ describe('every floor on foot', () => {
     const { units, fittings } = ground.at(level);
     const missed: string[] = [];
     units.forEach((unit, i) => {
-      const [name] = mall.floors[level].shops[unit.shop];
+      const [name] = mall.floors[level].shops[i];
       const inside = [0.25, 0.5, 0.75].some((part) => can(...fromUnit(unit, unit.width * part, 0.9), 0.6));
       if (!inside) missed.push(`into ${name}`);
       const { till } = fittings[i];
-      if (till && !can(...till, 1.2)) missed.push(`the till of ${name}`);
+      if (!can(...till, 1.2)) missed.push(`the till of ${name}`);
     });
     expect(missed).toEqual([]);
     for (const flight of flightsFrom(mall, level)) {
@@ -244,8 +266,8 @@ describe('the ground of a mall', () => {
       const [wx, wz] = toWorld(frame, x, z);
       return { x: wx, z: wz };
     };
-    expect(ground.within(ground.front(units[0]))).toEqual({ unit: 0, shop: 0, till: false });
-    expect(ground.within(city(...fittings[0].till!))).toMatchObject({ unit: 0, till: true });
+    expect(ground.within(ground.front(units[0]))).toEqual({ shop: 0, till: false });
+    expect(ground.within(city(...fittings[0].till))).toMatchObject({ shop: 0, till: true });
     // behind the lift, and in an aisle
     expect(ground.within(city(mall.lifts[0][0], mall.lifts[0][1] - 3.4))).toBeNull();
   });

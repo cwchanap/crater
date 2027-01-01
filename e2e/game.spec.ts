@@ -1369,7 +1369,10 @@ test('rents an apartment at its door, sleeps up there, comes down again, and fin
   expect(down).toMatchObject({ apartment: null, entrance: home.id, homeOffer: 'enter', player: { y: 0 } });
   await expect(use).toContainText('Go up to your apartment');
 
-  // the phone leads in from the street too, and out for good
+  // the phone leads in from elsewhere too, such as a mall, and out for good
+  await page.evaluate(() => window.__crater.visit('flags', '3F'));
+  await settled(page);
+  expect((await stats(page)).mall).toMatchObject({ floor: '3F' });
   const phone = page.locator('#phone');
   await page.locator('#btn-phone').click();
   await phone.getByRole('button', { name: 'Homes' }).click();
@@ -1377,7 +1380,7 @@ test('rents an apartment at its door, sleeps up there, comes down again, and fin
   await phone.getByRole('button', { name: 'Go in' }).click();
   await expect(phone).toBeHidden();
   await settled(page);
-  expect(await stats(page)).toMatchObject({ apartment: home.id });
+  expect(await stats(page)).toMatchObject({ apartment: home.id, mall: null });
   await page.keyboard.press('KeyP');
   await phone.getByRole('button', { name: 'Homes' }).click();
   await expect(phone.locator('.mine')).toContainText('You are here');
@@ -1457,7 +1460,7 @@ test('walks into a mall from the street, rides its escalator and its lift, buys 
   await dialog.locator('.take').nth(0).click();
   await page.keyboard.press('Escape');
   await expect(dialog).toBeHidden();
-  const [tx, tz] = toWorld(frame, ...top.fittings[0].till!);
+  const [tx, tz] = toWorld(frame, ...top.fittings[0].till);
   await put('10F', { x: tx, z: tz, yaw: 0 });
   const { purse } = await stats(page);
   await expect(page.locator('#use')).toContainText('Go to the till');

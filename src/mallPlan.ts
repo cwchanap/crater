@@ -1,6 +1,6 @@
 /**
- * Shopping malls as plain data (docs/malls.md): what data/malls/ says of each, and the plan of a floor worked out from it,
- * which is where every shop stands, where the walls are and where the escalators go through. All of it is in the mall's
+ * Shopping malls as plain data (docs/malls.md): what data/malls/ says of each, where every shop stands among it, and what
+ * is worked out from it, which is where the walls are and where the escalators go through. All of it is in the mall's
  * own frame: +x and +z as the building lies, metres, with y = 0 at the street.
  */
 import { clamp } from './math';
@@ -25,22 +25,17 @@ export type ShopKind =
   | 'restaurant'
   | 'gallery';
 
-export type MallShop = readonly [name: string, kind: ShopKind];
-
-export interface MallPlan {
-  /** Together the floor one can see, shops and all. */
-  halls: readonly Rect[];
-  /** Rows of shops, each with the side that is open to an aisle. */
-  blocks: readonly (readonly [...Rect, Side])[];
-  /** Lines the shoppers walk along. */
-  aisles: readonly (readonly number[])[];
-}
+/** Where it stands comes with it, and the side that is open to an aisle. A large shop may have two in a row of the same name. */
+export type MallShop = readonly [name: string, kind: ShopKind, ...Rect, front: Side];
 
 export interface MallFloor {
   label: string;
   y: number;
-  plan: string;
   theme: readonly [ja: string, en: string];
+  /** Together the floor one can see, shops and all; they may overlap. */
+  halls: readonly Rect[];
+  /** Lines the shoppers walk along. */
+  aisles: readonly (readonly number[])[];
   shops: readonly MallShop[];
 }
 
@@ -56,7 +51,8 @@ export interface Mall {
   at: readonly [x: number, z: number, yaw: number];
   /** A department store: low partitions between its counters in place of walls. */
   open: boolean;
-  plans: Readonly<Record<string, MallPlan>>;
+  /** The building, which has rooms of its own beyond the halls: there are windows only where it ends. */
+  shell: readonly Rect[];
   /** The corner of each pair of escalators (CORE), which go through all floors. */
   cores: readonly (readonly [x: number, z: number])[];
   /** Where the doors of each lift are, and which way they face. */
@@ -95,10 +91,8 @@ export function clearance({ floors, top }: Pick<Mall, 'floors' | 'top'>, level: 
   return (floors[level + 1]?.y ?? top + SLAB) - floors[level].y - SLAB;
 }
 
-/** A shop where it stands: one that has more than one block to itself has a unit in each. */
+/** The room of a shop. */
 export interface Unit {
-  /** Its number among the floor's. */
-  shop: number;
   rect: Rect;
   front: Side;
   /** Along its front, and back from it. */
@@ -108,24 +102,9 @@ export interface Unit {
 
 const alongX = (side: Side): boolean => side === 'n' || side === 's';
 
-/** Shares the blocks of a floor out among its shops, in their order: each block by its length, or several blocks a shop. */
-export function unitsOf({ blocks }: Pick<MallPlan, 'blocks'>, shops: number): Unit[] {
-  if (!shops) return [];
-  const long = blocks.map(([x0, z0, x1, z1, side]) => (alongX(side) ? x1 - x0 : z1 - z0));
-  const share = blocks.map(() => 1);
-  for (let left = shops - blocks.length; left > 0; left--) {
-    const widest = long.reduce((best, length, i) => (length / share[i] > long[best] / share[best] ? i : best), 0);
-    share[widest]++;
-  }
-  let next = 0;
-  return blocks.flatMap(([x0, z0, x1, z1, front], b) => {
-    const width = long[b] / share[b];
-    return Array.from({ length: share[b] }, (_, i): Unit => {
-      const rect: Rect = alongX(front) ? [x0 + width * i, z0, x0 + width * (i + 1), z1] : [x0, z0 + width * i, x1, z0 + width * (i + 1)];
-      const shop = shops < blocks.length ? Math.floor((b * shops) / blocks.length) : next++;
-      return { shop, rect, front, width, depth: alongX(front) ? z1 - z0 : x1 - x0 };
-    });
-  });
+export function unitOf([, , x0, z0, x1, z1, front]: MallShop): Unit {
+  const [width, depth] = alongX(front) ? [x1 - x0, z1 - z0] : [z1 - z0, x1 - x0];
+  return { rect: [x0, z0, x1, z1], front, width, depth };
 }
 
 /** From a unit's own frame, u along its front from the left of someone looking in and v back from it, to the mall's. */
@@ -147,20 +126,42 @@ export const FACING: Readonly<Record<Side, number>> = { s: 0, e: 90, n: 180, w: 
 export const inRect = ([x0, z0, x1, z1]: Rect, x: number, z: number, margin = 0): boolean =>
   x > x0 - margin && x < x1 + margin && z > z0 - margin && z < z1 + margin;
 
-/** The cells of `halls` without `holes`, as rectangles that do not overlap. */
-export function cells(halls: readonly Rect[], holes: readonly Rect[] = []): Rect[] {
+/** The cells of the grid that all sides of `halls` and `holes` make, which are in a hall and in no hole: row by row. */
+function grid(halls: readonly Rect[], holes: readonly Rect[] = []): Rect[][] {
   const all = [...halls, ...holes];
   const sorted = (at: readonly number[]): number[] => [...new Set(all.flatMap((rect) => at.map((i) => rect[i])))].sort((a, b) => a - b);
   const [xs, zs] = [sorted([0, 2]), sorted([1, 3])];
+  return zs.slice(1).map((z1, j) => {
+    const z0 = zs[j];
+    const [inRow, holesInRow] = [halls, holes].map((rects) => rects.filter((rect) => rect[1] < z1 && rect[3] > z0));
+    return xs.slice(1).flatMap((x1, i): Rect[] => {
+      const [x, z] = [(xs[i] + x1) / 2, (z0 + z1) / 2];
+      const open = inRow.some((hall) => inRect(hall, x, z)) && !holesInRow.some((hole) => inRect(hole, x, z));
+      return open ? [[xs[i], z0, x1, z1]] : [];
+    });
+  });
+}
+
+/** `halls` without `holes`, as a few rectangles that do not overlap. */
+export function cells(halls: readonly Rect[], holes: readonly Rect[] = []): Rect[] {
   const found: Rect[] = [];
-  for (let j = 0; j + 1 < zs.length; j++) {
-    for (let i = 0; i + 1 < xs.length; i++) {
-      const [x, z] = [(xs[i] + xs[i + 1]) / 2, (zs[j] + zs[j + 1]) / 2];
-      if (halls.some((hall) => inRect(hall, x, z)) && !holes.some((hole) => inRect(hole, x, z)))
-        found.push([xs[i], zs[j], xs[i + 1], zs[j + 1]]);
+  let over: Rect[] = [];
+  for (const row of grid(halls, holes)) {
+    const runs: Rect[] = [];
+    for (const [x0, z0, x1, z1] of row) {
+      const last = runs.at(-1);
+      if (last?.[2] === x0) runs[runs.length - 1] = [last[0], z0, x1, z1];
+      else runs.push([x0, z0, x1, z1]);
     }
+    // on from the row before, where it is as wide
+    const next = runs.map((run): Rect => {
+      const before = over.find((rect) => rect[0] === run[0] && rect[2] === run[2] && rect[3] === run[1]);
+      return before ? [run[0], before[1], run[2], run[3]] : run;
+    });
+    found.push(...over.filter((rect) => !next.some((run) => run[0] === rect[0] && run[2] === rect[2] && run[1] === rect[1])));
+    over = next;
   }
-  return found;
+  return [...found, ...over];
 }
 
 /** A stretch of wall, seen from `side` of it. */
@@ -174,7 +175,7 @@ export interface Wall {
 
 /** The walls round all of `halls`, each facing in. */
 export function outline(halls: readonly Rect[]): Wall[] {
-  const parts = cells(halls);
+  const parts = grid(halls).flat();
   const inside = (x: number, z: number): boolean => halls.some((hall) => inRect(hall, x, z));
   const walls: Wall[] = [];
   const add = (wall: Wall): void => {
