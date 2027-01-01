@@ -308,6 +308,23 @@ describe('the trains', () => {
     expect([led([gates], 3), led([gates], 0), led([], 3)]).toEqual(['Promenade', 'West Exit', 'West Exit']);
   });
 
+  it('lead to the gates, not to a tower close by that has the name of the station too', () => {
+    const yamanote = structuredClone(railway);
+    yamanote.stations[1].code = 'JY20';
+    const gate = { ...place('middle', 'Gate by the dog', '中駅改札', 0, 200), id: 'hachiko_gate' };
+    build({ ...data, landmarks: [...data.landmarks, place('middle', 'Tower', '中タワー', 0, 20), gate] }, undefined, yamanote);
+    panel.show(at(0, 0));
+    show('station');
+    rows()[1].click();
+    expect(travel).toHaveBeenLastCalledWith(gate);
+    // and so does its mark
+    panel.show(at(0, 0));
+    canvas().dispatchEvent(new KeyboardEvent('keydown', { code: 'Enter' }));
+    element('spot').querySelector('button')!.click();
+    expect(travel).toHaveBeenCalledTimes(2);
+    expect(travel).toHaveBeenLastCalledWith(gate);
+  });
+
   it('lead from a platform with a mark of its own to the gates of its line', () => {
     const apart = structuredClone(railway);
     apart.tracks[2].points = [-1000, 200, 0, 200, 0, 1200];

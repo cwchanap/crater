@@ -28,8 +28,8 @@ const TITLES: Record<Layer, [ja: string, en: string]> = {
   store: ['店', 'Stores'],
 };
 
-/** The landmarks at the gates of stations that have neither the number of the station nor its name. */
-const GATES: Record<string, string> = { M08: 'metro_promenade' };
+/** The gates of stations whose landmarks have no number, where the nearest with the name of the station is another place or none. */
+const GATES: Record<string, string> = { M08: 'metro_promenade', JY20: 'hachiko_gate' };
 
 export class PlacesPanel {
   private readonly dialog = element<HTMLDialogElement>('places');
