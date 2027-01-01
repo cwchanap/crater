@@ -6,7 +6,7 @@ import { Group, Mesh, MeshBasicMaterial, PlaneGeometry, type Object3D, Color, ty
 import est from '../data/malls/lumine-est.json';
 import flags from '../data/malls/flags.json';
 import takashimaya from '../data/malls/takashimaya.json';
-import { within as near, type Point } from './collision';
+import { within as near, type Bounds, type Point } from './collision';
 import { Crowd } from './crowd';
 import { boundsOf, doorwayAt, MallGround, type Within } from './mallGround';
 import { cells, clearance, doorInCity, DOOR_HIGH, flightsFrom, frameOf, streetFloor, type Mall, type Rect } from './mallPlan';
@@ -97,6 +97,8 @@ interface Built {
 /** One mall as it is drawn. */
 class Site {
   readonly ground: MallGround;
+  /** The building and a little round it, to tell at once who is nowhere near. */
+  readonly bounds: Bounds;
   readonly inner = new Group();
   readonly doors: { x: number; z: number; leaves: [Mesh, Mesh]; wide: number; open: number }[] = [];
   private readonly built = new Map<number, Built>();
@@ -109,6 +111,7 @@ class Site {
     private readonly anisotropy: number,
   ) {
     this.ground = new MallGround(mall);
+    this.bounds = boundsOf(mall, 3);
     const { x, z, yaw } = frameOf(mall);
     this.inner.position.set(x, 0, z);
     this.inner.rotation.y = yaw;
@@ -292,7 +295,7 @@ export class Malls {
       return;
     }
     if (!street) return;
-    const site = this.sites.find(({ mall }) => near(boundsOf(mall, 3), x, z, 0) && doorwayAt(mall, x, z) !== null);
+    const site = this.sites.find(({ mall, bounds }) => near(bounds, x, z, 0) && doorwayAt(mall, x, z) !== null);
     if (!site) return;
     site.ground.level = streetFloor(site.mall);
     this.site = site;
@@ -300,7 +303,7 @@ export class Malls {
 
   /** What the view from a to b meets that goes in at a doorway; null if it goes in at none. */
   through(...ray: [number, number, number, number, number, number]): number | null {
-    const site = this.sites.find(({ mall }) => near(boundsOf(mall, 3), ray[0], ray[2], 0));
+    const site = this.sites.find(({ bounds }) => near(bounds, ray[0], ray[2], 0));
     return site?.ground.through(...ray) ?? null;
   }
 
@@ -369,7 +372,7 @@ export class Malls {
     const { level } = site.ground;
     const [name, kind] = site.mall.floors[level].shops[at.shop];
     const id = 100_000 * (1 + this.sites.indexOf(site)) + level * 1000 + at.shop;
-    const spot: StoreSpot = { id: at.till ? 'till' : 'display', kind: at.till ? 'till' : 'shelf', x: 0, z: 0, w: 1, d: 1 };
+    const spot: StoreSpot = { id: at.till ? 'till' : 'counter', kind: at.till ? 'till' : 'shelf', x: 0, z: 0, w: 1, d: 1 };
     return { id, kind: `mall-${kind}`, name, spot };
   }
 

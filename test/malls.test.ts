@@ -55,7 +55,9 @@ describe('the data of the malls', () => {
           const shared = Math.min(x1, rect[2]) - Math.max(x0, rect[0]) > 0.01 && Math.min(z1, rect[3]) - Math.max(z0, rect[1]) > 0.01;
           expect(shared, `${name}: ${shop[0]} in ${other[0]}`).toBe(false);
         }
-        expect(TRADES[`mall-${shop[1]}`]?.shelves[0].goods.length, shop[0]).toBeGreaterThan(0);
+        // what the till itself sells: some are too small to stand anywhere but at it
+        const counter = TRADES[`mall-${shop[1]}`]?.shelves.find(({ id }) => id === 'counter');
+        expect(counter?.goods.length, shop[0]).toBeGreaterThan(0);
       });
     }
   });
