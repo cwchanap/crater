@@ -32,6 +32,7 @@ function walk(purse = 1000, data = world.railway) {
   const player = new Player(world.character.clone(), createSharedUniforms(new Texture(), world.data.bounds));
   const told: Words[] = [];
   const paid: number[] = [];
+  const passed: [station: number, way: 'in' | 'out'][] = [];
   const says = {
     pay: (yen: number) => {
       if (yen > purse) return false;
@@ -39,6 +40,7 @@ function walk(purse = 1000, data = world.railway) {
       return true;
     },
     tell: (words: Words) => told.push(words),
+    passed: (station: number, way: 'in' | 'out') => passed.push([station, way]),
   };
   const base = world.station.sheets.length;
   const railway = new Railway(data, places, base, player, says);
@@ -64,7 +66,7 @@ function walk(purse = 1000, data = world.railway) {
     wait(line, stop, 4);
     expect(railway.enter(line, stop)).toBe(true);
   };
-  return { player, railway, told, paid, run, wait, enter, base };
+  return { player, railway, told, paid, passed, run, wait, enter, base };
 }
 
 describe('the platforms', () => {
@@ -104,6 +106,21 @@ describe('the place', () => {
     run(1, forward, 0);
     expect(player.position.z).toBeLessThan(z0);
     expect(line.ticket.from).toBe(1);
+  });
+});
+
+describe('a gate', () => {
+  it('tells of each time it is walked through, and which way', () => {
+    const { player, run, passed, base } = walk();
+    // down the flight and out, then round and back in
+    player.teleport(INNER - 3.575, SOUTH - 112, 0, places, base + 1);
+    run(14, forward, 0);
+    expect(passed).toEqual([[1, 'out']]);
+    run(14, forward, Math.PI);
+    expect(passed).toEqual([
+      [1, 'out'],
+      [1, 'in'],
+    ]);
   });
 });
 

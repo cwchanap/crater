@@ -27,7 +27,10 @@ city around that place already there behind the title.
 | `crater.tickets` | `dining.ts` | meal tickets | on buying and eating |
 | `crater.work` | `jobs.ts` | shifts and what they brought in | after a shift |
 | `crater.games` | `games/records.ts` | best results | on a new one |
+| `crater.gallery` | `collection.ts` | landmarks seen, gates passed, restaurants and dishes ([gallery.md](gallery.md)) | on each of them |
 | `crater.sound` | `sound.ts` | sound on or off: a setting, which starting over leaves | on switching it |
+
+The photos of the gallery are too large for that: `photos.ts` keeps them in the browser's IndexedDB. **Start over** erases them too.
 
 `keep` in `main.ts` gathers the walk and `goOn` puts the player back into it. `startButtons.ts` has the buttons of the title.
 

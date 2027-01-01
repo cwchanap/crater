@@ -20,6 +20,9 @@ const FRAME = 0.04;
 /** m over a board that the camera does not look through either: it would see the player's head there, and the board below. */
 const OVER = 0.3;
 
+/** Names a store by where it stands: its number changes when the city is built with other stores in it. */
+export const addressOf = ({ x, z }: Pick<StoreSite, 'x' | 'z'>): string => `${x},${z}`;
+
 /** Where a store's own frame, or anything's with a front, stands in the city. */
 type Frame = Pick<StoreSite, 'x' | 'z' | 'yaw'>;
 

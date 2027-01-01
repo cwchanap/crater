@@ -16,6 +16,7 @@ import { LINES, SECTIONS } from '../src/sections';
 import { toWorld } from '../src/storeRooms';
 import { TILE_RANGE, tileAt, tileGrid, tilesWithin } from '../src/tiles';
 import type { RailwayData, StationData, WorldData } from '../src/world';
+import { INNER, SOUTH } from './fixtureRailway';
 import { FIXTURE, readWorld } from './world';
 
 const R = 0.35;
@@ -1577,6 +1578,127 @@ test('goes on where the last visit left off, and starts over when told to twice'
   expect(Math.hypot(anew.player.x - x, anew.player.z - z)).toBeLessThan(6);
 });
 
+/** Opens the gallery from the phone, at its page of sights, stations or restaurants. */
+async function openGallery(page: Page, kind: 'Landmarks' | 'Stations' | 'Restaurants'): Promise<Locator> {
+  await page.keyboard.press('KeyP');
+  await page.locator('#phone').getByRole('button', { name: 'Gallery' }).click();
+  const tab = page.locator('#gallery-tabs button', { hasText: kind });
+  await tab.click();
+  return tab.locator('b');
+}
+
+test('takes a photo of each sight on the first visit and keeps it in the gallery until one starts over', async ({ page }) => {
+  await enter(page);
+  // the one where the walk starts, in first person
+  const [first] = readWorld<WorldData>('world.json').landmarks;
+  const visit = async (): Promise<void> => {
+    await page.evaluate(([x, z, yaw]) => window.__crater.setPose(x, z, yaw), first.spawn);
+    await settled(page);
+    await step(page, 1);
+  };
+  await page.keyboard.press('KeyV');
+  await visit();
+  await expect(page.locator('#toast')).toContainText(`Photo taken: ${first.name}`);
+  const seen = page.locator('#gallery-entries [data-photo]');
+  /** The bytes of the photo on the page, which has the one. */
+  const photo = async (): Promise<number> => {
+    await expect(seen).toHaveCount(1);
+    await expect(seen).toHaveCSS('background-image', /blob:/);
+    return seen.evaluate(async (card) => {
+      const [, url] = /"(.+)"/.exec(getComputedStyle(card).backgroundImage)!;
+      return (await (await fetch(url)).blob()).size;
+    });
+  };
+  const count = await openGallery(page, 'Landmarks');
+  await expect(count).toHaveText(/^1\//);
+  const size = await photo();
+  expect(size).toBeGreaterThan(2000);
+
+  // the card opens over the gallery, and Esc closes one at a time
+  const card = page.getByRole('dialog', { name: first.name });
+  await page.getByRole('button', { name: first.name, exact: true }).click();
+  await expect(card).toContainText('at night');
+  await page.keyboard.press('Escape');
+  await expect(card).toBeHidden();
+  await expect(page.locator('#gallery')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#gallery')).toBeHidden();
+
+  // no second photo of it, and the first is there again on the next visit
+  await visit();
+  await comeBack(page);
+  await openGallery(page, 'Landmarks');
+  expect(await photo()).toBe(size);
+
+  // off to one that is still to be seen
+  const other = page.locator('#gallery-entries button', { hasNot: page.locator('[data-photo]') }).first();
+  const name = (await other.getAttribute('aria-label'))!.replace(', not visited yet', '');
+  await other.click();
+  await page.getByRole('button', { name: 'Go there' }).click();
+  await expect(page.locator('#gallery')).toBeHidden();
+  await expect(page.locator('#travel-en')).toHaveText(name);
+  await settled(page);
+  await step(page, 1);
+  await expect(page.locator('#toast')).toContainText(`Photo taken: ${name}`);
+  await expect(await openGallery(page, 'Landmarks')).toHaveText(/^2\//);
+
+  await page.reload();
+  await page.locator('#start-over').click();
+  await page.locator('#sure-yes').click();
+  await expect(page.locator('#start')).toContainText('Start walking');
+  const left = await page.evaluate(async () => {
+    const open = indexedDB.open('crater');
+    const database = await new Promise<IDBDatabase>((resolve) => (open.onsuccess = () => resolve(open.result)));
+    const keys = database.transaction('photos').objectStore('photos').getAllKeys();
+    return new Promise((resolve) => (keys.onsuccess = () => resolve([keys.result.length, localStorage.getItem('crater.gallery')])));
+  });
+  expect(left).toEqual([0, null]);
+});
+
+test('counts the gates walked through and the dishes eaten', async ({ page }) => {
+  test.skip(!FIXTURE, "knows its way round the fixture's station and restaurant only");
+  await enter(page);
+  // down the flight of the second station, out through its gate and back in
+  const sheet = readWorld<StationData>('station.json').sheets.length + 1;
+  await page.evaluate(([x, z, sheet]) => window.__crater.setPose(x, z, 0, -0.06, 5.5, sheet), [INNER - 3.575, SOUTH - 112, sheet]);
+  const go = async (key: string): Promise<void> => {
+    await page.keyboard.down(key);
+    await step(page, 14);
+    await page.keyboard.up(key);
+  };
+  await go('KeyW');
+  expect((await stats(page)).place).toBe('street');
+  await go('KeyS');
+
+  // a meal, as it is had above
+  await page.evaluate(() => window.__crater.setPose(12.8, -8, 0));
+  await walk(page, 'KeyW', (at) => at.z < -12.9);
+  await page.locator('#use').click();
+  await page.locator('#shop .machine button').nth(1).click();
+  await page.locator('#shop-go').click();
+  await expect(page.locator('#shop')).toBeHidden();
+  await step(page, 0.1);
+  await walk(page, 'KeyW', (at) => at.z < -14.4);
+  await page.keyboard.press('KeyE');
+  await step(page, 3);
+  await page.keyboard.press('KeyE');
+  await step(page, 7);
+  await page.keyboard.press('KeyE');
+  await step(page, 0.5);
+
+  // all of it is there on the next visit, which does not count as another
+  await comeBack(page);
+  await expect(await openGallery(page, 'Restaurants')).toHaveText(/^1\//);
+  await page.getByRole('button', { name: 'テストラーメン, once' }).click();
+  const card = page.getByRole('dialog', { name: 'テストラーメン' });
+  await expect(card).toContainText('1 visit');
+  await expect(card.locator('li', { hasText: 'Miso ramen' })).toContainText('×1');
+  await expect(card.locator('li', { hasText: 'Soy sauce ramen' })).toContainText('×0');
+  await page.keyboard.press('Escape');
+  await page.locator('#gallery-tabs button', { hasText: 'Stations' }).click();
+  await expect(page.getByRole('button', { name: 'Test Lower, once in, once out' })).toBeVisible();
+});
+
 test('goes on in the apartment it was left in, or before it once that is given up', async ({ page }) => {
   const { apartments = APARTMENTS } = readWorld<Partial<WorldData>>('world.json');
   const [home] = apartments;
@@ -2387,6 +2509,12 @@ test.describe('on a touch screen', () => {
       await phone.getByText('Map', { exact: true }).tap({ timeout: 3000 });
       await expect(phone).toBeHidden();
       await page.locator('#places-close').tap();
+      await page.locator('#btn-phone').tap();
+      await phone.getByText('Gallery', { exact: true }).tap({ timeout: 3000 });
+      await expect(phone).toBeHidden();
+      await page.locator('#gallery-entries button').first().tap();
+      await page.locator('#gallery-entry .close').tap();
+      await page.locator('#gallery-close').tap();
     }
   });
 

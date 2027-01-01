@@ -4,6 +4,7 @@
  */
 import { Aboard, LEFT, PAST_DOOR, PASSABLE } from './aboard';
 import type { Surroundings } from './camera';
+import type { Way } from './collection';
 import type { Point } from './collision';
 import { carYaw, Consist, fromCar, railsAt, toCar, Track, type CarPose } from './consist';
 import { goesOut, Ticket } from './fare';
@@ -142,7 +143,12 @@ export class Railway {
     /** Index of the line's first sheet among places'. */
     private readonly base: number,
     private readonly player: Player,
-    private readonly says: { beep?(): void; pay(amount: number): boolean; tell(words: Words): void },
+    private readonly says: {
+      beep?(): void;
+      pay(amount: number): boolean;
+      tell(words: Words): void;
+      passed?(station: number, way: Way): void;
+    },
     /** s that the line's clock is ahead of the game's: where the timetable is when the walk starts. */
     private phase = 0,
   ) {
@@ -287,10 +293,13 @@ export class Railway {
     for (const gate of this.data.gates) {
       if (!this.level(gate)) continue;
       if (!goesOut(gate, from, { x, z })) {
-        if (goesOut(gate, { x, z }, from)) this.says.beep?.();
+        if (!goesOut(gate, { x, z }, from)) continue;
+        this.says.beep?.();
+        this.says.passed?.(gate.station, 'in');
         continue;
       }
       this.says.beep?.();
+      this.says.passed?.(gate.station, 'out');
       const due = this.ticket.leave(gate.station);
       if (!due) continue;
       const names = this.data.stations;

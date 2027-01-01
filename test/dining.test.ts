@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { Dining } from '../src/dining';
-import { RAMEN } from '../src/meals';
+import { RAMEN, type Meal } from '../src/meals';
 import type { Words } from '../src/notices';
 import type { MoveIntent, Player } from '../src/player';
 import { StoreRooms } from '../src/storeRooms';
@@ -36,6 +36,7 @@ let on: {
   tell: ReturnType<typeof vi.fn<(words: Words) => void>>;
   sat: ReturnType<typeof vi.fn<(yaw: number, side: 1 | -1) => void>>;
   served: ReturnType<typeof vi.fn<() => void>>;
+  ate: ReturnType<typeof vi.fn<(store: number, meal: Meal) => void>>;
 };
 let dining: Dining;
 let kept: Record<string, string>;
@@ -49,7 +50,12 @@ beforeEach(() => {
     rise: vi.fn<Player['rise']>(() => void (player.seated = false)),
     dine: vi.fn<Player['dine']>(),
   };
-  on = { tell: vi.fn<(words: Words) => void>(), sat: vi.fn<(yaw: number, side: 1 | -1) => void>(), served: vi.fn<() => void>() };
+  on = {
+    tell: vi.fn<(words: Words) => void>(),
+    sat: vi.fn<(yaw: number, side: 1 | -1) => void>(),
+    served: vi.fn<() => void>(),
+    ate: vi.fn<(store: number, meal: Meal) => void>(),
+  };
   kept = {};
   dining = open();
 });
@@ -227,4 +233,13 @@ describe('a meal', () => {
     dining.update(0.05, null, null);
     expect([dining.dish, dining.prompt, dining.owed(0)]).toEqual([null, null, SHOYU]);
   });
+});
+
+it('tells of a dish at its first bite, and not before', () => {
+  sit(1, MISO);
+  wait(3, 1);
+  expect(on.served).toHaveBeenCalledOnce();
+  expect(on.ate).not.toHaveBeenCalled();
+  dining.use();
+  expect(on.ate).toHaveBeenCalledExactlyOnceWith(1, MISO);
 });

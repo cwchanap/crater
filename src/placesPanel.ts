@@ -14,7 +14,7 @@ import { yawFromDirection } from './math';
 import { yen } from './notices';
 import { RailMap, type MapLine, type MapStation, type MapStop } from './railMap';
 import { SERVICES } from './rental';
-import { distanceText, locate } from './wayfinding';
+import { distanceText, locate, stationEntrance } from './wayfinding';
 import type { BikeStation, Landmark, RailwayData, StoreSite, WorldData } from './world';
 
 type Whereabouts = Pick<Pose, 'x' | 'z' | 'facing' | 'bike'>;
@@ -27,9 +27,6 @@ const TITLES: Record<Layer, [ja: string, en: string]> = {
   home: ['部屋', 'Apartments'],
   store: ['店', 'Stores'],
 };
-
-/** The gates of stations whose landmarks have no number, where the nearest with the name of the station is another place or none. */
-const GATES: Record<string, string> = { M08: 'metro_promenade', JY20: 'hachiko_gate' };
 
 export class PlacesPanel {
   private readonly dialog = element<HTMLDialogElement>('places');
@@ -201,7 +198,7 @@ export class PlacesPanel {
       station,
       stops,
       part: (some) => this.stationSpot(station, some),
-      go: () => this.go.travel(this.entrance(station, stops[0])),
+      go: () => this.go.travel(stationEntrance(this.data.landmarks, station.nameJa, stops[0])),
     };
   }
 
@@ -266,16 +263,6 @@ export class PlacesPanel {
     return distanceText(Math.hypot(x - this.at.x, z - this.at.z));
   }
 
-  /** Where one arrives for a line's stop at a station: the landmark that has its number, or else the nearest with the station's name. */
-  private entrance(station: MapStation, { code, x, z }: MapStop): Landmark {
-    const { landmarks } = this.data;
-    const away = (landmark: Landmark): number => Math.hypot(landmark.x - x, landmark.z - z);
-    const own = landmarks.find(({ id }) => id === (GATES[code] ?? code.toLowerCase()));
-    if (own) return own;
-    const named = landmarks.filter(({ nameJa }) => nameJa.startsWith(station.nameJa));
-    return (named.length ? named : landmarks).reduce((a, b) => (away(b) < away(a) ? b : a));
-  }
-
   /** Lists the landmarks of a district, and has the map go there unless told not to. */
   private choose(index: number, go = true): void {
     this.chosen = index;
@@ -322,7 +309,9 @@ export class PlacesPanel {
         const stop = station.stops.find((s) => s.line === line)!;
         const mark = make('b', { className: 'number code', textContent: stop.code });
         mark.style.setProperty('--of', line.color);
-        return this.item(mark, station.nameJa, station.name, this.away(stop), () => this.go.travel(this.entrance(station, stop)));
+        return this.item(mark, station.nameJa, station.name, this.away(stop), () =>
+          this.go.travel(stationEntrance(this.data.landmarks, station.nameJa, stop)),
+        );
       }),
     ]);
   }
