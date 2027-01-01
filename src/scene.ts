@@ -20,6 +20,7 @@ import { RoadSurface } from './roadSurface';
 import { drawOnce, patchMaterial, type SharedUniforms } from './shading';
 import { createMetroMaterial } from './metro';
 import { tileAt, tileBounds, tileGrid, type TileGrid } from './tiles';
+import { carve, type Cut } from './wallOpenings';
 import type { WorldData } from './world';
 
 /** m: the height of the bare soil, just under the ground layers. */
@@ -123,8 +124,17 @@ export class City {
   private readonly standIns = new Map<string, Object3D[]>();
   private readonly tiles = new Map<string, Mesh[]>();
   private readonly covered = new Set<string>();
+  private readonly within: Mesh[] = [];
+  private opened = false;
 
-  constructor(skyline: Group, data: Pick<WorldData, 'bounds' | 'tiles'>, uniforms: SharedUniforms, words: Texture) {
+  /** `cuts` are openings in the city for what stands in it but is made by the game itself (malls.ts). */
+  constructor(
+    skyline: Group,
+    data: Pick<WorldData, 'bounds' | 'tiles'>,
+    uniforms: SharedUniforms,
+    words: Texture,
+    private readonly cuts: readonly Cut[] = [],
+  ) {
     this.materials.set('building', createBuildingMaterial(uniforms, words));
     this.materials.set('metro', createMetroMaterial(uniforms));
     for (const surface of SURFACES) this.materials.set(surface, createGroundMaterial(surface, uniforms));
@@ -172,14 +182,29 @@ export class City {
       const { name: kind } = mesh.material as Material;
       if (kind === 'road') this.roads.set(name, RoadSurface.of(mesh));
       if (kind === 'concourse') this.concourses.set(name, RoadSurface.of(mesh, kind));
+      const walls = carve(mesh.geometry, mesh.matrixWorld, this.cuts);
       this.place(mesh, kind, `tiles/${name}.glb`);
       // the mask keeps what it was told: once is enough, however often a tile comes back
       if (!this.covered.has(name) && (kind === 'building' || kind.endsWith('_deck'))) addCover(this.ceiling, mesh);
       drawOnce(mesh);
       shown.push(mesh);
+      if (walls) {
+        const within = new Mesh(walls, mesh.material);
+        within.matrixWorld.copy(mesh.matrix);
+        this.place(within, kind, `tiles/${name}.glb`);
+        within.visible = !this.opened;
+        this.within.push(within);
+        shown.push(within);
+      }
     }
     this.covered.add(name);
     this.standIn(name, false);
+  }
+
+  /** Whether the walls that stand in the rooms cut out of the city are left out, for someone who is in them. */
+  set open(open: boolean) {
+    this.opened = open;
+    for (const mesh of this.within) mesh.visible = !open;
   }
 
   /** JR's concourses under the tracks are part of the street-level tiles. */
@@ -192,6 +217,8 @@ export class City {
     for (const mesh of this.tiles.get(name) ?? []) {
       this.group.remove(mesh);
       mesh.geometry.dispose();
+      const i = this.within.indexOf(mesh);
+      if (i >= 0) this.within.splice(i, 1);
     }
     this.tiles.delete(name);
     this.roads.delete(name);

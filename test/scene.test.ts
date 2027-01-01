@@ -119,6 +119,29 @@ describe('tiles of the city', () => {
     expect(scene.ceiling.covers(1, 1)).toBe(true);
   });
 
+  it('leaves the walls out that stand in the rooms cut into it, for whoever is in there', () => {
+    const skyline = model('building');
+    const cuts = [{ x: 2, z: 2, yaw: 0, w: 2, d: 2, y0: 0, y1: 9, keep: true }];
+    const scene = new City(skyline, { bounds, tiles: { size: 500, names: ['0_0'] } }, uniforms, words, cuts);
+    const indexed = (): Group => {
+      const tile = model('building');
+      (tile.children[0] as Mesh).geometry.setIndex([0, 1, 2]);
+      return tile;
+    };
+    const before = drawn(scene).length;
+    showAll(scene, '0_0', indexed());
+    const all = drawn(scene).length;
+    scene.open = true;
+    expect(drawn(scene)).toHaveLength(all - 1);
+    scene.hide('0_0');
+    expect(drawn(scene)).toHaveLength(before);
+    // a tile that comes in meanwhile is open at once
+    showAll(scene, '0_0', indexed());
+    expect(drawn(scene)).toHaveLength(all - 1);
+    scene.open = false;
+    expect(drawn(scene)).toHaveLength(all);
+  });
+
   it('takes down a tile that is only half up', () => {
     const scene = city();
     const standIns = drawn(scene);

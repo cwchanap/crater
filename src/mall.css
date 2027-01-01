@@ -1,0 +1,79 @@
+/* The floor guide at the lifts of a mall (src/floorGuide.ts): a shop's sheet with a row for each floor. */
+
+.guide {
+  max-width: 34rem;
+}
+
+.guide header {
+  background: var(--mall);
+}
+
+.guide .floors {
+  display: grid;
+  gap: 1px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  background: #d8d4c8;
+}
+
+.guide .floors button {
+  display: grid;
+  grid-template-columns: 3.2rem 1fr;
+  gap: 0.9rem;
+  align-items: center;
+  width: 100%;
+  padding: 0.65rem 0.9rem;
+  border: 0;
+  background: #fbfaf6;
+  color: #1c1e22;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.guide .floors button:hover,
+.guide .floors button:focus-visible {
+  background: #fff3c4;
+  outline: none;
+}
+
+.guide .floors strong {
+  font-size: 1.35rem;
+  font-weight: 800;
+  text-align: center;
+}
+
+.guide .floors button[aria-current] {
+  background: var(--mall);
+  color: #fff;
+}
+
+.guide .floors button[aria-current]:focus-visible {
+  box-shadow: inset 0 0 0 3px #ffd400;
+}
+
+.guide .about {
+  display: grid;
+  gap: 0.15rem;
+  min-width: 0;
+}
+
+.guide .about b {
+  font-weight: 600;
+  font-size: 0.85rem;
+}
+
+.guide .about b span {
+  margin-right: 0.6em;
+  font-size: 1rem;
+  font-weight: 800;
+}
+
+.guide .about small {
+  overflow: hidden;
+  font-size: 0.75rem;
+  opacity: 0.75;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

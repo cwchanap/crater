@@ -6,6 +6,9 @@ import { APARTMENTS } from '../src/apartments';
 import { CollisionWorld } from '../src/collision';
 import { doorstep } from '../src/homes';
 import { WORKPLACE } from '../src/jobs';
+import { MallGround } from '../src/mallGround';
+import { doorInCity, flightsFrom, frameOf, lanes, streetFloor } from '../src/mallPlan';
+import { inDoorway, mallLandmarks, MALLS } from '../src/malls';
 import { yawFromDirection } from '../src/math';
 import { Places, type Spot } from '../src/places';
 import { SERVICES } from '../src/rental';
@@ -45,6 +48,8 @@ interface Stats {
   apartment: string | null;
   entrance: string | null;
   homeOffer: string | null;
+  /** The mall the player is in, by its id, the floor by its name, and the shop they are at. */
+  mall: { id: string; floor: string; shop: string | null } | null;
   purse: number;
   bank: number;
   /** The shift the player is on, the shelf that has run out, whether they hold the crate for it, and how many queue. */
@@ -116,10 +121,14 @@ async function pick(page: Page, index: number): Promise<void> {
 /** The number of the district with this id, north to south, as the places panel has them. */
 const numberOf = (id: string): number => readWorld<WorldData>('world.json').districts.findIndex((d) => d.id === id);
 
+/** The malls are the game's own, and come last. */
 const landmarksOf = (district: string): WorldData['landmarks'] =>
-  [readWorld<WorldData>('world.json'), ...LINES.map((line) => readWorld<WorldData>(`${line}.json`, 'data'))]
-    .flatMap(({ landmarks }) => landmarks)
-    .filter((l) => l.district === district);
+  [
+    ...[readWorld<WorldData>('world.json'), ...LINES.map((line) => readWorld<WorldData>(`${line}.json`, 'data'))].flatMap(
+      ({ landmarks }) => landmarks,
+    ),
+    ...mallLandmarks(MALLS),
+  ].filter((l) => l.district === district);
 
 /** Shows the district of a landmark in the list of the open places panel, and returns its button there. */
 async function listed(page: Page, { id, district }: WorldData['landmarks'][number]): Promise<Locator> {
@@ -156,7 +165,9 @@ function expectTilesAround({ tiles, signCount }: Stats, x: number, z: number): v
   // the stations of the subway come in by their own names
   const above = tiles.filter((name) => !/^[mg]\d\d$/.test(name));
   expect(tilesWithin(grid, x, z, far)).toEqual(expect.arrayContaining(above));
-  expect(signCount).toBe(data.signs.filter((s) => tiles.includes(tileAt(grid, s.x, s.z))).length);
+  // no board hangs where a mall has its doors
+  const signs = data.signs.filter((s) => !inDoorway(MALLS, s));
+  expect(signCount).toBe(signs.filter((s) => tiles.includes(tileAt(grid, s.x, s.z))).length);
 }
 
 /** Loads the game and walks in. The live loop is stopped, so that time only passes in `step`. */
@@ -1381,6 +1392,98 @@ test('rents an apartment at its door, sleeps up there, comes down again, and fin
   await phone.getByRole('button', { name: 'Map' }).click();
   await expect(phone).toBeHidden();
   await expect(page.locator('#places')).toBeVisible();
+});
+
+test('walks into a mall from the street, rides its escalator and its lift, buys something and walks out', async ({ page }) => {
+  const mall = MALLS.find(({ id }) => id === 'flags')!;
+  const ground = new MallGround(mall);
+  const frame = frameOf(mall);
+  const door = doorInCity(mall, mall.doors[0]);
+  const [x, z] = toWorld(door, 0, 5);
+  const inwards = yawFromDirection(door.x - x, door.z - z);
+  const on = (floor: string): number => mall.floors.findIndex(({ label }) => label === floor);
+  const put = (floor: string, at: { x: number; z: number; yaw: number }): Promise<void> =>
+    page.evaluate(([mall, floor, at]) => window.__crater.visit(mall, floor, at), [mall.id, floor, at] as const);
+  /** Holds W until `there`, for 30 s of the game at most. */
+  const ahead = async (there: (s: Stats) => boolean): Promise<Stats> => {
+    await page.keyboard.down('KeyW');
+    for (let i = 0; i < 300 && !there(await stats(page)); i++) await step(page, 0.1);
+    await page.keyboard.up('KeyW');
+    const at = await stats(page);
+    expect(there(at)).toBe(true);
+    return at;
+  };
+  await enter(page);
+  await page.evaluate(([x, z, yaw]) => window.__crater.setPose(x, z, yaw), [x, z, inwards]);
+  await settled(page);
+  expect((await stats(page)).mall).toBeNull();
+  expect((await ahead((s) => s.mall !== null)).mall).toMatchObject({ id: 'flags', floor: '1F' });
+  await expect(page.locator('#area-ja')).toHaveText('フラッグス');
+
+  // up the escalator, which carries on by itself
+  const street = streetFloor(mall);
+  const [flight] = flightsFrom(mall, street);
+  const { rect, way } = flight;
+  const up = lanes(flight).find((lane) => lane.up === 1)!;
+  const foot = toWorld(frame, (up.x0 + up.x1) / 2, way === 1 ? rect[1] - 0.6 : rect[3] + 0.6);
+  const head = toWorld(frame, (up.x0 + up.x1) / 2, way === 1 ? rect[3] : rect[1]);
+  await put('1F', { x: foot[0], z: foot[1], yaw: yawFromDirection(head[0] - foot[0], head[1] - foot[1]) });
+  await ahead((s) => s.player.y > 0.5);
+  const { y } = (await stats(page)).player;
+  await step(page, 3);
+  expect((await stats(page)).player.y).toBeGreaterThan(y + 0.5);
+  expect((await ahead((s) => Math.abs(s.player.y - mall.floors[street + 1].y) < 0.05)).mall).toMatchObject({ floor: '2F' });
+
+  // the lift to the top
+  await page.evaluate(() => window.__crater.visit('flags', '2F'));
+  const guide = page.locator('#floors');
+  await expect(page.locator('#use')).toContainText('Take the lift');
+  await page.keyboard.press('KeyE');
+  await expect(guide.locator('li')).toHaveCount(mall.floors.length);
+  await expect(guide).toContainText('UNIQLO');
+  await guide.locator('button', { hasText: '10F' }).click();
+  await settled(page);
+  expect((await stats(page)).mall).toMatchObject({ floor: '10F' });
+  await expect(guide).toBeHidden();
+  await expect(page.locator('#area-ja')).toHaveText('フラッグス');
+
+  // something from the shelf, paid at the till
+  const top = ground.at(on('10F'));
+  const shelf = ground.front(top.units[0]);
+  await put('10F', { ...shelf, yaw: 0 });
+  expect((await stats(page)).mall!.shop).toBe('TOWER RECORDS');
+  const dialog = page.locator('#shop');
+  await page.keyboard.press('KeyE');
+  await dialog.locator('.take').nth(0).click();
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+  const [tx, tz] = toWorld(frame, ...top.fittings[0].till!);
+  await put('10F', { x: tx, z: tz, yaw: 0 });
+  const { purse } = await stats(page);
+  await expect(page.locator('#use')).toContainText('Go to the till');
+  await page.keyboard.press('KeyE');
+  await dialog.locator('#shop-go').click();
+  const paid = await stats(page);
+  expect(paid).toMatchObject({ basket: 0, bag: 1 });
+  expect(paid.purse).toBeLessThan(purse);
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+
+  // and out to the street
+  const [ix, iz] = toWorld(door, 0, -3);
+  await put('1F', { x: ix, z: iz, yaw: yawFromDirection(x - ix, z - iz) });
+  const out = await ahead((s) => s.mall === null);
+  expect(out).toMatchObject({ place: 'street', bag: 1 });
+  expect(out.player.y).toBeCloseTo(0, 1);
+  expect(out.tiles.length).toBeGreaterThan(0);
+
+  if (FIXTURE) return;
+  // Places leads to its door
+  await page.keyboard.press('KeyM');
+  await choose(page, /新宿|Shinjuku/);
+  await page.locator(PLACES, { hasText: 'Lumine Est' }).click();
+  await settled(page);
+  expect((await ahead((s) => s.mall !== null)).mall).toMatchObject({ id: 'lumine-est' });
 });
 
 /** Opens the page anew and goes on with the walk. The live loop is stopped again. */

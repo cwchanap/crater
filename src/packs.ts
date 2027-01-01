@@ -86,6 +86,25 @@ const SHAPES: Record<PackShape, (a: string, b: string) => string> = {
     `<path d="M10 4h6l4 16-3 24H9l3-22z" fill="${a}"/><path d="M22 4h-5l-2 16 4 24h7l-4-22z" fill="${a}"/><path d="M10 19h12v5H10z" fill="#c9ccd1"/><path d="M30 12h5l3 13-2 19h-7l2-18z" fill="${b}"/><path d="M42 12h-5l-2 13 3 19h6l-3-18z" fill="${b}"/><path d="M30 24h11v4H30z" fill="#c9ccd1"/>`,
   cloth: (a, b) =>
     `<path d="M5 14h34v30H5z" fill="${b}"/><path d="M9 9h34v30H9z" fill="${a}"/><path d="M9 14h34M9 33h34M15 9v30M37 9v30" stroke="${b}" stroke-width="2"/>`,
+  shirt: (a, b) =>
+    `<path d="M15 6l9 4 9-4 12 8-5 10-5-3v23H13V21l-5 3-5-10z" fill="${a}"/><path d="M18 7q6 8 12 0l-2-1q-4 4-8 0z" fill="${b}"/><path d="M13 30h22v4H13z" fill="${b}"/>`,
+  trousers: (a, b) =>
+    `<path d="M12 5h24l3 39H27l-3-26-3 26H9z" fill="${a}"/><path d="M12 5h24l.4 5H11.600z" fill="${b}"/><path d="M24 10v8" stroke="${b}" stroke-width="2"/>`,
+  dress: (a, b) => `<path d="M17 4l3 5h8l3-5 3 2-2 14 9 24H7l9-24-2-14z" fill="${a}"/><path d="M15.500 19h17l1 4h-19z" fill="${b}"/>`,
+  shoes: (a, b) =>
+    `<path d="M3 18q7 4 11 0 5 9 15 12 15 2 16 9v3H3z" fill="${a}"/><path d="M3 39h42v5H3z" fill="${b}"/><path d="M17 22l-4 5m8-2l-4 5m8-2l-4 5" stroke="${b}" stroke-width="2"/>`,
+  cap: (a, b) =>
+    `<path d="M8 32q0-20 16-20t16 20z" fill="${a}"/><path d="M8 32h32q5 2 5 6-16-4-37 0z" fill="${b}"/><circle cx="24" cy="12" r="2.500" fill="${b}"/>`,
+  ring: (a, b) =>
+    `<circle cx="24" cy="31" r="12" fill="none" stroke="${a}" stroke-width="4"/><path d="M17 8h14l4 6-11 10-11-10z" fill="${b}"/><path d="M13 14h22M20 8l4 16 4-16" fill="none" stroke="#fff" stroke-opacity=".6"/>`,
+  watch: (a, b) =>
+    `<path d="M17 3h14l1 12H16zM16 33h16l-1 12H17z" fill="${a}"/><circle cx="24" cy="24" r="13" fill="${a}"/><circle cx="24" cy="24" r="10" fill="${b}"/><path d="M24 17v7l5 3" fill="none" stroke="#22252b" stroke-width="2"/>`,
+  ball: (a, b) =>
+    `<circle cx="24" cy="26" r="18" fill="${a}"/><path d="M24 8v36M6 26h36M11 13q9 13 0 26M37 13q-9 13 0 26" fill="none" stroke="${b}" stroke-width="2"/>`,
+  disc: (a, b) =>
+    `<path d="M5 7h34v37H5z" fill="${b}"/><circle cx="29" cy="25" r="16" fill="${a}"/><circle cx="29" cy="25" r="5.500" fill="${b}"/><circle cx="29" cy="25" r="1.500" fill="${a}"/><circle cx="29" cy="25" r="11" fill="none" stroke="#fff" stroke-opacity=".25"/>`,
+  teddy: (a, b) =>
+    `<circle cx="14" cy="10" r="5" fill="${a}"/><circle cx="34" cy="10" r="5" fill="${a}"/><circle cx="24" cy="16" r="11" fill="${a}"/><ellipse cx="24" cy="35" rx="12" ry="10" fill="${a}"/><ellipse cx="24" cy="36" rx="7" ry="6" fill="${b}"/><ellipse cx="24" cy="20" rx="5" ry="4" fill="${b}"/><circle cx="20" cy="14" r="1.500" fill="#22252b"/><circle cx="28" cy="14" r="1.500" fill="#22252b"/>`,
 };
 
 /** As SVG, in a 48 x 48 box. */

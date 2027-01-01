@@ -97,6 +97,15 @@ export class Underground {
     return outdoors;
   }
 
+  /** Puts the station out of sight for someone on the floors of another building, and the city with it unless `street` can be seen from there. */
+  leave(scene: Scene, sky: Sky, city: Object3D, street: boolean): boolean {
+    this.inside.visible = false;
+    city.visible = street;
+    sky.show(street, false);
+    scene.background = street ? null : DARK;
+    return street;
+  }
+
   update(dt: number, view: Viewer, player: Vector3, firstPerson: boolean, ground: number | null): void {
     if (!this.inside.visible) {
       this.crowdShown = false;

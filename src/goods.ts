@@ -1,4 +1,5 @@
 /** What each kind of store sells: everyday things, no brands. Prices are yen with tax. */
+import { MALL_SHELVES } from './mallGoods';
 import { BEEF_BOWLS, RAMEN, type Meal } from './meals';
 
 /** Shapes the shop screens draw a product as, see packs.ts. */
@@ -47,7 +48,18 @@ export type PackShape =
   | 'origami'
   | 'sponge'
   | 'peg'
-  | 'cloth';
+  | 'cloth'
+  // from the malls
+  | 'shirt'
+  | 'trousers'
+  | 'dress'
+  | 'shoes'
+  | 'cap'
+  | 'ring'
+  | 'watch'
+  | 'ball'
+  | 'disc'
+  | 'teddy';
 
 export interface Good {
   id: string;
@@ -318,4 +330,10 @@ export const TRADES: Readonly<Record<string, Trade>> = {
   yen100: { en: '100-yen shop', colour: '#d11f6e', pin: '#ff86c0', shelves: YEN100, atm: false },
   ramen: { en: 'Ramen shop', colour: '#a8321f', pin: '#b98cff', shelves: [], atm: false, meals: RAMEN },
   gyudon: { en: 'Beef bowl restaurant', colour: '#cf5f0a', pin: '#ff8a1f', shelves: [], atm: false, meals: BEEF_BOWLS },
+  ...Object.fromEntries(
+    MALL_SHELVES.map(({ kind, en, colour, goods, ja, shelf }) => [
+      `mall-${kind}`,
+      { en, colour, pin: colour, atm: false, shelves: [{ id: 'display', ja, en: shelf, goods }] },
+    ]),
+  ),
 };

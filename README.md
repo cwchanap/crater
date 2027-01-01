@@ -8,6 +8,7 @@ through Akihabara to Ueno. In between lies all of Minato City on foot, from Ropp
 Rainbow Bridge to Odaiba. From Shinagawa the old Tokaido and the red trains of the Keikyu Line lead on through Kamata to
 Haneda Airport.
 The game uses TypeScript, Three.js and Vite.
+Three shopping malls at Shinjuku Station are open on every floor: Lumine Est, Flags and Takashimaya.
 Blender's Python module builds the world from open data.
 
 ## Run it
@@ -376,8 +377,8 @@ stop.
 - `src/` the game, one module per concern. `main.ts` wires them together.
 - `docs/` how the parts fit: `design.md`, the station (`station.md`), the walk-in stores
   (`stores.md`), the rental bikes (`bikes.md`), the railways (`railway.md`), the apartments to rent
-  (`apartments.md`), the player's phone (`phone.md`), the games on it (`games.md`) and what is kept until the next
-  visit (`progress.md`).
+  (`apartments.md`), the shopping malls (`malls.md`), the player's phone (`phone.md`), the games on it (`games.md`) and
+  what is kept until the next visit (`progress.md`).
 - `tools/` the data and Blender pipeline.
 - `test/` unit tests.
 - `e2e/` end-to-end tests and the generated world they fall back on.
@@ -432,6 +433,8 @@ stop.
 - Map data: © OpenStreetMap contributors (ODbL), via Overture Maps Foundation.
 - Shop names: Overture Maps Places (CDLA-Permissive 2.0).
 - Underground station: PLATEAU 2025 underground model, MLIT Japan (CC BY 4.0).
+- Shopping malls: floors and shop names as their own floor guides gave them in January 2027. Where a shop stands on its floor,
+  and how it looks inside, is made up. The game has no link to the malls or the shops.
 - The neighborhoods in Shinjuku, Shibuya, Chiyoda and Taito use Japan's [2020 Census small-area boundaries](https://www.e-stat.go.jp/) via
   [Geolonia](https://github.com/geolonia/e-stat-boundary-2020/tree/3ea8f0df8344af4f5cdea871cdb8ab3bb1d5c8ca)
   ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)). We clipped the outlines to the game and adapted the labels.

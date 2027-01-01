@@ -4,7 +4,7 @@ import { beforeToneMapping } from './filmic';
 import { FONT } from './signs';
 import type { StoreLabel } from './world';
 
-/** Pixels: per metre of board, across the canvas, and between two boards on it. */
+/** Pixels: per metre of board unless told otherwise, across the canvas, and between two boards on it. */
 const DENSITY = 170;
 const WIDTH = 1024;
 const GAP = 4;
@@ -20,14 +20,14 @@ interface Art {
 }
 
 /** Boards that look the same share their artwork: rows of them from the top of the canvas down. */
-function arrange(labels: readonly StoreLabel[]): { arts: Map<string, Art>; height: number } {
+function arrange(labels: readonly StoreLabel[], density: number): { arts: Map<string, Art>; height: number } {
   const arts = new Map<string, Art>();
   let [x, y, row] = [0, 0, 0];
   for (const label of [...labels].sort((a, b) => b.h - a.h)) {
     const key = keyOf(label);
     if (arts.has(key)) continue;
-    const w = Math.min(Math.round(label.w * DENSITY), WIDTH);
-    const h = Math.round(label.h * DENSITY);
+    const w = Math.min(Math.round(label.w * density), WIDTH);
+    const h = Math.round(label.h * density);
     if (x + w > WIDTH) [x, y] = [0, y + row + GAP];
     if (x === 0) row = h;
     arts.set(key, { label, x, y, w, h });
@@ -62,9 +62,10 @@ function letter(ctx: CanvasRenderingContext2D, { label, x, y, w, h }: Art): void
 export function storeLabels(
   labels: readonly StoreLabel[],
   anisotropy: number,
+  density = DENSITY,
 ): { geometry: BufferGeometry; material: MeshBasicMaterial } | null {
   if (!labels.length) return null;
-  const { arts, height } = arrange(labels);
+  const { arts, height } = arrange(labels, density);
   const canvas = document.createElement('canvas');
   canvas.width = WIDTH;
   canvas.height = height;
