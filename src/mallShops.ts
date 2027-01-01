@@ -63,6 +63,9 @@ const LOW = 1.35;
 /** A strip along a wall: `a` runs along it, `b` comes out of it. */
 type Put = (a0: number, a1: number, y0: number, y1: number, b0: number, b1: number, colour: number, glow?: boolean) => void;
 
+/** m: how far into a shop its counter is at least, so that a shallow one has room before it. */
+const ROOM = 1.25;
+
 class Kit {
   readonly fitting: Fitting = { pieces: [], obstacles: [], people: [], labels: [], till: [0, 0] };
   readonly random: () => number;
@@ -224,14 +227,15 @@ function wallDisplays(kit: Kit, kind: ShopKind, skipBack = 0): void {
 function counter(kit: Kit, width = 1.8): number {
   const u1 = kit.w - 0.9;
   const u0 = Math.max(0.9, u1 - width);
-  const v = kit.d - 1.75;
+  const v = Math.max(kit.d - 1.75, ROOM);
   kit.box(u0, u1, 0, 0.96, v, v + 0.55, kit.look.accent);
   kit.box(u0 - 0.04, u1 + 0.04, 0.96, 1, v - 0.04, v + 0.59, WHITE);
   const till = (u0 + u1) / 2 + 0.3;
   kit.box(till, till + 0.34, 1, 1.26, v + 0.2, v + 0.3, INK);
   kit.box(till + 0.02, till + 0.32, 1.03, 1.24, v + 0.3, v + 0.31, 0x9cc4e8, true);
   kit.block(u0 - 0.04, u1 + 0.04, v - 0.04, v + 0.59, 1);
-  kit.person((u0 + u1) / 2, v + 0.95, 0, true);
+  // halfway to the wall where that is close
+  kit.person((u0 + u1) / 2, Math.min(v + 0.95, (v + 0.59 + kit.d - PARTITION) / 2), 0, true);
   kit.setTill((u0 + u1) / 2, v - 0.6);
   return width + 0.6;
 }
@@ -323,10 +327,12 @@ function diningTable(kit: Kit, u: number, v: number): void {
 /** A kitchen or bar along the back, with the menu lit over it. */
 function bar(kit: Kit): void {
   const { w, d } = kit;
-  const v = d - 1.9;
+  const v = Math.max(d - 1.9, ROOM);
+  // the shelf behind leaves room for whoever works there
+  const shelf = Math.min(0.6, d - v - 1.2);
   kit.box(0.6, w - 0.6, 0, 1.02, v, v + 0.6, kit.look.accent);
   kit.box(0.55, w - 0.55, 1.02, 1.06, v - 0.06, v + 0.62, WOOD);
-  kit.box(0.5, w - 0.5, 0, 0.9, d - 0.6, d - PARTITION, STEEL);
+  kit.box(0.5, w - 0.5, 0, 0.9, d - shelf, d - PARTITION, STEEL);
   if (!kit.open) {
     const menus = Math.max(1, Math.floor((w - 1.2) / 1.5));
     for (let i = 0; i < menus; i++) {

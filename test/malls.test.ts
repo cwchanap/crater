@@ -47,7 +47,9 @@ describe('the data of the malls', () => {
       const { shops } = mall.floors[level];
       shops.forEach((shop, i) => {
         const { rect, width, depth } = unitOf(shop);
-        expect(Math.min(width, depth), `${name} ${shop[0]}`).toBeGreaterThan(1.9);
+        expect(width, `${name} ${shop[0]}`).toBeGreaterThan(1.9);
+        // a counter takes this much with someone behind it and someone before it
+        expect(depth, `${name} ${shop[0]}`).toBeGreaterThan(2.3);
         for (const other of shops.slice(i + 1)) {
           const [x0, z0, x1, z1] = unitOf(other).rect;
           const shared = Math.min(x1, rect[2]) - Math.max(x0, rect[0]) > 0.01 && Math.min(z1, rect[3]) - Math.max(z0, rect[1]) > 0.01;
@@ -75,6 +77,15 @@ describe('the data of the malls', () => {
           // with room to step off at either end
           const apart = x1 <= rect[0] || x0 >= rect[2] || z1 <= rect[1] - 2.2 || z0 >= rect[3] + 2.2;
           expect(apart, `${name}: ${[x0, z0, x1, z1]} at an escalator`).toBe(true);
+        }
+      }
+      // nor in the shaft of a lift, which has the floor guide on its outer sides
+      const guide = 0.03;
+      for (const shop of shops) {
+        const [x0, z0, x1, z1] = unitOf(shop).rect;
+        for (const [sx0, sz0, sx1, sz1] of mall.lifts.map(shaft)) {
+          const apart = x1 <= sx0 - guide || x0 >= sx1 + guide || z1 <= sz0 - guide || z0 >= sz1 + guide;
+          expect(apart, `${name}: ${shop[0]} in a lift`).toBe(true);
         }
       }
     }
@@ -128,7 +139,7 @@ describe('a plan', () => {
 
 /** Everywhere one can walk to on a floor from a place on it, in steps of `STEP`. */
 const STEP = 0.25;
-function reached(ground: MallGround, from: readonly [number, number]): (x: number, z: number, near: number) => boolean {
+function reached(ground: MallGround, from: readonly [number, number]): (readonly [number, number])[] {
   const frame = frameOf(ground.mall);
   const { solid } = ground.at(ground.level);
   const key = (i: number, j: number): string => `${i},${j}`;
@@ -155,8 +166,7 @@ function reached(ground: MallGround, from: readonly [number, number]): (x: numbe
       queue.push([i + di, j + dj]);
     }
   }
-  const all = [...seen.values()];
-  return (x, z, near) => all.some(([ax, az]) => Math.hypot(ax - x, az - z) < near);
+  return [...seen.values()];
 }
 
 describe('every floor on foot', () => {
@@ -165,19 +175,28 @@ describe('every floor on foot', () => {
     ground.level = level;
     const frame = frameOf(mall);
     // some floors are in two parts, each with a lift of its own
-    const parts = mall.lifts.map((_, lift) => {
+    const places = mall.lifts.flatMap((_, lift) => {
       const at = ground.atLift(lift);
       return reached(ground, toLocal(frame, at.x, at.z));
     });
-    const can = (x: number, z: number, near: number): boolean => parts.some((part) => part(x, z, near));
+    const can = (x: number, z: number, near: number): boolean => places.some(([ax, az]) => Math.hypot(ax - x, az - z) < near);
+    // the shops at whose tills one can pay, from anywhere one gets to and from right before the till
+    const paying = (at: readonly (readonly [number, number])[]): Set<number> =>
+      new Set(
+        at.flatMap(([x, z]) => {
+          const [wx, wz] = toWorld(frame, x, z);
+          const near = ground.within({ x: wx, z: wz });
+          return near && 'shop' in near && near.till ? [near.shop] : [];
+        }),
+      );
     const { units, fittings } = ground.at(level);
+    const [served, atTill] = [paying(places), paying(fittings.map(({ till }) => till))];
     const missed: string[] = [];
     units.forEach((unit, i) => {
       const [name] = mall.floors[level].shops[i];
       const inside = [0.25, 0.5, 0.75].some((part) => can(...fromUnit(unit, unit.width * part, 0.9), 0.6));
       if (!inside) missed.push(`into ${name}`);
-      const { till } = fittings[i];
-      if (!can(...till, 1.2)) missed.push(`the till of ${name}`);
+      if (!can(...fittings[i].till, 0.6) || !served.has(i) || !atTill.has(i)) missed.push(`the till of ${name}`);
     });
     expect(missed).toEqual([]);
     for (const flight of flightsFrom(mall, level)) {

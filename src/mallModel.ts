@@ -446,8 +446,8 @@ function posters(mall: Mall, index: number, level: Level, paint: Painter, labels
       const [[x0, z0], [x1, z1]] = [at(s - POSTER.wide / 2 - 0.06, 0), at(s + POSTER.wide / 2 + 0.06, 0.04)];
       paint.box(Math.min(x0, x1), y + 0.6, Math.min(z0, z1), Math.max(x0, x1), y + 0.72 + tall, Math.max(z0, z1), 0xf4f2ec, true);
       const [x, z] = at(s, 0.05);
-      const { bg } = fittings[shop].labels[0];
-      labels.push({ t: shops[shop][0], x, y: y + 0.66 + tall / 2, z, yaw, w: POSTER.wide, h: tall, bg, fg: '#ffffff' });
+      const { bg, fg } = fittings[shop].labels[0];
+      labels.push({ t: shops[shop][0], x, y: y + 0.66 + tall / 2, z, yaw, w: POSTER.wide, h: tall, bg, fg });
     }
   };
   walls

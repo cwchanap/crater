@@ -253,7 +253,7 @@ export class Malls {
     const materials = mallMaterials();
     const people = new Mannequins(models);
     this.sites = list.map((mall) => new Site(mall, this.outer, materials, people, options.anisotropy));
-    this.steps = new Steps(4 * Math.max(...list.map(({ cores }) => cores.length)), materials.paint as MeshBasicMaterial);
+    this.steps = new Steps(4 * Math.max(0, ...list.map(({ cores }) => cores.length)), materials.paint as MeshBasicMaterial);
     for (const { inner } of this.sites) this.inner.add(inner);
   }
 
