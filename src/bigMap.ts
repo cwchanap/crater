@@ -82,6 +82,8 @@ const EDGE = BADGE_RADIUS + 2;
 const SPREAD = 128;
 /** How far (CSS pixels) the middle of a number stays from that of the player's arrow. */
 const OFF_PLAYER = 24;
+/** How far to each side of its middle that arrow is kept clear of names. */
+const ARROW = 12;
 /** How far off its middle a mark may be tapped. */
 const REACH = 22;
 /** Pixels the arrow keys move the map by, and how far from its middle Enter finds something: all is in reach of some step. */
@@ -433,10 +435,12 @@ export class BigMap {
       this.marks.push({ ...place, size, tap: () => this.on.pick(spot) });
     };
 
+    const me = at(player);
+    labels.keep(me.x, me.y, ARROW);
     if (layer === 'station') {
       ctx.fillStyle = DIM;
       ctx.fillRect(0, 0, width, height);
-      this.drawStations(labels, spots, this.rail.draw(ctx, at, scale, this.line), mark);
+      this.drawStations(labels, spots, this.rail.draw(ctx, at, scale, this.line), me, mark);
     } else if (layer === 'landmark') this.drawLandmarks(ctx, spots, at, mark);
     else for (const spot of spots) mark(spot, ...this.markOf(ctx, spot, scale));
 
@@ -444,10 +448,8 @@ export class BigMap {
       const bike = at(player.bike);
       drawRing(ctx, bike.x, bike.y, 6, SERVICES[player.bike.service].colour);
     }
-    const me = at(player);
     // white, to stand out from the pins
     drawArrow(ctx, me.x, me.y, -player.facing, 1.3, '#fff');
-    labels.keep(me.x, me.y, 12);
 
     // the stations are names enough
     if (layer === 'station') return;
@@ -518,7 +520,7 @@ export class BigMap {
   }
 
   /** The stations' names beside their marks, which are there already: first the ends of the lines, then where one changes. */
-  private drawStations(labels: Labels, spots: readonly Spot[], marks: Map<MapStation, Platform[][]>, mark: Mark): void {
+  private drawStations(labels: Labels, spots: readonly Spot[], marks: Map<MapStation, Platform[][]>, me: Pixel, mark: Mark): void {
     const { clientWidth: width, clientHeight: height } = this.canvas;
     const shown = spots.filter(({ station }) => marks.has(station!));
     /** What a mark stands for: its station, or only the lines there that it covers. */
@@ -547,12 +549,14 @@ export class BigMap {
         const { wide, high } = labels.measure(text);
         const [xs, ys] = [platforms.map((p) => p.x), platforms.map((p) => p.y)];
         const [middleX, middleY] = [(Math.min(...xs) + Math.max(...xs)) / 2, (Math.min(...ys) + Math.max(...ys)) / 2];
-        const [besideX, besideY] = [wide / 2 + 10, middleY - high / 2];
+        // a name goes round the player who stands at its mark
+        const gap = platforms.some(({ x, y }) => Math.hypot(x - me.x, y - me.y) < 2 * ARROW) ? ARROW + 2 : 0;
+        const [besideX, besideY] = [wide / 2 + 10 + gap, middleY - high / 2];
         const box = [
           [Math.max(...xs) + besideX, besideY],
           [Math.min(...xs) - besideX, besideY],
-          [middleX, Math.max(...ys) + 9],
-          [middleX, Math.min(...ys) - 9 - high],
+          [middleX, Math.max(...ys) + 9 + gap],
+          [middleX, Math.min(...ys) - 9 - gap - high],
         ].reduce<Box | null>((found, [x, y]) => found ?? labels.write(x, y, text, PAPER, { width, height }), null);
         if (!box) continue;
         this.names.push({ ...box, tap: () => this.on.pick(named) });

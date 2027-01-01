@@ -77,6 +77,7 @@ export class Sound {
       element('sound-state').textContent = 'None here';
     };
     const sync = (confirm = false): void => {
+      if (button.disabled) return;
       button.setAttribute('aria-pressed', String(this.enabled));
       element('sound-state').textContent = this.enabled ? 'On' : 'Off';
       if (!this.enabled || document.hidden) {
