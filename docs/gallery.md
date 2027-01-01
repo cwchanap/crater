@@ -8,13 +8,13 @@ brown card, so that one sees what is left.
 
 - **Landmarks** when the player has looked at one for a moment, from about as close as where **Go there** would take them and with
   nothing large in between. That takes a photo of the player before it, once: in the light of the hour, on foot or on a bike, and
-  with the player in it in first person too. Arriving by fast travel counts as well.
-  It waits while another notice is up, and until there is 2 m of room behind the player for the camera. The landmarks that only mark an entrance of a
-  station are left out: the stations have a page of their own.
+  with the player in it in first person too. Arriving by fast travel counts as well. It waits while another notice is up, and
+  until there is 2 m of room behind the player for the camera. None is taken from inside a building. The landmarks that only
+  mark an entrance of a station are left out: the stations have a page of their own.
 - **Stations** each time the player walks through a ticket gate, in and out apart. Stations of one name are one ticket, with
   a count for each of their lines' parts on the card that opens. Changing trains inside the gates does not count.
-- **Restaurants** each time the player goes in, and each dish from its first bite. The bar at the bottom adds up the dishes
-  everywhere.
+- **Restaurants** each time the player goes in, and each dish from its first bite. The bar at the bottom adds up
+  the dishes everywhere. Those in the malls have no seats or meals yet, so they are not on the page.
 
 Opening one shows its numbers and leads there. Nothing is earned with it. What the player did before there was a gallery was not
 kept, so it starts empty.
@@ -24,8 +24,8 @@ kept, so it starts empty.
 - `collection.ts` keeps the counts under `crater.gallery` in localStorage, by the landmark's id, the railway station's id and the
   address of the restaurant. `photos.ts` keeps the photos in IndexedDB, as 200 of them would not fit there. Without storage both
   last as long as the page.
-- `catalogue.ts` lists all there is to collect, from `world.json` and `railway.json`: what is added to the city is in the gallery too.
-  A new landmark that stands for an entrance needs the number of its station as id, or a place in `ENTRANCES` of `sightseeing.ts`.
+- `catalogue.ts` lists all there is to collect, from `world.json`, the malls and `railway.json`: what is added to
+  the city is in the gallery too. A new landmark that stands for an entrance needs the number of its station as id, or a place in `ENTRANCES` of `sightseeing.ts`.
 - `sightseeing.ts` decides when a landmark has been seen and how its photo is framed. `photoCamera.ts` draws one more frame with a
   camera of its own and copies the middle of the canvas, as a JPEG of 480 by 320 (20 to 50 KB).
 - `gallery.ts` is the screen and `paper.ts` the printing: designs and colours are picked by where a card stands in the list, so a

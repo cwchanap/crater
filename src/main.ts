@@ -680,14 +680,7 @@ async function boot(): Promise<CraterDebug> {
   const floorGuide = new FloorGuide({ ...takeOver, ride: rideLift });
   const settings = new SettingsPanel(takeOver);
   const dialogOpen = (): boolean =>
-    hud.placesOpen ||
-    panel.open ||
-    lease.open ||
-    floorGuide.open ||
-    jobPanel.open ||
-    handset.isOpen ||
-    settings.open ||
-    gallery.open;
+    hud.placesOpen || panel.open || lease.open || floorGuide.open || jobPanel.open || handset.isOpen || settings.open || gallery.open;
   /** Does what is on offer at an apartment. False if nothing is. */
   const useHome = (): boolean => {
     const { at, offer } = homes;
@@ -1048,7 +1041,8 @@ async function boot(): Promise<CraterDebug> {
     const inside = stores.inside !== null && TRADES[data.stores.sites[stores.inside].kind].meals ? stores.inside : null;
     if (started && inside !== null && inside !== restaurant) collection.enter(addressOf(data.stores.sites[inside]));
     restaurant = inside;
-    if (!started || trip.active || dialogOpen() || stores.inside !== null || homes.room || player.carrier) return;
+    if (!started || trip.active || dialogOpen()) return;
+    if (stores.inside !== null || homes.room || malls.inside || player.carrier) return;
     // one at a time, and not over what else there is to read
     if (notices.telling) return;
     const { x, z } = player.position;

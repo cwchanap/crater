@@ -1655,6 +1655,25 @@ test('takes a photo of each sight on the first visit and keeps it in the gallery
   expect(left).toEqual([0, null]);
 });
 
+test('takes the photo of a mall from the street, and none from inside', async ({ page }) => {
+  await enter(page);
+  const mall = MALLS.find(({ id }) => id === 'flags')!;
+  const door = doorInCity(mall, mall.doors[0]);
+  const [x, z] = toWorld(door, 0, -4);
+  const at = { x, z, yaw: yawFromDirection(door.x - x, door.z - z) };
+  const toast = page.locator('#toast');
+  await page.evaluate((at) => window.__crater.visit('flags', '1F', at), at);
+  await settled(page);
+  await step(page, 2);
+  expect((await stats(page)).mall).toMatchObject({ id: 'flags' });
+  await expect(toast).not.toContainText('Photo taken');
+  const [{ spawn }] = mallLandmarks([mall]);
+  await page.evaluate(([x, z, yaw]) => window.__crater.setPose(x, z, yaw), spawn);
+  await settled(page);
+  await step(page, 1);
+  await expect(toast).toContainText('Photo taken: Flags');
+});
+
 test('counts the gates walked through and the dishes eaten', async ({ page }) => {
   test.skip(!FIXTURE, "knows its way round the fixture's station and restaurant only");
   await enter(page);
