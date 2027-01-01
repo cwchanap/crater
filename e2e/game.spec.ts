@@ -5,10 +5,12 @@ import central from '../data/central/guide.json';
 import { APARTMENTS } from '../src/apartments';
 import { CollisionWorld } from '../src/collision';
 import { doorstep } from '../src/homes';
+import { WORKPLACE } from '../src/jobs';
 import { yawFromDirection } from '../src/math';
 import { Places, type Spot } from '../src/places';
 import { SERVICES } from '../src/rental';
 import { LINES, SECTIONS } from '../src/sections';
+import { toWorld } from '../src/storeRooms';
 import { TILE_RANGE, tileAt, tileGrid, tilesWithin } from '../src/tiles';
 import { districtAt } from '../src/wayfinding';
 import type { RailwayData, StationData, WorldData } from '../src/world';
@@ -1364,8 +1366,18 @@ test('goes on in the apartment it was left in, or before it once that is given u
   await page.locator('#place-list .home.rented button').click();
   await settled(page);
   expect(await stats(page)).toMatchObject({ apartment: home.id });
+  // by the bed, which is on the left of the window
+  await page.keyboard.down('KeyW');
+  await step(page, 4);
+  await page.keyboard.up('KeyW');
+  await page.keyboard.down('KeyA');
+  for (let i = 0; i < 60 && (await stats(page)).homeOffer !== 'sleep'; i++) await step(page, 0.1);
+  await page.keyboard.up('KeyA');
+  const bedside = await stats(page);
+  expect(bedside).toMatchObject({ homeOffer: 'sleep' });
   const inside = await comeBack(page);
-  expect(inside).toMatchObject({ apartment: home.id });
+  expect(inside).toMatchObject({ apartment: home.id, homeOffer: 'sleep' });
+  expect(Math.hypot(inside.player.x - bedside.player.x, inside.player.z - bedside.player.z)).toBeLessThan(0.3);
   expect(inside.player.y).toBeCloseTo(home.y);
 
   // an apartment that is theirs no more: in the street before it
@@ -1378,20 +1390,28 @@ test('goes on in the apartment it was left in, or before it once that is given u
 });
 
 test('pays the wages of a shift that the end of a visit cut short, once', async ({ page }) => {
+  const { stores } = readWorld<WorldData>('world.json');
+  const site = stores.sites.find(({ kind }) => kind === WORKPLACE)!;
+  const room = stores.kinds[WORKPLACE];
+  const till = room.spots.find(({ kind }) => kind === 'till')!;
   await enter(page);
-  for (const bank of [2600, 2600]) {
-    await page.reload();
-    await expect(page.locator('#start')).toBeVisible();
-    if (!(await stats(page)).bank) {
-      await page.evaluate(() => {
-        const left = JSON.parse(localStorage.getItem('crater.walk')!) as object;
-        localStorage.setItem('crater.walk', JSON.stringify({ ...left, wages: 2600 }));
-      });
-      await page.reload();
-    }
-    await page.locator('#start').click();
-    expect((await stats(page)).bank).toBe(bank);
-  }
+  // at the staff door
+  const [x, z] = toWorld(site, till.x, 0.9 - room.size[1]);
+  await page.evaluate(([px, pz, yaw]) => window.__crater.setPose(px, pz, yaw), [x, z, site.yaw]);
+  await settled(page);
+  await page.keyboard.press('KeyE');
+  const job = page.locator('#job');
+  await job.getByRole('button', { name: 'Day' }).click();
+  await job.getByRole('button', { name: 'Start the shift' }).click();
+  await expect.poll(async () => (await stats(page)).shift).not.toBeNull();
+
+  // more is earned after the last save in the shift, so that it takes the one at the end of the visit
+  await step(page, 12);
+  const { pay } = (await stats(page)).shift!;
+  const saved = await page.evaluate(() => (JSON.parse(localStorage.getItem('crater.walk')!) as { wages: number }).wages);
+  expect(saved).toBeGreaterThan(0);
+  expect(pay).toBeGreaterThan(saved);
+  for (let visit = 0; visit < 2; visit++) expect(await comeBack(page)).toMatchObject({ shift: null, bank: pay });
 });
 
 test('draws the scene and its traffic', async ({ page }) => {

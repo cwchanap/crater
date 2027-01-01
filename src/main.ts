@@ -752,8 +752,8 @@ async function boot(): Promise<CraterDebug> {
   const goOn = (walk: Walk): void => {
     const home = data.apartments.find(({ id }) => id === walk.home);
     if (home && homes.isRented(home)) {
-      const { x, z, yaw } = homes.enter(home).arrival();
-      put(x, z, yaw);
+      homes.enter(home);
+      put(walk.x, walk.z, walk.yaw);
     } else if (home) {
       const { x, z, yaw } = doorstep(home, 1.4);
       teleport(x, z, yaw + Math.PI);
