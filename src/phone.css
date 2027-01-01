@@ -762,15 +762,16 @@
   }
 }
 
-/* so that all six apps are seen at once */
+/* so that all apps are seen at once */
 @media (max-height: 360px) {
   #phone .apps {
-    grid-template-columns: repeat(6, 1fr);
-    padding: 8px 4px;
+    grid-template-columns: repeat(7, 1fr);
+    gap: 0;
+    padding: 8px 2px;
   }
   #phone .apps .icon {
-    width: 40px;
-    height: 40px;
+    width: 36px;
+    height: 36px;
     border-radius: 11px;
   }
   #phone .apps .icon svg {
@@ -779,5 +780,8 @@
   }
   #phone .apps button {
     font-size: 12px;
+  }
+  #phone .apps small {
+    font-size: 10px;
   }
 }

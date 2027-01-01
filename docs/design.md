@@ -368,7 +368,8 @@ the layouts), `homes`, `apartmentRoom`, `interior` (with `furniture`), `entrance
 The shopping malls are `malls` with the modules that docs/malls.md lists, and `wallOpenings`, which cuts their doors into the city.
 `dialog` is what the dialogs of stores, apartments, malls and the phone share. The phone is `phone`, with an app in each of
 `homesApp`, `bagApp` and `gamesApp` (see docs/phone.md), the last with a module for each game in `src/games/` (see
-docs/games.md).
+docs/games.md). The gallery is `gallery` (drawn by `paper`), with `catalogue`, `collection`, `sightseeing`, `photoCamera` and
+`photos` behind it (see docs/gallery.md).
 
 - Third-person by default, first-person toggle. They always turn to where they go. The camera starts locked to the
   player: looking around turns them too, and the keys to the sides and back turn them that way while the view stays as it

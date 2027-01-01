@@ -89,6 +89,9 @@ Why the world is not in R2, and when it would have to move there, is in [docs/de
 | Rental bike         | E at a station; W, Shift, S; A D steer | Tap the prompt; the left stick |
 | Yamanote Line       | Walk in and out by the doors; E at a seat | Tap the prompt at a seat    |
 
+The **Gallery** on the phone collects the landmarks you have seen, with a photo of each, the stations whose gates you walked
+through and the restaurants and dishes you have tried. See [the gallery](docs/gallery.md).
+
 The game saves by itself in the browser: the title offers to continue, or to start over. See
 [what is kept](docs/progress.md).
 
@@ -377,8 +380,8 @@ stop.
 - `src/` the game, one module per concern. `main.ts` wires them together.
 - `docs/` how the parts fit: `design.md`, the station (`station.md`), the walk-in stores
   (`stores.md`), the rental bikes (`bikes.md`), the railways (`railway.md`), the apartments to rent
-  (`apartments.md`), the shopping malls (`malls.md`), the player's phone (`phone.md`), the games on it (`games.md`) and
-  what is kept until the next visit (`progress.md`).
+  (`apartments.md`), the shopping malls (`malls.md`), the player's phone (`phone.md`), the games on it (`games.md`), the
+  gallery of what the player has been to (`gallery.md`) and what is kept until the next visit (`progress.md`).
 - `tools/` the data and Blender pipeline.
 - `test/` unit tests.
 - `e2e/` end-to-end tests and the generated world they fall back on.
@@ -443,3 +446,6 @@ stop.
 The game's Places panel shows these credits. Facades, painted boards and street
 furniture are procedural or modelled for this project; the painted boards carry everyday words (居酒屋, 喫茶,
 薬 …), no names or brands.
+
+The gallery is set in [Kaisei Decol](https://github.com/Font-Kai/Kaisei) © 2020 The Kaisei Project Authors
+([SIL Open Font License 1.1](https://openfontlicense.org/)).

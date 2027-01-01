@@ -7,8 +7,10 @@ import { BikesApp } from './bikesApp';
 import { createWordAtlas } from './boards';
 import { CameraRig, EYE_HEIGHT, type Surroundings } from './camera';
 import { CarCamera } from './carCamera';
+import { catalogue } from './catalogue';
 import { applyCentralGuide } from './central';
 import { GlowWindow } from './cityMap';
+import { Collection } from './collection';
 import { CollisionWorld, type Point } from './collision';
 import { Crowd } from './crowd';
 import { Customers } from './customers';
@@ -18,6 +20,7 @@ import { element } from './dom';
 import { Entrances } from './entrances';
 import { TRADES } from './goods';
 import { doorstep, Homes } from './homes';
+import { Gallery } from './gallery';
 import { GamesApp } from './gamesApp';
 import { HomesApp } from './homesApp';
 import { FloorGuide } from './floorGuide';
@@ -33,6 +36,8 @@ import { cutsFor, inDoorway, mallLandmarks, Malls, MALLS, MALL_LIGHT } from './m
 import { angleDelta, forwardFromYaw, rightFromYaw } from './math';
 import { Notices, yen, type Words } from './notices';
 import { Phone, type PhoneApp } from './phone';
+import { PhotoCamera } from './photoCamera';
+import { Photos } from './photos';
 import { Places, type Ground } from './places';
 import { DINER_LIGHT, Player, PLAYER_RADIUS, SHOP_LIGHT } from './player';
 import { Post } from './post';
@@ -50,10 +55,11 @@ import { count, Shop } from './shop';
 import { ShiftHud } from './shiftHud';
 import { SettingsPanel } from './settingsPanel';
 import { ShopPanel } from './shopPanel';
+import { Sightseeing, subjectOf } from './sightseeing';
 import { Signs } from './signs';
 import { Sky, type TimeOfDay } from './sky';
 import { Sound } from './sound';
-import { StoreRooms, toWorld } from './storeRooms';
+import { addressOf, StoreRooms, toWorld } from './storeRooms';
 import { showStart } from './startButtons';
 import { Stores } from './stores';
 import { nextTask } from './task';
@@ -250,6 +256,8 @@ async function boot(): Promise<CraterDebug> {
   const shop = new Shop();
   const sound = new Sound();
   const notices = new Notices(() => onAction('use'));
+  const collection = new Collection();
+  const photos = new Photos();
   const rental = new Rental(data.bikes, shop, (words) => notices.tell(words));
   const bikes = new Bikes(world.props, rental, uniforms);
   const railway = new Railway(
@@ -257,7 +265,12 @@ async function boot(): Promise<CraterDebug> {
     places,
     world.station.sheets.length,
     player,
-    { beep: () => sound.play('gate', 0.15), pay: (amount) => shop.spend(amount), tell: (words) => notices.tell(words) },
+    {
+      beep: () => sound.play('gate', 0.15),
+      pay: (amount) => shop.spend(amount),
+      tell: (words) => notices.tell(words),
+      passed: (station, way) => collection.pass(world.railway.stations[station].id, way),
+    },
     // the line has been running all day: a walk starts at any moment of it
     Math.random() * HEADWAY * 10,
   );
@@ -621,8 +634,24 @@ async function boot(): Promise<CraterDebug> {
       openPlaces();
     },
   };
+  const all = catalogue(data, world.railway);
+  const gallery = new Gallery(all, collection, photos, {
+    ...takeOver,
+    district: () => districtAt(data.districts, player.position.x, player.position.z).id,
+    travel,
+    goToStore,
+  });
+  const galleryApp: PhoneApp = {
+    names: ['蒐集帖', 'Gallery'],
+    icon: 'gallery',
+    colour: '#17514f',
+    open: () => {
+      handset.close();
+      gallery.show();
+    },
+  };
   const handset = new Phone(
-    [homesApp, bagApp, mapApp, bikesApp, jobsApp, new GamesApp((cue, delay) => sound.play(cue, 0.17, 1, delay))],
+    [homesApp, bagApp, mapApp, bikesApp, jobsApp, new GamesApp((cue, delay) => sound.play(cue, 0.17, 1, delay)), galleryApp],
     bagApp,
     shop,
     {
@@ -640,6 +669,7 @@ async function boot(): Promise<CraterDebug> {
       rig.pitch = view.pitch;
     },
     served: () => sound.play('basket', 0.42),
+    ate: (store, meal) => collection.eat(addressOf(data.stores.sites[store]), meal.id),
   });
   const panel = new ShopPanel(shop, dining, notices, {
     ...takeOver,
@@ -650,7 +680,14 @@ async function boot(): Promise<CraterDebug> {
   const floorGuide = new FloorGuide({ ...takeOver, ride: rideLift });
   const settings = new SettingsPanel(takeOver);
   const dialogOpen = (): boolean =>
-    hud.placesOpen || panel.open || lease.open || floorGuide.open || jobPanel.open || handset.isOpen || settings.open;
+    hud.placesOpen ||
+    panel.open ||
+    lease.open ||
+    floorGuide.open ||
+    jobPanel.open ||
+    handset.isOpen ||
+    settings.open ||
+    gallery.open;
   /** Does what is on offer at an apartment. False if nothing is. */
   const useHome = (): boolean => {
     const { at, offer } = homes;
@@ -749,6 +786,9 @@ async function boot(): Promise<CraterDebug> {
   // Includes the choice of what the map shows, and the buttons of the list, made anew for each.
   element('places').addEventListener('click', (e) => {
     if (e.target instanceof Element && e.target.closest('button:enabled, #layers input')) sound.click();
+  });
+  element('gallery').addEventListener('click', (e) => {
+    if (gallery.open && e.target instanceof Element && e.target.closest('button')) sound.click();
   });
   // a button that puts the phone away has been heard as it did
   element('phone').addEventListener('click', (e) => {
@@ -943,6 +983,7 @@ async function boot(): Promise<CraterDebug> {
     }
     underground.update(dt, view, player.position, rig.firstPerson, player.sheet === null || onLine ? null : player.ground);
     // last, when everything has caught up with a player who was moved
+    collect(dt);
     unkept += dt;
     if (unkept >= SAVE_EVERY) keep();
   };
@@ -970,9 +1011,46 @@ async function boot(): Promise<CraterDebug> {
     return player.seated ? { ...around, pivot: around.pivot - player.sunk, eye: EYE_HEIGHT - player.sunk } : around;
   };
 
-  const render = (): void => {
+  const render = (camera = rig.camera): void => {
     renderer.info.reset();
-    post.render(scene, rig.camera, underground.bloom(rig.camera.position.y, uniforms.uNight.value));
+    post.render(scene, camera, underground.bloom(camera.position.y, uniforms.uNight.value));
+  };
+
+  const photoCamera = new PhotoCamera(canvas, render);
+  const sightseeing = new Sightseeing(
+    all.sights,
+    (id) => collection.sights.has(id),
+    (from, to) => {
+      const { x, z } = subjectOf(to);
+      return (
+        Math.hypot(x - from.x, z - from.z) * collision.raycast(from.x, EYE_HEIGHT, from.z, x, Math.max(EYE_HEIGHT, to.height * 0.7), z)
+      );
+    },
+  );
+  /** Counts a visit to a sight, with a photo of the player before it. */
+  const photograph = async (sight: Landmark): Promise<void> => {
+    collection.see(sight.id, sky.time);
+    notices.tell([`${sight.nameJa}を蒐集帖に`, `Photo taken: ${sight.name}`]);
+    const { visible } = player.object;
+    // in first person, too
+    player.object.visible = true;
+    const taken = photoCamera.take(player.position, player.hop, inView(), { ...sight, ...subjectOf(sight) });
+    player.object.visible = visible;
+    const photo = await taken;
+    if (photo) await photos.keep(sight.id, photo);
+  };
+  /** The restaurant the player is in, whose visit is counted. */
+  let restaurant: number | null = null;
+  /** Counts what the player has come to, for the gallery. */
+  const collect = (dt: number): void => {
+    const inside = stores.inside !== null && TRADES[data.stores.sites[stores.inside].kind].meals ? stores.inside : null;
+    if (started && inside !== null && inside !== restaurant) collection.enter(addressOf(data.stores.sites[inside]));
+    restaurant = inside;
+    if (!started || trip.active || dialogOpen() || stores.inside !== null || homes.room || player.carrier) return;
+    const { x, z } = player.position;
+    const sight = sightseeing.update(dt, { x, z, sheet: player.sheet, yaw: rig.yaw });
+    // where the city is still coming in, they have to go on looking
+    if (sight && around(250, 120)) void photograph(sight);
   };
 
   let frame = 0;
@@ -1042,7 +1120,7 @@ async function boot(): Promise<CraterDebug> {
     enter,
     startOver: () => {
       progress.erase();
-      location.reload();
+      void photos.clear().then(() => location.reload());
     },
   });
   frame = requestAnimationFrame(loop);

@@ -10,7 +10,7 @@ import type { Meal } from './meals';
 import type { Words } from './notices';
 import type { MoveIntent, Player } from './player';
 import type { Kept, Shop } from './shop';
-import { toWorld, type StoreRooms } from './storeRooms';
+import { addressOf, toWorld, type StoreRooms } from './storeRooms';
 import type { StoreSeat, StoreSpot } from './world';
 
 /** s the kitchen takes, and one bite, and how many of those a dish is. */
@@ -49,12 +49,20 @@ export class Dining {
   private inside: number | null = null;
   private free: StoreSpot | null = null;
 
-  /** `sat` is told which way the player faces on the seat they have taken, and which hand to see them from, 1 for the right. */
+  /**
+   * `sat` is told which way the player faces on the seat they have taken, and which hand to see them from, 1 for the right.
+   * `ate` is told of a dish as it is begun.
+   */
   constructor(
     private readonly rooms: StoreRooms,
     private readonly shop: Pick<Shop, 'spend'>,
     private readonly player: Pick<Player, 'ground' | 'seated' | 'rest' | 'rise' | 'dine'>,
-    private readonly on: { tell(words: Words): void; sat(yaw: number, side: 1 | -1): void; served(): void },
+    private readonly on: {
+      tell(words: Words): void;
+      sat(yaw: number, side: 1 | -1): void;
+      served(): void;
+      ate(store: number, meal: Meal): void;
+    },
     private readonly storage: () => Kept = () => localStorage,
   ) {
     this.load();
@@ -125,9 +133,11 @@ export class Dining {
 
   /** Takes the first bite, which is what the ticket is spent on. */
   private eat(): void {
-    this.tickets.delete(this.place!.store);
+    const { store, meal } = this.place!;
+    this.tickets.delete(store);
     this.save();
     this.go('eating');
+    this.on.ate(store, meal);
   }
 
   /** Gets up. The ticket is still good if the meal has not been touched. */
@@ -137,18 +147,12 @@ export class Dining {
     this.place = null;
   }
 
-  /** Names a restaurant by where it stands: its number changes when the city is built with other stores in it. */
-  private address(store: number): string {
-    const { x, z } = this.rooms.data.sites[store];
-    return `${x},${z}`;
-  }
-
   private load(): void {
     try {
       const kept = new Map(Object.entries(JSON.parse(this.storage().getItem(KEY) ?? '{}') as Record<string, unknown>));
-      this.rooms.data.sites.forEach(({ kind }, store) => {
-        const id = kept.get(this.address(store));
-        const meal = TRADES[kind]?.meals?.find((one) => one.id === id);
+      this.rooms.data.sites.forEach((site, store) => {
+        const id = kept.get(addressOf(site));
+        const meal = TRADES[site.kind]?.meals?.find((one) => one.id === id);
         if (meal) this.tickets.set(store, meal);
       });
     } catch {
@@ -157,7 +161,7 @@ export class Dining {
   }
 
   private save(): void {
-    const tickets = [...this.tickets].map(([store, meal]) => [this.address(store), meal.id]);
+    const tickets = [...this.tickets].map(([store, meal]) => [addressOf(this.rooms.data.sites[store]), meal.id]);
     try {
       this.storage().setItem(KEY, JSON.stringify(Object.fromEntries(tickets)));
     } catch {

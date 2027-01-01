@@ -1,7 +1,7 @@
 /** Where the player is and how the signs and maps say it: district and area, distances, and what a map shows. */
 import type { Bounds } from './collision';
 import { clamp, inRing } from './math';
-import type { Area, District, WorldData } from './world';
+import type { Area, District, Landmark, WorldData } from './world';
 
 interface Point {
   x: number;
@@ -64,6 +64,25 @@ export function locate({ districts, areas }: Pick<WorldData, 'districts' | 'area
     if (districtAt(districts, each.x, each.z) === district) number++;
   }
   return { district, area, number };
+}
+
+/** The gates of stations whose landmarks have no number, where the nearest with the name of the station is another place or none. */
+const GATES: Record<string, string> = { M08: 'metro_promenade', JY20: 'hachiko_gate' };
+
+/**
+ * Where one arrives for a line's stop at a station: the landmark that has its number, or else the nearest with the station's
+ * name.
+ */
+export function stationEntrance(
+  landmarks: readonly Landmark[],
+  stationJa: string,
+  { code, x, z }: { code: string; x: number; z: number },
+): Landmark {
+  const away = (landmark: Landmark): number => Math.hypot(landmark.x - x, landmark.z - z);
+  const own = landmarks.find(({ id }) => id === (GATES[code] ?? code.toLowerCase()));
+  if (own) return own;
+  const named = landmarks.filter(({ nameJa }) => nameJa.startsWith(stationJa));
+  return (named.length ? named : landmarks).reduce((a, b) => (away(b) < away(a) ? b : a));
 }
 
 export function distanceText(metres: number): string {
