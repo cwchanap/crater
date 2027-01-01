@@ -47,7 +47,7 @@ const APART = 60;
 const PARALLEL = 0.9;
 /** Pixels from the middle of one lane to the next, and how many lanes to the left of its way each line keeps that shares some. */
 const LANE = 6;
-const LANES: Record<string, number> = { JC: 1, JB: 2, KK: 1, G: 1 };
+const LANES: Record<string, number> = { JC: 1, JB: 2, KK: 1, M: 1, G: 2 };
 /** Pixels per metre from which lines begin to leave their lanes, and at which they are where their tracks are. */
 const FAR = 0.4;
 const NEAR = 1;
@@ -176,8 +176,9 @@ export class RailMap {
     ctx.globalAlpha = 1;
     const marks = new Map<MapStation, Pixel[]>();
     for (const way of ways) {
+      // the others' tracks may be 250 m off: a mark over those too would lie across what is faint
+      if (only && way.line !== only) continue;
       for (const { s, station } of way.stops) {
-        if (only && !only.stations.includes(station)) continue;
         marks.set(station, [...(marks.get(station) ?? []), place(way, this.pointAt(way, s))]);
       }
     }

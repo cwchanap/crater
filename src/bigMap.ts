@@ -7,7 +7,7 @@ import { PanZoom, type View } from './panZoom';
 import type { MapLine, MapStation, RailMap } from './railMap';
 import { SERVICES } from './rental';
 import { drawArrow, drawDiamond, drawHouse, drawRing, locate, mapView } from './wayfinding';
-import type { Area, District, WorldData } from './world';
+import type { Area, BikeStation, District, WorldData } from './world';
 
 /** The kinds of things there are to see, one at a time. */
 export type Layer = 'landmark' | 'station' | 'bikes' | 'home' | 'store';
@@ -22,6 +22,7 @@ export interface Spot {
   about: string;
   /** Of a bike station or a store. */
   colour?: string;
+  service?: BikeStation['service'];
   rented?: boolean;
   station?: MapStation;
   go(): void;
@@ -172,7 +173,7 @@ export class BigMap {
   private spots: readonly Spot[] = [];
   private chosen: Chosen = new Map();
   private layer: Layer = 'landmark';
-  /** How close the map was before it backed off to show the railways. */
+  /** How close the map gets again once it no longer shows the railways, for which it backed off. */
   private before = 0;
   /** The line that stands out among the railways. */
   private line: MapLine | null = null;
@@ -227,6 +228,7 @@ export class BigMap {
     this.picked = null;
     this.chosen = new Map();
     this.hand.jump(this.around());
+    this.before = this.streets;
   }
 
   close(): void {
@@ -236,6 +238,7 @@ export class BigMap {
   /** Shows things of this kind alone. The map stays where it is, unless there would be nothing to see. */
   show(layer: Layer): void {
     if (layer === this.layer) return;
+    const back = this.layer === 'station';
     this.layer = layer;
     this.line = null;
     this.picked = null;
@@ -245,8 +248,7 @@ export class BigMap {
       this.before = present;
       return this.hand.glide({ x, z, scale: Math.min(present, Math.min(width, height) / RAILWAYS) });
     }
-    const scale = Math.max(present, this.before);
-    this.before = 0;
+    const scale = back ? Math.max(present, this.before) : present;
     const own = this.spots.filter((spot) => spot.kind === layer);
     const inView = (spot: Spot): boolean => Math.abs(spot.x - x) * scale < width / 2 && Math.abs(spot.z - z) * scale < height / 2;
     if (!own.length || own.some(inView)) return scale === present ? this.draw() : this.hand.glide({ x, z, scale });
@@ -290,10 +292,12 @@ export class BigMap {
   }
 
   toPlayer(): void {
+    this.before = this.streets;
     this.hand.glide(this.around());
   }
 
   toCity(): void {
+    this.before = 0;
     const { minX, maxX, minZ, maxZ } = this.data.bounds;
     const corners = [
       { x: minX, z: minZ },
@@ -302,10 +306,14 @@ export class BigMap {
     this.hand.glide(this.holding(corners));
   }
 
+  /** The scale that shows the streets round the player. */
+  private get streets(): number {
+    return Math.min(this.canvas.clientWidth, this.canvas.clientHeight) / AROUND;
+  }
+
   private around(): { x: number; z: number; scale: number } {
     const { x, z } = this.player;
-    const across = this.layer === 'station' ? RAILWAYS : AROUND;
-    return { x, z, scale: Math.min(this.canvas.clientWidth, this.canvas.clientHeight) / across };
+    return { x, z, scale: this.layer === 'station' ? (this.streets * AROUND) / RAILWAYS : this.streets };
   }
 
   /** The view that holds all of the chosen district. */
@@ -491,12 +499,15 @@ export class BigMap {
     if (scale >= Math.min(PLACES, this.fitted.scale * 0.98)) this.drawNumbers(ctx, at, mark);
   }
 
-  /** The stations' names beside their marks, which are there already: first those where one changes between lines. */
+  /** The stations' names beside their marks, which are there already: first the ends of the lines, then where one changes. */
   private drawStations(labels: Labels, spots: readonly Spot[], places: Map<MapStation, Pixel[]>, mark: Mark): void {
+    const { clientWidth: width, clientHeight: height } = this.canvas;
     const shown = spots.filter(({ station }) => places.has(station!));
     for (const spot of shown) for (const place of places.get(spot.station!)!) mark(spot, 6, () => {}, place);
-    const lines = ({ station }: Spot): number => station!.stops.length;
-    for (const spot of shown.sort((a, b) => lines(b) - lines(a))) {
+    const ends = (station: MapStation): boolean =>
+      station.stops.some(({ line: { stations } }) => station === stations[0] || station === stations[stations.length - 1]);
+    const weight = ({ station }: Spot): number => station!.stops.length + (ends(station!) ? 10 : 0);
+    for (const spot of shown.sort((a, b) => weight(b) - weight(a))) {
       const { name, nameJa, stops } = spot.station!;
       const pixels = places.get(spot.station!)!;
       const [xs, ys] = [pixels.map((p) => p.x), pixels.map((p) => p.y)];
@@ -513,7 +524,7 @@ export class BigMap {
         [Math.min(...xs) - besideX, besideY],
         [middleX, Math.max(...ys) + 9],
         [middleX, Math.min(...ys) - 9 - high],
-      ].reduce<Box | null>((found, [x, y]) => found ?? labels.write(x, y, text, PAPER), null);
+      ].reduce<Box | null>((found, [x, y]) => found ?? labels.write(x, y, text, PAPER, { width, height }), null);
       if (box) this.names.push({ ...box, tap: () => this.on.pick(spot) });
     }
   }

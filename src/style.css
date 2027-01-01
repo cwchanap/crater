@@ -1235,8 +1235,10 @@ body.touch #plate:has(#ride:not([hidden])) ~ #purse {
   display: flex;
   flex-wrap: wrap;
   gap: 1px;
-  max-width: calc(100% - 68px);
-  margin-left: max(12px, env(safe-area-inset-left));
+  --left: max(12px, env(safe-area-inset-left));
+  /* clear of the zoom buttons */
+  max-width: calc(100% - 64px - var(--left));
+  margin-left: var(--left);
 }
 
 #rail-lines button {
@@ -1503,7 +1505,7 @@ body.touch #plate:has(#ride:not([hidden])) ~ #purse {
   }
 
   #rail-lines {
-    margin-left: max(8px, env(safe-area-inset-left));
+    --left: max(8px, env(safe-area-inset-left));
   }
 
   #rail-lines button {
@@ -1542,7 +1544,7 @@ body.touch #plate:has(#ride:not([hidden])) ~ #purse {
   }
 
   #rail-lines {
-    max-width: calc(100% - 114px);
+    max-width: calc(100% - 105px - var(--left));
   }
 
   .zoom {

@@ -482,6 +482,15 @@ describe('the bike stations', () => {
     panel.close();
     panel.show({ ...at(200, -900), bike });
     expect(listed().map((row) => row[1])).toEqual(['役所', '北口', '駅前']);
+    // nor has the map the others
+    canvases.of(canvas()).calls.length = 0;
+    element('map-me').click();
+    expect(
+      canvases
+        .of(canvas())
+        .of('fill')
+        .some(({ fillStyle }) => fillStyle === '#f4c400'),
+    ).toBe(false);
     panel.close();
     panel.show({ ...at(200, -900), bike: { ...bike, ridden: false } });
     expect(rows()).toHaveLength(4);

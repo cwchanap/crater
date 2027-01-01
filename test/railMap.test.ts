@@ -1,7 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { RailMap, type MapLine } from '../src/railMap';
 import { FakeContext } from './canvas.fixture';
+import { isBuilt, read } from './builtCity';
+import { addEast } from './eastern';
 import { railway } from './rail.fixture';
+import { fixtureWorld } from './world.fixture';
+import type { RailwayData } from '../src/world';
 
 const rail = new RailMap(railway);
 const [blue, red] = rail.lines;
@@ -84,5 +88,33 @@ describe('the railways on the map', () => {
     // the other's edge and colour first, then its own
     expect(strokes.slice(0, 4)).toEqual([0.25, 0.25, 1, 1]);
     expect([...places.keys()].map(({ name }) => name)).toEqual(['West', 'Middle', 'East']);
+    // not on the other's track as well
+    expect([...places.values()].map((at) => at.length)).toEqual([1, 1, 1]);
+  });
+
+  it('each has a lane where it runs beside another in Tokyo', async () => {
+    const { data, polygons, railway: small } = await fixtureWorld();
+    const city = isBuilt ? read<RailwayData>('railway.json') : small;
+    addEast(data, polygons, city);
+    const all = new RailMap(city);
+    /** Where a line is drawn at ten metres to the pixel, every 2.5 pixels. */
+    const drawn = all.lines.map((line) => {
+      const ctx = new FakeContext({} as HTMLCanvasElement);
+      all.draw(ctx as unknown as CanvasRenderingContext2D, ({ x, z }) => ({ x: x / 10, y: z / 10 }), 0.1, line);
+      // the others are faint
+      return ctx.of('lineTo').flatMap(({ at, alpha }) => (alpha === 1 ? [at] : []));
+    });
+    for (const [i, line] of all.lines.entries()) {
+      for (const [j, other] of all.lines.entries()) {
+        if (i === j) continue;
+        let [run, longest] = [0, 0];
+        for (const [x, y] of drawn[i]) {
+          run = drawn[j].some(([u, v]) => Math.hypot(u - x, v - y) < 4) ? run + 1 : 0;
+          longest = Math.max(longest, run);
+        }
+        // they may cross, and come together where one ends
+        expect(longest, `${line.code} on ${other.code}`).toBeLessThan(10);
+      }
+    }
   });
 });
