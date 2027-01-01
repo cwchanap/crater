@@ -58,6 +58,7 @@ it('lets the walk start silently when the browser cannot create an audio context
   expect(document.getElementById('sound-state')!.textContent).toBe('None here');
   document.dispatchEvent(new Event('visibilitychange'));
   expect(unavailable).toHaveBeenCalledOnce();
+  expect(document.getElementById('sound-state')!.textContent).toBe('None here');
 });
 
 it('honours a saved mute before loading files and keeps the same loops across mute and tab changes', async () => {

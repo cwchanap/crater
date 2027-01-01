@@ -635,11 +635,11 @@ test('shows one kind of thing on the map at a time, with the trains by their lin
 
   // back among the trains the list leads to the gates
   await showLayer(page, 'station');
-  await page.locator(PLACES).first().click();
+  await page.getByRole('button', { name: 'JY18' }).first().click();
   await settled(page);
   const { player } = await stats(page);
-  const gate = Math.min(...landmarks.map(({ spawn }) => Math.hypot(spawn[0] - player.x, spawn[1] - player.z)));
-  expect(gate).toBeLessThan(20);
+  const [x, z] = landmarks.find(({ id }) => id === 'yoyogi_station')!.spawn;
+  expect(Math.hypot(x - player.x, z - player.z)).toBeLessThan(0.5);
 });
 
 test('opens the settings on Esc and on their button, holds the walk meanwhile, and closes them on Esc', async ({ page }) => {
@@ -1796,6 +1796,7 @@ test('boards a train, rides it to the end of the line, and pays on the way out',
   // in a window as low as a phone held sideways, too, nothing is over anything
   await page.setViewportSize({ width: 480, height: 320 });
   await checkApart(page, ['#plate', '#minimap-button', '#tools'], ['#purse', '#use', '#map-key']);
+  await expect(page.locator('#btn-settings')).toBeInViewport({ ratio: 1 });
   await page.setViewportSize({ width: 640, height: 360 });
 
   // the phone tells how far the homes are, as the train goes

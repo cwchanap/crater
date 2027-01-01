@@ -242,6 +242,24 @@ it('writes the name of a station at the edge of the map towards its middle', () 
   expect(where('East')[0]).toBeLessThan(size.width - 20);
 });
 
+// at 0.7 pixels to the metre, up to where its name would be
+it.each([
+  [0, 0],
+  [8, 0],
+  [16, 0],
+  [24, 0],
+  [46, 0],
+  // above the mark, and in the way on both sides of it
+  [0, -18],
+  [0, -30],
+])('writes the name of a station clear of the player %i m east and %i m south of it', (x, z) => {
+  big.open({ ...player, x, z }, stations);
+  big.show('station');
+  big.zoom(4);
+  const [nameX, nameY] = where('Middle');
+  expect(Math.hypot(nameX - 300, nameY - 300)).toBeGreaterThan(20);
+});
+
 it('follows one line over the map, with its stations alone', () => {
   big.show('station');
   big.follow(rail.lines[1]);
