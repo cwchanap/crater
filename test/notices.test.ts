@@ -34,3 +34,12 @@ it('tells what happened for a while, the last thing the longest', () => {
   vi.advanceTimersByTime(1000);
   expect(shown()).toBe(false);
 });
+
+it('knows whether it is telling something', () => {
+  vi.useFakeTimers();
+  expect(notices.telling).toBe(false);
+  notices.tell(['一', 'One']);
+  expect(notices.telling).toBe(true);
+  vi.advanceTimersByTime(4000);
+  expect(notices.telling).toBe(false);
+});

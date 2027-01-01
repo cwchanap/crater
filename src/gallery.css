@@ -334,6 +334,7 @@
   color: #4d4638;
 }
 #gallery .ticket svg {
+  width: min(40px, 24cqw);
   position: absolute;
   right: 0;
   bottom: 2px;
@@ -505,11 +506,13 @@
 }
 #gallery-dishes {
   flex: none;
+  padding: 0 32px 14px;
+}
+#gallery-dishes div {
   display: flex;
   justify-content: space-around;
   align-items: center;
   min-height: 54px;
-  margin: 0 32px 14px;
   padding: 0 18px;
   border-radius: 27px;
   background: var(--cream);
@@ -843,15 +846,17 @@
     font-size: 16px;
     top: 44px;
   }
-  #gallery .matchbox[data-design='2'] {
+  #gallery .matchbox[data-design='2']:not(.blank) {
     background: linear-gradient(var(--a) 54px, var(--b) 54px);
   }
   #gallery-dishes {
-    margin: 0 8px 10px;
+    padding: 0 8px 10px;
+  }
+  #gallery-dishes div {
     padding: 4px 6px;
     border-radius: 14px;
   }
-  #gallery-dishes > small {
+  #gallery-dishes small {
     display: none;
   }
   #gallery-dishes span {
@@ -861,7 +866,7 @@
     line-height: 1;
   }
   #gallery-dishes svg {
-    width: 32px;
+    width: min(32px, 8.5vw);
     height: 32px;
   }
   #gallery-entry,

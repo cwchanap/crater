@@ -8,7 +8,8 @@ brown card, so that one sees what is left.
 
 - **Landmarks** when the player has looked at one for a moment, from about as close as where **Go there** would take them and with
   nothing large in between. That takes a photo of the player before it, once: in the light of the hour, on foot or on a bike, and
-  with the player in it in first person too. Arriving by fast travel counts as well. The landmarks that only mark an entrance of a
+  with the player in it in first person too. Arriving by fast travel counts as well.
+  It waits while another notice is up, and until there is 2 m of room behind the player for the camera. The landmarks that only mark an entrance of a
   station are left out: the stations have a page of their own.
 - **Stations** each time the player walks through a ticket gate, in and out apart. Stations of one name are one ticket, with
   a count for each of their lines' parts on the card that opens. Changing trains inside the gates does not count.

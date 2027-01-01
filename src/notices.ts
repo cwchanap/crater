@@ -32,6 +32,11 @@ export class Notices {
     say(element('use-en'), words[1]);
   }
 
+  /** Whether what happened last is still up. */
+  get telling(): boolean {
+    return this.toast.classList.contains('shown');
+  }
+
   tell([japanese, english]: Words): void {
     clearTimeout(this.hush);
     this.toast.replaceChildren(make('span', { lang: 'ja' }, japanese), make('small', {}, english));
