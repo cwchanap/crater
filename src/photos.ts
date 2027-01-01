@@ -42,11 +42,27 @@ export class Photos {
   /** Does something with what is stored. Undefined where nothing can be. */
   private async run<T>(mode: IDBTransactionMode, act: (store: IDBObjectStore) => IDBRequest<T>): Promise<T | undefined> {
     try {
-      const database = await (this.database ??= this.open());
+      const database = await this.connected();
       return await settled(act(database.transaction(STORE, mode).objectStore(STORE)));
     } catch {
       return undefined; // a private window, a sandbox or a full disk
     }
+  }
+
+  /** The open database. One that would not open, or that the browser closed since, is opened anew when next asked for. */
+  private connected(): Promise<IDBDatabase> {
+    const forget = (): void => void (this.database = null);
+    this.database ??= this.open().then(
+      (database) => {
+        database.onclose = forget;
+        return database;
+      },
+      (error) => {
+        forget();
+        throw error;
+      },
+    );
+    return this.database;
   }
 
   private async open(): Promise<IDBDatabase> {

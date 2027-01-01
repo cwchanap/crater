@@ -178,7 +178,7 @@ export class Gallery {
     const eaten = [...this.collection.restaurants.values()];
     const counts = MENU.map((meal) => {
       const n = eaten.reduce((sum, one) => sum + (one.meals[meal.id] ?? 0), 0);
-      return `<span class="${n ? '' : 'none'}" title="${meal.en}">${dish(meal)}<b>×${n}</b></span>`;
+      return `<span class="${n ? '' : 'none'}" title="${escape(meal.en)}">${dish(meal)}<b>×${n}</b></span>`;
     });
     // in a box of its own: the dialog takes a click beside everything that is in it for one to close it
     strip.innerHTML = `<div><small>All dishes</small>${counts.join('')}</div>`;
@@ -256,7 +256,7 @@ export class Gallery {
       const both = sum(station);
       const rows = parts.map(({ id, code, line }) => {
         const { in: entered, out } = passes(id);
-        return `<tr><td><b style="background:${ink(line)}">${code}</b> ${line.name}</td><td>${entered}</td><td>${out}</td></tr>`;
+        return `<tr><td><b style="background:${ink(line)}">${escape(code)}</b> ${escape(line.name)}</td><td>${entered}</td><td>${out}</td></tr>`;
       });
       return {
         ...{ done: often(station) > 0, name, title: [nameJa, name] },
@@ -287,7 +287,7 @@ export class Gallery {
         const { visits } = patronage;
         const dishes = meals.map((meal) => {
           const n = patronage.meals[meal.id] ?? 0;
-          return `<li class="${n ? '' : 'none'}">${dish(meal)}<span>${ja(meal.ja)}<small>${meal.en}</small></span><b>×${n}</b></li>`;
+          return `<li class="${n ? '' : 'none'}">${dish(meal)}<span>${ja(meal.ja)}<small>${escape(meal.en)}</small></span><b>×${n}</b></li>`;
         });
         return {
           ...{ done: visits > 0, name: site.name, title: [site.name, area] },

@@ -2,8 +2,10 @@
  * When the player has been to a sight, and how the photo of it is framed (docs/gallery.md): they stand close enough to see it
  * whole, with nothing large in between, and look at it for a moment. photoCamera.ts takes the photo.
  */
+import { EYE_HEIGHT } from './camera';
 import type { Point } from './collision';
 import { angleDelta, clamp, forwardFromYaw, lerp, yawFromDirection } from './math';
+import type { Places } from './places';
 import type { Landmark } from './world';
 
 /** s one has to look at it. */
@@ -36,6 +38,17 @@ export function subjectOf({ x, z, spawn, viewDistance }: Landmark): Point & { di
   return { x: fromX + fx * viewDistance, z: fromZ + fz * viewDistance, distance: viewDistance };
 }
 
+/** How many m one sees from a place towards the middle of a landmark on the same floor, before a wall ends it: another's or its own. */
+export const sightline =
+  (places: Pick<Places, 'collisionOf' | 'floor'>) =>
+  (from: Point, to: Landmark): number => {
+    const { x, z } = subjectOf(to);
+    const sheet = to.sheet ?? null;
+    const eye = places.floor(sheet, from.x, from.z) + EYE_HEIGHT;
+    const middle = places.floor(sheet, x, z) + Math.max(EYE_HEIGHT, to.height * 0.7);
+    return Math.hypot(x - from.x, z - from.z) * places.collisionOf(sheet).raycast(from.x, eye, from.z, x, middle, z);
+  };
+
 /** Where the player is, on which floor of a station if not in the street, and the way they look. */
 export interface Visitor extends Point {
   sheet: number | null;
@@ -47,7 +60,7 @@ export class Sightseeing {
   private sight: Landmark | null = null;
   private time = 0;
 
-  /** `clear` is how many m one sees from a place towards the middle of a landmark, before a wall ends it: another's or its own. */
+  /** `clear` is the `sightline` of the city. */
   constructor(
     private readonly sights: readonly Landmark[],
     private readonly seen: (id: string) => boolean,
@@ -60,8 +73,14 @@ export class Sightseeing {
     this.time = sight && sight === this.sight ? this.time + dt : 0;
     this.sight = sight;
     if (this.time < MOMENT) return null;
-    this.sight = null;
+    this.reset();
     return sight;
+  }
+
+  /** Call when one cannot look about: a look that was begun does not count towards the next. */
+  reset(): void {
+    this.sight = null;
+    this.time = 0;
   }
 
   private inView(sight: Landmark, player: Visitor): boolean {

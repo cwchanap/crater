@@ -23,6 +23,13 @@ export interface Patronage {
   meals: Record<string, number>;
 }
 
+const isCount = (kept: unknown): boolean => Number.isSafeInteger(kept) && (kept as number) >= 0;
+const isSight = (kept: Partial<Sight> | null): boolean =>
+  /^\d{4}-\d\d-\d\d$/.test(String(kept?.date)) && (kept!.time === 'day' || kept!.time === 'night');
+const arePasses = (kept: Partial<Passes> | null): boolean => isCount(kept?.in) && isCount(kept!.out);
+const isPatronage = (kept: Partial<Patronage> | null): boolean =>
+  isCount(kept?.visits) && kept!.meals instanceof Object && Object.values(kept!.meals).every(isCount);
+
 const two = (n: number): string => String(n).padStart(2, '0');
 
 export class Collection {
@@ -37,19 +44,20 @@ export class Collection {
   constructor(private readonly storage: () => Kept = () => localStorage) {
     try {
       const kept = JSON.parse(this.storage().getItem(KEY) ?? '{}') as Record<string, unknown>;
-      for (const [of, map] of this.shelves) {
-        if (kept[of] instanceof Object) for (const [id, one] of Object.entries(kept[of])) map.set(id, one);
+      for (const [of, map, isOne] of this.shelves) {
+        for (const [id, one] of Object.entries(kept[of] ?? {})) if (isOne(one as never)) map.set(id, one);
       }
     } catch {
       /* no storage, or not JSON: nothing collected yet */
     }
   }
 
-  private get shelves(): [string, Map<string, unknown>][] {
+  /** The name each is kept under, and what one of its entries has to be. */
+  private get shelves(): [string, Map<string, unknown>, (kept: never) => boolean][] {
     return [
-      ['sights', this.sights],
-      ['gates', this.gates],
-      ['restaurants', this.restaurants],
+      ['sights', this.sights, isSight],
+      ['gates', this.gates, arePasses],
+      ['restaurants', this.restaurants, isPatronage],
     ];
   }
 

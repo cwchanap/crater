@@ -138,9 +138,9 @@ export function ticket({ name, nameJa, parts }: Station, { in: entered, out }: P
     : '<span>未使用<small>Not used</small></span>';
   return `<div class="ticket${used ? '' : ' blank'}" data-design="${hash(nameJa) % 3}" style="--c:${ink(line)}">
     <div class="face">
-      <small>${line.nameJa} ${code}</small>
-      <b lang="ja" style="${fitted(nameJa, 64, 31)}">${nameJa}</b>
-      <em>${name}</em>
+      <small>${escape(line.nameJa)} ${escape(code)}</small>
+      <b lang="ja" style="${fitted(nameJa, 64, 31)}">${escape(nameJa)}</b>
+      <em>${escape(name)}</em>
       <svg viewBox="0 0 40 42" width="40" height="40" fill="currentColor" aria-hidden="true">${MOTIFS[KNOWN_FOR[nameJa] ?? 'towers']}</svg>
     </div>
     <p>${times}</p>
