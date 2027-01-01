@@ -1614,6 +1614,11 @@ h1 {
   font-weight: 700;
 }
 
+#sure button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
 #sure small {
   display: block;
   font-size: 12px;

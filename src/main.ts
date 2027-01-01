@@ -754,10 +754,12 @@ async function boot(): Promise<CraterDebug> {
     if (home && homes.isRented(home)) {
       const { x, z, yaw } = homes.enter(home).arrival();
       put(x, z, yaw);
+    } else if (home) {
+      const { x, z, yaw } = doorstep(home, 1.4);
+      teleport(x, z, yaw + Math.PI);
     } else {
       const sheet = places.sheets.findIndex(({ id }) => id === walk.sheet);
-      const { x, z } = home ? doorstep(home, 1.4) : walk;
-      teleport(x, z, walk.yaw, sheet < 0 ? null : sheet);
+      teleport(walk.x, walk.z, walk.yaw, sheet < 0 ? null : sheet);
     }
     rig.pitch = -0.06;
     const from = world.railway.stations.findIndex(({ id }) => id === walk.from);

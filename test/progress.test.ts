@@ -4,7 +4,7 @@ import { Progress, type Walk } from '../src/progress';
 
 const walk: Walk = {
   ...{ x: 12.5, z: -340.25, yaw: 1.5, sheet: 'east_r1', home: null, time: 'day', from: 'shibuya', wages: 0 },
-  bike: { service: 'hello', home: [100, 0], x: 3, z: 4, yaw: 0, ridden: false },
+  bike: { service: 'hello', home: [100, 0], x: 3, z: 4, yaw: 0, ridden: false, leaving: false },
 };
 const blocked = (): Storage => {
   throw new Error('no storage here');

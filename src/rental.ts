@@ -53,8 +53,11 @@ export interface RentedBike {
   ridden: boolean;
 }
 
-/** A bike as it is kept until the next visit: its station by where that is, as its number changes with the city. */
-export type KeptBike = Omit<RentedBike, 'home'> & { home: [x: number, z: number] };
+/**
+ * A bike as it is kept until the next visit: its station by where that is, as its number changes with the city, and whether
+ * it is `leaving` there still.
+ */
+export type KeptBike = Omit<RentedBike, 'home'> & { home: [x: number, z: number]; leaving: boolean };
 
 export type Offer = { act: 'rent'; station: number } | { act: 'return'; station: number } | { act: 'ride' } | { act: 'leave' };
 
@@ -110,16 +113,17 @@ export class Rental {
   /** The bike they have out, to be handed to `restore` on the next visit. */
   get kept(): KeptBike | null {
     const { bike, stations } = this;
-    return bike && { ...bike, home: [stations[bike.home].x, stations[bike.home].z] };
+    return bike && { ...bike, home: [stations[bike.home].x, stations[bike.home].z], leaving: this.leaving === bike.home };
   }
 
   /** Has that bike out again, unless its station is gone. */
-  restore({ service, home: [x, z], ...bike }: KeptBike): void {
+  restore({ service, home: [x, z], leaving, ...bike }: KeptBike): void {
     const home = this.stations.findIndex((s) => s.service === service && s.x === x && s.z === z);
     if (home < 0) return;
-    const dock = this.nearest(home, true);
+    const dock = this.nearest(home, true, x, z);
     if (dock !== null) this.docks[home][dock] = false;
     this.bike = { ...bike, service, home };
+    this.leaving = leaving ? home : null;
     this.changes++;
   }
 

@@ -38,6 +38,11 @@ it('a later one goes on, or starts over once that is said twice', () => {
   expect(shown()).toEqual(['start', 'start-over']);
   expect(document.activeElement).toBe(element('start-over'));
   expect(on.startOver).not.toHaveBeenCalled();
+  // Esc is a no too
+  element('start-over').click();
+  document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+  expect(shown()).toEqual(['start', 'start-over']);
+  expect(document.activeElement).toBe(element('start-over'));
   element('start-over').click();
   // a double tap does not say it twice, however soon it is asked again
   vi.advanceTimersByTime(200);

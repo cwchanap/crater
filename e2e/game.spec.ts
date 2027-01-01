@@ -1337,6 +1337,10 @@ test('goes on where the last visit left off, and starts over when told to twice'
   await expect(start).toBeVisible();
   await expect(over).toBeFocused();
   await over.click();
+  await page.keyboard.press('Escape');
+  await expect(start).toBeVisible();
+  await expect(over).toBeFocused();
+  await over.click();
   await page.locator('#sure-yes').click();
   await expect(start).toContainText('Start walking');
   await expect(over).toBeHidden();
@@ -1369,6 +1373,8 @@ test('goes on in the apartment it was left in, or before it once that is given u
   const out = await comeBack(page);
   expect(out).toMatchObject({ apartment: null, place: 'street' });
   near(out.player, { x: home.x + Math.sin(home.yaw) * 1.4, z: home.z + Math.cos(home.yaw) * 1.4 });
+  // with the back to it
+  expect(Math.cos(out.player.yaw - home.yaw)).toBeLessThan(-0.9);
 });
 
 test('pays the wages of a shift that the end of a visit cut short, once', async ({ page }) => {

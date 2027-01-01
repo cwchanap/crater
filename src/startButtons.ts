@@ -27,10 +27,12 @@ export function showStart(left: string | null, on: { enter(): void; startOver():
     waiting = window.setTimeout(() => (yes.disabled = false), NOT_YET);
     element('sure-no').focus();
   });
-  element('sure-no').addEventListener('click', () => {
+  const keep = (): void => {
     ask(false);
     over.focus();
-  });
+  };
+  element('sure-no').addEventListener('click', keep);
+  document.addEventListener('keydown', ({ key }) => key === 'Escape' && !sure.hidden && keep());
   yes.addEventListener('click', on.startOver);
   ask(false);
   start.focus();
