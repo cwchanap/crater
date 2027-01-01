@@ -4,9 +4,9 @@ A walkable Tokyo in the browser. Explore the underground halls of Shinjuku Stati
 through Harajuku to Shibuya or the Chuo Line past the National Stadium and Tokyo Dome to Tokyo Station, take the
 Marunouchi Line there under Akasaka, Kasumigaseki and Ginza, or walk via Yotsuya. The yellow trains of the Ginza Line run
 from Shibuya by Omotesando, Ginza and Nihombashi to Asakusa. From Tokyo Station, walk or ride south to Shinagawa, or north
-through Akihabara to Ueno. In between lies all of Minato City on foot, from Roppongi and Tokyo Tower to the bay, and over the
-Rainbow Bridge to Odaiba. From Shinagawa the old Tokaido and the red trains of the Keikyu Line lead on through Kamata to
-Haneda Airport.
+through Akihabara to Ueno. Explore the palace gates, Yanaka and the Sumida riverbanks, cross the Rainbow Bridge from
+Minato to Odaiba, or follow Koto's canals from Kameido to the bay. From Shinagawa the old Tokaido and the red trains
+of the Keikyu Line lead on through Kamata to Haneda Airport.
 The game uses TypeScript, Three.js and Vite.
 Three shopping malls at Shinjuku Station are open on every floor: Lumine Est, Flags and Takashimaya.
 Blender's Python module builds the world from open data.
@@ -193,7 +193,9 @@ the platform.
 - **Asakusa**: Kappabashi with its great chef, Higashi Hongan-ji among some forty small temples, Kaminarimon, Nakamise,
   Senso-ji and its pagoda, and Azuma Bridge with the Skytree beyond.
 
-There is no traffic in them and the ground is flat. The ginkgos stand in their autumn gold all year.
+In Places, use **Trains** to travel to stations. **G07 Toranomon** opens onto the streets of
+**KS Kasumigaseki** and **G12 Mitsukoshimae** onto **UE Ueno**. There is no traffic and the ground is flat.
+The ginkgos stand in their autumn gold all year.
 
 ## Tokyo Station to Shinagawa
 
@@ -207,9 +209,44 @@ one of these stations. You can also walk from the plaza at Tokyo Station through
 platforms and one approach per station use OpenStreetMap data. The viaduct and the station interiors are simplified. See [the
 railway notes](docs/railway.md) for data and assumptions.
 
+## Chiyoda, Minato, Koto, Taito and Chuo
+
+Press **M** for Places, open the **Landmarks** list and choose a district by name. The two-letter codes below match the street badges.
+Pick a stop on the yellow line, or choose a side trip under **Other places**. The 20 new walks total 39.457 km,
+with 97 route stops and 41 side trips. The older districts have 42 more places to visit.
+
+| Ward | Where to start in Places | Previous coverage | Area added | Census areas covered |
+|---|---|---:|---:|---:|
+| Chiyoda | **KD** Kudan for Nippon Budokan, **JB** Jimbocho for Book Town and the palace gates | 67.95% | 3.637 km² | 116 / 116 |
+| Minato | **SH** Shiba Park for Tokyo Tower, **OD** Odaiba for the Rainbow Bridge | 99.76% | 0.048 km² | 118 / 118 |
+| Koto | **KY** Kiyosumi for the gardens, **TO** Toyosu for the market, **WK** Wakasu for Tokyo Gate Bridge | 1.33% | 41.472 km² | 157 / 157 |
+| Taito | **YN** Yanaka for Ueno Park, **MW** Minowa for Senzoku, **KR** Kuramae for the shrines | 23.80% | 7.676 km² | 108 / 108 |
+| Chuo | **NG** Ningyocho for Suitengu, **TJ** Tsukiji for Kabukiza, **TS** Tsukishima for Monja Street | 23.38% | 6.868 km² | 100 / 100 |
+
+For the East Gardens, start at **JB** Hirakawa Gate or pick Kitahanebashi or Ote Gate from **Other places**.
+At Ote Gate, turn right inside the first gate to reach the second. From Yasukuni on **KD**, turn around and
+follow the yellow line through Shinmon towards Kudanshita.
+
+Koto has twelve walks. Inland, take **KY** Kiyosumi or **MN** Monzen-nakacho for the canals, **KA** Kameido
+for the shrines, **OJ** Ojima for the greenway or **SN** Sunamachi for the Arakawa. The lock gate on
+**OJ** is a side trip to the Edogawa bank. Along the waterfront, **TO** Toyosu, **TM** Tatsumi, **AR** Ariake
+and **AO** Aomi cover the market, sports venues, exhibition halls and museums. From **KB** Shin-kiba, head
+south to **WK** Wakasu and cross Tokyo Gate Bridge to **UM** Umi-no-Mori.
+
+For a short loop in Chuo, go southeast from **TS 5** Kachidoki View Tower, cross Reimei Bridge and take the
+covered Triton Bridge back. On **TJ 5** Kachidoki Bridge, both sidewalks pass under the four control towers.
+In Taito, head east from **MW 8** Taito Riverside Stadium to either arm of the X-shaped Sakura Bridge.
+From **KR 6** World Bags & Luggage Museum, walk northeast to Komagata Bridge. The east landing is in Sumida.
+
+The comparison uses the union of game tiles before and after the new walks and four extensions to existing districts.
+The tiles cover all 92.81 km² inside the five wards' 2020 census outlines after excluding water-only areas. This
+includes building footprints and canals. The streets, architecture and waterfront approximate the surveys used to
+build them. To see the Rainbow Bridge from the water, choose **Odaiba → Daiba Battery No. 6 (island)**. This
+island is a game viewpoint. Use Places to leave it. The **Odaiba** district also covers DiverCity in Aomi, Koto.
+
 ## Minato City
 
-All of the ward is there, in nine districts. The yellow lines through them come to 24 km:
+These nine walks through Minato and its neighbours total 24 km.
 
 - **Nogizaka**, 2.0 km: from Nogi Shrine by the National Art Center and through Aoyama Cemetery to the Nezu Museum.
 - **Roppongi**, 1.4 km: from Tokyo Midtown over Roppongi Crossing to Roppongi Hills and Keyakizaka. Azabudai Hills, Suntory
@@ -265,7 +302,7 @@ stations only. The aircraft and their airlines are made up and stand still. Term
 ## Rebuild the eastern districts
 
 The extensions in `data/yotsuya/`, `data/tokyo/`, `data/shinagawa/`, `data/ueno/`, `data/keikyu/`, `data/chuo/`,
-`data/marunouchi/`, `data/ginza/` and `data/minato/` ship in Git alongside the existing DVC snapshot.
+`data/marunouchi/`, `data/ginza/`, `data/minato/`, `data/wards/` and `data/central/` ship in Git alongside the existing DVC snapshot.
 The street models stream as you approach, and a section's maps are fetched when they come into view. The guides and the distant
 skyline load at startup.
 Rebuild them with Python 3.13, the packages in `tools/requirements.txt` and Bun.
@@ -286,6 +323,10 @@ Rebuild them with Python 3.13, the packages in `tools/requirements.txt` and Bun.
     CRATER_AREA=metro python tools/metro_line.py   # and for ginza_line; before all others if an entrance has moved
     CRATER_AREA=odaiba python tools/fetch_plateau.py   # and so for the other eight parts of Minato City
     CRATER_AREA=odaiba python tools/minato.py
+    # After rebuilding the parent maps for Aoyama, Azabu, Shirokane and Shinagawa
+    for part in $(PYTHONPATH=tools python -c 'from area import WARD_PARTS; print(*WARD_PARTS)'); do
+        CRATER_AREA="$part" python tools/wards.py || break
+    done
     CRATER_AREA=odaiba python tools/sea.py
     bun tools/east-skyline.mjs
     python tools/central.py
@@ -293,9 +334,18 @@ Rebuild them with Python 3.13, the packages in `tools/requirements.txt` and Bun.
 
 Rebuild the shared skyline after changing any set of models. It keeps the tall facades of each section in one mesh.
 
-`data/central/` covers the parts of Chiyoda and Taito in these sections. After rebuilding the individual sections,
-`central.py` clips the census blocks, adds local names and updates the walk distances and arrival views. It caches
-the census in `data/work/census/`. If a walk has moved, check its anchors in `route_repairs` against the new path.
+For just one of the new walks, use e.g. `CRATER_AREA=kudan python tools/wards.py`. The builder caches the pinned
+street and building tiles in `data/work/vectors/`. The four `*_edge` builds append to existing guides and map images.
+Rebuild the parent first with `tools/ginza_streets.py` for Aoyama or `tools/minato.py` for Azabu, Shirokane and
+Shinagawa. Both Aoyama builds read `public/world/collision.json` to avoid placing buildings over the western map.
+Fetch it with `dvc pull public.dvc` if it is missing. Run each edge build once after its parent,
+for example `CRATER_AREA=azabu_edge python tools/wards.py`.
+
+`data/central/` connects the five wards across the walks. After rebuilding the individual sections,
+`central.py` checks the 599 non-water census areas against the tiles, clips the address labels at joins, and
+updates the walk distances and arrival views. It also builds `overview.png` from the finished minimaps, including
+the two sections beyond Shinagawa. The first run caches census data in `data/work/census/`.
+If a walk has moved, check its anchors in `route_repairs` against the new path.
 `build_central.py` builds the extra buildings from the reviewed footprints, which the map and collision use too.
 Where an existing building ends at a section boundary, the extension shares its wall, height and finish.
 The shrine halls, Karamon gate and Tokyo Bunka Kaikan are part of the Ueno tiles. Hibiya Public Hall is in Kasumigaseki.
@@ -426,17 +476,21 @@ stop.
   [fukuda-A-HU](https://github.com/fukuda-A-HU/vrc-plateau-tiles-data/tree/5e24f7d1ba0a7aff9a3fbc88ddd0c9719b302108)
   ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)). The source includes GSI Tiles
   (Geospatial Information Authority of Japan). The game uses a flat ground plane.
-- Western building footprints and heights: PLATEAU 2023, MLIT Japan (CC BY 4.0), via Pacific Spatial Solutions.
-  Additional buildings in Shinjuku, Shibuya, Chiyoda and Taito use OpenStreetMap footprints via Overture Maps and heights from the
-  map or MLIT Project PLATEAU 2020 via [indigo-lab](https://github.com/indigo-lab/plateau-tokyo23ku-building-mvt-2020/tree/977530a04d3c0b0d8c8acc92928bc58c037da976)
-  ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)).
-- Map data: © OpenStreetMap contributors (ODbL), via Overture Maps Foundation.
+- Western building footprints and heights come from PLATEAU 2023, MLIT Japan (CC BY 4.0), via Pacific Spatial Solutions.
+  Additional buildings in Shinjuku, Shibuya and the five central and eastern wards use OpenStreetMap footprints via
+  Overture Maps and heights from the map or the PLATEAU tiles below.
+- The new ward walks and bay use [MLIT Project PLATEAU 2020 building tiles](https://github.com/indigo-lab/plateau-tokyo23ku-building-mvt-2020/tree/977530a04d3c0b0d8c8acc92928bc58c037da976)
+  via indigo-lab ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)). We joined the roof outlines and adapted
+  the heights and facades.
+- Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) (ODbL), via Overture Maps Foundation
+  and [Shogo Hirasawa's Tokyo vector tiles](https://github.com/ShogoHirasawa/UNVT_for_Tokyo-to/tree/a2e15842b8dce92229451822b4812149022fb342)
+  ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)). We adapted roads, bridges, land cover, water and place names.
 - Shop names: Overture Maps Places (CDLA-Permissive 2.0).
 - Underground station: PLATEAU 2025 underground model, MLIT Japan (CC BY 4.0).
 - Shopping malls: floors, shop names and where the shops of Lumine Est and Takashimaya stand as their own floor guides gave them
   in January 2027. Where the shops of Flags stand, and how any shop looks inside, is made up. The game has no link to the malls
   or the shops.
-- The neighborhoods in Shinjuku, Shibuya, Chiyoda and Taito use Japan's [2020 Census small-area boundaries](https://www.e-stat.go.jp/) via
+- The neighborhoods in Shinjuku, Shibuya, Chiyoda, Minato, Koto, Taito and Chuo use Japan's [2020 Census small-area boundaries](https://www.e-stat.go.jp/) via
   [Geolonia](https://github.com/geolonia/e-stat-boundary-2020/tree/3ea8f0df8344af4f5cdea871cdb8ab3bb1d5c8ca)
   ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)). We clipped the outlines to the game and adapted the labels.
 

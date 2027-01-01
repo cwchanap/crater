@@ -110,8 +110,8 @@ STOPS = [
           Entrance(1, -11.0, 1, 38.0), Entrance(1, 16.1, -1, 24.0)),
          _to("雷門|Kaminarimon", "松屋・東武線|Matsuya & Tobu Line")),
 ]
-DISTRICTS = {"G01": "shibuya", "G02": "aoyama", "G03": "aoyama", "G04": "aoyama", "G06": "toranomon", "G07": "toranomon",
-             "G08": "shimbashi", "G09": "ginza", "G10": "ginza", "G11": "nihombashi", "G12": "nihombashi", "G13": "ueno", "G14": "ueno",
+DISTRICTS = {"G01": "shibuya", "G02": "aoyama", "G03": "aoyama", "G04": "aoyama", "G06": "toranomon", "G07": "kasumigaseki",
+             "G08": "shimbashi", "G09": "ginza", "G10": "ginza", "G11": "nihombashi", "G12": "ueno", "G13": "ueno", "G14": "ueno",
              "G15": "ueno", "G16": "ueno", "G17": "asakusa", "G18": "asakusa", "G19": "asakusa"}
 
 

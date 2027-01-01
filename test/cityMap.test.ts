@@ -49,6 +49,69 @@ describe('the walks through the districts', () => {
 });
 
 describe('the map of a section', () => {
+  it('keeps the matching part of the overview under Places until the detailed streets arrive', async () => {
+    const ctx = new FakeContext({} as HTMLCanvasElement);
+    const wide = image();
+    const streets = image();
+    const overview = sheet(0, async () => wide);
+    const detail = { ...sheet(0, async () => streets), overview };
+    detail.bounds = { ...detail.bounds, minX: 500 };
+    detail.tiles = [detail.bounds];
+    const map = new CityMap([detail]);
+    const draw = (scale: number) => map.draw(ctx as unknown as CanvasRenderingContext2D, 750, 500, scale, 200, 'places');
+    draw(0.125);
+    await Promise.resolve();
+    draw(0.125);
+    draw(1);
+    expect(ctx.of('drawImage').map(({ args, from }) => [args[0], from])).toEqual([
+      [wide, [0, 0, 250, 250]],
+      [wide, [125, 0, 125, 250]],
+    ]);
+    await Promise.resolve();
+    draw(1);
+    expect(ctx.of('drawImage').at(-1)?.args[0]).toBe(streets);
+    expect(wide.close).not.toHaveBeenCalled();
+    map.hide('places');
+    expect(wide.close).toHaveBeenCalledOnce();
+    expect(streets.close).toHaveBeenCalledOnce();
+  });
+
+  it('discards a late picture after the last viewer leaves without scheduling another draw', async () => {
+    const ctx = new FakeContext({} as HTMLCanvasElement) as unknown as CanvasRenderingContext2D;
+    const late = image();
+    const map = new CityMap([sheet(0, async () => late)]);
+    const draw = vi.fn();
+    map.onLoad(draw);
+    map.draw(ctx, 500, 500, 1, 200, 'bikes');
+    map.draw(ctx, 500, 500, 1, 200, 'places');
+    map.hide('bikes');
+    map.hide('places');
+    await Promise.resolve();
+    expect(late.close).toHaveBeenCalledOnce();
+    expect(draw).not.toHaveBeenCalled();
+  });
+
+  it('drops the places scrolled past and keeps the street under the player', async () => {
+    const ctx = new FakeContext({} as HTMLCanvasElement) as unknown as CanvasRenderingContext2D;
+    const home = image();
+    const first = { width: 100, height: 100 };
+    const next = image();
+    const load = vi.fn().mockResolvedValueOnce(first).mockResolvedValueOnce(image());
+    const map = new CityMap([sheet(0, async () => home), sheet(5000, load), sheet(9000, async () => next)]);
+    const draw = (x: number) => map.draw(ctx, x, 500, 1, 300, 'places');
+    map.draw(ctx, 500, 500, 1, 300, 'minimap');
+    draw(5500);
+    await Promise.resolve();
+    draw(9500);
+    expect(first.width).toBe(0);
+    await Promise.resolve();
+    map.hide('places');
+    expect(next.close).toHaveBeenCalledOnce();
+    expect(home.close).not.toHaveBeenCalled();
+    draw(5500);
+    expect(load).toHaveBeenCalledTimes(2);
+  });
+
   it('is fetched once, when its ground first comes into view, and those who drew without it are told', async () => {
     const [near, far] = [vi.fn(async () => image() as unknown as Picture), vi.fn(async () => image() as unknown as Picture)];
     const map = new CityMap([sheet(0, near), sheet(9000, far)]);

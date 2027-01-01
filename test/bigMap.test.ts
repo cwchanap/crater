@@ -310,12 +310,14 @@ it('goes where there is something to see if there is nothing in view', () => {
   expect(texts()).toContain('Old Town');
 });
 
-it('shows a part of the city as soon as its picture has come in', async () => {
-  const late = new CityMap([{ bounds, tiles: [bounds], picture: async () => image }]);
+it('shows the sheets arriving together in one redraw of the city', async () => {
+  const late = new CityMap(Array.from({ length: 3 }, () => ({ bounds, tiles: [bounds], picture: async () => image })));
+  const draw = vi.spyOn(late, 'draw');
   new BigMap(canvas, late, data, rail, { pick, choose, covered: () => covered }).open(player, places);
-  const painted = (): boolean => calls().some((c) => c.op === 'drawImage');
-  expect(painted()).toBe(false);
-  await vi.waitFor(() => expect(painted()).toBe(true));
+  const pictures = () => calls().filter((c) => c.op === 'drawImage');
+  expect(pictures()).toHaveLength(0);
+  await vi.waitFor(() => expect(pictures()).toHaveLength(3));
+  expect(draw).toHaveBeenCalledTimes(2);
 });
 
 it('names a block spanning several sections once, using the largest visible part with room for the name', () => {
@@ -344,6 +346,19 @@ it('keeps the name of a separate address but does not repeat a nearby labeled si
   expect(texts()).toContain('秋葉原');
   tap(...where('National Diet Building'));
   expect(pick).toHaveBeenCalledWith(diet);
+});
+
+it('keeps names clear of the canvas edges, controls and credits without removing the pins', () => {
+  covered = { left: 0, top: 0, right: 56, bottom: 24 };
+  const west = spot('landmark', 'Western Tower', -870, -330);
+  const east = spot('landmark', 'Museum', 705, 465);
+  const south = spot('landmark', 'Garden', 0, 810);
+  big.open(player, [west, east, south]);
+  for (const pin of [west, east, south]) expect(texts()).not.toContain(pin.about);
+  tap(535, 455);
+  expect(pick).toHaveBeenLastCalledWith(east);
+  big.open({ ...player, x: 500 }, [east]);
+  expect(texts()).toContain(east.about);
 });
 
 it('omits a fallback circle whose centre is already inside a mapped neighbourhood', () => {
@@ -518,4 +533,16 @@ it('draws the walks over the city, never too thin to see', () => {
   expect(end()).toBeCloseTo(300 + 1000);
   big.zoom(1);
   expect(end()).toBeCloseTo(300 + 1600);
+});
+
+it('keeps the walking route visible at close zoom while the detailed map loads', async () => {
+  const overview = { bounds, tiles: [bounds], picture: { ...image } as ImageBitmap };
+  const late = new CityMap([{ ...overview, overview, picture: async () => image }], [route.points]);
+  const view = new BigMap(canvas, late, data, rail, { pick, choose, covered: () => covered });
+  const routeDrawn = () => calls().some((c) => c.op === 'lineTo' && c.at[0] > 1500);
+  view.open(player, places);
+  view.zoom(1);
+  expect(routeDrawn()).toBe(true);
+  await vi.waitFor(() => expect(calls().some((c) => c.op === 'drawImage' && c.args[0] === image)).toBe(true));
+  expect(routeDrawn()).toBe(true);
 });

@@ -146,7 +146,7 @@ def surroundings(area: Area):
     solids = simplified(buildings.cut_passage(solids, open_ground))
     solids, own = line.fit(solids, deck, road, open_ground)
     site = handmade.Site(solids, roads, deck, open_ground)
-    sights = [m for module in district_modules("monuments") for m in module.plan(site)] + metro_street.plan()
+    sights = [m for module in district_modules("monuments") for m in module.plan(site)] + metro_street.plan(window)
     solids = handmade.make_way(solids, sights)
     holy = precincts.plan(handmade.Site(solids, roads, deck, open_ground))
     solids = handmade.make_way(solids, holy)
@@ -203,13 +203,16 @@ def surroundings(area: Area):
     collision += [(box_at(x, z, 0.8), streets.DECK_UNDER) for x, z in pillars]
     collision += [(shapely.Point(x, z).buffer(r, quad_segs=2), expressway.UNDER) for x, z, r in legs]
     collision += [(piece, forest.HEIGHT) for w in wood for piece in without_holes(w.simplify(0.35))]
-    collision += [(piece, WATER_HEIGHT) for pond in polygons(layers["water"], 1.0)
-                  for piece in without_holes(pond.simplify(0.35))]
-    under = metro_street.holes()
+    water = [piece for pond in polygons(layers["water"], 1.0) for piece in without_holes(pond.simplify(0.35))]
+    collision += [(piece, WATER_HEIGHT) for piece in water]
+    under = metro_street.holes(window)
     obstacles = [*(g for g, _ in [*collision, *theirs]), *polygons(under)]
     blocked = shapely.union_all([footprint, *obstacles, *kept_clear])
     walk_lines = walks.build_walks(roads, obstacles, layers["road"], [])
-    walk_lines += [walk for m in made for walk in m.walks]
+    # A shrine approach can reach the bank. Leave room for the rounded shoreline in the collision guide.
+    shore = shapely.STRtree(water)
+    walk_lines += [walk for m in made for walk in m.walks
+                   if not shore.query(shapely.LineString(np.reshape(walk, (-1, 2))), "dwithin", distance=0.5).size]
     edges = places.facades(solids, shapely.union(footprint, over_the_seam), guide.street_lines(roads))
 
     in_the_way = [(shapely.Polygon(s["geom"].exterior), s["y0"], s["y1"] + 0.9) for s in solids]
@@ -285,7 +288,7 @@ def surroundings(area: Area):
         "polygons": outlines(collision),
     }
     under_lamps = [*under_lamps, *(lamp for m in sights for lamp in m.lamps)]
-    lit = props["lamp"] + [v for x, z in under_lamps for v in (x, z, 0.0)] + metro_street.lamps()
+    lit = props["lamp"] + [v for x, z in under_lamps for v in (x, z, 0.0)] + metro_street.lamps(window)
     screens = [screen for m in made for screen in m.spec.get("screens", ())]
     write_atomic(area.dest / f"{NAME}-glow.png", maps.glow(lit, signs, screens, edges, empty, buildings.in_nightlife, []))
     write_json(area.dest / f"{NAME}.json", record)

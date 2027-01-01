@@ -1,14 +1,16 @@
-"""Chiyoda and Taito share existing walks. Check their joins from the committed guides without downloading data."""
+"""The five wards share walks across several lines. Check their joins from the committed guides without downloading data."""
 import json
 import unittest
 
 import numpy as np
 import shapely as sh
+from PIL import Image
 
 import central
 from handmade import Site
 from monuments_kasumigaseki import public_hall
 from monuments_ueno import HALLS, bunka_kaikan, sanctuary
+from prepare import WATER_HEIGHT
 
 
 class CentralGuide(unittest.TestCase):
@@ -33,6 +35,39 @@ class CentralGuide(unittest.TestCase):
             self.assertLess(shape.hausdorff_distance(centre), a["r"], a["name"])
             section = next(p for p in sections if p.covers(centre))
             self.assertTrue(section.buffer(0.001).covers(shape), a["name"])
+
+    def test_bridge_labels_reach_both_banks_across_section_joins(self):
+        for name, ja, _, half, points in central.BRIDGES:
+            parts = [sh.Polygon(np.reshape(ring, (-1, 2))) for a in self.guide["areas"]
+                     if a["name"] == name and a["nameJa"] == ja for ring in a["rings"]]
+            line = sh.LineString(points)
+            deck = line.buffer(half, cap_style="flat") if half else line
+            self.assertTrue(sh.union_all(parts).buffer(0.001).covers(deck), name)
+
+    def test_water_does_not_split_sidewalks_from_the_road(self):
+        water = sh.STRtree([sh.Polygon(np.reshape(p[1:], (-1, 2))) for t in self.tiles
+                            for p in t["polygons"] if p[0] == WATER_HEIGHT])
+        for name, _, _, half, points in central.BRIDGES:
+            if half:
+                deck = sh.LineString(points).buffer(half, cap_style="flat")
+                # The collision rings round off the kerb. Check the whole span just inside it.
+                self.assertEqual(water.query(deck.buffer(-0.5), predicate="intersects").size, 0, name)
+
+    def test_overview_shows_each_tile_and_leaves_the_bay_open(self):
+        sections = [*self.tiles, *central.sections(("keikyu/kamata", "keikyu/haneda"))]
+        west, north, east, south = sh.total_bounds([sh.box(*t["district"]["box"]) for t in sections])
+        with Image.open(central.DEST / "overview.png") as image:
+            self.assertEqual(image.size, (round((east - west) / 8), round((south - north) / 8)))
+            alpha = image.convert("RGBA").getchannel("A")
+
+        def opacity(x, z):
+            return alpha.getpixel((round((x - west) / 8), round((z - north) / 8)))
+
+        for t in sections:
+            for name, (x, z, u, v) in t.get("tiles", {"only": t["district"]["box"]}).items():
+                self.assertGreater(opacity((x + u) / 2, (z + v) / 2), 250, name)
+        for point in [(6200, 5200), (10000, 6800)]:
+            self.assertEqual(opacity(*point), 0)
 
     def test_landmark_models_fit_the_existing_solid_outlines(self):
         def site(name):

@@ -15,6 +15,7 @@ from common import bounds_box, lines, near, overture, polygons, primary_name
 from districts import ESTATES, NARROW_STREETS, NO_LAWN, NO_RAIL, OVERHEAD, PATH_WIDTHS, WASTE_GROUND, WATERS
 from districts.shinjuku import CONCOURSE
 from scramble import painted
+from ward_tiles import BRIDGES
 
 DECK_TOP, DECK_UNDER = 6.0, 4.8
 # the top of the rails, which lie on the deck
@@ -233,6 +234,8 @@ def ground_layers(road, deck, buildings, passage, paved, gravelled) -> dict:
                  if r["subtype"] == "road" and (name := primary_name(r)) in PATH_WIDTHS]
     walkways += [r["geom"] for r in overture("land_use")
                  if r["class"] in ("pedestrian", "plaza") and r["geom"].geom_type.endswith("Polygon")]
+    walkways += [span.intersection(water) for _, _, _, half, points in BRIDGES
+                 if half and (span := shapely.LineString(points).buffer(half, cap_style="flat")).intersects(water)]
     concourse = shapely.union(deck.intersection(shapely.box(*CONCOURSE)), passage).difference(road)
     walked = shapely.union_all([*walkways, paved]).intersection(box).difference(road).difference(concourse)
     water = water.difference(road).difference(walked).difference(concourse)
@@ -428,6 +431,9 @@ def crosswalks(roads: list[Road], road, scrambles: list, beyond: float = 0.0) ->
         if line.difference(near).length > 1.0:
             kept.append(line)
 
+    if not kept:
+        return []
+
     # each end with the way it points
     ends = [(np.array(c.coords[i]), np.subtract(c.coords[i], c.coords[j])) for c in kept for i, j in ((0, 1), (-1, -2))]
     ends = [(p, u / (np.linalg.norm(u) or 1.0)) for p, u in ends]
@@ -476,7 +482,7 @@ def markings(roads: list[Road], road_poly, scrambles: list) -> list:
     """Painted quads: lane lines away from junctions, and the zebra stripes and stop lines of the crosswalks."""
     major = [r for r in roads if r.cls in MAJOR]
     paint = [q for r in major for q in _paint(r)]
-    centres = shapely.points([np.mean(q, axis=0) for q in paint])
+    centres = shapely.points(np.reshape([np.mean(q, axis=0) for q in paint], (-1, 2)))
     junctions = shapely.union_all([shapely.Point(x, z).buffer(rad, quad_segs=3) for x, z, rad in _junctions(roads)])
     tree = shapely.STRtree([r.line for r in roads])
     crossings = crossing_lines(roads, tree, scrambles)
@@ -511,6 +517,8 @@ def markings(roads: list[Road], road_poly, scrambles: list) -> list:
             centre = np.array((c.x, c.y)) - heading * 3.6 + left * (lo + road.half - 0.4) / 2
             stripes.append(_quad(centre, left, road.half - 0.4 - lo, 0.4))
     paint += _sparse(stripes, 0.75)
+    if not paint:
+        return []
     inside = shapely.contains(road_poly, shapely.points([np.mean(q, axis=0) for q in paint]))
     return [q for q, ok in zip(paint, inside) if ok]
 

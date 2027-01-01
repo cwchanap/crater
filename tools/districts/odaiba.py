@@ -50,7 +50,7 @@ WATERS = SEA
 # ---- the Rainbow Bridge (tools/rainbow.py) and the bay
 
 # the open water, over which one sees far
-BAY = (5250.0, 4100.0, 7100.0, 7200.0)
+BAY = (5250.0, 4100.0, 13000.0, 11400.0)
 
 # the course of its road, and how far to either side of that what the map calls a bridge is up in the air: rainbow.py
 # has it. The road is on the ground before the first point and after the last.

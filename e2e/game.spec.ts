@@ -1497,6 +1497,7 @@ test('walks into a mall from the street, rides its escalator and its lift, buys 
 async function comeBack(page: Page): Promise<Stats> {
   const start = page.locator('#start');
   await page.reload();
+  await start.waitFor(); // The hidden button still has its default text while the city loads.
   await expect(start).toContainText('Continue at ');
   // there already behind the title
   const there = await stats(page);
@@ -1510,6 +1511,7 @@ async function comeBack(page: Page): Promise<Stats> {
 const near = (a: { x: number; z: number }, b: { x: number; z: number }): void => expect(Math.hypot(a.x - b.x, a.z - b.z)).toBeLessThan(1.5);
 
 test('goes on where the last visit left off, and starts over when told to twice', async ({ page }) => {
+  test.slow(!FIXTURE, 'Loads the full city five times with software rendering.');
   const { bikes, landmarks } = readWorld<WorldData>('world.json');
   const start = page.locator('#start');
   const over = page.locator('#start-over');
@@ -1556,6 +1558,14 @@ test('goes on where the last visit left off, and starts over when told to twice'
 
   // all over again
   await page.reload();
+  await over.waitFor();
+  const original = page.viewportSize()!;
+  for (const height of [761, 301, 260]) {
+    await page.setViewportSize({ width: 520, height });
+    await expect(page.locator('#title .sign')).toBeInViewport({ ratio: 1 });
+    await expect(over).toBeInViewport({ ratio: 1 });
+  }
+  await page.setViewportSize(original);
   await over.click();
   await expect(page.locator('#sure-no')).toBeFocused();
   await page.locator('#sure-no').click();
@@ -1578,6 +1588,7 @@ test('goes on where the last visit left off, and starts over when told to twice'
 });
 
 test('goes on in the apartment it was left in, or before it once that is given up', async ({ page }) => {
+  test.slow(!FIXTURE, 'Loads the full city four times with software rendering.');
   const { apartments = APARTMENTS } = readWorld<Partial<WorldData>>('world.json');
   const [home] = apartments;
   await enter(page);
@@ -1616,6 +1627,7 @@ test('goes on in the apartment it was left in, or before it once that is given u
 });
 
 test('pays the wages of a shift that the end of a visit cut short, once', async ({ page }) => {
+  test.slow(!FIXTURE, 'Loads the full city three times with software rendering.');
   const { stores } = readWorld<WorldData>('world.json');
   const site = stores.sites.find(({ kind }) => kind === WORKPLACE)!;
   const room = stores.kinds[WORKPLACE];
@@ -1746,6 +1758,7 @@ test('has room for every place on the line, on the title and on the board of a j
       [768, 1024],
       [568, 320],
       [390, 844],
+      [375, 667],
       [320, 568],
     ]) {
       await page.setViewportSize({ width, height });
@@ -1758,6 +1771,8 @@ test('has room for every place on the line, on the title and on the board of a j
       });
       const at = `${id} at ${width} x ${height}`;
       expect(badges.length, at).toBeGreaterThan(12);
+      expect(sign[1], at).toBeGreaterThanOrEqual(0);
+      expect(sign[3], at).toBeLessThanOrEqual(height);
       badges.forEach(([left, top, right, bottom], i) => {
         expect(left, at).toBeGreaterThanOrEqual(sign[0]);
         expect(right, at).toBeLessThanOrEqual(sign[2]);
@@ -2340,14 +2355,21 @@ test.describe('on a touch screen', () => {
 
     await page.locator('#map-list').tap();
     await page.setViewportSize({ width: 667, height: 260 });
-    await choose(page, /Akasaka/);
-    const office = page.locator('#place-list button', { hasText: 'House of Representatives' });
-    await office.focus();
-    const row = (await office.boundingBox())!;
-    const heading = (await page.locator('#place-list .divider').boundingBox())!;
-    const list = (await page.locator('#place-list').boundingBox())!;
-    expect(row.y).toBeGreaterThanOrEqual(heading.y + heading.height - 1);
-    expect(row.y + row.height).toBeLessThanOrEqual(list.y + list.height + 1);
+    for (const [tab, name] of [
+      ['akasaka', 'House of Representatives'],
+      ['minowa', 'Taito Riverside Stadium'],
+      ['toranomon', 'Toranomon Hills Business Tower'],
+      ['sunamachi', 'Minami-suna SUNAMO'],
+    ]) {
+      await choose(page, new RegExp(tab, 'i'));
+      const stop = page.locator('#place-list button', { hasText: name });
+      await stop.focus();
+      const row = (await stop.boundingBox())!;
+      const heading = (await page.locator('#place-list .divider').boundingBox())!;
+      const list = (await page.locator('#place-list').boundingBox())!;
+      expect(row.y, name).toBeGreaterThanOrEqual(heading.y + heading.height - 1);
+      expect(row.y + row.height, name).toBeLessThanOrEqual(list.y + list.height + 1);
+    }
   });
 
   test('shows a place on the map with one tap, and goes there with a second one on its card', async ({ page }) => {
@@ -2372,6 +2394,7 @@ test.describe('on a touch screen', () => {
   test('opens the apps of the phone by their names too, however low the screen is', async ({ page }) => {
     await page.goto('./');
     await page.locator('#start').tap();
+    await page.evaluate(() => window.__crater.stop());
     const phone = page.locator('#phone');
     for (const [width, height] of [
       [390, 844],
@@ -2535,6 +2558,42 @@ test('travels from the Chiyoda shrines to Ameyoko and Ueno Park with the right b
   }
 });
 
+test('follows the five ward guides from Places to the street, including side trips and the islands', async ({ page }) => {
+  test.slow();
+  await enter(page);
+  for (const [district, name, sight, badge] of [
+    ['kudan', /Kudan/, 'Nippon Budokan', '日本武道館'],
+    ['yanaka', /Yanaka/, 'Tokyo National Museum', '東京国立博物館'],
+    ['tsukiji', /Tsukiji/, 'Kabukiza Theatre', '歌舞伎座'],
+    ['shiba', /Shiba Park/, 'Shiba Daijingu Shrine', '芝大門'],
+    ['odaiba', /Odaiba/, 'Daiba Battery No. 6 (island)', '第六台場'],
+    ['ariake', /Ariake/, 'Tokyo Big Sight', '東京ビッグサイト'],
+    ['uminomori', /Umi-no-Mori/, 'Sea Forest Park', '海の森公園'],
+  ] as const) {
+    await page.keyboard.press('KeyM');
+    await choose(page, name);
+    await expect(page.locator('#route-note')).toContainText('Walking distance from');
+    await page
+      .locator(PLACES)
+      .filter({ has: page.getByText(sight, { exact: true }) })
+      .click();
+    await settled(page);
+    const { player, place, tiles } = await stats(page);
+    expect(place, sight).toBe('street');
+    expect(
+      tiles.some((tile) => tile.startsWith(district + '_')),
+      sight,
+    ).toBe(true);
+    await expect(page.locator('#area-ja')).toContainText(badge);
+    await expect(page.locator('#area-en')).not.toBeEmpty();
+    await page.keyboard.down('KeyW');
+    await step(page, 0.6);
+    await page.keyboard.up('KeyW');
+    const next = (await stats(page)).player;
+    expect(Math.hypot(player.x - next.x, player.z - next.z), sight).toBeGreaterThan(0.3);
+  }
+});
+
 test('keeps Daimyo-koji and Marunouchi on the badge when walking from the Ginza map to Tokyo Station', async ({ page }) => {
   await enter(page);
   await page.evaluate(() => window.__crater.setPose(5648, 1485, -0.267));
@@ -2676,7 +2735,8 @@ test('shows the nearest bike station on the minimap when it is due north, clear 
 });
 
 test('visits all eleven Yamanote gates of the east and rides between Ueno and Shinagawa in both directions', async ({ page }) => {
-  test.slow(); // Simulate the full timetable in both directions at 60 Hz.
+  // Simulating both directions at 60 Hz takes about nine minutes on the full city with SwiftShader.
+  test.setTimeout(12 * 60_000);
   await enter(page);
   const stations = [
     ['ueno/ueno', /Ueno/, ['Ueno', 'Okachimachi', 'Akihabara', 'Kanda']],

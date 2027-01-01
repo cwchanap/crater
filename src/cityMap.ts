@@ -1,11 +1,12 @@
 /**
- * The city from above, in pieces: the tiles of each section, from its one picture. A single picture for all of it would be
- * more than a phone can paint, and grow with every district. A section's is fetched when its ground first comes into view.
+ * The city from above. The overview covers the whole city at low resolution. At street scale each section has its own
+ * picture, fetched when its ground first comes into view.
  */
 import { SRGBColorSpace, Texture, LinearFilter, type Vector4 } from 'three';
 import { boxAround, within, type Bounds } from './collision';
 
 export type Picture = ImageBitmap | HTMLCanvasElement;
+type View = 'minimap' | 'places' | 'bikes';
 
 export interface Sheet {
   /** What its picture shows. */
@@ -14,6 +15,8 @@ export interface Sheet {
   tiles: readonly Bounds[];
   /** Its picture, or how to fetch it. */
   picture: Picture | (() => Promise<Picture>);
+  /** A shared, lower resolution sheet for the same ground. */
+  overview?: Sheet;
 }
 
 /** m across the part of the light map that is held round the player, and how far they go before it is painted anew. */
@@ -28,6 +31,9 @@ export class CityMap {
   /** What has been fetched, or null while it is on its way. */
   private readonly fetched = new Map<Sheet, Picture | null>();
   private readonly listeners: (() => void)[] = [];
+  // The street map stays visible while a panel looks at a different district.
+  private readonly visible = { minimap: new Set<Sheet>(), places: new Set<Sheet>(), bikes: new Set<Sheet>() };
+  private readonly overview: Sheet[];
 
   private readonly routes: { points: readonly number[]; box: Bounds }[];
 
@@ -37,6 +43,7 @@ export class CityMap {
     routes: readonly (readonly number[])[] = [],
   ) {
     this.routes = routes.map((points) => ({ points, box: boxAround(points) }));
+    this.overview = [...new Set(sheets.map((sheet) => sheet.overview ?? sheet))];
   }
 
   /**
@@ -49,16 +56,30 @@ export class CityMap {
 
   /**
    * Paints what lies up to `reach` metres from (x, z), which is at the context's origin, with `scale` pixels to the metre. What
-   * is not there yet is left out, and fetched.
+   * is not there yet is fetched.
    */
-  draw(ctx: CanvasRenderingContext2D, x: number, z: number, scale: number, reach = Infinity): void {
-    // half a pixel over its edges, or the ground colour would show between two pieces on a turned map
-    const over = this.sheets.length > 1 ? 0.5 / scale : 0;
-    for (const sheet of this.sheets) {
+  draw(ctx: CanvasRenderingContext2D, x: number, z: number, scale: number, reach = Infinity, view?: View): void {
+    const visible = view && this.visible[view];
+    visible?.clear();
+    // When eight metres fit in a pixel the overview has all the detail the map can show.
+    const sheets = scale <= 1 / 8 ? this.overview : this.sheets;
+    // Half a pixel over its edges, or the ground colour would show between two pieces on a turned map.
+    const over = sheets.length > 1 ? 0.5 / scale : 0;
+    for (const sheet of sheets) {
       const near = sheet.tiles.filter((tile) => within(tile, x, z, reach));
-      const picture = near.length ? this.pictureOf(sheet) : null;
+      if (!near.length) continue;
+      visible?.add(sheet);
+      let picture = this.pictureOf(sheet, view);
+      let bounds = sheet.bounds;
+      if (view === 'places' && sheet.overview) {
+        visible?.add(sheet.overview);
+        if (!picture) {
+          picture = this.pictureOf(sheet.overview, view);
+          bounds = sheet.overview.bounds;
+        }
+      }
       if (!picture) continue;
-      const { minX, minZ, maxX, maxZ } = sheet.bounds;
+      const { minX, minZ, maxX, maxZ } = bounds;
       const across = picture.width / (maxX - minX);
       const down = picture.height / (maxZ - minZ);
       for (const b of near) {
@@ -73,6 +94,23 @@ export class CityMap {
           (depth + 2 * over) * scale,
         );
       }
+    }
+    if (view) this.releaseUnused();
+  }
+
+  hide(view: View): void {
+    this.visible[view].clear();
+    this.releaseUnused();
+  }
+
+  private inUse(sheet: Sheet): boolean {
+    const { minimap, places, bikes } = this.visible;
+    return minimap.has(sheet) || places.has(sheet) || bikes.has(sheet);
+  }
+
+  private releaseUnused(): void {
+    for (const [sheet, picture] of this.fetched) {
+      if (picture && !this.inUse(sheet)) this.drop(sheet, picture);
     }
   }
 
@@ -94,12 +132,17 @@ export class CityMap {
   release(x: number, z: number, reach: number): void {
     for (const [sheet, picture] of this.fetched) {
       if (!picture || sheet.tiles.some((tile) => within(tile, x, z, reach))) continue;
-      if ('close' in picture) picture.close();
-      this.fetched.delete(sheet);
+      this.drop(sheet, picture);
     }
   }
 
-  private pictureOf(sheet: Sheet): Picture | null {
+  private drop(sheet: Sheet, picture: Picture): void {
+    if ('close' in picture) picture.close();
+    else picture.width = 0;
+    this.fetched.delete(sheet);
+  }
+
+  private pictureOf(sheet: Sheet, view?: View): Picture | null {
     const { picture } = sheet;
     if (typeof picture !== 'function') return picture;
     const have = this.fetched.get(sheet);
@@ -107,6 +150,8 @@ export class CityMap {
     this.fetched.set(sheet, null);
     picture().then(
       (loaded) => {
+        // A fast pan can finish before the sheet arrives.
+        if (view && !this.inUse(sheet)) return this.drop(sheet, loaded);
         this.fetched.set(sheet, loaded);
         this.tell();
       },

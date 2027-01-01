@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { Raycaster, Vector3 } from 'three';
 import { describe, expect, it, vi } from 'vitest';
 import osm from '../data/shinagawa/osm.json';
 import { CollisionWorld } from '../src/collision';
@@ -12,7 +13,7 @@ import lots from '../data/central/footprints.json';
 import { RoadSurface } from '../src/roadSurface';
 import { SECTIONS } from '../src/sections';
 import { tileAt, tileGrid, tilesWithin } from '../src/tiles';
-import { addTokyo, joinMaps, loadGuides, loadLines, models, skyline } from '../src/tokyo';
+import { addTokyo, joinMaps, loadGuides, loadLines, models, sea, skyline } from '../src/tokyo';
 import { locate } from '../src/wayfinding';
 import type { WorldData } from '../src/world';
 import { isBuilt, read, readPolygons } from './builtCity';
@@ -98,8 +99,16 @@ describe('Tokyo Station', () => {
 
       const came = vi.fn();
       maps.minimap.onLoad(came);
-      expect(painted(maps.minimap, 0, 0, 0.5)).toHaveLength(1);
-      await vi.waitFor(() => expect(came).toHaveBeenCalledTimes(SECTIONS.length));
+      // Whole city loads one overview and the bay. Zooming in brings in the detailed sheets.
+      expect(painted(maps.minimap, 0, 0, 0.04)).toHaveLength(1);
+      await vi.waitFor(() => expect(came).toHaveBeenCalledTimes(2));
+      const whole = painted(maps.minimap, 0, 0, 0.04);
+      expect(whole).toHaveLength(3);
+      expect(pictures.get(whole[0].image)).toContain('minato/sea-map.png');
+      expect(pictures.get(whole[2].image)).toContain('central/overview.png');
+      fetch.mockClear();
+      expect(painted(maps.minimap, 0, 0, 0.5)).toHaveLength(2);
+      await vi.waitFor(() => expect(came).toHaveBeenCalledTimes(SECTIONS.length + 2));
       expect(new Set(fetch.mock.calls.map(([url]) => url.replace(/.*data\/|-map\.png.*/g, '')))).toEqual(new Set(SECTIONS));
       expect(contexts).toHaveLength(1 + SECTIONS.length);
       expect(close).toHaveBeenCalledTimes(contexts.length);
@@ -129,7 +138,14 @@ describe('Tokyo Station', () => {
 
       // every tile from its own section's picture, two metres to the pixel, and half a pixel over its edges
       const sections = new Map(contexts.map((c) => [c.canvas, pictures.get(c.of('drawImage')[0].args[0])]));
-      const drawn = painted(maps.minimap, 0, 0, 0.5);
+      const [bay, ...drawn] = painted(maps.minimap, 0, 0, 0.5);
+      expect(pictures.get(bay.image)).toContain('minato/sea-map.png');
+      for (const [x, z] of [
+        [6200, 5200],
+        [10000, 6800],
+      ]) {
+        expect(painted(maps.minimap, x, z, 0.5, 1).map((p) => p.image)).toEqual([bay.image]);
+      }
       expect(drawn).toHaveLength(strips.length);
       for (const { image, numbers } of drawn.slice(1)) {
         const [left, top, width, height, x, z, across, down] = numbers;
@@ -160,6 +176,45 @@ describe('Tokyo Station', () => {
       const seen = ({ tiles, district }: (typeof guides)[string]) =>
         Object.keys(tiles ?? { [district.id]: 0 }).some((name) => distant.getObjectByName('skyline_' + name));
       expect(Object.entries(guides).filter(([, guide]) => !seen(guide))).toEqual([]);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('keeps the bay visible beside the bridges without drawing water through their decks', async () => {
+    vi.stubGlobal('fetch', readAsset);
+    try {
+      const bay = (await world.loadTile('sea', sea)).getObjectByName('sea')!;
+      const wet = (x: number, z: number) => new Raycaster(new Vector3(x, 1, z), new Vector3(0, -1, 0)).intersectObject(bay).length > 0;
+      for (const [x, z] of [
+        [11648, 8605], // Tokyo Gate Bridge
+        [11401, 8824],
+        [8880, 10350], // Chubo
+        [6701, 3045], // Kachidoki
+      ]) {
+        expect(wet(x, z), `deck at ${x}, ${z}`).toBe(false);
+        expect(wet(x + 50, z), `water beside ${x}, ${z}`).toBe(true);
+      }
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('keeps the truss of Tokyo Gate Bridge outside both sidewalks, with uprights at both ends', async () => {
+    vi.stubGlobal('fetch', readAsset);
+    try {
+      const spans = await Promise.all(['wakasu_16', 'uminomori_10'].map((name) => world.loadTile(name, models[name])));
+      for (const span of spans) span.updateMatrixWorld();
+      const along = new Vector3(0.74957, 0, -0.66192).normalize();
+      for (const side of [-1, 1]) {
+        const across = new Vector3(-along.z, 0, along.x).multiplyScalar(side);
+        for (const metres of [-384, -300, 0, 140, 150, 300, 384]) {
+          const height = Math.abs(metres) === 384 ? 3 : 0.75;
+          const centre = new Vector3(11401.26, height, 8824.3).addScaledVector(along, metres);
+          const [edge] = new Raycaster(centre, across, 0, 13).intersectObjects(spans);
+          expect(edge?.distance, `side ${side} at ${metres} m`).toBeGreaterThan(11);
+        }
+      }
     } finally {
       vi.unstubAllGlobals();
     }
@@ -227,12 +282,69 @@ describe('Tokyo Station', () => {
     expect(city.isInside(5230, 480)).toBe(true);
   });
 
+  it('follows Yaesu-dori from the station into the Tsukiji section under the same street name', () => {
+    const streets = data.streets.filter((s) => s.name === '八重洲通り' && s.nameEn === 'Yaesu-dori').map((s) => new Track(s.points));
+    const walk = new Track([6302, 1132, 6519, 1236, 6605, 1283]);
+    for (let s = 0; s < walk.length; s += 5) {
+      const [x, z] = walk.at(s);
+      expect(city.isClear(x, z, 0.35)).toBe(true);
+      expect(streets.some((street) => street.passing(x, z, 12) !== null)).toBe(true);
+    }
+  });
+
+  it('keeps the shrine approaches, castle gates and bridges open in both directions, including the join at sea', () => {
+    for (const [x, z, endX, endZ] of [
+      [3901, -466, 4003, -494], // Yasukuni approach through Shinmon
+      [3912, -407, 3917, -389], // Yasukuni south gate
+      [6053, -1270, 6069, -1295], // Zuishinmon, across the Kanda Myojin join
+      [4417, -453, 4406, -449], // Tayasu
+      [4712, -300, 4702, -308], // Shimizu
+      [4666, 131, 4662, 120], // Inui
+      [5183, 46, 5184, 34], // Hirakawa
+      [4829, 101, 4852, 154], // Kitahanebashi
+      [5447, 464.4, 5393, 452], // Otemon outer gate
+      [5393, 452, 5400.2, 423.8], // Turn north through the inner gate
+      [9574, -3062, 9622, -3026], // Between the two paths on the X of Sakura Bridge
+      [8696, -2065, 8833, -1982], // Komagata Bridge to the far bank
+      [8691, -2057, 8828, -1974], // Both sidewalks across the Asakusa / Kuramae join
+      [8701, -2074, 8838, -1991],
+      [9041, 2008.3, 9066, 2013], // Hachiman Bridge
+      [7200, 2385, 7354, 2557], // Tsukuda Bridge, past the last bend in the riverbank
+      [6656, 2988, 6794, 3170], // Kachidoki Bridge
+      [6636, 2975.75, 6798, 3191.75], // Through the towers on both sidewalks
+      [6654, 2962.25, 6816, 3178.25],
+      [7149, 3583, 7160, 3573], // Triton Bridge, both turns and the covered footway
+      [7160, 3573, 7220, 3646],
+      [7220, 3646, 7212.7, 3652.2],
+      [7341, 6408, 7293, 6487], // Nozomi Bridge towards Odaiba
+      [11648, 8605, 11401, 8824], // Tokyo Gate Bridge, Wakasu to Umi-no-Mori
+    ]) {
+      const end = city.move({ x, z }, endX - x, endZ - z, 0.35);
+      expect(Math.hypot(end.x - endX, end.z - endZ), `from ${x}, ${z}`).toBeLessThan(0.01);
+      const back = city.move(end, x - endX, z - endZ, 0.35);
+      expect(Math.hypot(back.x - x, back.z - z), `from ${endX}, ${endZ}`).toBeLessThan(0.01);
+    }
+    for (const [x, z, id, name, nameJa] of [
+      [8710, -2057, 'asakusa', 'Komagata Bridge', '駒形橋'],
+      [8828, -1985, 'kuramae', 'Komagata Bridge', '駒形橋'],
+      [7190, 3609.5, 'tsukishima', 'Triton Bridge', 'トリトンブリッジ'],
+      [11648, 8605, 'wakasu', 'Tokyo Gate Bridge', '東京ゲートブリッジ'],
+      [11401, 8824, 'uminomori', 'Tokyo Gate Bridge', '東京ゲートブリッジ'],
+    ] as const) {
+      expect(locate(data, x, z)).toMatchObject({
+        district: { id },
+        area: { name, nameJa },
+      });
+    }
+  });
+
   it('stops at exposed edges, including the non-overlapping portion of a seam', () => {
     const empty = new CollisionWorld([], city.bounds);
     expect(empty.move({ x: 859, z: -500 }, 3, 0, 0.35).x).toBeCloseTo(859.65);
     expect(empty.move({ x: 5521, z: 800 }, -3, 0, 0.35).x).toBeCloseTo(5518);
     expect(empty.move({ x: 6519, z: 900 }, 3, 0, 0.35).x).toBeCloseTo(6522);
-    expect(empty.move({ x: 7269, z: 900 }, 3, 0, 0.35).x).toBeCloseTo(7269.65);
+    expect(empty.move({ x: 7269, z: 900 }, 3, 0, 0.35).x).toBeCloseTo(7272);
+    expect(empty.move({ x: 13559, z: 900 }, 3, 0, 0.35).x).toBeCloseTo(13559.65);
   });
 
   it('streams the next section before reaching it and gives each stop a clear arrival', () => {

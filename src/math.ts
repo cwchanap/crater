@@ -8,8 +8,8 @@ export const smooth = (from: number, to: number, v: number): number => {
   return t * t * (3 - 2 * t);
 };
 
-/** One number for the cell (i, j) of a grid over the ground, to file things under: i and j from -4096 to 4095. */
-export const cellKey = (i: number, j: number): number => (i + 4096) * 8192 + (j + 4096);
+/** Keep signed 16-bit grid coordinates distinct, even on the 1.5 m ceiling grid from Taito to Tokyo Bay. */
+export const cellKey = (i: number, j: number): number => i * 65_536 + j;
 
 /** Frame-rate independent exponential approach of `current` towards `target`. */
 export const damp = (current: number, target: number, rate: number, dt: number): number => lerp(current, target, 1 - Math.exp(-rate * dt));

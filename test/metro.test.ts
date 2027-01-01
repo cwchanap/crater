@@ -87,7 +87,7 @@ async function model(folder: string, code: string): Promise<Group> {
   return scene;
 }
 
-describe('Chiyoda and Taito on the joined map', () => {
+describe('the five central and eastern wards on the joined map', () => {
   it('blocks the projecting columns and doors but keeps the approach to each hall open', () => {
     expect(city.isClear(6774.795, -2730.586, PLAYER_RADIUS)).toBe(false); // Bunka Kaikan column
     expect(city.isClear(6772.227, -2732.141, PLAYER_RADIUS)).toBe(false); // foyer door
@@ -115,6 +115,25 @@ describe('Chiyoda and Taito on the joined map', () => {
         expect(exposed, name).toEqual([]);
       }
     }
+  });
+
+  it('names the station at the entrance and the neighbourhood a street away', () => {
+    for (const [id, name] of [
+      ['jy27', 'Tamachi Station'],
+      ['jy26', 'Takanawa Gateway Station'],
+      ['jy25', 'Shinagawa Station'],
+      ['kk01', 'Shinagawa Station'],
+      ['yaesu', 'Tokyo Station, Yaesu'],
+      ['g02', 'Omotesando Station'],
+      ['g14', 'Suehirocho Station'],
+      ['g18', 'Tawaramachi Station'],
+      ['m16', 'Ginza Station'],
+      ['kiyosumi_station', 'Kiyosumi-shirakawa Station'],
+    ]) {
+      const gate = data.landmarks.find((m) => m.id === id)!;
+      for (const [x, z] of [gate.spawn, [gate.x, gate.z]]) expect(locate(data, x, z).area?.name, id).toBe(name);
+    }
+    expect(locate(data, 4332, 4968).area?.name).toBe('Shibaura 3-chome');
   });
 
   it('keeps the addresses apart from the market, station, shrines and the electric district', () => {
@@ -154,6 +173,22 @@ describe('Chiyoda and Taito on the joined map', () => {
     expect(locate(data, 3996, 2025)).toMatchObject({
       district: { id: 'toranomon' },
       area: { nameJa: '霞が関三丁目', name: 'Kasumigaseki 3-chome' },
+    });
+  });
+
+  it('labels the Minato slopes and the island reached from the Odaiba tab', () => {
+    for (const [name, nameEn] of [
+      ['鳥居坂', 'Torii-zaka'],
+      ['聖坂', 'Hijiri-zaka'],
+      ['いちょう坂', 'Icho-zaka'],
+      ['釣堀坂', 'Tsuribori-zaka'],
+      ['御組坂', 'Okumi-zaka'],
+    ]) {
+      expect(data.streets).toContainEqual(expect.objectContaining({ name, nameEn }));
+    }
+    expect(locate(data, 5952, 6183)).toMatchObject({
+      district: { id: 'odaiba' },
+      area: { nameJa: '第六台場', name: 'Daiba Battery No. 6' },
     });
   });
 

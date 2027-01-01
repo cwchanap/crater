@@ -503,8 +503,8 @@ const world: WorldData = {
   attribution: ['Generated test fixture, not Shinjuku'],
   tiles: { size: TILE, names: [0, 1].flatMap((i) => BUILDINGS.map((_, j) => `${i}_${j}`)) },
   districts: [
-    { id: 'north', code: 'TN', name: 'Test North', nameJa: '試験北', box: [BOUNDS.minX, BOUNDS.minZ, BOUNDS.maxX, 700] },
-    { id: 'south', code: 'TS', name: 'Test South', nameJa: '試験南', box: [BOUNDS.minX, 700, BOUNDS.maxX, BOUNDS.maxZ] },
+    { id: 'north', code: 'XN', name: 'Test North', nameJa: '試験北', box: [BOUNDS.minX, BOUNDS.minZ, BOUNDS.maxX, 700] },
+    { id: 'south', code: 'XS', name: 'Test South', nameJa: '試験南', box: [BOUNDS.minX, 700, BOUNDS.maxX, BOUNDS.maxZ] },
   ],
   // yaw 0 faces north, PI / 2 west. The first is where the walk starts
   landmarks: [

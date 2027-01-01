@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="theme-color" content="#05071a" />
-    <title>東京散歩 · Shinjuku, Shibuya, Roppongi, Odaiba, Tokyo Station, Ueno, Asakusa and Haneda Airport</title>
+    <title>東京散歩 · Shinjuku, Shibuya, Roppongi, Odaiba, Tokyo Station, Ueno, Asakusa, Koto and Haneda Airport</title>
     <link
       rel="icon"
       href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23f6f4ee'/%3E%3Crect y='20' width='32' height='6' fill='%238fc31f'/%3E%3C/svg%3E"
@@ -252,7 +252,7 @@
     <canvas
       id="view"
       tabindex="0"
-      aria-label="3D view of the walk around Shinjuku, Harajuku, Shibuya, Ochanomizu, Ueno, Asakusa, Tokyo Station, Roppongi, Odaiba, Shinagawa and Haneda Airport. Drag to look around, W A S D to walk."
+      aria-label="3D view of the walk around Shinjuku, Harajuku, Shibuya, Ochanomizu, Ueno, Asakusa, Tokyo Station, Tsukiji, Roppongi, Odaiba, Toyosu, Wakasu, Shinagawa and Haneda Airport. Drag to look around, W A S D to walk."
     ></canvas>
 
     <div id="hud" hidden>
@@ -565,12 +565,25 @@
           <div class="stop"><b>GE</b><span lang="ja">神宮外苑</span><small>Jingu Gaien</small></div>
           <div class="stop"><b>YT</b><span lang="ja">四谷</span><small>Yotsuya</small></div>
           <div class="stop"><b>ID</b><span lang="ja">飯田橋</span><small>Iidabashi</small></div>
+          <div class="stop"><b>KD</b><span lang="ja">九段</span><small>Kudan</small></div>
+          <div class="stop"><b>JB</b><span lang="ja">神保町</span><small>Jimbocho</small></div>
           <div class="stop"><b>OC</b><span lang="ja">御茶ノ水</span><small>Ochanomizu</small></div>
           <div class="stop"><b>UE</b><span lang="ja">上野</span><small>Ueno</small></div>
+          <div class="stop"><b>YN</b><span lang="ja">谷中</span><small>Yanaka</small></div>
+          <div class="stop"><b>MW</b><span lang="ja">三ノ輪</span><small>Minowa</small></div>
           <div class="stop"><b>AS</b><span lang="ja">浅草</span><small>Asakusa</small></div>
+          <div class="stop"><b>KR</b><span lang="ja">蔵前</span><small>Kuramae</small></div>
           <div class="stop"><b>NB</b><span lang="ja">日本橋</span><small>Nihombashi</small></div>
+          <div class="stop"><b>NG</b><span lang="ja">人形町</span><small>Ningyocho</small></div>
           <div class="stop"><b>TY</b><span lang="ja">東京駅</span><small>Tokyo Station</small></div>
           <div class="stop"><b>GZ</b><span lang="ja">銀座</span><small>Ginza</small></div>
+          <div class="stop"><b>TJ</b><span lang="ja">築地</span><small>Tsukiji</small></div>
+          <div class="stop"><b>TS</b><span lang="ja">月島</span><small>Tsukishima</small></div>
+          <div class="stop"><b>KY</b><span lang="ja">清澄</span><small>Kiyosumi</small></div>
+          <div class="stop"><b>MN</b><span lang="ja">門前仲町</span><small>Monzen-nakacho</small></div>
+          <div class="stop"><b>KA</b><span lang="ja">亀戸</span><small>Kameido</small></div>
+          <div class="stop"><b>OJ</b><span lang="ja">大島</span><small>Ojima</small></div>
+          <div class="stop"><b>SN</b><span lang="ja">砂町</span><small>Sunamachi</small></div>
           <div class="stop"><b>KS</b><span lang="ja">霞が関</span><small>Kasumigaseki</small></div>
           <div class="stop"><b>TR</b><span lang="ja">虎ノ門</span><small>Toranomon</small></div>
           <div class="stop"><b>AK</b><span lang="ja">赤坂</span><small>Akasaka</small></div>
@@ -582,6 +595,13 @@
           <div class="stop"><b>SM</b><span lang="ja">新橋</span><small>Shimbashi</small></div>
           <div class="stop"><b>MT</b><span lang="ja">三田</span><small>Mita</small></div>
           <div class="stop"><b>OD</b><span lang="ja">お台場</span><small>Odaiba</small></div>
+          <div class="stop"><b>AO</b><span lang="ja">青海</span><small>Aomi</small></div>
+          <div class="stop"><b>AR</b><span lang="ja">有明</span><small>Ariake</small></div>
+          <div class="stop"><b>TO</b><span lang="ja">豊洲</span><small>Toyosu</small></div>
+          <div class="stop"><b>TM</b><span lang="ja">辰巳</span><small>Tatsumi</small></div>
+          <div class="stop"><b>KB</b><span lang="ja">新木場</span><small>Shin-kiba</small></div>
+          <div class="stop"><b>WK</b><span lang="ja">若洲</span><small>Wakasu</small></div>
+          <div class="stop"><b>UM</b><span lang="ja">海の森</span><small>Umi-no-Mori</small></div>
           <div class="stop"><b>SK</b><span lang="ja">白金</span><small>Shirokane</small></div>
           <div class="stop"><b>SG</b><span lang="ja">品川</span><small>Shinagawa</small></div>
           <div class="stop"><b>OT</b><span lang="ja">旧東海道</span><small>Old Tokaido</small></div>
@@ -602,7 +622,8 @@
       </div>
       <button id="retry" type="button" hidden>Try again</button>
       <p class="about">
-        A walk through Tokyo from Shinjuku and Shibuya to Ueno, Asakusa, Tokyo Tower, Odaiba and Haneda Airport, built from open map data.
+        A walk through Tokyo from Shinjuku and Shibuya to Ueno, Asakusa, Ginza, Tokyo Tower, Toyosu and the islands of Tokyo Bay, built from
+        open map data.
       </p>
     </main>
 

@@ -131,7 +131,10 @@ const font = (size: number, weight: number): string => `${weight} ${size}px syst
 class Labels {
   private readonly boxes: Box[] = [];
 
-  constructor(private readonly ctx: CanvasRenderingContext2D) {}
+  constructor(
+    private readonly ctx: CanvasRenderingContext2D,
+    private readonly room: Box,
+  ) {}
 
   /** Keeps a square round a mark free. */
   keep(x: number, y: number, size: number): void {
@@ -148,11 +151,12 @@ class Labels {
   }
 
   /** The lines one below the other, the first with its top at `y`. Returns where they are, or null for want of room. */
-  write(x: number, y: number, lines: readonly Line[], colour: string, bounds?: { width: number; height: number }): Box | null {
+  write(x: number, y: number, lines: readonly Line[], colour: string): Box | null {
     const { ctx } = this;
     const { wide, high } = this.measure(lines);
     const box = { left: x - wide / 2 - 3, top: y, right: x + wide / 2 + 3, bottom: y + high };
-    if (bounds && (box.left < 0 || box.top < 0 || box.right > bounds.width || box.bottom > bounds.height)) return null;
+    const { left, top, right, bottom } = this.room;
+    if (box.left < left || box.top < top || box.right > right || box.bottom > bottom) return null;
     if (this.boxes.some((b) => box.left < b.right && box.right > b.left && box.top < b.bottom && box.bottom > b.top)) return null;
     this.boxes.push(box);
     ctx.textAlign = 'center';
@@ -217,7 +221,16 @@ export class BigMap {
     this.areaLabels = [...groups.values()].map((parts) => parts.sort((a, b) => b.r - a.r));
     // the canvas changes its shape with the screen
     new ResizeObserver(() => this.resize()).observe(canvas);
-    map.onLoad(() => this.draw());
+    // Zooming out can bring in dozens of sheets together. Draw them in one pass per frame.
+    let queued = false;
+    map.onLoad(() => {
+      if (queued) return;
+      queued = true;
+      requestAnimationFrame(() => {
+        queued = false;
+        this.draw();
+      });
+    });
     canvas.addEventListener('keydown', (e) => {
       if (e.code === 'Enter' && !e.repeat) return this.nearest(canvas.clientWidth / 2, canvas.clientHeight / 2, KEY_REACH)?.tap();
       const way = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.code];
@@ -240,6 +253,7 @@ export class BigMap {
 
   close(): void {
     this.hand.letGo();
+    this.map.hide('places');
   }
 
   /** Shows things of this kind alone. The map stays where it is, unless there would be nothing to see. */
@@ -412,13 +426,14 @@ export class BigMap {
     const reach = Math.max(width, height) / 2 / scale;
     ctx.save();
     ctx.translate(width / 2, height / 2);
-    this.map.draw(ctx, view.x, view.z, scale, reach);
+    this.map.draw(ctx, view.x, view.z, scale, reach, 'places');
     if (layer === 'landmark') this.map.drawRoutes(ctx, view.x, view.z, scale, reach, 2);
     ctx.restore();
 
     this.marks = [];
     this.names = [];
-    const labels = new Labels(ctx);
+    const { left, top, right, bottom } = this.on.covered();
+    const labels = new Labels(ctx, { left, top, right: width - right, bottom: height - bottom });
     const spots = this.spots.filter((spot) => spot.kind === layer);
     const mark: Mark = (spot, size, paint, place = at(spot)) => {
       if (!seen(place)) return;
@@ -478,7 +493,7 @@ export class BigMap {
           [area.nameJa, 13, 700],
           [area.name, 10, 600],
         ] as const;
-        if (labels.write(x, y - 14, lines, '#c9cede', { width, height })) break;
+        if (labels.write(x, y - 14, lines, '#c9cede')) break;
       }
     }
   }
@@ -521,7 +536,6 @@ export class BigMap {
 
   /** The stations' names beside their marks, which are there already: first the ends of the lines, then where one changes. */
   private drawStations(labels: Labels, spots: readonly Spot[], marks: Map<MapStation, Platform[][]>, me: Pixel, mark: Mark): void {
-    const { clientWidth: width, clientHeight: height } = this.canvas;
     const shown = spots.filter(({ station }) => marks.has(station!));
     /** What a mark stands for: its station, or only the lines there that it covers. */
     const own = (spot: Spot, platforms: readonly Platform[]): Spot => {
@@ -557,7 +571,7 @@ export class BigMap {
           [Math.min(...xs) - besideX, besideY],
           [middleX, Math.max(...ys) + 9 + gap],
           [middleX, Math.min(...ys) - 9 - gap - high],
-        ].reduce<Box | null>((found, [x, y]) => found ?? labels.write(x, y, text, PAPER, { width, height }), null);
+        ].reduce<Box | null>((found, [x, y]) => found ?? labels.write(x, y, text, PAPER), null);
         if (!box) continue;
         this.names.push({ ...box, tap: () => this.on.pick(named) });
         if (!close) break;

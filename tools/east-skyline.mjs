@@ -5,43 +5,20 @@ import { Document, NodeIO } from '@gltf-transform/core';
 import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
 import { copyToDocument, dequantize, joinPrimitives, transformPrimitive, unpartition } from '@gltf-transform/functions';
 import { MeshoptDecoder } from 'meshoptimizer';
+import { SECTIONS } from '../src/sections.ts';
 
 await MeshoptDecoder.ready;
 const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'meshopt.decoder': MeshoptDecoder });
 const output = new Document();
 const scene = output.createScene();
 /** The folder and the names of the models of each section. */
-const guide = async (folder, name) => {
-  const { tiles } = JSON.parse(await readFile(`data/${folder}/${name}.json`, 'utf8'));
-  return Object.keys(tiles).map((tile) => [folder, tile]);
-};
-const sections = [
-  await guide('yotsuya', 'avenue'),
-  [['tokyo', 'tokyo']],
-  await guide('ueno', 'ueno'),
-  await guide('keikyu', 'tokaido'),
-  await guide('keikyu', 'kamata'),
-  await guide('keikyu', 'haneda'),
-  await guide('chuo', 'gaien'),
-  await guide('chuo', 'iidabashi'),
-  await guide('chuo', 'ochanomizu'),
-  await guide('marunouchi', 'akasaka'),
-  await guide('marunouchi', 'kasumigaseki'),
-  await guide('marunouchi', 'ginza'),
-  await guide('minato', 'nogizaka'),
-  await guide('minato', 'roppongi'),
-  await guide('minato', 'azabu'),
-  await guide('minato', 'shiba'),
-  await guide('minato', 'shimbashi'),
-  await guide('minato', 'mita'),
-  await guide('minato', 'shirokane'),
-  await guide('minato', 'shinagawa'),
-  await guide('minato', 'odaiba'),
-  await guide('ginza', 'aoyama'),
-  await guide('ginza', 'toranomon'),
-  await guide('ginza', 'nihombashi'),
-  await guide('ginza', 'asakusa'),
-];
+const sections = await Promise.all(
+  SECTIONS.map(async (section) => {
+    const { tiles, district } = JSON.parse(await readFile(`data/${section}.json`, 'utf8'));
+    const folder = section.split('/')[0];
+    return (tiles ? Object.keys(tiles) : [district.id]).map((tile) => [folder, tile]);
+  }),
+);
 for (const [folder, name] of sections.flat()) {
   const source = await io.read(`data/${folder}/${name}.glb`);
   await source.transform(dequantize());

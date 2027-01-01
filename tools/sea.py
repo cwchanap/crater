@@ -1,53 +1,59 @@
-"""What lies round Minato City's shore where there is no tile, as one model that is always there: the water of the bay, the
+"""What lies round the shore of Tokyo Bay where there is no tile, as one model that is always there: the water of the bay, the
 ground on its other side and the high buildings that stand there.
 
-It lies just over the game's bare soil, and under a tile that is loaded the ground hides the water. Past the southern and
-the eastern edge of the download the water goes on as it is there.
+It lies just over the game's bare soil, and under a tile that is loaded the ground hides the water. The distant shore follows
+the same census blocks as the waterfront walks.
 
     CRATER_AREA=odaiba python tools/sea.py
 """
+import json
 import subprocess
 
 import numpy as np
-import pyarrow.parquet as pq
 import shapely
+from PIL import Image, ImageDraw
 
-from area import AREAS, ORIGIN, OVERTURE, ROOT, WORK
+from area import ROOT, WORK
 from build_world import building_material, facade_walls, look, on_grid
 from buildings import FLOOR_HEIGHT, look_of
-from common import SEA, plateau, polygons, project, rings, to_local
+from common import polygons, rings, write_atomic
+from districts.odaiba import BAY
+from maps import _png
+from prepare import WATER_HEIGHT
 from meshes import Mesh, export_glb, material, reset_scene
+from ward_sources import bay, buildings
 
 DEST = ROOT / "data" / "minato" / "sea.glb"
 # m: between the soil at -0.08 and the tiles' ground at 0 (src/scene.ts)
 LEVEL = -0.04
-# the edges of the download, how far past them it all goes on, and where it starts in the west and the north
-EDGE_X, EDGE_Z, BEYOND, FROM = 7700.0, 7900.0, 2600.0, (4300.0, 1470.0)
-WATERS = (*SEA, "river")
+# The distant shore reaches beyond both ends of the Gate Bridge.
+EXTENT = shapely.box(4300, 1470, 16000, 13200)
 # m: the side of the squares the surfaces are cut into, as one large triangle loses depth precision near the camera
 CELL = 150.0
 SMALLEST, SIMPLIFY = 4000.0, 2.0
 # the wards round the bay, m: how high a building there has to be to be seen from afar, how plain it is drawn, and the side
 # of the squares that are a mesh each, so that only those in view are drawn
-WARDS = ("13102_chuo-ku_2023", "13108_koto-ku_2023", "13109_shinagawa-ku_2023")
 HIGH, PLAIN, BLOCK = 40.0, 3.0, 1500.0
 
 
-def water():
-    rows = [row["geometry"] for row in pq.read_table(OVERTURE / "water.parquet").to_pylist() if row["class"] in WATERS]
-    wet = shapely.union_all(shapely.make_valid(to_local(shapely.from_wkb(rows)))).simplify(SIMPLIFY)
-    wet = wet.intersection(shapely.box(*FROM, EDGE_X, EDGE_Z))
-    south = [shapely.box(a, EDGE_Z, b, EDGE_Z + BEYOND) for a, b in _along(wet, 0)]
-    east = [shapely.box(EDGE_X, a, EDGE_X + BEYOND, b) for a, b in _along(wet, 1)]
-    corner = [shapely.box(EDGE_X, EDGE_Z, EDGE_X + BEYOND, EDGE_Z + BEYOND)]
-    return shapely.union_all([*polygons(wet, SMALLEST), *south, *east, *corner])
-
-
-def _along(wet, axis: int) -> list[tuple]:
-    """From where to where there is water along the southern edge (axis 0) or the eastern one."""
-    line = [(FROM[0], EDGE_Z - 1.0), (EDGE_X, EDGE_Z - 1.0)] if axis == 0 else [(EDGE_X - 1.0, FROM[1]), (EDGE_X - 1.0, EDGE_Z)]
-    parts = shapely.get_parts(shapely.LineString(line).intersection(wet))
-    return [tuple(sorted(np.asarray(part.coords)[[0, -1], axis])) for part in parts if part.length > 30.0]
+def coastline():
+    """Use the actual in-game channels and docks within the city and the census coastline beyond it."""
+    water, built = [], []
+    for path in sorted((ROOT / "data").glob("*/*.json")):
+        if path.stem in ("street", "osm", "line", "neighbourhoods", "guide", "footprints"):
+            continue
+        guide = json.loads(path.read_bytes())
+        if "district" not in guide or not EXTENT.intersects(shapely.box(*guide["district"]["box"])):
+            continue
+        built.extend(shapely.box(*tile) for tile in guide.get("tiles", {"single": guide["district"]["box"]}).values())
+        water.extend(shapely.Polygon(np.reshape(row[1:], (-1, 2))) for row in guide["polygons"] if row[0] == WATER_HEIGHT)
+    # On a long, low bridge the depth offset of the water material can hide the asphalt.
+    # Inside the tiles only the mapped water has the openings for roads and footways.
+    city = shapely.union_all(built)
+    water.append(bay().intersection(EXTENT).difference(city))
+    wet = shapely.union_all(shapely.make_valid(water), grid_size=0.1).intersection(EXTENT)
+    sea = shapely.union_all(polygons(wet, SMALLEST)).simplify(SIMPLIFY)
+    return sea, EXTENT - sea - city
 
 
 def surface(geom) -> Mesh:
@@ -61,16 +67,24 @@ def surface(geom) -> Mesh:
     return mesh
 
 
+def bay_map(sea):
+    """A light underlay for the open water between the playable sheets, eight metres to the pixel."""
+    x, z, east, south = BAY
+    image = Image.new("RGBA", (round((east - x) / 8), round((south - z) / 8)))
+    draw = ImageDraw.Draw(image)
+    scale = np.array(image.size) / (east - x, south - z)
+    for part in polygons(sea.intersection(shapely.box(*BAY))):
+        for i, ring in enumerate(rings(part)):
+            draw.polygon(((np.asarray(ring) - (x, z)) * scale).ravel().tolist(), (34, 66, 108, 255) if not i else 0)
+    return _png(image)
+
+
 def towers(land) -> dict[str, Mesh]:
     """The high buildings on `land` by the names of their meshes."""
     shapely.prepare(land)
-    x0, z0, x1, z1 = land.bounds
-    per_degree = project(np.asarray([(ORIGIN[0] + 1.0, ORIGIN[1] - 1.0)]))[0]
-    west, east = (ORIGIN[0] + x / per_degree[0] for x in (x0, x1))
-    south, north = (ORIGIN[1] - z / per_degree[1] for z in (z1, z0))
     out: dict[str, Mesh] = {}
-    for row in plateau((west, south, east, north), WARDS):
-        if row["height"] < HIGH or not land.contains(row["geom"]):
+    for row in buildings(land, HIGH):
+        if not land.contains(row["geom"]):
             continue
         key, top = f"p-{row['id']}", round(row["height"], 1)
         style, tint = look_of(key, row["usage"], top, row["geom"])
@@ -85,11 +99,8 @@ def towers(land) -> dict[str, Mesh]:
 
 
 def main() -> None:
-    sea = water()
-    # what has its guide is built; the other areas are part of the shore until then
-    built = shapely.union_all([shapely.box(*tile) for name, area in AREAS.items() if (area.overture.parent / f"{name}.json").exists()
-                               for tile in area.strip.values()])
-    land = shapely.box(*FROM, EDGE_X + BEYOND, EDGE_Z + BEYOND) - sea - built
+    sea, land = coastline()
+    write_atomic(DEST.with_name("sea-map.png"), bay_map(sea))
     blocks = towers(land)
     reset_scene()
     surface(sea).object("sea", material("water"))

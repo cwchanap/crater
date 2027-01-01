@@ -26,7 +26,7 @@ describe('yaw convention', () => {
 
 describe('the key of a grid cell', () => {
   it('is one cell’s own, west and north of the origin too', () => {
-    const cells = [-4096, -1, 0, 1, 4095];
+    const cells = [-32_768, -4096, -1, 0, 1, 4096, 32_767];
     const keys = cells.flatMap((i) => cells.map((j) => cellKey(i, j)));
     expect(new Set(keys).size).toBe(cells.length ** 2);
   });

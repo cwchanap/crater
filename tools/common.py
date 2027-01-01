@@ -13,7 +13,7 @@ import numpy as np
 import pyarrow.parquet as pq
 import shapely
 
-from area import BBOX, BOUNDS, ORIGIN, OVERTURE, PLATEAU_WARDS, RAW, STRIP
+from area import BBOX, BOUNDS, ORIGIN, OVERTURE, PLATEAU_WARDS, RAW, STRIP, WARD
 
 # facade styles, as written into TEXCOORD_1 (see docs/design.md)
 # LIT is "lit trim": it glows in its own colour at night, TEXCOORD_0.x saying how strongly.
@@ -52,6 +52,9 @@ def bounds_box(margin: float = 0.0):
 @lru_cache(maxsize=None)
 def overture(kind: str) -> list[dict]:
     """Rows of one Overture layer that touch the play bounds; `geom` is in game coordinates."""
+    if WARD:
+        from ward_sources import streets
+        return streets()[kind]
     rows = pq.read_table(OVERTURE / f"{kind}.parquet").to_pylist()
     geoms = to_local(shapely.from_wkb([r.pop("geometry") for r in rows]))
     keep = shapely.intersects(geoms, bounds_box())
@@ -81,6 +84,9 @@ NOT_MEASURED = 3.0
 @lru_cache(maxsize=None)
 def plateau(bbox: tuple = BBOX, wards: tuple = PLATEAU_WARDS) -> list[dict]:
     """PLATEAU building footprints in the play area with height (m, or 0 if nobody has measured it), storeys and usage."""
+    if WARD and not wards:
+        from ward_sources import buildings
+        return buildings()
     west, south, east, north = bbox
     out = []
     for ward in wards:

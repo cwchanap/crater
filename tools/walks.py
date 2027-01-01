@@ -94,6 +94,8 @@ def _sources(roads: list[Road], blocked) -> list:
 
 def _stitch(crosswalks: list, pieces: list, kerbs: Kerbs) -> tuple[list, list]:
     """Ties each end of each crosswalk to the line beside it, splitting that line where they meet."""
+    if not crosswalks:
+        return [], pieces
     tree = shapely.STRtree(pieces)
     ends = shapely.STRtree(shapely.points([c for walk in crosswalks for c in (walk.coords[0], walk.coords[-1])]))
     splits = defaultdict(set)

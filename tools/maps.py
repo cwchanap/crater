@@ -1,4 +1,4 @@
-"""The two top-down images: the night light map (glow.png) and the minimap."""
+"""The night light map, the detailed minimaps and the whole-city overview."""
 import io
 
 import numpy as np
@@ -31,6 +31,23 @@ def _png(image: Image.Image) -> bytes:
     out = io.BytesIO()
     image.save(out, "PNG", optimize=True)
     return out.getvalue()
+
+
+def overview(sheets) -> bytes:
+    """All the sections east of the western grid, at eight metres per pixel. The bay shows through the gaps."""
+    west, north, east, south = shapely.total_bounds([shapely.box(*box) for _, box, _ in sheets])
+    image = Image.new("RGBA", (round((east - west) / 8), round((south - north) / 8)))
+
+    def pixels(box, x, z, scale):
+        return tuple(round((v - origin) * scale) for v, origin in zip(box, (x, z, x, z)))
+
+    for path, (x, z, *_), tiles in sheets:
+        with Image.open(path) as sheet:
+            for box in tiles:
+                left, top, right, bottom = pixels(box, west, north, 1 / 8)
+                tile = sheet.crop(pixels(box, x, z, SCALE)).convert("RGB")
+                image.paste(tile.resize((right - left, bottom - top), Image.Resampling.LANCZOS), (left, top))
+    return _png(image.quantize(128, dither=Image.Dither.NONE))
 
 
 def glow(lamps: list, signs: list, screens: list, edges: list, concourse, in_nightlife, stores: list, bounds=BOUNDS) -> bytes:

@@ -157,3 +157,37 @@ describe('the stairs from Shibaura up to the Rainbow Bridge', () => {
     }
   });
 });
+
+describe('the five wards', () => {
+  const walks = Object.entries(guides)
+    .filter(([key]) => key.startsWith('wards/'))
+    .map(([, g]) => g);
+  it('gives each walk a distinct code and each destination a single identifier', () => {
+    expect(new Set(data.districts.map((d) => d.code)).size).toBe(data.districts.length);
+    expect(new Set(data.landmarks.map((m) => m.id)).size).toBe(data.landmarks.length);
+  });
+
+  it('keeps every arrival on its own map with a view behind the player', () => {
+    const trouble: string[] = [];
+    for (const mark of walks.flatMap((g) => g.landmarks)) {
+      const [x, z, yaw] = mark.spawn;
+      const where = locate(data, x, z);
+      if (where.district.id !== mark.district || !where.area?.name || !where.area.nameJa) trouble.push(mark.id + ' label');
+      const at = places.withRoomBehind(places.findFree(x, z, null, PLAYER_RADIUS), yaw, 4.5, PLAYER_RADIUS);
+      if (Math.hypot(x - at.x, z - at.z) > 0.01) trouble.push(mark.id + ' camera');
+    }
+    expect(trouble).toEqual([]);
+  });
+
+  it('gives every stop its walking distance along the marked path', () => {
+    for (const { district, landmarks } of walks) {
+      const { points, stops } = district.route!;
+      const path = new Track(points);
+      for (const stop of stops) {
+        const [x, z] = path.at(stop.metres);
+        const [sx, sz] = landmarks.find((m) => m.id === stop.id)!.spawn;
+        expect(Math.hypot(sx - x, sz - z), stop.id).toBeLessThan(1);
+      }
+    }
+  });
+});
