@@ -661,7 +661,7 @@ async function boot(): Promise<CraterDebug> {
       if (player.ride && !rig.turnsPlayer) rig.yaw = player.ride.yaw;
       rig.firstPerson = !rig.firstPerson;
       // whichever way they last stepped out of sight, they are seen standing as the view looked
-      if (!rig.firstPerson) player.face(rig.yaw);
+      if (!rig.firstPerson) player.faceView();
       rig.snap();
       // first person has nothing to lock
       element<HTMLButtonElement>('btn-lock').disabled = rig.firstPerson;
