@@ -26,7 +26,7 @@ gives up a few of its places before it moves away. Three in five are within 5 m 
   it was just taken from is not among them until the bike has been ridden off. A bike left in the street is on it too, to go
   back to. Renting and paying stay at the racks.
 - **Easy to find.** The nearest station is held at the rim of the minimap within 1 km. The map (M) has a layer with them all,
-  and the nearest first in its list, which leads to its bikes.
+  and the nearest first in its list, which leads to its bikes. On a bike both have only those that take it back.
 - **A bike may be left anywhere.** It stays there, with a ring on the minimap. Renting another sends it home, so nobody is
   ever stuck, and only one bike is out at a time.
 - **A station always has a bike to rent.** If its last one is returned elsewhere, another takes its place on the rack.

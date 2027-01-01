@@ -509,6 +509,8 @@ async function boot(): Promise<CraterDebug> {
 
   /** A dialog takes over: whatever was held is let go, and the mouse comes back. */
   const letGo = (): void => {
+    // first: the mouse coming back would else pass for Esc
+    input.enabled = false;
     input.release();
     // a bike would roll on for some 50 m unseen and unsteered
     if (player.ride) player.ride.speed = 0;
@@ -523,7 +525,6 @@ async function boot(): Promise<CraterDebug> {
   const takeOver = {
     opening: (): void => {
       sound.click();
-      input.enabled = false;
       letGo();
     },
     closed: (): void => {

@@ -170,6 +170,34 @@ it('backs off to show the railways with their stations, and comes back after the
   expect(wide()).toBeCloseTo(1800);
 });
 
+it('comes back from the railways as close as the map is opened, or stays as far off as it was sent', () => {
+  const wide = (): number => (600 / (calls().find((c) => c.op === 'drawImage')!.args[3] as number)) * 10000;
+  big.zoom(1);
+  big.show('station');
+  // a close look from before it was shut is over
+  big.open(player, stations);
+  big.show('bikes');
+  expect(wide()).toBeCloseTo(1800);
+  big.zoom(-1);
+  big.show('store');
+  expect(wide()).toBeCloseTo(1800 * 1.6);
+  big.show('station');
+  big.toCity();
+  const city = wide();
+  big.show('bikes');
+  expect(wide()).toBeCloseTo(city);
+});
+
+it('writes the name of a station at the edge of the map towards its middle', () => {
+  big.show('station');
+  expect(where('East')[0]).toBeGreaterThan(300 + (1000 * 600) / 5500);
+  // East is now 10 px from the right edge
+  size = { width: 2 * ((1000 * 600) / 5500 + 10), height: 600 };
+  resized();
+  expect(texts()).toContain('East');
+  expect(where('East')[0]).toBeLessThan(size.width - 20);
+});
+
 it('follows one line over the map, with its stations alone', () => {
   big.show('station');
   big.follow(rail.lines[1]);
@@ -177,6 +205,7 @@ it('follows one line over the map, with its stations alone', () => {
   expect(texts()).not.toContain('East');
   for (const name of ['West', 'Middle', 'South']) for (const at of where(name)) expect(Math.abs(at - 300)).toBeLessThan(300);
   big.follow(null);
+  big.toPlayer();
   expect(texts()).toContain('East');
   // it is forgotten with the railways
   big.follow(rail.lines[1]);

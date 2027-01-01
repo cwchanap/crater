@@ -153,6 +153,7 @@ export class PlacesPanel {
   private allSpots(): PlacesPanel['spots'] {
     const { landmarks, bikes, apartments, stores } = this.data;
     const { go } = this;
+    const { bike } = this.at;
     return new Map<Landmark | MapStation | BikeStation | Apartment | StoreSite, Spot>([
       ...landmarks.map((l) => {
         const { x, z, name, nameJa } = l;
@@ -167,14 +168,15 @@ export class PlacesPanel {
         const travel = (): void => go.travel(this.entrance(station, numbers));
         return [station, { kind: 'station', x, z, nameJa: `${station.nameJa}駅`, about, station, go: travel }] as const;
       }),
-      ...bikes.map((station) => {
-        const { en, colour } = SERVICES[station.service];
-        const { x, z, name } = station;
-        return [
-          station,
-          { kind: 'bikes', x, z, nameJa: name, about: `Rental bikes · ${en}`, colour, go: () => go.cycle(station) },
-        ] as const;
-      }),
+      // whoever rides is led only to those that take the bike back
+      ...bikes
+        .filter(({ service }) => !bike?.ridden || service === bike.service)
+        .map((station) => {
+          const { x, z, name, service } = station;
+          const { en, colour } = SERVICES[service];
+          const about = `Rental bikes · ${en}`;
+          return [station, { kind: 'bikes', x, z, nameJa: name, about, colour, service, go: () => go.cycle(station) }] as const;
+        }),
       ...apartments.map((home) => {
         // one for rent leads to its door, the player's own inside
         const rented = this.homes.isRented(home);
@@ -313,18 +315,17 @@ export class PlacesPanel {
     ]);
   }
 
-  /** The nearest first. Whoever rides is led only to those that take the bike back. */
+  /** The nearest first. */
   private nearby(layer: 'bikes' | 'home' | 'store'): HTMLLIElement[] {
-    const { bike } = this.at;
     const away = ({ x, z }: Spot): number => Math.hypot(x - this.at.x, z - this.at.z);
     return [...this.spots.values()]
-      .filter((spot) => spot.kind === layer && (layer !== 'bikes' || !bike?.ridden || spot.colour === SERVICES[bike.service].colour))
+      .filter((spot) => spot.kind === layer)
       .sort((a, b) => away(a) - away(b))
       .map((spot) => {
         const mark = make('b', { className: 'number', innerHTML: pictogram({ bikes: 'bike', home: 'house', store: 'basket' }[layer]) });
         // an apartment's is in home.css
         if (spot.colour) mark.style.background = spot.colour;
-        if (layer === 'bikes') mark.style.color = Object.values(SERVICES).find(({ colour }) => colour === spot.colour)!.ink;
+        if (spot.service) mark.style.color = SERVICES[spot.service].ink;
         const item = this.item(mark, spot.nameJa, spot.about, this.away(spot), spot.go);
         item.className = spot.rented ? 'home rented' : layer;
         return item;
