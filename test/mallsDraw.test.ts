@@ -151,6 +151,19 @@ describe('a floor as it is drawn', () => {
     expect(written.some((text) => String(text).startsWith('↓ B1'))).toBe(true);
   });
 
+  it('has the letters of its posters in the colour of the signs they are like', () => {
+    for (const level of flags.floors.keys()) build(flags, level);
+    const colours = new Map<string, Set<string>>();
+    let ground = '';
+    for (const { op, args, fillStyle } of canvases.all.flatMap(({ calls }) => calls)) {
+      if (op === 'fillRect') ground = fillStyle;
+      if (op !== 'fillText') continue;
+      const sign = `${args[0]} on ${ground}`;
+      colours.set(sign, (colours.get(sign) ?? new Set()).add(fillStyle));
+    }
+    expect([...colours].filter(([, letters]) => letters.size > 1)).toEqual([]);
+  });
+
   it('gives back what it was drawn with', () => {
     const model = build(flags, 3);
     const parent = new Group().add(model.group);
@@ -190,6 +203,13 @@ describe('the malls in the game', () => {
     return { x, z };
   };
   const view = { x: 0, z: 0, fx: 0, fz: 1, cosHalf: 0.5 };
+
+  it('can be none, in a city without them', () => {
+    const malls = new Malls([], people(), uniforms, { people: 6, anisotropy: 1 });
+    malls.follow(before(0.2), true);
+    malls.update(0.1, before(0.2), false);
+    expect(malls.inside).toBeNull();
+  });
 
   it('are entered and left on foot through their doors', () => {
     const malls = make();
