@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { framing, isSight, Sightseeing, subjectOf, type Visitor } from '../src/sightseeing';
+import { CollisionWorld } from '../src/collision';
+import { framing, isSight, sightline, Sightseeing, subjectOf, type Visitor } from '../src/sightseeing';
 import type { Landmark } from '../src/world';
 
 /** North is -z, which is yaw 0. The tower is seen from 50 m south of it. */
@@ -48,6 +49,13 @@ describe('a photo is taken', () => {
     expect(after({}, 0.3)).toBeUndefined();
   });
 
+  it('not of one they had begun to look at before something else took their eyes', () => {
+    after({}, 0.5);
+    sightseeing.reset();
+    expect(after({}, 0.3)).toBeUndefined();
+    expect(after({})).toBe('tower');
+  });
+
   it('from any side', () => {
     expect(after({ z: -100, yaw: Math.PI })).toBe('tower');
     expect(after({ x: -50, z: -50, yaw: -Math.PI / 2 + 0.2 })).toBe('tower');
@@ -88,6 +96,26 @@ describe('a photo is taken', () => {
     expect(after({ x: 200 })).toBeUndefined();
     expect(after({ x: 200, sheet: 3 })).toBe('hall');
     expect(after({ sheet: 3 })).toBeUndefined();
+  });
+});
+
+describe('how far one sees towards a sight', () => {
+  const BOUNDS = { minX: -99, maxX: 99, minZ: -99, maxZ: 99 };
+  /** A wall across the way, 10 m north of the player. */
+  const wall = (height: number): CollisionWorld => new CollisionWorld([[height, -5, -11, 5, -11, 5, -10, -5, -10]], BOUNDS);
+  const open = new CollisionWorld([], BOUNDS);
+  const below = { ...tower, height: 3, sheet: 0 } as Landmark;
+  const sees = (street: CollisionWorld, sheet: CollisionWorld, sight: Landmark): number =>
+    sightline({ collisionOf: (at) => (at === null ? street : sheet), floor: (at) => (at === null ? 0 : -7) })(south, sight);
+
+  it('is to the first wall of the street', () => {
+    expect(sees(wall(20), open, tower)).toBeCloseTo(10);
+    expect(sees(open, wall(-3), tower)).toBeCloseTo(50);
+  });
+
+  it('is to the first wall of its floor for one below ground', () => {
+    expect(sees(open, wall(-3), below)).toBeCloseTo(10);
+    expect(sees(wall(20), open, below)).toBeCloseTo(50);
   });
 });
 

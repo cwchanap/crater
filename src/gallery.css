@@ -302,6 +302,7 @@
   border-radius: 3px;
   background: #fff8e6 repeating-linear-gradient(45deg, color-mix(in srgb, var(--c) 16%, transparent) 0 1.5px, transparent 1.5px 6px);
   -webkit-mask: radial-gradient(circle 5px at calc(100% - 15px) 17px, transparent 96%, #000);
+  mask: radial-gradient(circle 5px at calc(100% - 15px) 17px, transparent 96%, #000);
 }
 #gallery .ticket[data-design='1'] {
   background: color-mix(in srgb, var(--c) 22%, #fff8e6)
@@ -359,6 +360,7 @@
   background: var(--kraft);
   border: 0;
   -webkit-mask: none;
+  mask: none;
   --c: var(--brown) !important;
 }
 #gallery .ticket.blank .face {
@@ -582,7 +584,6 @@
 }
 #gallery-entry[data-kind='restaurant'] .matchbox {
   height: 272px;
-  zoom: 1;
 }
 #gallery-entry[data-kind='restaurant'] .matchbox i svg {
   width: 112px;

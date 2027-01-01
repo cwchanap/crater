@@ -190,6 +190,27 @@ describe('the stations', () => {
   });
 });
 
+it('has names as they are written, whatever is in them', () => {
+  const line: RailLine = { code: '<i>Q</i>', name: '<i>Line</i>', nameJa: '<i>線</i>', color: '#123456' };
+  const [meal] = RAMEN;
+  const odd: Catalogue = {
+    ...all,
+    lines: [line],
+    stations: [station('<i>Odd</i>', '<i>駅</i>', { id: 'odd', code: '<i>1</i>', line })],
+    restaurants: [restaurant('麺屋', '1,1', 'north', [{ ...meal, en: '"<i>Soup</i>"' }])],
+  };
+  gallery = new Gallery(odd, collection, { url }, on);
+  gallery.show();
+  tab(1).click();
+  expect(element('gallery-entries').textContent).toContain('<i>線</i> <i>1</i>');
+  entries()[0].click();
+  expect(entry().textContent).toContain('<i>1</i> <i>Line</i>');
+  expect(entry().textContent).toContain('<i>Odd</i>');
+  tab(2).click();
+  entries()[0].click();
+  expect(entry().textContent).toContain('"<i>Soup</i>"');
+});
+
 describe('the restaurants', () => {
   beforeEach(() => {
     collection.enter('2,2');

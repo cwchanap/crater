@@ -55,7 +55,7 @@ import { count, Shop } from './shop';
 import { ShiftHud } from './shiftHud';
 import { SettingsPanel } from './settingsPanel';
 import { ShopPanel } from './shopPanel';
-import { Sightseeing, subjectOf } from './sightseeing';
+import { sightline, Sightseeing, subjectOf } from './sightseeing';
 import { Signs } from './signs';
 import { Sky, type TimeOfDay } from './sky';
 import { Sound } from './sound';
@@ -1010,16 +1010,7 @@ async function boot(): Promise<CraterDebug> {
   };
 
   const photoCamera = new PhotoCamera(canvas, render);
-  const sightseeing = new Sightseeing(
-    all.sights,
-    (id) => collection.sights.has(id),
-    (from, to) => {
-      const { x, z } = subjectOf(to);
-      return (
-        Math.hypot(x - from.x, z - from.z) * collision.raycast(from.x, EYE_HEIGHT, from.z, x, Math.max(EYE_HEIGHT, to.height * 0.7), z)
-      );
-    },
-  );
+  const sightseeing = new Sightseeing(all.sights, (id) => collection.sights.has(id), sightline(places));
   /** Counts a visit to a sight, with a photo of the player before it. */
   const photograph = async (sight: Landmark): Promise<void> => {
     const { visible } = player.object;
@@ -1041,10 +1032,12 @@ async function boot(): Promise<CraterDebug> {
     const inside = stores.inside !== null && TRADES[data.stores.sites[stores.inside].kind].meals ? stores.inside : null;
     if (started && inside !== null && inside !== restaurant) collection.enter(addressOf(data.stores.sites[inside]));
     restaurant = inside;
-    if (!started || trip.active || dialogOpen()) return;
-    if (stores.inside !== null || homes.room || malls.inside || player.carrier) return;
+    const outside = stores.inside === null && !homes.room && !malls.inside && !player.carrier;
     // one at a time, and not over what else there is to read
-    if (notices.telling) return;
+    if (!started || trip.active || dialogOpen() || !outside || notices.telling) {
+      sightseeing.reset();
+      return;
+    }
     const { x, z } = player.position;
     const sight = sightseeing.update(dt, { x, z, sheet: player.sheet, yaw: rig.yaw });
     // where the city is still coming in, they have to go on looking

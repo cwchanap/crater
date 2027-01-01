@@ -1,5 +1,5 @@
 import { IDBFactory } from 'fake-indexeddb';
-import { beforeEach, expect, it } from 'vitest';
+import { beforeEach, expect, it, vi } from 'vitest';
 import { Photos } from '../src/photos';
 
 let database: IDBFactory;
@@ -28,6 +28,28 @@ it('forgets them all', async () => {
   await photos.clear();
   expect(await photos.url('tower')).toBeNull();
   expect(await open().url('tower')).toBeNull();
+});
+
+it('opens the database again after it could not be', async () => {
+  let attempts = 0;
+  const photos = new Photos(() => {
+    if (!attempts++) throw new Error('busy');
+    return database;
+  });
+  expect(await photos.url('tower')).toBeNull();
+  await photos.keep('tower', new Blob(['tower at night']));
+  expect(await read(await open().url('tower'))).toBe('tower at night');
+});
+
+it('opens the database again after the browser closed it', async () => {
+  const opened = vi.spyOn(database, 'open');
+  const photos = open();
+  await photos.url('tower');
+  const connection = opened.mock.results[0].value.result as IDBDatabase;
+  connection.close();
+  connection.onclose?.(new Event('close'));
+  await photos.keep('tower', new Blob(['tower at night']));
+  expect(await read(await open().url('tower'))).toBe('tower at night');
 });
 
 it('has them as long as the page without a database', async () => {

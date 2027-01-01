@@ -28,7 +28,7 @@ kept, so it starts empty.
   the city is in the gallery too. A new landmark that stands for an entrance needs the number of its station as id, or a place in `ENTRANCES` of `sightseeing.ts`.
 - `sightseeing.ts` decides when a landmark has been seen and how its photo is framed. `photoCamera.ts` draws one more frame with a
   camera of its own and copies the middle of the canvas, as a JPEG of 480 by 320 (20 to 50 KB).
-- `gallery.ts` is the screen and `paper.ts` the printing: designs and colours are picked by where a card stands in the list, so a
-  card always looks the same. Styles are in `gallery.css`, the font (Kaisei Decol) is loaded when the gallery is first opened.
+- `gallery.ts` is the screen and `paper.ts` the printing. Designs are picked by a hash of the landmark's id, the station's name or
+  the restaurant's name and address, so a card looks the same wherever it stands in a list. Styles are in `gallery.css`, the font (Kaisei Decol) is loaded when the gallery is first opened.
 - `main.ts` tells the collection what has happened: `collect` looks each frame for a sight and a restaurant, `railway.ts` reports
   the gates and `dining.ts` the first bite.

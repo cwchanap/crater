@@ -56,6 +56,24 @@ describe('the collection', () => {
     expect(open().gates.size).toBe(1);
   });
 
+  it('leaves out what is not as it was kept, and has the rest', () => {
+    kept['crater.gallery'] = JSON.stringify({
+      sights: {
+        ...{ tower: { date: '2027-01-05', time: 'night' }, park: null, bridge: { date: 5, time: 'day' } },
+        ...{ gate: { date: '2027-01-05', time: 'noon' }, lake: { date: '<b>', time: 'day' } },
+      },
+      gates: { shibuya: { in: 1, out: 2 }, ueno: {}, ebisu: { in: '1', out: 2 }, meguro: { in: -1, out: 2 } },
+      restaurants: {
+        ...{ '1,1': { visits: 2, meals: { miso: 1 } }, '2,2': { visits: 2 }, '3,3': { visits: 2, meals: { miso: 'x' } } },
+        ...{ '4,4': { visits: 0.5, meals: {} }, '5,5': { visits: 2, meals: null }, '6,6': 7 },
+      },
+    });
+    const { sights, gates, restaurants } = open();
+    expect([...sights]).toEqual([['tower', { date: '2027-01-05', time: 'night' }]]);
+    expect([...gates]).toEqual([['shibuya', { in: 1, out: 2 }]]);
+    expect([...restaurants]).toEqual([['1,1', { visits: 2, meals: { miso: 1 } }]]);
+  });
+
   it('lasts as long as the page without a storage', () => {
     const collection = new Collection(() => {
       throw new Error('sandboxed');
