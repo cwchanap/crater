@@ -31,12 +31,22 @@ export interface Walk {
 
 const idOrNull = (value: unknown): boolean => value === null || typeof value === 'string';
 
+function isBike({ service, home, x, z, yaw, ridden }: Partial<KeptBike>): boolean {
+  return (
+    typeof service === 'string' &&
+    Array.isArray(home) &&
+    home.length === 2 &&
+    [...home, x, z, yaw].every(Number.isFinite) &&
+    typeof ridden === 'boolean'
+  );
+}
+
 function isWalk(kept: Partial<Walk> | null): kept is Walk {
   return (
     [kept?.x, kept?.z, kept?.yaw].every(Number.isFinite) &&
     [kept!.sheet, kept!.home, kept!.from].every(idOrNull) &&
     (kept!.time === 'day' || kept!.time === 'night') &&
-    (kept!.bike === null || Array.isArray(kept!.bike?.home)) &&
+    (kept!.bike === null || isBike(kept!.bike ?? {})) &&
     Number.isSafeInteger(kept!.wages) &&
     kept!.wages! >= 0
   );

@@ -628,11 +628,11 @@ async function boot(): Promise<CraterDebug> {
     return true;
   };
 
-  /** Keeps the player on the bike they have, or off it, whichever rental.ts says. */
-  const mountOrNot = (): void => {
+  /** Keeps the player on the bike they have, or off it, whichever rental.ts says. `yaw` is the way it stands, if it is to stay that way. */
+  const mountOrNot = (yaw?: number): void => {
     if (rental.riding === (player.ride !== null)) return;
     if (!rental.riding) return player.dismount(places);
-    player.mount(new Ride(rideOff()), places);
+    player.mount(new Ride(yaw ?? rideOff()), places);
     settling = SETTLE;
   };
   const useBike = (): void => {
@@ -694,9 +694,10 @@ async function boot(): Promise<CraterDebug> {
     input.enabled = started && !dialogOpen() && !trip.active && !work.behind;
   };
 
-  // after a mouse or finger press the keyboard goes back to walking; keyboard users keep their focus
+  // after a mouse or finger press the keyboard goes back to walking; keyboard users keep their focus, and so does the title
   document.addEventListener('click', (e) => {
-    if (e.detail > 0 && !dialogOpen() && e.target instanceof Element && e.target.closest('button')) canvas.focus({ preventScroll: true });
+    if (started && e.detail > 0 && !dialogOpen() && e.target instanceof Element && e.target.closest('button'))
+      canvas.focus({ preventScroll: true });
   });
   element('btn-places').addEventListener('click', () => onAction('map'));
   element('minimap-button').addEventListener('click', () => onAction('map'));
@@ -762,7 +763,7 @@ async function boot(): Promise<CraterDebug> {
     const from = world.railway.stations.findIndex(({ id }) => id === walk.from);
     if (from >= 0) railway.ticket.board(from);
     if (walk.bike) rental.restore(walk.bike);
-    mountOrNot();
+    mountOrNot(walk.bike?.yaw);
   };
   // a phone may end a hidden page without another word
   document.addEventListener('visibilitychange', () => document.hidden && keep());

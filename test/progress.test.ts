@@ -28,6 +28,7 @@ describe('the walk that was left', () => {
     ['no such time', JSON.stringify({ ...walk, time: 'noon' })],
     ['a floor by its number', JSON.stringify({ ...walk, sheet: 3 })],
     ['a bike of no station', JSON.stringify({ ...walk, bike: {} })],
+    ['a bike that stands nowhere', JSON.stringify({ ...walk, bike: { ...walk.bike, x: null } })],
     ['wages below nothing', JSON.stringify({ ...walk, wages: -5 })],
     ['a field missing', JSON.stringify({ ...walk, home: undefined })],
   ])('is a first one if what was kept is %s', (_, kept) => {

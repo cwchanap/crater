@@ -33,12 +33,14 @@ it('a later one goes on, or starts over once that is said twice', () => {
   expect(shown()).toEqual(['sure']);
   // Enter once more is not to erase anything
   expect(document.activeElement).toBe(element('sure-no'));
+  vi.advanceTimersByTime(500);
   element('sure-no').click();
   expect(shown()).toEqual(['start', 'start-over']);
   expect(document.activeElement).toBe(element('start-over'));
   expect(on.startOver).not.toHaveBeenCalled();
   element('start-over').click();
-  // a double tap does not say it twice
+  // a double tap does not say it twice, however soon it is asked again
+  vi.advanceTimersByTime(200);
   element('sure-yes').click();
   expect(on.startOver).not.toHaveBeenCalled();
   vi.advanceTimersByTime(1000);

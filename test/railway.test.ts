@@ -205,6 +205,8 @@ describe('a ride', () => {
     const sheets: number[] = [];
     for (let s = 0; s < 120 && railway.aboard; s++) {
       const { x, z, sheet } = railway.nextPlatform!;
+      // findFree gives back what it got where there is no floor at all
+      expect(places.sheets[sheet].floorAt(x, z)).not.toBeNull();
       expect(places.findFree(x, z, sheet, 0.35)).toEqual({ x, z, sheet });
       if (sheets.at(-1) !== sheet) sheets.push(sheet);
       run(1);
