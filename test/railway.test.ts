@@ -293,8 +293,8 @@ describe('facing', () => {
     const { player, run, enter } = walk();
     enter();
     run(0.5, forward);
-    run(DT);
-    player.face(1);
+    player.faceView();
+    run(DT, still, 1);
     expect(player.yaw).toBeCloseTo(1);
     run(0.5);
     expect(player.yaw).toBeCloseTo(1);

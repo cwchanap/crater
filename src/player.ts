@@ -172,8 +172,8 @@ export class Player {
   private holdsFacing = false;
   /** rad still to turn, which a short step leaves to be done standing. */
   private toTurn = 0;
-  /** Whether they meant to go somewhere in the last step, rather than stand. */
-  private walking = false;
+  /** Whether to face where the camera looks in the next step, unless that one goes somewhere. */
+  private toView = false;
   private idle = 0;
   private readonly parts: Record<'body' | 'head' | 'arm_l' | 'arm_r' | 'leg_l' | 'leg_r', Object3D>;
   private readonly rig = new Group();
@@ -277,19 +277,15 @@ export class Player {
     this.animate(0);
   }
 
-  /** Faces `yaw` at once, unless a seat, a bike or the way they walk says which way. */
-  face(yaw: number): void {
-    if (this.seated || this.ride || this.walking) return;
-    this.yaw = yaw;
-    this.facing = yaw - (this.carrier?.yaw ?? 0);
-    this.endTurn();
-    this.sync();
+  /** Faces where the camera looks from the next step on, unless a seat, a bike or the way they walk then says which way. */
+  faceView(): void {
+    this.toView = !this.seated;
   }
 
   /** Faces where they do for good: put there, or turned by something other than their own steps. */
   private endTurn(): void {
     this.heading = null;
-    this.holdsFacing = this.walking = false;
+    this.holdsFacing = this.toView = false;
     this.toTurn = 0;
   }
 
@@ -445,12 +441,17 @@ export class Player {
     }
     this.position.y = this.ground + this.hop;
 
-    this.walking = length > 0.01;
+    const walking = length > 0.01;
+    if (this.toView && !walking) {
+      this.yaw = heading;
+      this.endTurn();
+    }
+    this.toView = false;
     const turned = this.heading === null ? 0 : angleDelta(this.heading, heading);
     this.heading = heading;
-    this.holdsFacing = locked && (this.walking || (this.holdsFacing && Math.abs(turned) < 1e-6));
+    this.holdsFacing = locked && (walking || (this.holdsFacing && Math.abs(turned) < 1e-6));
     if (locked) this.yaw += turned;
-    if (this.walking) this.toTurn = angleDelta(this.yaw, yawFromDirection(dx, dz));
+    if (walking) this.toTurn = angleDelta(this.yaw, yawFromDirection(dx, dz));
     else if (locked && !this.holdsFacing) this.toTurn = angleDelta(this.yaw, heading);
     const turn = this.toTurn * (1 - Math.exp(-TURN * dt));
     this.yaw += turn;

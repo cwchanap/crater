@@ -228,23 +228,29 @@ describe('the character', () => {
     expect(angleDelta(yaw, player.yaw)).toBeCloseTo(0, 3);
   });
 
-  it('faces another way at once when told, but not on a seat or a bike', () => {
+  it('faces the view at once when told, even in the step that stops, but not on a seat or a bike', () => {
     for (const locked of [true, false]) {
       const { player, run } = walker();
       run(1, { y: -1 }, 0, true);
-      run(DT, {}, 0, true);
-      player.face(0);
+      player.faceView();
+      run(DT, {}, 0, locked);
+      expect(player.yaw).toBe(0);
       expect(player.object.rotation.y).toBeCloseTo(Math.PI);
       run(0.5, {}, 0, locked);
       expect(player.yaw).toBeCloseTo(0);
     }
-    const { player } = walker();
+    const { player, run } = walker();
     player.rest(0, 0, 0.45, 2);
-    player.face(0);
+    player.faceView();
+    run(DT);
     expect(player.yaw).toBe(2);
+    // nor does it then face it on getting up
     player.rise(0, 1);
+    run(DT, {}, 0, false);
+    expect(player.yaw).toBe(2);
     player.mount(new Ride(1), town);
-    player.face(0);
+    player.faceView();
+    run(DT, {}, 0, false);
     expect(player.yaw).toBe(1);
   });
 
@@ -263,14 +269,15 @@ describe('the character', () => {
     expect(player.yaw).toBeCloseTo(0.3, 3);
   });
 
-  it('goes on facing the way it walks when told to face another', () => {
+  it('goes on facing the way it walks when told to face the view', () => {
     const { player, run } = walker();
     run(1, { y: -1 }, 0, true);
-    player.face(0);
+    player.faceView();
+    run(DT, { y: -1 }, 0, true);
     expect(Math.abs(player.yaw)).toBeCloseTo(Math.PI, 3);
-    run(DT, {}, 0, true);
-    player.face(0);
-    expect(player.yaw).toBe(0);
+    // nor does it turn round later, once it stops
+    run(0.5, {}, 0, true);
+    expect(Math.abs(player.yaw)).toBeCloseTo(Math.PI, 3);
   });
 
   it('leans into a run', () => {

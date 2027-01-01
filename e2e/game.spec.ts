@@ -491,9 +491,15 @@ test('switches view and time of day and opens the places panel from the keyboard
   const ahead = (await stats(page)).player.yaw;
   await page.keyboard.down('KeyS');
   await step(page, 0.5);
+  // not even when the key is let go and the view switched between two frames
+  await page.evaluate(() => {
+    window.dispatchEvent(new KeyboardEvent('keyup', { code: 'KeyS' }));
+    window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyV' }));
+    window.__crater.step(0.02);
+  });
+  expect(Math.cos((await stats(page)).player.yaw - ahead)).toBeCloseTo(1, 3);
   await page.keyboard.up('KeyS');
-  await step(page, 0.05);
-  await page.keyboard.press('KeyV');
+  await step(page, 1);
   expect(Math.cos((await stats(page)).player.yaw - ahead)).toBeCloseTo(1, 3);
   // and while they still walk backwards, they go on facing that way
   await page.keyboard.press('KeyV');
