@@ -852,7 +852,7 @@ body.touch #plate:has(#ride:not([hidden])) ~ #purse {
 
 /* its line in rows, drawn from stop to stop: many districts have no room side by side */
 .sign .route {
-  --columns: 14;
+  --columns: 12;
   --each: calc(100cqw / var(--columns));
   --badge: min(38px, 0.7 * var(--each));
   --tall: 38px;
@@ -924,9 +924,14 @@ body.touch #plate:has(#ride:not([hidden])) ~ #purse {
 
 #travel-ja {
   font-family: var(--ja);
-  font-size: clamp(26px, 7vw, 40px);
+  font-size: clamp(26px, 7cqw, 40px);
   font-weight: 700;
   letter-spacing: 0.1em;
+}
+
+#travel-ja,
+#travel-en {
+  text-wrap: balance;
 }
 
 #travel-en {
@@ -1436,6 +1441,18 @@ body.touch #plate:has(#ride:not([hidden])) ~ #purse {
   border-radius: 5px;
 }
 
+/* The full Japanese name fits above the distance on a short landscape screen. */
+@media (max-height: 380px) {
+  #place-list .ja {
+    grid-column: 2 / -1;
+    line-height: 1.2;
+  }
+
+  #place-list .distance {
+    grid-row: 2;
+  }
+}
+
 /* Keep a whole focused stop visible below the sticky heading on short screens. */
 @media (max-height: 340px), (max-width: 640px) and (max-height: 600px) and (orientation: portrait) {
   #route-note,
@@ -1601,17 +1618,19 @@ body.touch #plate:has(#ride:not([hidden])) ~ #purse {
 }
 
 /* the line on the title has no room for the English names on a small screen */
-@media (max-width: 900px), (max-height: 520px) {
+@media (max-width: 900px), (max-height: 600px) {
   #title .stop small {
     display: none;
   }
 }
 
-@container sign (max-width: 720px) {
+@container sign (max-width: 480px) {
   .sign .route {
-    --columns: 7;
+    --columns: 8;
   }
+}
 
+@container sign (max-width: 720px) {
   .sign .stop small {
     display: none;
   }
@@ -1680,6 +1699,10 @@ h1 {
   white-space: pre-line;
 }
 
+#status:empty {
+  display: none;
+}
+
 #start,
 #retry {
   min-height: 58px;
@@ -1746,11 +1769,21 @@ h1 {
   opacity: 0.75;
 }
 
-@media (max-height: 620px) {
+@media (max-height: 760px) {
   #title {
     gap: 8px;
+    padding: 12px;
   }
+}
 
+/* At eight stops across the board has six rows above the two saved-game buttons. */
+@media (max-height: 760px), (max-width: 520px) and (max-height: 800px) {
+  #title:has(#start-over:not([hidden]), #sure:not([hidden])) .about {
+    display: none;
+  }
+}
+
+@media (max-height: 715px) {
   h1 {
     font-size: 48px;
   }
@@ -1758,17 +1791,37 @@ h1 {
   .about {
     display: none;
   }
-}
 
-@media (max-height: 520px) {
-  /* there is no height for more than two rows */
   .sign .route {
-    --columns: 14;
+    --tall: 28px;
+    row-gap: 5px;
+    margin-top: 10px;
   }
 }
 
-/* the button is in sight under them */
-@media (max-height: 400px) {
+@media (max-height: 600px) {
+  .sign .route {
+    --columns: 16;
+  }
+
+  .sign .stop {
+    gap: 2px;
+    font-size: 10px;
+  }
+
+  .sign .stop b {
+    border-width: 2px;
+  }
+}
+
+@media (max-width: 520px) and (max-height: 600px) {
+  .sign .route {
+    --columns: 12;
+  }
+}
+
+/* Keep the whole line and the save controls together on a short screen. */
+@media (max-height: 530px) {
   .kana {
     display: none;
   }
@@ -1786,9 +1839,36 @@ h1 {
   }
 
   #title .route {
-    --tall: 28px;
+    --tall: 25px;
     margin-top: 8px;
     row-gap: 4px;
+  }
+}
+
+@media (max-height: 450px) {
+  .sign .stop span {
+    display: none;
+  }
+}
+
+@media (max-height: 300px), (max-width: 520px) and (max-height: 320px) {
+  #title {
+    gap: 4px;
+    padding: 4px;
+  }
+
+  #title .latin {
+    display: none;
+  }
+
+  #title .route {
+    --tall: 20px;
+    row-gap: 2px;
+    margin-top: 4px;
+  }
+
+  #travel .sign {
+    padding: 6px 0;
   }
 }
 

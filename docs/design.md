@@ -2,7 +2,8 @@
 
 A hobby game built from open data. Walk from Shinjuku south through Yoyogi and Harajuku to Shibuya, or east via Yotsuya,
 along the Chuo Line or over the Marunouchi Line to Tokyo Station, and from there to Ueno, through all of Minato City with
-Odaiba, and to Shinagawa and Haneda Airport, or along the Ginza Line from Shibuya to Asakusa. Priorities, in order: it feels
+Odaiba, and to Shinagawa and Haneda Airport, or along the Ginza Line from Shibuya to Asakusa. The walks also reach
+Yanaka, Tsukiji and the canals and islands of Koto. Priorities, in order: it feels
 good to walk in, it looks like the place (dense, neon, towers in Nishi-Shinjuku, forest at Meiji Shrine, the Scramble
 Crossing), it is easy to extend to other districts, it is cheap to run (static files, no server). KISS and YAGNI apply
 everywhere: no ECS, no physics engine, no state library, no plugin system.
@@ -58,14 +59,28 @@ rows of stones; `NAMED_HALLS` tells what the map does not. `tools/skyways.py` ha
 the roads that climb to the Rainbow Bridge, which are level or slope between heights of our own, with their stations. And
 `tools/rainbow.py` is the bridge. One walks over it on a sheet, as on a platform of the railway, but an `open` one: the camera
 looks over its railings and rises over its steps behind someone on the way down, and people in the street pass under it.
-`tools/sea.py` makes the bay and its far shore, one model that is always there and lies just under the tiles; over it the haze
-thins (`bay` of a district, `src/sky.ts`).
+`tools/sea.py` makes the bay and its far shore, one model that is always there and lies just under the tiles. Over it the haze
+thins (`bay` of a district, `src/sky.ts`). The matching `sea-map.png` sits behind the map tiles so water between islands
+has the same colour as the sea at the shore.
 
-Chiyoda and Taito span existing trips. After the rail entrances are in place, `src/central.ts` adds destinations
+`tools/wards.py` uses the same mapped builder for the walks between lines and out to Tokyo Bay. `tools/ward_tiles.py`
+sets out their ground in rectangles, leaving the existing sections in place. The small extensions to Aoyama, Azabu,
+Shirokane and Shinagawa share their parents' guides and images. The 20 other walks have their own districts in the Landmarks list.
+`tools/ward_sources.py` converts pinned OpenStreetMap and PLATEAU tiles to the street and building records used by
+the builder. The walks and their side trips are in `tools/districts/wards.py`. The first places in each list are the
+numbered stops in walking order. The count separates them from the side trips.
+
+Chiyoda, Minato, Koto, Taito and Chuo span several trips. After the rail entrances are in place, `src/central.ts` adds destinations
 and adjusts the numbered walks using `data/central/guide.json`. The map and Places use the same amended route.
-`tools/central.py` cuts each address block at section boundaries so that crossing a seam changes the district code.
+`tools/central.py` checks the five wards' land against the union of the actual tiles, including the western city.
+It cuts address and bridge labels at section boundaries so that crossing a seam changes the district code.
+`BRIDGES` in `tools/ward_tiles.py` puts the label and the crossing on the same line. Where the survey leaves water
+between sidewalks and traffic lanes, the deck width lets `tools/streets.py` fill those gaps on both sides of a join.
+Rebuild both sections when moving a shared deck, including Asakusa for Komagata and Odaiba for Nozomi.
 Named sights and shopping streets take priority over a block, with the older circular labels outside the mapped area.
+The location badge uses the area order within each district. `src/wayfinding.ts` indexes that order once per loaded map.
 The Places map labels each split block once, using the widest visible part with room for its name.
+Names stay clear of the map controls and credits. Pins remain selectable when their names do not fit.
 The extra buildings use one set of plans for their geometry, collision and map outlines on both sides of a seam.
 
 The Marunouchi and the Ginza Line lie under many of these sections and are none of them: `line.json` in `data/marunouchi/` and
@@ -74,10 +89,12 @@ ground, sign or shop is ever theirs. Every builder of streets reads both lines' 
 leave their stairs open and to make the parapets solid; the models draw them. What is under the street has the material `metro`
 (`src/metro.ts`), which makes its own light.
 
-The street map and the light map stay in one piece per section (`src/cityMap.ts`), fetched when its ground first comes into
-view and let go of when the player is far away: older iPhones cannot paint a canvas of
-more than 16.8 megapixels, which one picture of the whole city would pass. Maps draw the pieces in view, and the shaders
-get the light map as a square of 4 km round the player, painted anew every 500 m.
+At eight metres per pixel or farther out, Places draws the western grid, the bay and a single overview of the eastern
+sections. The overview leaves the water between the islands transparent. At street scale `src/cityMap.ts` fetches the
+detailed map of each section when its ground first comes into view. Places shows the matching part of the overview
+while the streets load and draws arriving sheets once per frame. A fetched picture is released when the street
+minimap, Places and Bikes have all stopped showing it. Each canvas stays below the 16.8 megapixel limit of older
+iPhones. The shaders get the light map as a square of 4 km round the player, painted anew every 500 m.
 
 The city is one map, and it only grows. Everything heavy (meshes, sign lettering, moving cars) is there only around
 the player, so the size of the map costs download space, not frame rate. To add a district:
@@ -117,11 +134,12 @@ in reality: a solid canopy, with single trees along its paths and edges.
 | Source | Used for | Licence |
 |---|---|---|
 | PLATEAU 2023 (MLIT), via Pacific Spatial Solutions' "flateau" GeoPackages | building footprints, measured height, storeys, usage | CC BY 4.0 / PLATEAU site policy |
-| PLATEAU 2020 (MLIT), via indigo-lab and fukuda-A-HU | Shinjuku-dori buildings and additional building heights in Shinjuku, Shibuya, Chiyoda and Taito (indigo-lab) | CC BY 4.0 |
+| PLATEAU 2020 (MLIT), via indigo-lab and fukuda-A-HU | Shinjuku-dori buildings, the twenty ward walks, buildings across the bay and additional building heights | CC BY 4.0 |
 | PLATEAU 2025 (MLIT), via Hikage | Tokyo Station building footprints, heights and roof faces | Public Data License 1.0 / CC BY 4.0 |
 | OpenStreetMap, via Overture Maps 2026-12-16 | roads, rail, landmark building parts, trees, lamps, crossings, vending machines, signals, parks | ODbL |
+| OpenStreetMap, via Shogo Hirasawa's Tokyo vector tiles | streets, rail, water, land cover and signs on the new walks and extensions | ODbL / CC BY 4.0 |
 | Overture Places | shop names on signs | CDLA-Permissive 2.0 |
-| 2020 Census small-area boundaries (e-Stat Japan), via Geolonia | Neighborhood outlines and labels in Shinjuku, Shibuya, Chiyoda and Taito | CC BY 4.0 |
+| 2020 Census small-area boundaries (e-Stat Japan), via Geolonia | Neighborhood outlines and labels in Shinjuku, Shibuya, Chiyoda, Minato, Koto, Taito and Chuo, and the distant shoreline | CC BY 4.0 |
 | PLATEAU 2025 underground model (MLIT), LOD4 | the station halls and stairs (`data/raw/station.parquet`) | CC BY 4.0 / PLATEAU site policy |
 
 Overture deletes a release after 60 days, so `tools/fetch_overture.py` keeps only what the pipeline reads (the
@@ -387,7 +405,7 @@ docs/games.md). The gallery is `gallery` (drawn by `paper`), with `catalogue`, `
   Scramble Crossing, a few people in the back streets.
 - HUD: district code and area number, area and street name (Japanese + English), round minimap with heading (landmarks
   out of its reach show at its rim up to 1 km away), fast travel from a Places panel,
-  controls hint, attribution. In Shinjuku, Shibuya, Chiyoda and Taito, mapped sights, parks and shopping streets
+  controls hint, attribution. In Shinjuku, Shibuya, Chiyoda, Minato, Koto, Taito and Chuo, mapped sights, parks and shopping streets
   take precedence over census neighborhoods. Outside the mapped outlines the nearest local sight or entrance
   by distance relative to its radius wins. A landmark named like an area has its arrival point inside it.
   The Places map fills the screen. It opens on the 1.8 km round the player, is dragged and zoomed from single stores

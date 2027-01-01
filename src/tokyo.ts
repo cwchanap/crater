@@ -1,11 +1,11 @@
 /**
  * Join the western grid, Shinjuku-dori, Tokyo Station, the streets up to Ueno, those along the Keikyu Line to Haneda Airport,
- * those along the Chuo, the Marunouchi and the Ginza Line and the rest of Minato City in the same metre coordinates.
+ * those along the Chuo, Marunouchi and Ginza lines, and the walks through the five wards in the same metre coordinates.
  */
 import footprints from '../data/west/footprints.json';
 import { centralFootprints, streetNames } from './central';
 import { CityMap } from './cityMap';
-import type { Bounds } from './collision';
+import { boxAround, type Bounds } from './collision';
 import { ARRIVALS_ONLY } from './railSigns';
 import { LINES, SECTIONS } from './sections';
 import type { District, OtherPlatform, RailLine, RailStop, RailTrack, RailwayData, Sign, World, WorldData } from './world';
@@ -204,6 +204,7 @@ export function addLine(
 export function joinMaps(world: World, guides: Record<string, TokyoTile>): { minimap: CityMap; glow: CityMap } {
   const { bounds } = world.data;
   const west = { bounds, tiles: [bounds] };
+  const bay = boundsOf(guides['minato/odaiba'].district.bay!);
   const east = Object.entries(guides).map(([name, guide]) => ({
     name,
     bounds: boundsOf(guide.district.box),
@@ -231,12 +232,20 @@ export function joinMaps(world: World, guides: Record<string, TokyoTile>): { min
     }
     return canvas;
   };
+  // The bay and the western grid stay on screen at either scale. Routes are drawn separately.
+  const base = [
+    { bounds: bay, tiles: [bay], picture: () => fetched(file('minato/sea-map.png')) },
+    { ...west, picture: withBuildings(bounds, world.minimap) },
+  ];
+  const city = boxAround(Object.values(guides).flatMap((guide) => guide.district.box));
+  const overview = { bounds: city, tiles: [city], picture: () => fetched(file('central/overview.png')) };
   return {
     minimap: new CityMap(
       [
-        { ...west, picture: withBuildings(bounds, world.minimap) },
+        ...base,
         ...east.map((sheet) => ({
           ...sheet,
+          overview,
           picture: async () => withBuildings(sheet.bounds, await fetched(file(`${sheet.name}-map.png`))),
         })),
       ],

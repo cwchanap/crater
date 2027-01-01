@@ -1,13 +1,14 @@
 """The play areas and pinned data versions. Change these to move or grow the map.
 
-The western city, the streets from Tokyo Station to Ueno, the three parts of the way to Haneda, the three along the Chuo
-Line, the three above the Marunouchi Line, the four above the Ginza Line and the nine of Minato City come out of the same
-tools, one at a time: the environment variable CRATER_AREA picks which of AREAS (`west` if it says none).
+CRATER_AREA picks one of AREAS (default west). The sections beside the railways and around Minato
+share their map extracts. The walks between them and along the bay are laid out in ward_tiles.py.
 """
 import os
 from dataclasses import dataclass, field
 from functools import partial
 from pathlib import Path
+
+from ward_tiles import BANDS, EDGES, tiles
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -172,7 +173,15 @@ AREAS |= {
     "metro": _along_marunouchi("metro", (-700.0, -900.0, 5950.0, 2000.0)),
     "ginza_line": _along_ginza("ginza_line", (-300.0, -3000.0, 9200.0, 3700.0)),
 }
+# The streets between lines and out to Tokyo Bay. These read pinned vector tiles, shared across walks.
+WARD_PARTS = {**BANDS, **{name + "_edge": rects for name, rects in EDGES.items()}}
+for key, rectangles in WARD_PARTS.items():
+    x0, z0, x1, z1 = zip(*rectangles)
+    extent = (min(x0), min(z0), max(x1), max(z1))
+    AREAS[key] = _strip("wards", (139.709, 35.588, 139.852, 35.734), key, extent, boxes=tuple(tiles(rectangles)))
+
 NAME = os.environ.get("CRATER_AREA", "west")
+WARD = NAME in WARD_PARTS
 _AREA = AREAS[NAME]
 
 BBOX = _AREA.bbox

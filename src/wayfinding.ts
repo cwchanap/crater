@@ -37,6 +37,27 @@ export interface Whereabouts {
   number: number;
 }
 
+// The guides are fixed once the city is joined. Number their badges once, instead of looking up
+// the district of every preceding address on each frame of a walk.
+const badges = new WeakMap<Area[], { districts: District[]; entries: Map<Area, Whereabouts> }>();
+
+function badge(districts: District[], areas: Area[], area: Area): Whereabouts {
+  let index = badges.get(areas);
+  if (index?.districts !== districts) {
+    const counts = new Map<District, number>();
+    const entries = new Map<Area, Whereabouts>();
+    for (const each of areas) {
+      const district = districtAt(districts, each.x, each.z);
+      const number = (counts.get(district) ?? 0) + 1;
+      counts.set(district, number);
+      entries.set(each, { district, area: each, number });
+    }
+    index = { districts, entries };
+    badges.set(areas, index);
+  }
+  return index.entries.get(area)!;
+}
+
 export function locate({ districts, areas }: Pick<WorldData, 'districts' | 'areas'>, x: number, z: number): Whereabouts {
   let area: Area | null = null;
   let neighbourhood: Area | null = null;
@@ -57,13 +78,7 @@ export function locate({ districts, areas }: Pick<WorldData, 'districts' | 'area
   }
   if (neighbourhood && (!area || districtAt(districts, area.x, area.z) !== districtAt(districts, x, z))) area = neighbourhood;
   if (!area) return { district: districtAt(districts, x, z), area, number: 0 };
-  const district = districtAt(districts, area.x, area.z);
-  let number = 1;
-  for (const each of areas) {
-    if (each === area) break;
-    if (districtAt(districts, each.x, each.z) === district) number++;
-  }
-  return { district, area, number };
+  return badge(districts, areas, area);
 }
 
 /** The gates of stations whose landmarks have no number, where the nearest with the name of the station is another place or none. */

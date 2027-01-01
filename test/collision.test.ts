@@ -116,6 +116,13 @@ describe('camera ray', () => {
 });
 
 describe('cover mask', () => {
+  it('keeps a low ceiling in Minowa from lowering the camera in Aomi across the city', () => {
+    const mask = new CoverMask();
+    mask.addTriangle(7320, -4746, 7324, -4746, 7320, -4742);
+    expect(mask.covers(7320.75, -4745.25)).toBe(true);
+    expect(mask.covers(7319.25, 7542.75)).toBe(false);
+  });
+
   it('marks only ground under the rasterised triangles', () => {
     const mask = new CoverMask(1);
     mask.addTriangle(0, 0, 10, 0, 0, 10);

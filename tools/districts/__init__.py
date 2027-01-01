@@ -5,12 +5,12 @@ What only one place has (Shinjuku's gate, shrine and station) is imported from i
 
 Adding a district takes: its file here and its line in DISTRICTS (the boxes together cover the bounds in area.py);
 `monuments_<name>.py` and `landmarks_<name>.py`, found by their names, if it has models made by hand; its row in
-AT_LEAST of check_world.py; and its stop in index.html.
+AT_LEAST of check_world.py; and its stop in index.html. The five-ward walks share wards.py and get their tiles from ward_tiles.py.
 """
 import importlib
 import importlib.util
 
-from area import NAME
+from area import NAME, WARD
 from districts import (akasaka, aoyama, asakusa, azabu, gaien, ginza, haneda, harajuku, iidabashi, kamata, kasumigaseki, mita,
                        nihombashi, nogizaka, ochanomizu, odaiba, roppongi, shiba, shibuya, shimbashi, shinagawa, shinjuku,
                        shirokane, tokaido, toranomon, ueno)
@@ -20,7 +20,12 @@ DISTRICTS = {"west": [shinjuku, harajuku, shibuya], "ueno": [ueno], "tokaido": [
              "akasaka": [akasaka], "kasumigaseki": [kasumigaseki], "ginza": [ginza], "nogizaka": [nogizaka],
              "roppongi": [roppongi], "azabu": [azabu], "shiba": [shiba], "shimbashi": [shimbashi], "mita": [mita],
              "shirokane": [shirokane], "shinagawa": [shinagawa], "odaiba": [odaiba], "aoyama": [aoyama],
-             "toranomon": [toranomon], "nihombashi": [nihombashi], "asakusa": [asakusa], "metro": [], "ginza_line": []}[NAME]
+             "toranomon": [toranomon], "nihombashi": [nihombashi], "asakusa": [asakusa], "metro": [], "ginza_line": []}.get(NAME)
+if WARD:
+    from districts import wards
+    DISTRICTS = [wards]
+elif DISTRICTS is None:
+    raise KeyError(NAME)
 
 
 def _list(name: str) -> list:

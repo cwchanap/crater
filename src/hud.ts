@@ -140,7 +140,7 @@ export class Hud {
     else if (pose.below === null) {
       // as far as its corners, whichever way it is turned
       const reach = (radius * Math.SQRT2) / perMetre;
-      this.map.draw(ctx, pose.x, pose.z, perMetre, reach);
+      this.map.draw(ctx, pose.x, pose.z, perMetre, reach, 'minimap');
       this.map.drawRoutes(ctx, pose.x, pose.z, perMetre, reach);
     } else {
       this.plan.draw(ctx, pose.below, pose.x, pose.z, perMetre);

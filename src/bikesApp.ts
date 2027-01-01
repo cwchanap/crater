@@ -177,7 +177,10 @@ export class BikesApp implements PhoneApp {
   private draw(canvas: HTMLCanvasElement, rows: Row[], chosen: Row | undefined): Pin[] {
     const { clientWidth: width, clientHeight: height } = canvas;
     const ctx = canvas.getContext('2d');
-    if (!ctx || !width || !height) return [];
+    if (!ctx || !width || !height) {
+      this.map.hide('bikes');
+      return [];
+    }
     const ratio = window.devicePixelRatio;
     canvas.width = Math.round(width * ratio);
     canvas.height = Math.round(height * ratio);
@@ -200,7 +203,7 @@ export class BikesApp implements PhoneApp {
     ctx.save();
     ctx.translate(width / 2, (height + HEADROOM) / 2);
     const reach = Math.max(width, height + HEADROOM) / 2 / view.scale;
-    this.map.draw(ctx, view.x, view.z, view.scale, reach);
+    this.map.draw(ctx, view.x, view.z, view.scale, reach, 'bikes');
     this.map.drawRoutes(ctx, view.x, view.z, view.scale, reach);
     ctx.restore();
 
