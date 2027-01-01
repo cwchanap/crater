@@ -433,8 +433,9 @@ stop.
 - Map data: © OpenStreetMap contributors (ODbL), via Overture Maps Foundation.
 - Shop names: Overture Maps Places (CDLA-Permissive 2.0).
 - Underground station: PLATEAU 2025 underground model, MLIT Japan (CC BY 4.0).
-- Shopping malls: floors and shop names as their own floor guides gave them in January 2027. Where a shop stands on its floor,
-  and how it looks inside, is made up. The game has no link to the malls or the shops.
+- Shopping malls: floors, shop names and where the shops of Lumine Est and Takashimaya stand as their own floor guides gave them
+  in January 2027. Where the shops of Flags stand, and how any shop looks inside, is made up. The game has no link to the malls
+  or the shops.
 - The neighborhoods in Shinjuku, Shibuya, Chiyoda and Taito use Japan's [2020 Census small-area boundaries](https://www.e-stat.go.jp/) via
   [Geolonia](https://github.com/geolonia/e-stat-boundary-2020/tree/3ea8f0df8344af4f5cdea871cdb8ab3bb1d5c8ca)
   ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)). We clipped the outlines to the game and adapted the labels.

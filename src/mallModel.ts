@@ -76,7 +76,7 @@ export function mallMaterials(): Materials {
 
 const along = (wall: Wall): boolean => wall.side === 'n' || wall.side === 's';
 
-/** The parts of an outer wall with no shop before them: where it has windows. */
+/** The parts of a wall with no shop before them. */
 function free(wall: Wall, level: Level): Wall[] {
   const gaps = level.units.flatMap(({ rect: [x0, z0, x1, z1] }): [number, number][] => {
     const touches = along(wall)
@@ -85,6 +85,19 @@ function free(wall: Wall, level: Level): Wall[] {
     return touches > 0.3 ? [] : [along(wall) ? [x0, x1] : [z0, z1]];
   });
   return without(wall, gaps);
+}
+
+/** The parts of a wall that are windows: no shop before them, and the city behind them. */
+function windows(mall: Mall, index: number, level: Level, wall: Wall): Wall[] {
+  if (mall.floors[index].y < 0 || index === streetFloor(mall)) return [];
+  const beyond = { n: wall.z0 + 1, s: wall.z0 - 1, w: wall.x0 + 1, e: wall.x0 - 1 }[wall.side];
+  const rooms = mall.shell.flatMap(([x0, z0, x1, z1]): [number, number][] => {
+    const [from, to] = along(wall) ? [z0, z1] : [x0, x1];
+    return beyond > from && beyond < to ? [along(wall) ? [x0, x1] : [z0, z1]] : [];
+  });
+  return free(wall, level)
+    .flatMap((part) => without(part, rooms))
+    .filter((w) => w.x1 - w.x0 + w.z1 - w.z0 > 1.6);
 }
 
 /** An upright face along a wall, from y0 to y1. */
@@ -107,7 +120,7 @@ function shell(mall: Mall, index: number, level: Level, paint: Painter, glass: P
   const floor = mall.floors[index];
   const y = floor.y + (index === streetFloor(mall) ? LIFTED : 0);
   const top = floor.y + clearance(mall, index);
-  const { halls } = mall.plans[floor.plan];
+  const { halls, aisles } = floor;
   const [below, above] = [flightsFrom(mall, index - 1), flightsFrom(mall, index)];
   for (const [x0, z0, x1, z1] of cells(halls, below.map(opening))) {
     const [nx, nz] = [Math.ceil((x1 - x0) / TILE), Math.ceil((z1 - z0) / TILE)];
@@ -122,7 +135,7 @@ function shell(mall: Mall, index: number, level: Level, paint: Painter, glass: P
   for (const [x0, z0, x1, z1] of cells(halls, above.map(opening))) paint.flat(x0, z0, x1, z1, top, CEILING, { down: true, light: 0.93 });
   // strips of light over the aisles, but for where an escalator goes up
   const holes = above.map(opening);
-  for (const aisle of mall.plans[floor.plan].aisles) {
+  for (const aisle of aisles) {
     for (let k = 0; k + 3 < aisle.length; k += 2) {
       const [ax, az, bx, bz] = aisle.slice(k, k + 4);
       const long = Math.hypot(bx - ax, bz - az);
@@ -135,7 +148,7 @@ function shell(mall: Mall, index: number, level: Level, paint: Painter, glass: P
     }
   }
   for (const wall of level.walls) {
-    const panes = floor.y < 0 || index === streetFloor(mall) ? [] : free(wall, level).filter((w) => w.x1 - w.x0 + w.z1 - w.z0 > 1.6);
+    const panes = windows(mall, index, level, wall);
     const gaps = panes.map((w): [number, number] => (along(w) ? [w.x0, w.x1] : [w.z0, w.z1]));
     for (const rest of without(wall, gaps)) face(paint, rest, y, top, SHELL);
     const head = Math.min(top, y + 3);
@@ -413,43 +426,46 @@ function lifts(mall: Mall, index: number, paint: Painter, labels: StoreLabel[]):
   }
 }
 
-/** m: the posters on the sides of shops that one passes, and how far apart they are. */
-const POSTER = { wide: 1.5, high: 2, apart: 5 } as const;
+/** m: the posters on walls that one passes, and how far apart they are on a shop and on the building. */
+const POSTER = { wide: 1.5, high: 2, apart: 5, beside: 9 } as const;
 
-/** Posters on whatever outer side of a shop faces a way through. */
-function posters(mall: Mall, index: number, { units, fittings }: Level, paint: Painter, labels: StoreLabel[]): void {
-  const { y, plan, shops } = mall.floors[index];
-  const free = (x: number, z: number): boolean =>
-    mall.plans[plan].halls.some((hall) => inRect(hall, x, z)) && !units.some(({ rect }) => inRect(rect, x, z));
+/** Posters on whatever outer side of a shop faces a way through, and on the walls that have neither shops nor windows. */
+function posters(mall: Mall, index: number, level: Level, paint: Painter, labels: StoreLabel[]): void {
+  const { y, halls, shops } = mall.floors[index];
+  const { units, fittings, walls } = level;
+  // the walls behind the counters of a department store are lower
+  const tall = mall.open ? 1.5 : POSTER.high;
+  const clear = (x: number, z: number): boolean =>
+    halls.some((hall) => inRect(hall, x, z)) && !units.some(({ rect }) => inRect(rect, x, z));
+  /** Those of a shop, along `long` metres of a wall: `at` is a place on it and out from it. */
+  const hang = (shop: number, long: number, apart: number, at: (s: number, out: number) => [number, number], yaw: number): void => {
+    const count = Math.floor(long / apart);
+    for (let k = 0; k < count; k++) {
+      const s = (long * (k + 0.5)) / count;
+      if (![-1, 0, 1].every((way) => clear(...at(s + way, 0.5)))) continue;
+      const [[x0, z0], [x1, z1]] = [at(s - POSTER.wide / 2 - 0.06, 0), at(s + POSTER.wide / 2 + 0.06, 0.04)];
+      paint.box(Math.min(x0, x1), y + 0.6, Math.min(z0, z1), Math.max(x0, x1), y + 0.72 + tall, Math.max(z0, z1), 0xf4f2ec, true);
+      const [x, z] = at(s, 0.05);
+      const { bg } = fittings[shop].labels[0];
+      labels.push({ t: shops[shop][0], x, y: y + 0.66 + tall / 2, z, yaw, w: POSTER.wide, h: tall, bg, fg: '#ffffff' });
+    }
+  };
+  walls
+    .filter((wall) => !windows(mall, index, level, wall).length)
+    .flatMap((wall) => free(wall, level))
+    .forEach((wall, i) => {
+      const [dx, dz] = { n: [0, -1], s: [0, 1], w: [-1, 0], e: [1, 0] }[wall.side];
+      const at = (s: number, out: number): [number, number] =>
+        along(wall) ? [wall.x0 + s, wall.z0 + dz * out] : [wall.x0 + dx * out, wall.z0 + s];
+      hang((i * 7) % shops.length, wall.x1 - wall.x0 + wall.z1 - wall.z0, POSTER.beside, at, FACING[wall.side]);
+    });
   units.forEach((unit, i) => {
     const { width, depth, front } = unit;
-    const bg = fittings[i].labels[0].bg;
-    const sides: [long: number, at: (s: number, out: number) => [number, number], yaw: number][] = [
-      [depth, (s, out) => fromUnit(unit, -out, s), -90],
-      [depth, (s, out) => fromUnit(unit, width + out, s), 90],
-      [width, (s, out) => fromUnit(unit, s, depth + out), 180],
-    ];
-    for (const [long, at, turn] of sides) {
-      const count = Math.floor(long / POSTER.apart);
-      for (let k = 0; k < count; k++) {
-        const s = (long * (k + 0.5)) / count;
-        if (![-1, 0, 1].every((way) => free(...at(s + way, 0.5)))) continue;
-        const [[x0, z0], [x1, z1]] = [at(s - POSTER.wide / 2 - 0.06, 0), at(s + POSTER.wide / 2 + 0.06, 0.04)];
-        paint.box(Math.min(x0, x1), y + 0.6, Math.min(z0, z1), Math.max(x0, x1), y + 0.72 + POSTER.high, Math.max(z0, z1), 0xf4f2ec, true);
-        const [x, z] = at(s, 0.05);
-        labels.push({
-          t: shops[unit.shop][0],
-          x,
-          y: y + 0.66 + POSTER.high / 2,
-          z,
-          yaw: FACING[front] + turn,
-          w: POSTER.wide,
-          h: POSTER.high,
-          bg,
-          fg: '#ffffff',
-        });
-      }
-    }
+    hang(i, width, POSTER.apart, (s, out) => fromUnit(unit, s, depth + out), FACING[front] + 180);
+    // one looks over the sides of a counter
+    if (mall.open) return;
+    hang(i, depth, POSTER.apart, (s, out) => fromUnit(unit, -out, s), FACING[front] - 90);
+    hang(i, depth, POSTER.apart, (s, out) => fromUnit(unit, width + out, s), FACING[front] + 90);
   });
 }
 
@@ -561,7 +577,7 @@ export class LevelModel {
     for (const flight of flightsFrom(mall, index)) escalator(flight, y + clearance(mall, index), paint, glass);
     lifts(mall, index, paint, labels);
     directions(mall, index, labels, paint);
-    if (!mall.open) posters(mall, index, level, paint, labels);
+    posters(mall, index, level, paint, labels);
     const lifted = index === streetFloor(mall) ? LIFTED : 0;
     for (const fitting of level.fittings) {
       for (const [x0, y0, z0, x1, y1, z1, colour, glow] of fitting.pieces)

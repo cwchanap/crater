@@ -27,7 +27,7 @@ import {
   RAIL,
   streetFloor,
   toUnit,
-  unitsOf,
+  unitOf,
   without,
   type Flight,
   type Frame,
@@ -74,7 +74,7 @@ export function shaft([x, z, facing]: Mall['lifts'][number]): Rect {
 
 /** The outer walls of a floor: at the height of the street with its doorways left out. */
 export function wallsOf(mall: Mall, level: number): { walls: Wall[]; depths: number[] } {
-  const walls = outline(mall.plans[mall.floors[level].plan].halls);
+  const walls = outline(mall.floors[level].halls);
   if (level !== streetFloor(mall)) return { walls, depths: [] };
   const depths = mall.doors.map(() => 0);
   const left = walls.flatMap((wall) => {
@@ -133,8 +133,8 @@ function flightObstacles(flight: Flight, upper: boolean): Obstacle[] {
 export function buildLevel(mall: Mall, level: number): Level {
   const floor = mall.floors[level];
   const high = clearance(mall, level);
-  const units = unitsOf(mall.plans[floor.plan], floor.shops.length);
-  const fittings = units.map((unit) => fitOut(unit, floor.shops[unit.shop], high, mall.open));
+  const units = floor.shops.map(unitOf);
+  const fittings = units.map((unit, shop) => fitOut(unit, floor.shops[shop], high, mall.open));
   const { walls, depths } = wallsOf(mall, level);
   const solids: Obstacle[] = fittings.flatMap(({ obstacles, people }) => [
     ...obstacles,
@@ -179,7 +179,7 @@ export function buildLevel(mall: Mall, level: number): Level {
 /** The box round a mall in the city, with room round it. */
 export function boundsOf(mall: Mall, margin = 20): Bounds {
   const frame = frameOf(mall);
-  const halls = Object.values(mall.plans).flatMap((plan) => plan.halls);
+  const halls = [...mall.shell, ...mall.floors.flatMap((floor) => floor.halls)];
   const corners = halls.flatMap(([x0, z0, x1, z1]) => [
     toWorld(frame, x0, z0),
     toWorld(frame, x0, z1),
@@ -201,7 +201,7 @@ export function doorwayAt(mall: Mall, x: number, z: number): number | null {
 }
 
 /** What is within reach: a lift, or a shop with its number on the floor, at its till or not. */
-export type Within = { lift: number } | { unit: number; shop: number; till: boolean };
+export type Within = { lift: number } | { shop: number; till: boolean };
 
 export class MallGround implements Ground {
   /** The floor they are on, or nearer to on an escalator. */
@@ -307,16 +307,17 @@ export class MallGround implements Ground {
     });
     if (lift >= 0) return { lift };
     const { units, fittings } = this.at(this.level);
-    const unit = units.findIndex(({ rect }) => inRect(rect, lx, lz));
-    if (unit < 0 || toUnit(units[unit], lx, lz)[1] < 0.3) return null;
-    const { till } = fittings[unit];
-    return till && { unit, shop: units[unit].shop, till: Math.hypot(till[0] - lx, till[1] - lz) < REACH };
+    const shop = units.findIndex(({ rect }) => inRect(rect, lx, lz));
+    if (shop < 0 || toUnit(units[shop], lx, lz)[1] < 0.3) return null;
+    const { till } = fittings[shop];
+    return { shop, till: Math.hypot(till[0] - lx, till[1] - lz) < REACH };
   }
 
   /** The lines shoppers walk along on a floor, in the city. */
   walks(level: number): number[][] {
-    const { aisles } = this.mall.plans[this.mall.floors[level].plan];
-    return aisles.map((aisle) => aisle.flatMap((_, i) => (i % 2 ? [] : toWorld(this.frame, aisle[i], aisle[i + 1]))));
+    return this.mall.floors[level].aisles.map((aisle) =>
+      aisle.flatMap((_, i) => (i % 2 ? [] : toWorld(this.frame, aisle[i], aisle[i + 1]))),
+    );
   }
 
   /** What shoppers keep clear of there, who measure heights from their floor. */
