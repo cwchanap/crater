@@ -1450,6 +1450,7 @@ test('goes on where the last visit left off, and starts over when told to twice'
   await expect(over).toBeFocused();
   await over.click();
   await page.keyboard.press('Escape');
+  await expect(page.locator('#settings')).toBeHidden();
   await expect(start).toBeVisible();
   await expect(over).toBeFocused();
   await over.click();
@@ -1473,6 +1474,8 @@ test('goes on in the apartment it was left in, or before it once that is given u
   await page.locator('#start').click();
   await page.evaluate(() => window.__crater.stop());
   await page.keyboard.press('KeyM');
+  await showLayer(page, 'home');
+  await openList(page);
   await page.locator('#place-list .home.rented button').click();
   await settled(page);
   expect(await stats(page)).toMatchObject({ apartment: home.id });
