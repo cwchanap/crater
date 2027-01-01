@@ -215,6 +215,31 @@ describe('on the next visit', () => {
     expect(again([{ ...stations[0], x: -50 }, ...stations]).bike).toEqual({ ...rental.bike, home: 2 });
   });
 
+  it('the bike is missing from the middle of its station, wherever in the city that is', () => {
+    const full = [{ ...stations[0], x: 200, bikes: 4 }];
+    rental = new Rental(full, shop, tell);
+    at(200, 1);
+    rental.use();
+    expect(again(full).docks).toEqual([[true, false, true, true]]);
+  });
+
+  it('a station they had not ridden away from yet does not take the bike back, and one they came back to does', () => {
+    at(0, 1);
+    rental.use();
+    const here = { x: 0, z: 1, yaw: 0, speed: 0 };
+    let next = again();
+    next.update(here);
+    expect(next.prompt?.[1]).toBe('Get off the bike');
+    next.update({ ...here, x: 50 });
+    next.update(here);
+    expect(next.prompt?.[1]).toBe('Return the bike');
+    at(50, 1);
+    at(0, 1);
+    next = again();
+    next.update(here);
+    expect(next.prompt?.[1]).toBe('Return the bike');
+  });
+
   it('they are rid of a bike whose station is gone', () => {
     at(100, 1);
     rental.use();
