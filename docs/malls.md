@@ -60,3 +60,4 @@ The `halls` of a floor are all one can see of it, and `shell` is the whole build
 3. Look at it: `__crater.visit('<id>', '3F')` stands before a lift there.
 
 A new kind of shop is a name in `ShopKind`, its furniture in `mallShops.ts` and its shelf in `mallGoods.ts`.
+The till sells all that is on the shelf too, since in the smallest shops there is nowhere to stand but at the till.

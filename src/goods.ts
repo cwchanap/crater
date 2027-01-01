@@ -330,10 +330,11 @@ export const TRADES: Readonly<Record<string, Trade>> = {
   yen100: { en: '100-yen shop', colour: '#d11f6e', pin: '#ff86c0', shelves: YEN100, atm: false },
   ramen: { en: 'Ramen shop', colour: '#a8321f', pin: '#b98cff', shelves: [], atm: false, meals: RAMEN },
   gyudon: { en: 'Beef bowl restaurant', colour: '#cf5f0a', pin: '#ff8a1f', shelves: [], atm: false, meals: BEEF_BOWLS },
+  // the till of a mall's shop sells all that is on its shelves: in the smallest there is no room to stand but at the till
   ...Object.fromEntries(
     MALL_SHELVES.map(({ kind, en, colour, goods, ja, shelf }) => [
       `mall-${kind}`,
-      { en, colour, pin: colour, atm: false, shelves: [{ id: 'display', ja, en: shelf, goods }] },
+      { en, colour, pin: colour, atm: false, shelves: [{ id: 'counter', ja, en: shelf, goods }] },
     ]),
   ),
 };

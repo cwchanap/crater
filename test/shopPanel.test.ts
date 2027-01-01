@@ -256,6 +256,20 @@ describe('the till', () => {
     expect(text('purse-bag')).toBe('3');
   });
 
+  it('sells all that a shop of a mall has, without a step to its shelves', () => {
+    for (const kind of Object.keys(TRADES).filter((name) => name.startsWith('mall-'))) {
+      shop.purse = 50000;
+      const before = shop.bag.size;
+      panel.update(7, kind, TILL);
+      panel.use();
+      expect(takes(), kind).toHaveLength(TRADES[kind].shelves[0].goods.length);
+      takes()[0].click();
+      pay().click();
+      expect([shop.basket.size, shop.bag.size], kind).toEqual([0, before + 1]);
+      dialog().close();
+    }
+  });
+
   it('speaks of one item, and sends the player to the cash machine when the purse is short', () => {
     shop.take('cola');
     panel.update(0, 'konbini', TILL);

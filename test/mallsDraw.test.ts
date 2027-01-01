@@ -16,6 +16,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { VARIANTS } from '../src/crowd';
 import { element } from '../src/dom';
 import { FloorGuide } from '../src/floorGuide';
+import { TRADES } from '../src/goods';
 import { Painter } from '../src/mallPainter';
 import { MallGround } from '../src/mallGround';
 import { drawMallFloor } from '../src/mallMap';
@@ -245,6 +246,8 @@ describe('the malls in the game', () => {
     const [x, z] = toWorld(frameOf(flags), ...fittings[0].till);
     malls.follow({ x, z }, false);
     expect([malls.shop!.id, malls.shop!.spot.kind]).toEqual([shelf.id, 'till']);
+    // the goods of its shelves are the ones its till sells
+    expect(TRADES[shelf.kind].shelves.map(({ id }) => id)).toEqual([shelf.spot.id]);
   });
 
   it('draw the floor behind a door that is near, and only the floors one can see from within', () => {
