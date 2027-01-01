@@ -41,6 +41,8 @@ export class PlacesPanel {
   private readonly district = element<HTMLSelectElement>('district');
   private readonly lines = element('rail-lines');
   private layer: Layer = 'landmark';
+  /** The line that stands out on the map. */
+  private line: MapLine | null = null;
   /** Where the player was when the panel was opened, and their bike. */
   private at: Whereabouts = { x: 0, z: 0, facing: 0, bike: null };
   /** The number in `data.districts` of the one whose landmarks are listed. */
@@ -165,7 +167,11 @@ export class PlacesPanel {
         const { x, z, name, stops } = station;
         const numbers = stops.map(({ code }) => code);
         const about = `${name} Station · ${numbers.join(', ')}`;
-        const travel = (): void => go.travel(this.entrance(station, numbers));
+        // to the side of the line that stands out, if one does
+        const travel = (): void => {
+          const own = stops.find(({ line }) => line === this.line);
+          go.travel(this.entrance(station, own ? [own.code] : numbers));
+        };
         return [station, { kind: 'station', x, z, nameJa: `${station.nameJa}駅`, about, station, go: travel }] as const;
       }),
       // whoever rides is led only to those that take the bike back
@@ -352,6 +358,7 @@ export class PlacesPanel {
 
   /** Has the buttons of the lines say which one stands out. */
   private follow(line: MapLine | null): void {
+    this.line = line;
     this.lines.hidden = this.layer !== 'station';
     [...this.lines.children].forEach((button, i) => button.setAttribute('aria-pressed', String(this.rail.lines[i] === line)));
   }

@@ -291,6 +291,21 @@ describe('the trains', () => {
     element('spot').querySelector('button')!.click();
     expect(travel).toHaveBeenCalledExactlyOnceWith(middle);
   });
+
+  it('lead from the card to the side of the line that stands out', () => {
+    const blue = { ...middle, name: 'Blue Gate', id: 'b2' };
+    build({ ...data, landmarks: [...data.landmarks, west, middle, blue] });
+    const led = (line: number | null): string => {
+      panel.show(at(0, 0));
+      show('station');
+      if (line !== null) lines()[line].click();
+      element('map-me').click();
+      canvas().dispatchEvent(new KeyboardEvent('keydown', { code: 'Enter' }));
+      element('spot').querySelector('button')!.click();
+      return travel.mock.lastCall![0].name;
+    };
+    expect([led(0), led(1), led(null)]).toEqual(['Blue Gate', 'Middle Station', 'Blue Gate']);
+  });
 });
 
 describe('the list of places', () => {

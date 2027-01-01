@@ -182,6 +182,8 @@ export class BigMap {
   private picked: Spot | null = null;
   /** The view of the chosen district, whether or not it is the present one. */
   private fitted: View = { x: 0, z: 0, scale: 1 };
+  /** What the map was last moved to show whole, and the view that does. */
+  private held: { places: readonly { x: number; z: number }[]; view: View } | null = null;
   /** What was drawn where, the topmost last. */
   private marks: (Pixel & { size: number; tap(): void })[] = [];
   /** The names that lead somewhere. */
@@ -254,13 +256,13 @@ export class BigMap {
     if (!own.length || own.some(inView)) return scale === present ? this.draw() : this.hand.glide({ x, z, scale });
     const away = (spot: Spot): number => Math.hypot(spot.x - x, spot.z - z);
     const nearest = own.reduce((a, b) => (away(b) < away(a) ? b : a));
-    this.hand.glide(this.holding([{ x, z }, nearest]));
+    this.hold([{ x, z }, nearest]);
   }
 
   /** Has one line stand out and all of it in view, or none. */
   follow(line: MapLine | null): void {
     this.line = line;
-    if (line) this.hand.glide(this.holding(line.stations));
+    if (line) this.hold(line.stations);
     else this.draw();
   }
 
@@ -273,8 +275,20 @@ export class BigMap {
     this.fitted = this.hand.aim;
   }
 
-  /** With another size the view of a district is fitted anew, and any other stays as it is. */
+  /** Goes where all of these are in view. */
+  private hold(places: readonly { x: number; z: number }[]): void {
+    this.hand.glide(this.holding(places));
+    this.held = { places, view: this.hand.aim };
+  }
+
+  /** With another size what was shown whole is fitted anew, until the map is moved by hand. Any other view stays as it is. */
   private resize(): void {
+    const { held } = this;
+    if (held && this.hand.aim === held.view) {
+      this.hand.jump(this.holding(held.places));
+      held.view = this.hand.aim;
+      return;
+    }
     if (this.hand.aim !== this.fitted) return this.hand.jump();
     this.fitted = this.fit();
     this.hand.jump(this.fitted);
@@ -303,7 +317,7 @@ export class BigMap {
       { x: minX, z: minZ },
       { x: maxX, z: maxZ },
     ];
-    this.hand.glide(this.holding(corners));
+    this.hold(corners);
   }
 
   /** The scale that shows the streets round the player. */
@@ -500,32 +514,37 @@ export class BigMap {
   }
 
   /** The stations' names beside their marks, which are there already: first the ends of the lines, then where one changes. */
-  private drawStations(labels: Labels, spots: readonly Spot[], places: Map<MapStation, Pixel[]>, mark: Mark): void {
+  private drawStations(labels: Labels, spots: readonly Spot[], marks: Map<MapStation, Pixel[][]>, mark: Mark): void {
     const { clientWidth: width, clientHeight: height } = this.canvas;
-    const shown = spots.filter(({ station }) => places.has(station!));
-    for (const spot of shown) for (const place of places.get(spot.station!)!) mark(spot, 6, () => {}, place);
+    const shown = spots.filter(({ station }) => marks.has(station!));
+    for (const spot of shown) for (const place of marks.get(spot.station!)!.flat()) mark(spot, 6, () => {}, place);
     const ends = (station: MapStation): boolean =>
       station.stops.some(({ line: { stations } }) => station === stations[0] || station === stations[stations.length - 1]);
     const weight = ({ station }: Spot): number => station!.stops.length + (ends(station!) ? 10 : 0);
     for (const spot of shown.sort((a, b) => weight(b) - weight(a))) {
       const { name, nameJa, stops } = spot.station!;
-      const pixels = places.get(spot.station!)!;
-      const [xs, ys] = [pixels.map((p) => p.x), pixels.map((p) => p.y)];
-      const [middleX, middleY] = [(Math.min(...xs) + Math.max(...xs)) / 2, (Math.min(...ys) + Math.max(...ys)) / 2];
       const text: Line[] = [
         [nameJa, 13, 700],
         [name, 10, 600],
       ];
-      if (this.hand.view.scale >= NAMES) text.push([stops.map(({ code }) => code).join(' · '), 10, 700]);
+      const close = this.hand.view.scale >= NAMES;
+      if (close) text.push([stops.map(({ code }) => code).join(' · '), 10, 700]);
       const { wide, high } = labels.measure(text);
-      const [besideX, besideY] = [wide / 2 + 10, middleY - high / 2];
-      const box = [
-        [Math.max(...xs) + besideX, besideY],
-        [Math.min(...xs) - besideX, besideY],
-        [middleX, Math.max(...ys) + 9],
-        [middleX, Math.min(...ys) - 9 - high],
-      ].reduce<Box | null>((found, [x, y]) => found ?? labels.write(x, y, text, PAPER, { width, height }), null);
-      if (box) this.names.push({ ...box, tap: () => this.on.pick(spot) });
+      for (const pixels of marks.get(spot.station!)!) {
+        const [xs, ys] = [pixels.map((p) => p.x), pixels.map((p) => p.y)];
+        const [middleX, middleY] = [(Math.min(...xs) + Math.max(...xs)) / 2, (Math.min(...ys) + Math.max(...ys)) / 2];
+        const [besideX, besideY] = [wide / 2 + 10, middleY - high / 2];
+        const box = [
+          [Math.max(...xs) + besideX, besideY],
+          [Math.min(...xs) - besideX, besideY],
+          [middleX, Math.max(...ys) + 9],
+          [middleX, Math.min(...ys) - 9 - high],
+        ].reduce<Box | null>((found, [x, y]) => found ?? labels.write(x, y, text, PAPER, { width, height }), null);
+        if (!box) continue;
+        this.names.push({ ...box, tap: () => this.on.pick(spot) });
+        // from afar its marks are near enough for one name
+        if (!close) break;
+      }
     }
   }
 
