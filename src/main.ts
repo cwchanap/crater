@@ -1029,13 +1029,15 @@ async function boot(): Promise<CraterDebug> {
   );
   /** Counts a visit to a sight, with a photo of the player before it. */
   const photograph = async (sight: Landmark): Promise<void> => {
-    collection.see(sight.id, sky.time);
-    notices.tell([`${sight.nameJa}を蒐集帖に`, `Photo taken: ${sight.name}`]);
     const { visible } = player.object;
     // in first person, too
     player.object.visible = true;
     const taken = photoCamera.take(player.position, player.hop, inView(), { ...sight, ...subjectOf(sight) });
     player.object.visible = visible;
+    // with a wall at their back they have to step away from it first
+    if (!taken) return;
+    collection.see(sight.id, sky.time);
+    notices.tell([`${sight.nameJa}を蒐集帖に`, `Photo taken: ${sight.name}`]);
     const photo = await taken;
     if (photo) await photos.keep(sight.id, photo);
   };
@@ -1047,6 +1049,8 @@ async function boot(): Promise<CraterDebug> {
     if (started && inside !== null && inside !== restaurant) collection.enter(addressOf(data.stores.sites[inside]));
     restaurant = inside;
     if (!started || trip.active || dialogOpen() || stores.inside !== null || homes.room || player.carrier) return;
+    // one at a time, and not over what else there is to read
+    if (notices.telling) return;
     const { x, z } = player.position;
     const sight = sightseeing.update(dt, { x, z, sheet: player.sheet, yaw: rig.yaw });
     // where the city is still coming in, they have to go on looking

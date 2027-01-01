@@ -49,3 +49,12 @@ it('cuts 3:2 out of the middle of whatever the window is, with the same in it', 
   expect(seen(tall, 400 / 1200)).toBeCloseTo(seen(wide, 1));
   expect(tall.shot.aspect).toBe(0.5);
 });
+
+it('takes none with a wall right behind the player, who would fill it', () => {
+  const draw = vi.fn<() => void>();
+  const camera = new PhotoCamera(document.createElement('canvas'), draw);
+  // all that is more than 1 m south of the player is behind a wall
+  const raycast: Surroundings['raycast'] = (_ax, _ay, az, _bx, _by, bz) => (bz > player.z + 1 ? (player.z + 1 - az) / (bz - az) : 1);
+  expect(camera.take(player, 0, { ...open, raycast }, { x: 10, z: -80, height: 30 })).toBeNull();
+  expect(draw).not.toHaveBeenCalled();
+});

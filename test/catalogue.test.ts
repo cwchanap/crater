@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
-import { catalogue } from '../src/catalogue';
+import { beforeAll, describe, expect, it } from 'vitest';
+import { catalogue, type Catalogue } from '../src/catalogue';
 import { CollisionWorld } from '../src/collision';
 import { Sightseeing } from '../src/sightseeing';
 import { withRailway } from '../src/railway';
@@ -61,12 +61,16 @@ describe('what there is to collect', () => {
 });
 
 describe.runIf(isBuilt)('in the real city', () => {
-  const data = read<WorldData>('world.json');
-  const railway = read<RailwayData>('railway.json');
-  const polygons = readPolygons();
-  const bounds = addEast(data, polygons, railway);
-  withRailway(read<StationData>('station.json'), railway);
-  const all = catalogue(data, railway);
+  let all: Catalogue;
+  let collision: CollisionWorld;
+  beforeAll(() => {
+    const data = read<WorldData>('world.json');
+    const railway = read<RailwayData>('railway.json');
+    const polygons = readPolygons();
+    collision = new CollisionWorld(polygons, addEast(data, polygons, railway));
+    withRailway(read<StationData>('station.json'), railway);
+    all = catalogue(data, railway);
+  });
 
   it('has every station with its own entrance', () => {
     expect(all.stations.length).toBeGreaterThanOrEqual(44);
@@ -78,7 +82,6 @@ describe.runIf(isBuilt)('in the real city', () => {
 
   it('has sights that are all seen by whoever arrives there', () => {
     expect(all.sights.length).toBeGreaterThanOrEqual(186);
-    const collision = new CollisionWorld(polygons, bounds);
     for (const sight of all.sights) {
       const [x, z, yaw] = sight.spawn;
       const sightseeing = new Sightseeing(

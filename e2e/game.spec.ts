@@ -2472,6 +2472,36 @@ test.describe('on a touch screen', () => {
     expect(row.y + row.height).toBeLessThanOrEqual(list.y + list.height + 1);
   });
 
+  test('has room for the gallery on the smallest phone', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 568 });
+    await page.goto('./');
+    await page.locator('#start').tap();
+    await page.evaluate(() => window.__crater.stop());
+    await page.locator('#btn-phone').tap();
+    await page.locator('#phone').getByText('Gallery', { exact: true }).tap();
+    await page.locator('#gallery-tabs button', { hasText: 'Restaurants' }).tap();
+    // plain card in every design, as none has been visited
+    const box = page.locator('.matchbox').first();
+    for (const design of ['0', '1', '2', '3']) {
+      await box.evaluate((one, design) => (one.dataset.design = design), design);
+      expect.soft(await box.evaluate((one) => getComputedStyle(one).backgroundImage), design).toBe('none');
+    }
+    const dishes = page.locator('#gallery-dishes');
+    const { x, y, width, height } = (await dishes.boundingBox())!;
+    for (const dish of await dishes.locator('[title]').all()) {
+      const of = (await dish.boundingBox())!;
+      expect.soft(of.x).toBeGreaterThanOrEqual(x);
+      expect.soft(of.x + of.width).toBeLessThanOrEqual(x + width);
+    }
+    // a tap that misses them does not put the gallery away
+    await page.touchscreen.tap(3, y + height / 2);
+    expect.soft(await page.locator('#gallery').isVisible()).toBe(true);
+    await page.locator('#gallery-entries button').first().tap({ timeout: 3000 });
+    const entry = page.locator('#gallery-entry');
+    await expect(entry).toBeVisible();
+    expect(await entry.evaluate((dialog) => dialog.scrollTop)).toBe(0);
+  });
+
   test('shows a place on the map with one tap, and goes there with a second one on its card', async ({ page }) => {
     await readMap(page);
     await page.goto('./');

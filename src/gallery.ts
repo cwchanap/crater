@@ -180,7 +180,8 @@ export class Gallery {
       const n = eaten.reduce((sum, one) => sum + (one.meals[meal.id] ?? 0), 0);
       return `<span class="${n ? '' : 'none'}" title="${meal.en}">${dish(meal)}<b>×${n}</b></span>`;
     });
-    strip.innerHTML = `<small>All dishes</small>${counts.join('')}`;
+    // in a box of its own: the dialog takes a click beside everything that is in it for one to close it
+    strip.innerHTML = `<div><small>All dishes</small>${counts.join('')}</div>`;
   }
 
   private openCard(entry: Entry): void {
@@ -188,14 +189,15 @@ export class Gallery {
     const [title, subtitle] = entry.title;
     card.dataset.kind = this.entries.dataset.kind;
     card.setAttribute('aria-label', entry.name);
-    card.innerHTML = `<div class="card">${entry.card(true)}</div>
+    // the button to close it comes first, as the focus goes there and a small screen is scrolled to it
+    card.innerHTML = `<button class="close" type="button" aria-label="Close">×</button>
+      <div class="card">${entry.card(true)}</div>
       <div class="facts">
         <h3 lang="ja">${escape(title)}</h3>
         <p class="english">${escape(subtitle)}</p>
         ${entry.about}
         <button class="go" type="button">${ja('ここへ行く')}<small>Go there</small></button>
-      </div>
-      <button class="close" type="button" aria-label="Close">×</button>`;
+      </div>`;
     card.querySelector('.close')!.addEventListener('click', () => card.close());
     card.querySelector('.go')!.addEventListener('click', () => {
       card.close();

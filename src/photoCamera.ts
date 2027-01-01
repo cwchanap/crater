@@ -6,8 +6,9 @@ import { framing } from './sightseeing';
 
 const WIDTH = 480;
 const HEIGHT = 320;
-/** m behind the player. */
+/** m behind the player, and the least that will do: from any closer there is little but the player in the picture. */
 const BEHIND = 3.4;
+const CLOSEST = 2;
 
 export class PhotoCamera {
   /** Finds its place behind the player as the view's does, clear of walls and ceilings. */
@@ -21,13 +22,17 @@ export class PhotoCamera {
     this.rig.distance = BEHIND;
   }
 
-  /** What was in the view has to be drawn again after. Null if the browser makes no picture of it. */
-  take(player: Vector3, hop: number, around: Surroundings, sight: { x: number; z: number; height: number }): Promise<Blob | null> {
+  /**
+   * What was in the view has to be drawn again after. Null if there is no room for the camera behind the player; the photo is null
+   * if the browser makes none.
+   */
+  take(player: Vector3, hop: number, around: Surroundings, sight: { x: number; z: number; height: number }): Promise<Blob | null> | null {
     const { rig, view } = this;
     const [dx, dz] = [sight.x - player.x, sight.z - player.z];
     rig.yaw = yawFromDirection(dx, dz);
     rig.snap();
     rig.update(0, player, hop, around);
+    if (Math.hypot(rig.camera.position.x - player.x, rig.camera.position.z - player.z) < CLOSEST) return null;
     const { pitch, fov } = framing(Math.hypot(dx, dz), sight.height);
     const { camera } = rig;
     camera.rotation.x = pitch;
