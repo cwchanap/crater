@@ -169,6 +169,13 @@ describe('Tokyo Station', () => {
     }
   });
 
+  it('has every district and sight within the edges that the map is held to', () => {
+    const { minX, minZ, maxX, maxZ } = bounds;
+    const inside = (x: number, z: number): boolean => x >= minX && x <= maxX && z >= minZ && z <= maxZ;
+    expect(data.landmarks.filter(({ x, z }) => !inside(x, z)).map(({ name }) => name)).toEqual([]);
+    expect(data.districts.filter(({ box: [x0, z0, x1, z1] }) => !inside(x0, z0) || !inside(x1, z1)).map(({ id }) => id)).toEqual([]);
+  });
+
   it('has distant buildings for every eastern section before its streets stream in', async () => {
     vi.stubGlobal('fetch', readAsset);
     try {

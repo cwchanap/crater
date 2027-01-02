@@ -149,7 +149,7 @@ function join(west: RailwayData, halls: Sign[], other: OtherPlatform, line: Rail
 }
 
 /**
- * Append the eastern districts in place. Keep data.bounds on the western grid so tileGrid counts only
+ * Append the sections in place. Keep data.bounds on the western grid so tileGrid counts only
  * regular columns. Use the returned bounds for movement and maps across the whole city.
  */
 export function addTokyo(data: WorldData, polygons: number[][], tiles: TokyoTile[], railway?: RailwayData) {
@@ -178,7 +178,7 @@ export function addTokyo(data: WorldData, polygons: number[][], tiles: TokyoTile
   data.tiles.strips = strips;
   const regions = [data.bounds, ...Object.values(strips)];
   return {
-    minX: data.bounds.minX,
+    minX: Math.min(...regions.map((b) => b.minX)),
     minZ: Math.min(...regions.map((b) => b.minZ)),
     maxX: Math.max(...regions.map((b) => b.maxX)),
     maxZ: Math.max(...regions.map((b) => b.maxZ)),
