@@ -98,11 +98,12 @@ describe('the names of the city', () => {
     expect(nameOf({ name: 'Wonder', nameJa: 'ふしぎ' })).toEqual(['ふしぎ', 'Wonder', 'Wonder']);
   });
 
-  /** Every `nameJa` in a file, however deep. */
+  /** Every `nameJa` in a file, however deep, and every street, whose `name` is Japanese. */
   const collect = (value: unknown, into: Set<string>): void => {
     if (!value || typeof value !== 'object') return;
-    const { nameJa } = value as { nameJa?: unknown };
+    const { nameJa, streets } = value as { nameJa?: unknown; streets?: unknown };
     if (typeof nameJa === 'string') into.add(nameJa);
+    if (Array.isArray(streets)) for (const { name } of streets as { name: string }[]) into.add(name);
     for (const part of Object.values(value)) collect(part, into);
   };
   const lacking = (files: string[]): string[] => {

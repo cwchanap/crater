@@ -1030,3 +1030,32 @@
     height: 30px;
   }
 }
+/* where the tabs stand beside the title and there is little width, their counts go under their names */
+@media (max-width: 820px) and (orientation: landscape), (min-width: 641px) and (max-width: 820px) {
+  #gallery nav button {
+    flex-direction: column;
+    align-items: center;
+    gap: 0;
+    padding: 2px 10px;
+    line-height: 1.15;
+  }
+}
+/* and with less, the title goes, rather than the button to close it */
+@media (max-width: 640px) and (orientation: landscape), (min-width: 641px) and (max-width: 740px) and (min-height: 421px) {
+  #gallery h2 {
+    display: none;
+  }
+}
+@media (max-width: 360px) and (orientation: portrait) {
+  #gallery h2 {
+    font-size: 21px;
+  }
+  #gallery nav {
+    gap: 4px;
+  }
+  #gallery nav button {
+    min-width: 0;
+    padding-inline: 2px;
+    font-size: 14px;
+  }
+}

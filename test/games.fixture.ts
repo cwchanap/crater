@@ -2,7 +2,7 @@
 import { vi } from 'vitest';
 import type { MiniGame, Play, Result, Stage, Stat } from '../src/games/miniGame';
 import { mulberry32 } from '../src/math';
-import type { Words } from '../src/language';
+import { relabel, type Words } from '../src/language';
 
 export interface Playing {
   play: Play;
@@ -38,7 +38,7 @@ export function playing(game: MiniGame, choice = 0, seed = 1): Playing {
       for (let left = ms; left > 0; left -= 20) it.play.frame?.(Math.min(left, 20));
     },
     keys: (...codes) => codes.forEach((code) => it.play.key!(code, false)),
-    press: (label) => [...it.controls.querySelectorAll('button')].find((button) => button.ariaLabel === label)!.click(),
+    press: (label) => [...it.controls.querySelectorAll('button')].find((button) => button.getAttribute('aria-label') === label)!.click(),
   };
   document.body.replaceChildren(it.field, it.controls);
   const stage: Stage = {
@@ -51,6 +51,7 @@ export function playing(game: MiniGame, choice = 0, seed = 1): Playing {
     over: (result) => void it.results.push(result),
   };
   it.play = game.play(stage, choice);
+  relabel(it.controls);
   return it;
 }
 

@@ -6,7 +6,7 @@ import { GAMES } from '../src/games/games';
 import type { MiniGame, Play, Stage } from '../src/games/miniGame';
 import { Records } from '../src/games/records';
 import { GamesApp } from '../src/gamesApp';
-import type { Words } from '../src/language';
+import { startLanguage, type Words } from '../src/language';
 import { Phone } from '../src/phone';
 import { Shop } from '../src/shop';
 import { pageBody } from './canvas.fixture';
@@ -41,8 +41,10 @@ const screen = (): HTMLElement => element('phone-screen');
 const text = (): string => (screen().textContent ?? '').replace(/\s+/g, ' ').trim();
 const buttons = (): HTMLButtonElement[] => [...screen().querySelectorAll('button')];
 const press = (words: string): void => {
-  const found = buttons().filter((b) => (b.ariaLabel ?? b.textContent)!.includes(words));
-  if (!found.length) throw new Error(`no button "${words}" among: ${buttons().map((b) => b.ariaLabel ?? b.textContent)}`);
+  // happy-dom does not keep the property and the attribute in step
+  const named = (b: HTMLButtonElement): string => b.ariaLabel ?? b.getAttribute('aria-label') ?? b.textContent ?? '';
+  const found = buttons().filter((b) => named(b).includes(words));
+  if (!found.length) throw new Error(`no button "${words}" among: ${buttons().map(named)}`);
   found[0].click();
 };
 const key = (code: string, on: Element = document.activeElement!, more: KeyboardEventInit = {}): KeyboardEvent => {
@@ -203,6 +205,25 @@ describe('the Games app', () => {
     phone.takeOut();
     press('Games');
     expect(text()).toMatch(/^Games/);
+  });
+
+  it('goes on in another language with a game that was left', () => {
+    document.body.insertAdjacentHTML('beforeend', '<i class="languages"><button lang="en"></button><button lang="ja"></button></i>');
+    takeOut(GAMES.find(({ id }) => id === 'numbers')!);
+    startLanguage(storage);
+    const pick = (lang: string): void => document.querySelector<HTMLElement>(`.languages button[lang="${lang}"]`)!.click();
+    press('Sudoku');
+    press('Easy');
+    expect(text()).toContain('Notes');
+    press('All games');
+    phone.close();
+    pick('ja');
+    phone.takeOut();
+    press('ゲーム');
+    press('ナンプレ');
+    expect(text()).toMatch(/^ナンプレ.*メモ.*消す.*ヒント/);
+    expect(text()).not.toMatch(/Notes|Sudoku|Still empty/);
+    pick('en');
   });
 
   it('keeps the best result, and says so', () => {
