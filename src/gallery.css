@@ -411,17 +411,24 @@
   white-space: nowrap;
 }
 #gallery .matchbox i {
-  margin: auto;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  align-items: center;
 }
 #gallery .matchbox i svg {
   width: 68px;
   height: 68px;
-  display: block;
+  max-height: 100%;
 }
 #gallery .matchbox p {
+  flex: none;
   display: flex;
+  flex-wrap: wrap;
   justify-content: center;
-  gap: 5px;
+  align-items: center;
+  gap: 0 5px;
+  max-width: 100%;
   min-height: 24px;
   padding: 0 6px;
   border-radius: 12px;
@@ -439,6 +446,13 @@
 #gallery .matchbox p svg {
   width: 23px;
   height: 23px;
+}
+#gallery .matchbox p:has(span:nth-child(4)) span {
+  font-size: 13px;
+}
+#gallery .matchbox p:has(span:nth-child(4)) svg {
+  width: 18px;
+  height: 18px;
 }
 #gallery .matchbox p small {
   padding: 4px;
@@ -832,8 +846,18 @@
     height: 52px;
   }
   #gallery .matchbox p {
-    gap: 2px;
+    gap: 0 2px;
     padding: 0 3px;
+  }
+  #gallery .matchbox p:has(span:nth-child(4)) {
+    padding: 0;
+  }
+  #gallery .matchbox p:has(span:nth-child(4)) span {
+    font-size: 11px;
+  }
+  #gallery .matchbox p:has(span:nth-child(4)) svg {
+    width: 16px;
+    height: 16px;
   }
   #gallery .matchbox p span {
     font-size: 12px;
@@ -977,7 +1001,25 @@
     display: none;
   }
   #gallery-dishes {
+    padding: 0 14px 8px;
+  }
+  #gallery-dishes div {
+    justify-content: space-between;
+    gap: 2px;
+    min-height: 30px;
+    padding: 0 12px;
+    overflow-x: auto;
+  }
+  #gallery-dishes small {
     display: none;
+  }
+  #gallery-dishes span {
+    gap: 1px;
+    font-size: 12px;
+  }
+  #gallery-dishes svg {
+    width: 22px;
+    height: 22px;
   }
   #gallery-entry .card {
     padding: 12px;

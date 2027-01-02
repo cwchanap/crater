@@ -12,7 +12,8 @@ brown card, so that one sees what is left.
   until there is 2 m of room behind the player for the camera. None is taken from inside a building. The landmarks that only
   mark an entrance of a station are left out: the stations have a page of their own.
 - **Stations** each time the player walks through a ticket gate, in and out apart. Stations of one name are one ticket, with
-  a count for each of their lines' parts on the card that opens. Changing trains inside the gates does not count.
+  a count for each of their lines' parts on the card that opens. Changing trains inside the gates does not count. On the page of a line the ticket
+  is that line's, and **Go there** leads to its entrance.
 - **Restaurants** each time the player goes in, and each dish from its first bite. The bar at the bottom adds up
   the dishes everywhere. Those in the malls have no seats or meals yet, so they are not on the page.
 

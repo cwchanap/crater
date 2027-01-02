@@ -15,10 +15,10 @@ const sight = (id: string, districtId: string, name: string, nameJa: string): La
 });
 const GREEN: RailLine = { code: 'JY', name: 'Yamanote Line', nameJa: '山手線', color: '#9acd32' };
 const RED: RailLine = { code: 'M', name: 'Marunouchi Line', nameJa: '丸ノ内線', color: '#f62e36' };
-const entrance = sight('hall', 'north', 'Hall', '駅');
+const entrance = (code: string): Landmark => sight(code.toLowerCase(), 'north', code, '駅');
 const station = (name: string, nameJa: string, ...parts: Station['parts']): Station => ({
-  ...{ name, nameJa, parts, entrance },
-  lines: new Set(parts.map(({ line }) => line.code)),
+  ...{ name, nameJa, parts },
+  stops: parts.map(({ code, line }) => ({ code, line, entrance: entrance(code) })),
 });
 const restaurant = (name: string, address: string, districtId: string, meals = RAMEN): Restaurant => ({
   ...{ address, district: districtId, area: 'Lane', meals },
@@ -178,6 +178,18 @@ describe('the stations', () => {
     expect(labels()).toEqual(['Shinjuku, 2 times in, once out']);
   });
 
+  it('have the ticket of the line whose page it is, and take one to its entrance', () => {
+    expect(entries()[0].textContent).toContain('山手線 JY17');
+    element('gallery-back').click();
+    expect(page()).toContain('Marunouchi Line');
+    expect(entries()[0].textContent).toContain('丸ノ内線 M08');
+    entries()[0].click();
+    expect(entry().textContent).toContain('丸ノ内線 M08');
+    expect(entry().querySelectorAll('td')).toHaveLength(6);
+    entry().querySelector<HTMLButtonElement>('.go')!.click();
+    expect(on.travel).toHaveBeenCalledExactlyOnceWith(entrance('M08'));
+  });
+
   it('open to tell the gates apart, and take one there', () => {
     entries()[0].click();
     const rows = [...entry().querySelectorAll('tr')].map((row) => [...row.cells].map((cell) => cell.textContent!.trim()));
@@ -186,7 +198,7 @@ describe('the stations', () => {
       ['M08 Marunouchi Line', '1', '1'],
     ]);
     entry().querySelector<HTMLButtonElement>('.go')!.click();
-    expect(on.travel).toHaveBeenCalledWith(entrance);
+    expect(on.travel).toHaveBeenCalledWith(entrance('JY17'));
   });
 });
 

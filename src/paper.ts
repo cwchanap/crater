@@ -3,7 +3,7 @@
  * matchbox label for a restaurant, drawn in HTML and SVG. What has not been to yet is plain kraft card. Each comes in several
  * designs and colours, which its name decides, so that it always looks the same. The styles are in gallery.css.
  */
-import type { Restaurant, Station } from './catalogue';
+import type { Restaurant, Station, StationStop } from './catalogue';
 import type { Passes, Patronage } from './collection';
 import type { Meal } from './meals';
 import type { Landmark, RailLine } from './world';
@@ -129,9 +129,8 @@ export function postcard({ id, name, nameJa }: Landmark, seen: boolean, large = 
   return `<div class="postcard" data-design="${design}" style="${inks(id)}"><i data-photo="${escape(id)}"></i><p>${words}${english}</p></div>`;
 }
 
-/** A card ticket in the colour of the station's first line, punched once its gates have been used. */
-export function ticket({ name, nameJa, parts }: Station, { in: entered, out }: Passes): string {
-  const [{ line, code }] = parts;
+/** A card ticket of one of the station's lines, punched once its gates have been used. */
+export function ticket({ name, nameJa }: Station, { line, code }: StationStop, { in: entered, out }: Passes): string {
   const used = entered + out > 0;
   const times = used
     ? `<span>入<small>In</small><b>${entered}</b></span><span>出<small>Out</small><b>${out}</b></span>`

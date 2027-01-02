@@ -20,7 +20,12 @@ const landmark = (id: string, districtId: string, x: number, z: number): Landmar
 const store = (kind: string, name: string, x: number, z: number): StoreSite => ({ kind, name, x, z, yaw: 0 });
 const data = {
   districts: [district('north', -1000, 0), district('middle', 0, 500), district('south', 500, 1000)],
-  landmarks: [landmark('tower', 'north', 0, -500), landmark('b2', 'middle', 0, 100), landmark('jy05', 'north', 9, -9)],
+  landmarks: [
+    landmark('tower', 'north', 0, -500),
+    landmark('b2', 'middle', 0, 100),
+    landmark('jy05', 'north', 9, -9),
+    landmark('r2', 'middle', 50, 100),
+  ],
   areas: [{ name: 'Lane', nameJa: '小路', x: 0, z: 700, r: 50 }],
   stores: { sites: [store('ramen', '麺', 10, 700), store('konbini', 'Corner', 0, 0), store('gyudon', '牛', -5, -600)] },
 } as unknown as WorldData;
@@ -31,7 +36,7 @@ const built = catalogue(data, { ...railway, gates, stations } as unknown as Rail
 
 describe('what there is to collect', () => {
   it('is the sights, without the entrances of stations', () => {
-    expect(built.sights.map(({ id }) => id)).toEqual(['tower', 'b2']);
+    expect(built.sights.map(({ id }) => id)).toEqual(['tower', 'b2', 'r2']);
   });
 
   it('is a ticket for the stations of one name, with the gates and lines of each', () => {
@@ -42,13 +47,14 @@ describe('what there is to collect', () => {
       ['South', 'south R3'],
     ]);
     expect(built.stations[1].parts[1].line.name).toBe('Red Line');
-    // the red line stops at West too, which has the blue line's number
-    expect(built.stations.map(({ lines }) => [...lines])).toEqual([['B', 'R'], ['B', 'R'], ['B'], ['R']]);
+    // the red line stops at West too, which has gates with the blue line's number only
+    const stops = built.stations.map((station) => station.stops.map(({ line, code }) => `${line.code} ${code}`));
+    expect(stops).toEqual([['B B1', 'R R1'], ['B B2', 'R R2'], ['B B3'], ['R R3']]);
     expect(built.lines.map(({ code }) => code)).toEqual(['B', 'R']);
   });
 
-  it('takes one to the entrance with the number of the station', () => {
-    expect(built.stations[1].entrance.id).toBe('b2');
+  it('takes one to the entrance with the number of the station on each line', () => {
+    expect(built.stations[1].stops.map(({ entrance }) => entrance.id)).toEqual(['b2', 'r2']);
   });
 
   it('is the restaurants, with where they are and what they serve', () => {
@@ -75,10 +81,14 @@ describe.runIf(isBuilt)('in the real city', () => {
 
   it('has every station with its own entrance', () => {
     expect(all.stations.length).toBeGreaterThanOrEqual(44);
-    for (const { entrance, nameJa, parts } of all.stations) {
-      const own = entrance.nameJa.includes(nameJa) || parts.some(({ code }) => entrance.id === code.toLowerCase());
-      expect(own || ['metro_promenade', 'hachiko_gate', 'east_exit', 'south_gate'].includes(entrance.id), nameJa).toBe(true);
+    for (const { nameJa, stops } of all.stations) {
+      for (const { code, entrance } of stops) {
+        const own = entrance.nameJa.includes(nameJa) || entrance.id === code.toLowerCase();
+        expect(own || ['metro_promenade', 'hachiko_gate', 'east_exit', 'south_gate'].includes(entrance.id), code).toBe(true);
+      }
     }
+    const kanda = all.stations.find(({ name }) => name === 'Kanda')!;
+    expect(kanda.stops.map(({ line, entrance }) => [line.name, entrance.id])).toContainEqual(['Ginza Line', 'g13']);
   });
 
   it('has sights that are all seen by whoever arrives there', () => {

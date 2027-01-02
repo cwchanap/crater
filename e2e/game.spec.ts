@@ -5,18 +5,20 @@ import central from '../data/central/guide.json';
 import { APARTMENTS } from '../src/apartments';
 import { CollisionWorld } from '../src/collision';
 import { doorstep } from '../src/homes';
+import { TRADES } from '../src/goods';
 import { WORKPLACE } from '../src/jobs';
 import { MallGround } from '../src/mallGround';
 import { doorInCity, flightsFrom, frameOf, lanes, streetFloor } from '../src/mallPlan';
 import { inDoorway, mallLandmarks, MALLS } from '../src/malls';
 import { yawFromDirection } from '../src/math';
+import { RAMEN } from '../src/meals';
 import { Places, type Spot } from '../src/places';
 import { SERVICES } from '../src/rental';
 import { LINES, SECTIONS } from '../src/sections';
-import { toWorld } from '../src/storeRooms';
+import { addressOf, toWorld } from '../src/storeRooms';
 import { TILE_RANGE, tileAt, tileGrid, tilesWithin } from '../src/tiles';
 import type { RailwayData, StationData, WorldData } from '../src/world';
-import { INNER, SOUTH } from './fixtureRailway';
+import { FLIGHT, foot, INNER, NORTH, OUTER, SOUTH } from './fixtureRailway';
 import { FIXTURE, readWorld } from './world';
 
 const R = 0.35;
@@ -2030,7 +2032,11 @@ test('boards a train, rides it to the end of the line, and pays on the way out',
     return stats(page);
   };
 
-  // on the platform at the first station, four seconds after a train has come in, facing its door
+  // in through the gate at the foot of the first station's flight, and up it
+  await page.evaluate(([x, z]) => window.__crater.setPose(x, z, Math.PI), [(INNER + OUTER) / 2, foot({ s: NORTH }) - 2]);
+  await walk(['KeyW'], (s) => s.place === 'north' && s.player.z > foot({ s: NORTH }) + FLIGHT);
+
+  // on its platform, four seconds after a train has come in, facing its door
   await page.evaluate(() => window.__crater.ride(0, 0, 4));
   expect(await stats(page)).toMatchObject({ place: 'north', purse: 5000 });
   await expect(page.locator('#area-number')).toHaveText('17');
@@ -2098,6 +2104,12 @@ test('boards a train, rides it to the end of the line, and pays on the way out',
   const out = await walk(['ShiftLeft', 'KeyD'], (s) => s.place === 'street' && s.player.z < 652, 300);
   expect(out.purse).toBe(4845);
   await expect(page.locator('#toast')).toContainText('Paid ¥155, Test Upper to Test Lower');
+
+  // the gallery has each end of it the right way round, on the next visit too
+  await comeBack(page);
+  await openGallery(page, 'Stations');
+  await expect(page.getByRole('button', { name: 'Test Upper, once in, 0 times out' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Test Lower, 0 times in, once out' })).toBeVisible();
 });
 
 test('plays games on the phone, which wait while it is away', async ({ page }) => {
@@ -2521,6 +2533,41 @@ test.describe('on a touch screen', () => {
     expect(await entry.evaluate((dialog) => dialog.scrollTop)).toBe(0);
     await entry.locator('.close').tap({ timeout: 3000 });
     await expect(entry).toBeHidden();
+  });
+
+  test('fits a whole menu on a matchbox, and the dishes of the whole city below, upright and sideways', async ({ page }) => {
+    const site = readWorld<WorldData>('world.json').stores.sites.find(({ kind }) => kind === 'ramen')!;
+    const meals = Object.fromEntries(RAMEN.map(({ id }) => [id, 12]));
+    const kept = JSON.stringify({ restaurants: { [addressOf(site)]: { visits: 12, meals } } });
+    await page.addInitScript((kept) => localStorage.setItem('crater.gallery', kept), kept);
+    await page.goto('./');
+    await page.locator('#start').tap();
+    await page.evaluate(() => window.__crater.stop());
+    await page.locator('#btn-phone').tap();
+    await page.locator('#phone').getByText('Gallery', { exact: true }).tap();
+    await page.locator('#gallery-tabs button', { hasText: 'Restaurants' }).tap();
+    for (let i = 0; i < 40 && !(await page.locator('.matchbox:not(.blank)').count()); i++) await page.locator('#gallery-next').tap();
+    /** Of what there is `many` of in a box, all in view. */
+    const within = async (box: Locator, parts: string, many: number): Promise<void> => {
+      await expect(box.locator(parts)).toHaveCount(many);
+      const { x, y, width, height } = (await box.boundingBox())!;
+      for (const part of await box.locator(parts).all()) {
+        const of = (await part.boundingBox())!;
+        expect.soft(Math.min(of.x - x, of.y - y, x + width - of.x - of.width, y + height - of.y - of.height)).toBeGreaterThanOrEqual(0);
+      }
+    };
+    const menu = Object.values(TRADES).flatMap(({ meals = [] }) => meals).length;
+    for (const [width, height] of [
+      [320, 568],
+      [390, 844],
+      [568, 320],
+      [844, 390],
+    ]) {
+      await page.setViewportSize({ width, height });
+      await within(page.locator('#gallery-entries .matchbox:not(.blank)'), 'p span', RAMEN.length);
+      await within(page.locator('#gallery-dishes'), '[title]', menu);
+      await expect(page.locator('#gallery-dishes')).toBeInViewport({ ratio: 1 });
+    }
   });
 
   test('shows a place on the map with one tap, and goes there with a second one on its card', async ({ page }) => {
