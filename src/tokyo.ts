@@ -1,6 +1,6 @@
 /**
  * Join the western grid, Shinjuku-dori, Tokyo Station, the streets up to Ueno, those along the Keikyu Line to Haneda Airport,
- * those along the Chuo, Marunouchi and Ginza lines, and the walks through the five wards in the same metre coordinates.
+ * those along the Chuo, Marunouchi and Ginza lines, and the walks through the nine wards in the same metre coordinates.
  */
 import footprints from '../data/west/footprints.json';
 import { centralFootprints, streetNames } from './central';

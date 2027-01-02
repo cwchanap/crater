@@ -174,6 +174,13 @@ def road_area(roads: list[Road]):
     return shapely.union(major, minor).intersection(bounds_box()).simplify(0.25)
 
 
+def lanes(roads: list[Road]) -> list:
+    """The small streets, where people walk on the road for want of a pavement."""
+    major = shapely.union_all([r.line.buffer(r.half, quad_segs=3) for r in roads if r.cls in MAJOR])
+    return [part for r in roads if r.cls not in MAJOR
+            for part in polygons(r.line.buffer(r.half, cap_style="flat").difference(major))]
+
+
 def rail_lines() -> list:
     """The surface railways; the Yamanote Line's tracks as its trains run on them (railway_track.py)."""
     left_out = shapely.union_all([shapely.box(*box) for box in NO_RAIL])

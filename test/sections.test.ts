@@ -158,7 +158,7 @@ describe('the stairs from Shibaura up to the Rainbow Bridge', () => {
   });
 });
 
-describe('the five wards', () => {
+describe('the nine wards', () => {
   const walks = Object.entries(guides)
     .filter(([key]) => key.startsWith('wards/'))
     .map(([, g]) => g);

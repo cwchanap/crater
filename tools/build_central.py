@@ -1,4 +1,4 @@
-"""Build the reviewed lots in the five wards using the same footprints as collision and the minimap."""
+"""Build the reviewed lots in the central wards using the same footprints as collision and the minimap."""
 import json
 import subprocess
 from collections import defaultdict

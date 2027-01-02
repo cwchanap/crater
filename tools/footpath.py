@@ -12,9 +12,9 @@ from common import bounds_box, polygons
 
 # m between the raster's points, how near a wall the way may come, and how far from it that it likes to stay
 CELL, TIGHT, ROOM = 0.5, 0.8, 1.3
-# what a metre costs on a line people walk along, elsewhere on the ground, on a road away from its crossings, and
-# close to a wall
-WALKED, GROUND, ROAD, CLOSE = 1.0, 2.2, 9.0, 12.0
+# what a metre costs on a line people walk along, on a small street without pavements, elsewhere on the ground, on a main
+# road away from its crossings, and close to a wall
+WALKED, LANE, GROUND, ROAD, CLOSE = 1.0, 1.4, 3.5, 9.0, 12.0
 # how far a corner may be cut when the way is straightened (m)
 STRAIGHT = 0.25
 # how many of the raster's points away from a wall that a way ends at
@@ -22,7 +22,7 @@ NEARBY = 6
 
 
 class Footpath:
-    def __init__(self, obstacles: list, road, walks: list):
+    def __init__(self, obstacles: list, road, walks: list, lanes: list = ()):
         x0, z0, x1, z1 = BOUNDS
         self.origin = np.array((x0, z0))
         size = (round((x1 - x0) / CELL), round((z1 - z0) / CELL))
@@ -36,13 +36,15 @@ class Footpath:
             draw.polygon(cells(part.exterior.coords), fill=ROAD)
             for hole in part.interiors:
                 draw.polygon(cells(hole.coords), fill=GROUND)
+        for part in lanes:
+            draw.polygon(cells(part.exterior.coords), fill=LANE)
         for walk in walks:
             draw.line(cells(np.reshape(walk, (-1, 2))), fill=WALKED, width=3)
-        for part in polygons(shapely.box(*BOUNDS).difference(bounds_box())):
-            draw.polygon(cells(part.exterior.coords), fill=math.inf)  # what a strip of tiles leaves out
         for near, cost in ((ROOM, CLOSE), (TIGHT, math.inf)):
             for part in shapely.buffer(np.array(obstacles, dtype=object), near, quad_segs=2):
                 draw.polygon(cells(part.exterior.coords), fill=cost)
+        for part in polygons(shapely.box(*BOUNDS).difference(bounds_box())):
+            draw.polygon(cells(part.exterior.coords), fill=math.inf)  # what a strip of tiles leaves out
         self.cost = np.asarray(image)
 
     def between(self, a, b) -> list:

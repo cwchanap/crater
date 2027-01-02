@@ -1653,7 +1653,13 @@ body.touch #plate:has(#ride:not([hidden])) ~ #purse {
   }
 }
 
-@container sign (max-width: 480px) {
+@container sign (max-width: 560px) {
+  .sign .route {
+    --columns: 10;
+  }
+}
+
+@container sign (max-width: 440px) {
   .sign .route {
     --columns: 8;
   }
@@ -1835,7 +1841,29 @@ h1 {
   }
 }
 
-/* At eight stops across the board has six rows above the two saved-game buttons. */
+/* six rows of stops on a laptop, nine on a phone */
+@media (max-height: 800px), (max-width: 640px) and (max-height: 940px) {
+  h1 {
+    font-size: clamp(56px, 18vw, 72px);
+  }
+
+  .sign .route {
+    --tall: 26px;
+    row-gap: 6px;
+  }
+
+  .sign .stop b {
+    border-width: 2px;
+  }
+}
+
+@media (max-width: 1100px) and (max-height: 800px) {
+  #title .stop small {
+    display: none;
+  }
+}
+
+/* the two saved-game buttons need the room of the line below them */
 @media (max-height: 760px), (max-width: 520px) and (max-height: 800px) {
   #title:has(#start-over:not([hidden]), #sure:not([hidden])) .about {
     display: none;
@@ -1855,9 +1883,15 @@ h1 {
   }
 
   .sign .route {
-    --tall: 28px;
-    row-gap: 5px;
+    --tall: 23px;
+    row-gap: 4px;
     margin-top: 10px;
+  }
+}
+
+@media (max-width: 640px) and (max-height: 715px) {
+  .sign .route {
+    --columns: 10;
   }
 }
 
@@ -1869,7 +1903,7 @@ h1 {
 
 @media (max-height: 600px) {
   .sign .route {
-    --columns: 16;
+    --columns: 18;
   }
 
   .sign .stop {
@@ -1882,9 +1916,14 @@ h1 {
   }
 }
 
-@media (max-width: 520px) and (max-height: 600px) {
+/* the letters alone, as on a phone on its side */
+@media (max-width: 520px) and (max-height: 680px) {
   .sign .route {
-    --columns: 12;
+    --columns: 10;
+  }
+
+  .sign .stop span {
+    display: none;
   }
 }
 
@@ -1935,8 +1974,21 @@ h1 {
     display: none;
   }
 
+  h1 {
+    font-size: 26px;
+  }
+
+  #title .languages {
+    top: 2px;
+  }
+
+  #title .languages button {
+    min-height: 28px;
+  }
+
   #title .route {
-    --tall: 20px;
+    --columns: 18;
+    --tall: 17px;
     row-gap: 2px;
     margin-top: 4px;
   }

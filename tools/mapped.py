@@ -233,7 +233,7 @@ def surroundings(area: Area):
     grid = WalkGrid(obstacles)
     marks = area.stations + sight_marks(grid, area.shores)
     along = [np.asarray(r.line.coords) for r in roads if r.name in getattr(district, "WALK_ALONG", ())]
-    route = area.route(marks, Footpath(obstacles, layers["road"], [*walk_lines, *along]))
+    route = area.route(marks, Footpath(obstacles, layers["road"], [*walk_lines, *along], streets.lanes(roads)))
     view = shapely.union(blocked, guide.view_clearance(marks))
     yellow_line = shapely.LineString(np.reshape(route["points"], (-1, 2)))
     shaded = shapely.union_all([view, low_ways, yellow_line.buffer(CLEAR_WAY)])

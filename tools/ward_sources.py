@@ -1,4 +1,4 @@
-"""Read the pinned OpenStreetMap and PLATEAU vector tiles for the gaps in the five wards.
+"""Read the pinned OpenStreetMap and PLATEAU vector tiles for the gaps in the wards.
 
 The street builder uses local metres. Cut buffered features at the source tile edge, join the
 two halves of the same roof by building ID, and leave the cut at a *game* tile to mapped.py.
@@ -23,7 +23,7 @@ SOURCES = {
     14: "ShogoHirasawa/UNVT_for_Tokyo-to/a2e15842b8dce92229451822b4812149022fb342/zxy",
     16: "indigo-lab/plateau-tokyo23ku-building-mvt-2020/977530a04d3c0b0d8c8acc92928bc58c037da976",
 }
-CODES = (13101, 13102, 13103, 13106, 13108)
+CODES = (13101, 13102, 13103, 13104, 13106, 13108, 13109, 13113, 13116)
 # OSM shop and food tags used on signs, in the categories used by places.py.
 SHOPS = {
     "restaurant": "restaurant", "cafe": "cafe", "pub": "bar", "bar": "bar", "fast_food": "fast_food_restaurant",
@@ -212,6 +212,6 @@ def streets():
                 for point in sh.get_parts(line.intersection(paths[i])):
                     if point.geom_type == "Point" and window.contains(point):
                         result["infrastructure"].append({"geom": point, "class": "crossing"})
-    if window.bounds[3] >= 1400 and window.bounds[2] > 5500:
+    if window.bounds[3] >= 1400 and window.bounds[2] > 5000:
         result["water"].extend({"geom": part, "class": "water"} for part in polygons(bay().intersection(window), 1))
     return result
