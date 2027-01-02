@@ -1,6 +1,6 @@
 /** Number Place, which the English-speaking world calls sudoku. Every puzzle is made on the spot and has one solution. */
 import { make, pictogram } from '../dom';
-import { t, type Words } from '../language';
+import { t, worded, type Words } from '../language';
 import { numbersCover } from './art';
 import { shuffled, wayOf, STEP, type MiniGame, type Random } from './miniGame';
 
@@ -158,11 +158,11 @@ export const numberPlace: MiniGame = {
       write(solution[at]);
     };
     const press = (label: Words, does: () => void, ...content: (Node | string)[]): HTMLButtonElement => {
-      const node = make('button', { type: 'button', ariaLabel: t(label) }, ...content);
+      const node = worded(make('button', { type: 'button' }, ...content), 'label', label);
       node.addEventListener('click', does);
       return node;
     };
-    const word = (icon: string, text: Words) => [make('span', { innerHTML: icon }), make('small', {}, t(text))];
+    const word = (icon: string, text: Words) => [make('span', { innerHTML: icon }), worded(make('small'), 'text', text)];
     const toggle = (): void => {
       noting = !noting;
       show();

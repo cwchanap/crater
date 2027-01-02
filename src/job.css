@@ -177,11 +177,6 @@ body:has(#shift:not([hidden])) #map-key {
   padding-top: 8px;
 }
 
-#job .sums [lang] {
-  font-family: var(--text);
-  font-weight: 700;
-}
-
 #job footer .over {
   color: #b3301a;
 }
@@ -369,12 +364,6 @@ body:has(#shift:not([hidden])) #map-key {
 
 #job .terms small {
   display: block;
-}
-
-#job .terms b {
-  display: block;
-  font: 700 14px/1.35 var(--text);
-  color: var(--ink);
 }
 
 #job .terms.slip div {

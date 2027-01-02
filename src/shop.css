@@ -21,7 +21,9 @@
   border-bottom: 4px solid var(--shop);
   box-shadow: 0 4px 18px rgb(0 0 0 / 0.35);
   text-align: left;
-  white-space: nowrap;
+  width: max-content;
+  max-width: calc(100vw - 32px);
+  text-wrap: balance;
 }
 
 #use kbd {
@@ -582,6 +584,9 @@ body.touch #use kbd {
 }
 
 #language {
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  padding-block: 10px;
   border-top: 1px solid var(--rail);
 }
 

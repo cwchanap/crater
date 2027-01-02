@@ -54,12 +54,6 @@
   color: var(--muted);
 }
 
-.lease dt span {
-  margin-right: 6px;
-  font-family: var(--text);
-  color: var(--ink);
-}
-
 /* a house where landmarks have a number */
 #place-list .home .number {
   background: #b5472f;

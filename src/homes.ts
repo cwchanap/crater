@@ -86,7 +86,7 @@ export class Homes {
     const { at, offer } = this;
     if (offer === 'see') {
       const rent = yen(at!.rent);
-      return [`空室を見る ${rent}`, `See the apartment for rent, ${rent}`, `看看出租套房 ${rent}`];
+      return [`空室を見る ${rent}`, `See the apartment for rent, ${rent}`, `看看空房 ${rent}`];
     }
     if (offer === 'enter') return ['部屋に入る', 'Go up to your apartment', '回到住處'];
     if (offer === 'leave') return ['外に出る', 'Go down to the street', '下樓到街上'];

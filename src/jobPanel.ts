@@ -234,7 +234,7 @@ export class JobPanel {
     this.present(
       ['おつり', 'Change', '找零'],
       [
-        speech([`${paid.toLocaleString('en-US')}円でお願いします。`, `Out of ${yen(paid)}, please.`, `付您${yen(paid)}。`]),
+        speech([`${paid.toLocaleString('en-US')}円でお願いします。`, `Out of ${yen(paid)}, please.`, `給您${yen(paid)}。`]),
         make(
           'div',
           { className: 'sums' },

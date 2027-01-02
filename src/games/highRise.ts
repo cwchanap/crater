@@ -1,7 +1,7 @@
 /** High-Rise: a crane lets down parts of a building. A floor that is full lights up and is handed over. */
 import { make } from '../dom';
 import { highRiseCover } from './art';
-import { t, type Words } from '../language';
+import { worded, type Words } from '../language';
 import { canvasIn, count, onFinger, type MiniGame } from './miniGame';
 import { Site } from './site';
 import { drawSite } from './siteView';
@@ -70,7 +70,7 @@ export const highRise: MiniGame = {
     };
 
     const press = (label: Words, art: string, does: () => unknown): HTMLElement => {
-      const node = make('button', { type: 'button', ariaLabel: t(label), innerHTML: `<svg viewBox="0 0 24 24">${art}</svg>` });
+      const node = worded(make('button', { type: 'button', innerHTML: `<svg viewBox="0 0 24 24">${art}</svg>` }), 'label', label);
       node.addEventListener('click', does);
       return node;
     };

@@ -38,11 +38,20 @@ export function onLanguage(draw: () => void): void {
   changed.add(draw);
 }
 
-/** The words of index.html, which has them as `ja|en|zh`: an element's own, and those that are its label. */
-function relabel(): void {
+/**
+ * Writes the words that `root` has as `ja|en|zh`, like index.html: an element's own, and those that are its label. Also for what
+ * is made once and may come back to the screen in another language.
+ */
+export function relabel(root: ParentNode = document): void {
   const words = (text: string): string => t(text.split('|') as unknown as Words);
-  for (const node of document.querySelectorAll<HTMLElement>('[data-text]')) node.textContent = words(node.dataset.text!);
-  for (const node of document.querySelectorAll<HTMLElement>('[data-label]')) node.setAttribute('aria-label', words(node.dataset.label!));
+  for (const node of root.querySelectorAll<HTMLElement>('[data-text]')) node.textContent = words(node.dataset.text!);
+  for (const node of root.querySelectorAll<HTMLElement>('[data-label]')) node.setAttribute('aria-label', words(node.dataset.label!));
+}
+
+/** The words of `node` or of its label, for `relabel`. */
+export function worded<T extends HTMLElement>(node: T, as: 'text' | 'label', words: Words): T {
+  node.dataset[as] = words.join('|');
+  return node;
 }
 
 function speak(language: Language): void {

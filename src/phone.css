@@ -331,11 +331,6 @@
   line-height: 1.5;
   color: var(--muted);
 }
-#phone .none span {
-  display: block;
-  font: 700 15px var(--text);
-  color: var(--ink);
-}
 
 /* one apartment */
 #phone .one .scroll {
@@ -473,7 +468,7 @@
   font-size: 14px;
   line-height: 1.45;
 }
-#phone .ask p span {
+#phone .ask p b {
   display: block;
   margin-bottom: 4px;
   font: 700 19px var(--text);

@@ -1,6 +1,6 @@
 /** One go at a game: its page, with the figures over the board, and the cards for a pause and for the end. */
 import { make, pictogram } from '../dom';
-import { t, type Words } from '../language';
+import { relabel, t, worded, type Words } from '../language';
 import { button } from '../phone';
 import type { MiniGame, Play, Result, Stage, Stat } from './miniGame';
 
@@ -50,7 +50,7 @@ export class Session {
       on.leave();
     });
     back.innerHTML = pictogram('back');
-    back.ariaLabel = t(ALL);
+    worded(back, 'label', ALL);
     this.table = [make('div', { className: 'floor' }, field), controls];
     this.page = make(
       'div',
@@ -58,7 +58,7 @@ export class Session {
       make('header', {}, back, this.name, this.figures, this.told),
       ...this.table,
     );
-    this.name.textContent = t(game.names);
+    worded(this.name, 'text', game.names);
     this.page.style.setProperty('--app', game.colour);
     this.page.addEventListener('keydown', (e) => this.key(e));
     // pressing the game's buttons leaves the keyboard with the game
@@ -73,6 +73,7 @@ export class Session {
       over: (result) => this.over(result),
     };
     this.play = game.play(stage, choice);
+    relabel(this.page);
   }
 
   frame(ms: number): void {
@@ -86,7 +87,7 @@ export class Session {
   pause(): void {
     if (this.state === 'over') return;
     this.state = 'paused';
-    this.name.textContent = t(this.game.names);
+    relabel(this.page);
     this.write();
     this.card?.remove();
     this.show(
