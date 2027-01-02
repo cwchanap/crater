@@ -1133,6 +1133,27 @@ test('works a shift in a store: fills a shelf, serves a customer, and is paid', 
   await until((now) => now.queue > 0);
   for (let i = 0; i < 20 && !(await use.textContent())?.includes('Serve'); i++) await step(page, 0.5);
   await expect(page.locator('#marks .urgent')).toContainText('Waiting at the till');
+  // on the narrowest phone in Japanese, whose names have no reading below them, each of the goods keeps to its own column
+  const speak = (lang: string): Promise<void> =>
+    page.evaluate((to) => document.querySelector<HTMLElement>(`#settings .languages [lang="${to}"]`)!.click(), lang);
+  const roomy = page.viewportSize()!;
+  await page.setViewportSize({ width: 320, height: 568 });
+  await speak('ja');
+  await page.keyboard.press('KeyE');
+  await expect(job).toContainText('フライドチキン');
+  const spilt = await job
+    .locator('.goods li')
+    .evaluateAll((all) => all.filter((item) => item.scrollWidth > item.clientWidth).map((item) => item.textContent));
+  expect(spilt).toEqual([]);
+  await page.keyboard.press('Escape');
+  await expect(job).toBeHidden();
+  await speak('en');
+  await page.setViewportSize(roomy);
+  // the player steps back from the counter a moment after the sheet has gone
+  await expect(async () => {
+    await step(page, 0.1);
+    await expect(use).toContainText('Serve', { timeout: 100 });
+  }).toPass();
   await page.keyboard.press('KeyE');
   await expect(job).toContainText('On the counter');
   await step(page, 0.1);
