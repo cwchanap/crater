@@ -3,7 +3,7 @@
 A hobby game built from open data. Walk from Shinjuku south through Yoyogi and Harajuku to Shibuya, or east via Yotsuya,
 along the Chuo Line or over the Marunouchi Line to Tokyo Station, and from there to Ueno, through all of Minato City with
 Odaiba, and to Shinagawa and Haneda Airport, or along the Ginza Line from Shibuya to Asakusa. The walks also reach
-Yanaka, Tsukiji and the canals and islands of Koto. Priorities, in order: it feels
+Yanaka, Tsukiji and the canals and islands of Koto, and the map takes one to the middle of Osaka. Priorities, in order: it feels
 good to walk in, it looks like the place (dense, neon, towers in Nishi-Shinjuku, forest at Meiji Shrine, the Scramble
 Crossing), it is easy to extend to other districts, it is cheap to run (static files, no server). KISS and YAGNI apply
 everywhere: no ECS, no physics engine, no state library, no plugin system.
@@ -86,6 +86,13 @@ The Places map labels each split block once, using the widest visible part with 
 Names stay clear of the map controls and credits. Pins remain selectable when their names do not fit.
 The extra buildings use one set of plans for their geometry, collision and map outlines on both sides of a seam.
 
+Osaka (`tools/osaka.py`, three areas in `data/osaka/`) is built like a part of Tokyo and has the same game metres, in which it lies
+20 km west of Shinjuku. That is out of sight and out of walking reach, and near enough for a float to tell whole
+centimetres. So nothing but the map has to know of cities: `src/cities.ts` tells by x alone which one a place is in. The map
+shows one city at a time, with a switch between them, and leaves out the distances from one to the other. What only Tokyo has
+yet, its trains, bikes, apartments and stores, cannot be picked for Osaka. To add a part of Osaka, go on as for Tokyo with `_in_osaka` in `tools/area.py`.
+A further city needs its place on that axis, far from the others, a line in `CITIES`, and its stretch of the axis in `cityAt`.
+
 The Marunouchi and the Ginza Line lie under many of these sections and are none of them: `line.json` in `data/marunouchi/` and
 in `data/ginza/` has a box for each of a line's models, which `addLine` puts in `tiles.under`. They stream like tiles, but no
 ground, sign or shop is ever theirs. Every builder of streets reads both lines' `street.json` (`tools/metro_street.py`) to
@@ -93,7 +100,7 @@ leave their stairs open and to make the parapets solid; the models draw them. Wh
 (`src/metro.ts`), which makes its own light.
 
 At eight metres per pixel or farther out, Places draws the western grid, the bay and a single overview of the eastern
-sections. The overview leaves the water between the islands transparent. At street scale `src/cityMap.ts` fetches the
+sections. Osaka is small enough to do without one. The overview leaves the water between the islands transparent. At street scale `src/cityMap.ts` fetches the
 detailed map of each section when its ground first comes into view. Places shows the matching part of the overview
 while the streets load and draws arriving sheets once per frame. A fetched picture is released when the street
 minimap, Places and Bikes have all stopped showing it. Each canvas stays below the 16.8 megapixel limit of older
@@ -114,7 +121,7 @@ the player, so the size of the map costs download space, not frame rate. To add 
   `tools/handmade.py` is what the plans share and `tools/drawing.py` what the builders do; a large model has a file of
   its own beside them (`meiji.py`, `gymnasium.py`, `townscape.py`).
 - `AT_LEAST` in `tools/check_world.py`: how much of everything the district has at least. `index.html`: its stop on the
-  title's line.
+  title's line, unless it is in another city.
 
 Coordinates everywhere after `prepare.py`: metres, +X east, +Y up, -Z north, origin at Shinjuku Station
 (`ORIGIN` in `tools/area.py`). The western grid spans x -1130..860, z -1000..4000. Shinjuku-dori starts at
@@ -139,6 +146,7 @@ in reality: a solid canopy, with single trees along its paths and edges.
 | PLATEAU 2023 (MLIT), via Pacific Spatial Solutions' "flateau" GeoPackages | building footprints, measured height, storeys, usage | CC BY 4.0 / PLATEAU site policy |
 | PLATEAU 2020 (MLIT), via indigo-lab and fukuda-A-HU | Shinjuku-dori buildings, the ward walks, buildings across the bay and additional building heights | CC BY 4.0 |
 | PLATEAU 2025 (MLIT), via Hikage | Tokyo Station building footprints, heights and roof faces | Public Data License 1.0 / CC BY 4.0 |
+| PLATEAU 2022 (MLIT), via Pacific Spatial Solutions | Osaka's buildings | CC BY 4.0 / PLATEAU site policy |
 | OpenStreetMap, via Overture Maps 2026-12-16 | roads, rail, landmark building parts, trees, lamps, crossings, vending machines, signals, parks | ODbL |
 | OpenStreetMap, via Shogo Hirasawa's Tokyo vector tiles | streets, rail, water, land cover and signs on the new walks and extensions | ODbL / CC BY 4.0 |
 | Overture Places | shop names on signs | CDLA-Permissive 2.0 |
@@ -379,7 +387,7 @@ the city is there), `scene` (model and materials), `facade` and `ground` (their 
 docs/station.md), `underground` (the station in the running game, drawn by `station` and `stationSigns`), `player`,
 `camera`, `collision`, `roadSurface`, `crowd` (draws the `walkers`), `vehicles` (draws the `traffic`, which runs on
 the `network`), `lights`, `sky` (day/night), `post` (bloom), `quality`, `input` (keyboard/mouse + touch), `hud` (with
-`plan`, the minimap below ground, and `placesPanel` with its `bigMap`, which `panZoom` moves and on which `railMap` draws the railways), `settingsPanel` (what Esc opens), `wayfinding` (which area, street and district one is in), `line`
+`plan`, the minimap below ground, and `placesPanel` with its `bigMap`, which `panZoom` moves and on which `railMap` draws the railways), `settingsPanel` (what Esc opens), `wayfinding` (which area, street and district one is in), `cities` (Tokyo or Osaka), `line`
 (the line with a stop for each district, on the title and the travel board, and with one for each station aboard a train), `travel` (the dark
 between two places), `progress` (where the walk was left, see docs/progress.md) with `startButtons`, `notices` (the prompt and what has just happened), `dom`, `task` and `math`, for the stores `stores`
 (with `storeRooms`, `storeModel` and `storeLabels`), `shop` (with `goods`) and `shopPanel` (with `packs`), for the restaurants among

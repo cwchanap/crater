@@ -1,7 +1,8 @@
 /**
  * The sections of the city east of Shinjuku's map, by the folder and the name of their files: data/ueno/ueno.json is the guide
  * of one, and ueno-map.png and ueno-glow.png beside it are its street map and its lights. Their districts follow those of the
- * west in this order on the title and the maps: one way through the city, so that neighbours stand side by side.
+ * west in this order on the title and the maps: one way through the city, so that neighbours stand side by side. Osaka's come
+ * last. They lie some 20 km west of Shinjuku in the game's metres, out of sight, and are reached by fast travel alone.
  */
 export const SECTIONS = [
   'wards/hatagaya',
@@ -72,6 +73,9 @@ export const SECTIONS = [
   'wards/yashio',
   'keikyu/kamata',
   'keikyu/haneda',
+  'osaka/shinsaibashi',
+  'osaka/namba',
+  'osaka/shinsekai',
 ];
 
 /**

@@ -1,4 +1,4 @@
-"""Tests of the Ginza Line and ward walks: that one bumps into what is drawn of their sights and into nothing else,
+"""Tests of the Ginza Line, the ward walks and Osaka: that one bumps into what is drawn of their sights and into nothing else,
 that no side of them is missing and nothing hangs in the air, and what becomes of the map's houses. Needs no downloads."""
 import json
 import tempfile
@@ -11,15 +11,21 @@ import shapely
 
 import landmarks_aoyama
 import landmarks_asakusa
+import landmarks_namba
 import landmarks_nihombashi
+import landmarks_shinsaibashi
+import landmarks_shinsekai
 import landmarks_toranomon
 import landmarks_wards
 import landmarks_west_wards
 import mapped
 import monuments_aoyama as aoyama
 import monuments_asakusa as asakusa
+import monuments_namba as namba
 import monuments_nihombashi as nihombashi
 import monuments_sensoji as sensoji
+import monuments_shinsaibashi as shinsaibashi
+import monuments_shinsekai as shinsekai
 import monuments_toranomon as toranomon
 import monuments_ueno
 import monuments_wards as wards
@@ -49,10 +55,15 @@ def sights() -> list:
         (toranomon.KASUMIGASEKI, (42.0, 21.0)), (toranomon.KOTOHIRA_TOWER, (20.0, 20.0)), (toranomon.MORI, (110.0, 80.0)),
         (toranomon.STATION, (60.0, 50.0)), (toranomon.BUSINESS, (60.0, 50.0)), (nihombashi.MITSUKOSHI, (60.0, 40.0)),
         (nihombashi.TAKASHIMAYA, (50.0, 40.0)), (nihombashi.EXCHANGE, (40.0, 40.0)), (nihombashi.OLD_OFFICE, (30.0, 20.0)),
-        (sensoji.COURT_AT, (40.0, 40.0)), (asakusa.CENTRE, (12.0, 9.0)), (asakusa.TOWER, (14.0, 14.0)))))
+        (sensoji.COURT_AT, (40.0, 40.0)), (asakusa.CENTRE, (12.0, 9.0)), (asakusa.TOWER, (14.0, 14.0)),
+        (namba.THEATRE, (16.0, 30.0)), (namba.WHEEL_HOUSE, (20.0, 15.0)), (shinsaibashi.STORE, (30.0, 40.0)),
+        (shinsaibashi.STORE_FRONT, (8.0, 30.0)))))
     inari = aoyama.inari()
     # one walks through cloth
     inari.spec["banners"] = []
+    # the tower takes the place of the map's own
+    with patch.object(shinsekai, "mapped", lambda _: shapely.Point(shinsekai.TOWER).buffer(12.0)):
+        tower = shinsekai.tsutenkaku()
     plans = {
         landmarks_aoyama: [aoyama.stadium(site), aoyama.rugby_ground(site), aoyama.lanterns(), aoyama.prada(site), inari],
         landmarks_toranomon: [toranomon.kasumigaseki(site), toranomon.shrine(site), toranomon.kotohira_tower(site), toranomon.hills(site)],
@@ -60,6 +71,9 @@ def sights() -> list:
         landmarks_asakusa: [sensoji.thunder_gate(), sensoji.shops(), sensoji.treasure_gate(), sensoji.main_hall(), sensoji.pagoda(site),
                             sensoji.halls(), sensoji.small_things(), asakusa.tourist_centre(site), asakusa.across_the_river(site),
                             asakusa.bridge(), asakusa.chef()],
+        landmarks_namba: [namba.theatre(site), namba.wheel_tower(site), namba.hozenji(site)],
+        landmarks_shinsaibashi: [shinsaibashi.store(site), shinsaibashi.park()],
+        landmarks_shinsekai: [tower],
     }
     return [(sight, drawn_by) for drawn_by, planned in plans.items() for plan in planned for sight in (plan if isinstance(plan, list) else [plan])]
 

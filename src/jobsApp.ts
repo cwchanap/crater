@@ -1,4 +1,5 @@
 /** The phone's app for part-time jobs: what is at the bank, what the player has worked so far, and the nearest stores hiring. */
+import { farOff } from './cities';
 import type { Point } from './collision';
 import { make, pictogram } from './dom';
 import { anHour, STORE_JOB, type WorkRecord } from './jobs';
@@ -7,7 +8,6 @@ import { say, yen } from './notices';
 import { appPage, button, heading, type Phone, type PhoneApp } from './phone';
 import type { Shift } from './shift';
 import type { Shop } from './shop';
-import { distanceText } from './wayfinding';
 import type { StoreSite } from './world';
 
 /** How many of the nearest stores the list has. */
@@ -93,6 +93,6 @@ export class JobsApp implements PhoneApp {
 
   /** How far it is, not to be broken over two lines. */
   private farOff(site: StoreSite): string {
-    return distanceText(this.away(site)).replace(' ', '\u00a0');
+    return farOff(this.on.player(), site).replace(' ', '\u00a0');
   }
 }

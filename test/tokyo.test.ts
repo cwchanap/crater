@@ -99,17 +99,23 @@ describe('Tokyo Station', () => {
 
       const came = vi.fn();
       maps.minimap.onLoad(came);
-      // Whole city loads one overview and the bay. Zooming in brings in the detailed sheets.
+      // Whole city loads one overview and the bay, and Osaka's own sheets. Zooming in brings in the detailed sheets.
+      const osaka = SECTIONS.filter((name) => name.startsWith('osaka/'));
       expect(painted(maps.minimap, 0, 0, 0.04)).toHaveLength(1);
-      await vi.waitFor(() => expect(came).toHaveBeenCalledTimes(2));
-      const whole = painted(maps.minimap, 0, 0, 0.04);
-      expect(whole).toHaveLength(3);
-      expect(pictures.get(whole[0].image)).toContain('minato/sea-map.png');
-      expect(pictures.get(whole[2].image)).toContain('central/overview.png');
+      await vi.waitFor(() => expect(came).toHaveBeenCalledTimes(2 + osaka.length));
+      const pieces = (...view: [x: number, z: number, scale: number]) => [
+        ...new Set(painted(maps.minimap, ...view).map(({ image }) => image)),
+      ];
+      const whole = pieces(0, 0, 0.04);
+      expect(whole).toHaveLength(3 + osaka.length);
+      expect(pictures.get(whole[0])).toContain('minato/sea-map.png');
+      expect(pictures.get(whole[2])).toContain('central/overview.png');
       fetch.mockClear();
-      expect(painted(maps.minimap, 0, 0, 0.5)).toHaveLength(2);
+      expect(pieces(0, 0, 0.5)).toHaveLength(2 + osaka.length);
       await vi.waitFor(() => expect(came).toHaveBeenCalledTimes(SECTIONS.length + 2));
-      expect(new Set(fetch.mock.calls.map(([url]) => url.replace(/.*data\/|-map\.png.*/g, '')))).toEqual(new Set(SECTIONS));
+      expect(new Set(fetch.mock.calls.map(([url]) => url.replace(/.*data\/|-map\.png.*/g, '')))).toEqual(
+        new Set(SECTIONS.filter((name) => !osaka.includes(name))),
+      );
       expect(contexts).toHaveLength(1 + SECTIONS.length);
       expect(close).toHaveBeenCalledTimes(contexts.length);
       for (const context of contexts) {

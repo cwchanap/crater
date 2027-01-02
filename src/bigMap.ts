@@ -2,6 +2,8 @@
  * The city on the Places panel: what is drawn at which scale, and what a tap on it finds. It shows one kind of thing at a time,
  * its layer. From afar it names the districts, and closer in the neighbourhoods and the things themselves.
  */
+import { cityAt } from './cities';
+import type { Bounds } from './collision';
 import type { CityMap } from './cityMap';
 import { nameOf } from './cityNames';
 import { reading, signed } from './language';
@@ -255,6 +257,12 @@ export class BigMap {
     this.before = this.streets;
   }
 
+  /** Turns to another city, all of it. */
+  enter(bounds: Bounds): void {
+    this.hand.bounds = bounds;
+    this.hand.jump(this.holding(this.corners));
+  }
+
   close(): void {
     this.hand.letGo();
     this.map.hide('places');
@@ -335,12 +343,20 @@ export class BigMap {
 
   toCity(): void {
     this.before = 0;
-    const { minX, maxX, minZ, maxZ } = this.data.bounds;
-    const corners = [
+    this.hold(this.corners);
+  }
+
+  /** Whether a place is in the city on the map: zoomed out on a wide screen it would reach as far as the other. */
+  private shows(place: { x: number }): boolean {
+    return cityAt(place) === cityAt({ x: this.hand.bounds.minX });
+  }
+
+  private get corners(): { x: number; z: number }[] {
+    const { minX, maxX, minZ, maxZ } = this.hand.bounds;
+    return [
       { x: minX, z: minZ },
       { x: maxX, z: maxZ },
     ];
-    this.hold(corners);
   }
 
   /** The scale that shows the streets round the player. */
@@ -364,7 +380,7 @@ export class BigMap {
     const { left, top, right, bottom } = this.on.covered();
     const [width, height] = [clientWidth - left - right, clientHeight - top - bottom];
     // On a small phone, centre the walk so the numbers can spread to both sides, even at the edge of the city.
-    const bounds = Math.min(width, height) < 2 * SPREAD ? undefined : this.data.bounds;
+    const bounds = Math.min(width, height) < 2 * SPREAD ? undefined : this.hand.bounds;
     const { x, z, scale } = mapView(places, Math.max(width - 2 * CLEAR, 1), Math.max(height - 2 * CLEAR, 1), bounds);
     // A jump can draw immediately. Lay out the numbers against the same centre it will use.
     return this.hand.allowed({ x: x + (right - left) / 2 / scale, z: z + (bottom - top) / 2 / scale, scale });
@@ -428,7 +444,11 @@ export class BigMap {
     ctx.imageSmoothingQuality = scale < PLACES ? 'high' : 'low';
     const { layer, picked, player } = this;
     const reach = Math.max(width, height) / 2 / scale;
+    const { minX, minZ, maxX, maxZ } = this.hand.bounds;
     ctx.save();
+    ctx.beginPath();
+    ctx.rect(px(minX), pz(minZ), (maxX - minX) * scale, (maxZ - minZ) * scale);
+    ctx.clip();
     ctx.translate(width / 2, height / 2);
     this.map.draw(ctx, view.x, view.z, scale, reach, 'places');
     if (layer === 'landmark') this.map.drawRoutes(ctx, view.x, view.z, scale, reach, 2);
@@ -438,7 +458,7 @@ export class BigMap {
     this.names = [];
     const { left, top, right, bottom } = this.on.covered();
     const labels = new Labels(ctx, { left, top, right: width - right, bottom: height - bottom });
-    const spots = this.spots.filter((spot) => spot.kind === layer);
+    const spots = this.spots.filter((spot) => spot.kind === layer && this.shows(spot));
     const mark: Mark = (spot, size, paint, place = at(spot)) => {
       if (!seen(place)) return;
       paint(place.x, place.y);
@@ -468,7 +488,7 @@ export class BigMap {
       drawRing(ctx, bike.x, bike.y, 6, SERVICES[player.bike.service].colour);
     }
     // white, to stand out from the pins
-    drawArrow(ctx, me.x, me.y, -player.facing, 1.3, '#fff');
+    if (this.shows(player)) drawArrow(ctx, me.x, me.y, -player.facing, 1.3, '#fff');
 
     // the stations are names enough
     if (layer === 'station') return;
@@ -620,7 +640,9 @@ export class BigMap {
   /** From afar each district is its name, which leads there. */
   private drawDistricts(labels: Labels, at: At): void {
     this.data.districts.forEach((district, i) => {
-      const middle = at(this.middleOf(district));
+      const place = this.middleOf(district);
+      if (!this.shows(place)) return;
+      const middle = at(place);
       const lines = [
         [district.nameJa, 14, 700],
         [reading(nameOf(district)), 10, 600],

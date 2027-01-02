@@ -879,6 +879,12 @@ body.touch #plate:has(#ride:not([hidden])) ~ #purse {
   overflow-x: clip;
 }
 
+/* a city of a few districts has them in the middle, further apart */
+.sign .route:not(:has(> :nth-child(7))) {
+  grid-template-columns: repeat(var(--stops), calc(1.6 * var(--each)));
+  justify-content: center;
+}
+
 .sign .route::before,
 .sign .route::after {
   display: none;
@@ -1076,23 +1082,41 @@ body.touch #plate:has(#ride:not([hidden])) ~ #purse {
   outline-color: var(--exit);
 }
 
-/* what the map shows, one at a time: down its left side */
-#layers {
+/* which city the map is of, and under that what it shows, one at a time: down its left side */
+#places .corner {
   --size: 44px;
   position: absolute;
   top: 12px;
   left: max(12px, env(safe-area-inset-left));
   display: grid;
-  gap: 1px;
-  border: 0;
+  gap: 8px;
+  pointer-events: none;
 }
 
-#layers legend {
+#layers,
+#cities {
+  display: grid;
+  gap: 1px;
+  border: 0;
+  pointer-events: auto;
+}
+
+#cities {
+  grid-auto-flow: column;
+}
+
+#cities[hidden] {
+  display: none;
+}
+
+#layers legend,
+#cities legend {
   position: absolute;
   clip-path: inset(50%);
 }
 
-#layers label {
+#layers label,
+#cities label {
   position: relative;
   display: flex;
   align-items: center;
@@ -1106,7 +1130,13 @@ body.touch #plate:has(#ride:not([hidden])) ~ #purse {
   cursor: pointer;
 }
 
-#layers input {
+#cities label {
+  justify-content: center;
+  padding: 0 14px;
+}
+
+#layers input,
+#cities input {
   position: absolute;
   inset: 0;
   appearance: none;
@@ -1118,16 +1148,28 @@ body.touch #plate:has(#ride:not([hidden])) ~ #purse {
   height: 24px;
 }
 
-#layers label:hover {
+#layers label:hover,
+#cities label:hover {
   color: var(--exit);
 }
 
-#layers label:has(:checked) {
+/* what only the other city has */
+#layers label:has(:disabled) {
+  color: rgb(246 244 238 / 0.35);
+}
+
+#layers :disabled {
+  cursor: default;
+}
+
+#layers label:has(:checked),
+#cities label:has(:checked) {
   background: var(--exit);
   color: var(--ink);
 }
 
-#layers :checked:focus-visible {
+#layers :checked:focus-visible,
+#cities :checked:focus-visible {
   outline-color: var(--ink);
 }
 
@@ -1535,10 +1577,17 @@ body.touch #plate:has(#ride:not([hidden])) ~ #purse {
 
 /* phones: what the map shows is told by pictures alone, along the top */
 @media (max-width: 640px), (max-height: 520px) {
-  #layers {
+  #places .corner {
     --size: 40px;
     top: 8px;
     left: max(8px, env(safe-area-inset-left));
+    /* clear of the two buttons in the other corner */
+    right: calc(max(8px, env(safe-area-inset-right)) + 89px);
+    display: flex;
+    flex-wrap: wrap;
+  }
+
+  #layers {
     grid-auto-flow: column;
   }
 

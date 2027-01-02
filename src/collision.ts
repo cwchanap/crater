@@ -13,6 +13,9 @@ export interface Bounds {
   maxZ: number;
 }
 
+/** The bounds of a whole, and of its parts where it has gaps between them. */
+export type Extent = Bounds & { strips?: Bounds[] };
+
 /** The box round points given as x, z, x, z, ..., or as x, y, z, ... with a `size` of 3. */
 export function boxAround(points: ArrayLike<number>, size: 2 | 3 = 2): Bounds {
   const box = { minX: Infinity, maxX: -Infinity, minZ: Infinity, maxZ: -Infinity };
@@ -106,7 +109,7 @@ export class CollisionWorld {
 
   constructor(
     polygons: readonly (readonly number[])[],
-    readonly bounds: Bounds & { strips?: Bounds[] },
+    readonly bounds: Extent,
     private readonly cell = 16,
     /** Of each polygon in turn; without them they are in everyone's way, and reach down for ever. */
     levels: readonly Levels[] = [],

@@ -225,6 +225,71 @@ describe('what the map shows', () => {
   });
 });
 
+describe('the two cities', () => {
+  const buttons = (): HTMLInputElement[] => [...element('cities').querySelectorAll('input')];
+  const city = (): string => buttons().find(({ checked }) => checked)!.value;
+  const disabled = (): string[] => layers().flatMap((input) => (input.disabled ? [input.value] : []));
+  const bridge = place('minami', 'Bridge', '橋', -20_000, 0);
+  const gate = place('minami', 'Theatre', '座', -20_000, 300);
+  const minami = { ...district('minami', 'NM', 'Namba', '難波', -500, 500), box: [-20_500, -500, -19_500, 500] } satisfies District;
+  const strips = [data.bounds, { minX: -20_500, maxX: -19_500, minZ: -500, maxZ: 500 }];
+
+  beforeEach(() => {
+    const bounds = { ...data.bounds, minX: -20_500, strips };
+    build({ ...data, bounds, districts: [...data.districts, minami], landmarks: [...data.landmarks, bridge, gate] });
+  });
+
+  it('are turned to by two buttons, with the districts and the sights of one at a time', () => {
+    panel.show(at(0, 100));
+    expect(buttons().map((input) => input.getAttribute('aria-label'))).toEqual(['Tokyo', 'Osaka']);
+    expect([city(), options().length]).toEqual(['tokyo', 3]);
+    buttons()[1].click();
+    expect(options()).toEqual(['難波 Namba']);
+    // one district needs no choice
+    expect(element('district-row').hidden).toBe(true);
+    expect(listed()).toEqual([
+      ['1', '橋', 'Bridge', 'Osaka'],
+      ['2', '座', 'Theatre', 'Osaka'],
+    ]);
+    buttons()[0].click();
+    // back where the player is
+    expect([names(), marked()]).toEqual([['Shrine'], [1]]);
+    buttons()[1].click();
+    rows()[1].click();
+    expect(travel.mock.lastCall![0]).toBe(gate);
+  });
+
+  it('opens on that the player is in, and comes back to it with them', () => {
+    panel.show(at(-20_000, 0));
+    expect([city(), listed()[1][3]]).toEqual(['osaka', '300 m']);
+    buttons()[0].click();
+    expect(listed()[0][3]).toBe('Tokyo');
+    element('map-me').click();
+    expect([city(), names()]).toEqual(['osaka', ['Bridge', 'Theatre']]);
+    panel.close();
+    panel.show(at(0, 1500));
+    expect([city(), names()]).toEqual(['tokyo', ['Crossing', 'Statue']]);
+  });
+
+  it('cannot be asked for what only the other has', () => {
+    panel.show(at(0, 100));
+    expect(disabled()).toEqual([]);
+    show('station');
+    buttons()[1].click();
+    expect(disabled()).toEqual(['station']);
+    expect([element('side-title').textContent, names()]).toEqual(['Landmarks', ['Bridge', 'Theatre']]);
+    expect(element('rail-lines').hidden).toBe(true);
+    buttons()[0].click();
+    expect(disabled()).toEqual([]);
+  });
+
+  it('has no buttons for a city alone', () => {
+    expect(element('cities').hidden).toBe(false);
+    build(data);
+    expect(element('cities').hidden).toBe(true);
+  });
+});
+
 describe('the trains', () => {
   const lines = (): HTMLButtonElement[] => [...element('rail-lines').querySelectorAll('button')];
   const pressed = (): (string | null)[] => lines().map((line) => line.getAttribute('aria-pressed'));

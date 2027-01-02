@@ -1,4 +1,5 @@
 /** Fast travel: the view goes dark under the place's name, the player is moved, and it lifts when the city there is in. */
+import { cityOf } from './cities';
 import { element } from './dom';
 import { language, onLanguage } from './language';
 import { buildLine } from './line';
@@ -35,15 +36,24 @@ export interface Panel {
 }
 
 /**
- * The board in the page: the place's name, over the line with its district's stop marked. The buttons of
+ * The board in the page: the place's name, over the line of its city with its district's stop marked. The buttons of
  * the game under it are out of reach meanwhile, by keyboard too.
  */
 export function travelBoard(districts: readonly District[]): Panel {
   const board = element('travel');
   const hud = element('hud');
+  let own: readonly District[] = [];
   let stops: HTMLElement[] = [];
-  const line = (): void => void (stops = buildLine(element('travel-line'), districts));
-  line();
+  const line = (): void => {
+    stops = buildLine(element('travel-line'), own);
+  };
+  /** Shows the line of the city a district is in. */
+  const turnTo = (to?: District): void => {
+    if (!to || own.includes(to)) return;
+    own = districts.filter((each) => cityOf(each) === cityOf(to));
+    line();
+  };
+  turnTo(districts[0]);
   onLanguage(line);
   return {
     show({ lines: [large, small], said, district }) {
@@ -52,7 +62,8 @@ export function travelBoard(districts: readonly District[]): Panel {
       // for its letters (style.css) and for whoever has it read out
       name.lang = said ? language() : 'ja';
       element('travel-about').textContent = small;
-      stops.forEach((stop, i) => (stop.ariaCurrent = districts[i].id === district ? 'true' : null));
+      turnTo(districts.find(({ id }) => id === district));
+      stops.forEach((stop, i) => (stop.ariaCurrent = own[i].id === district ? 'true' : null));
       board.hidden = false;
       hud.inert = true;
     },

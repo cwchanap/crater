@@ -6,7 +6,8 @@ Marunouchi Line there under Akasaka, Kasumigaseki and Ginza, or walk via Yotsuya
 from Shibuya by Omotesando, Ginza and Nihombashi to Asakusa. From Tokyo Station, walk or ride south to Shinagawa, or north
 through Akihabara to Ueno. Explore the palace gates, Yanaka and the Sumida riverbanks, cross the Rainbow Bridge from
 Minato to Odaiba, or follow Koto's canals from Kameido to the bay. From Shinagawa the old Tokaido and the red trains
-of the Keikyu Line lead on through Kamata to Haneda Airport.
+of the Keikyu Line lead on through Kamata to Haneda Airport. The map also takes you to Osaka: the lights of Dotonbori,
+Shinsaibashi and the streets round Namba Station down to Tsutenkaku.
 The game uses TypeScript, Three.js and Vite.
 Three shopping malls at Shinjuku Station are open on every floor: Lumine Est, Flags and Takashimaya.
 Blender's Python module builds the world from open data.
@@ -324,10 +325,24 @@ its own fare: go out through one line's gates and in through the other's to chan
 These too are mapped streets with real shop names. There is no traffic, the ground is flat, and the trains stop at three
 stations only. The aircraft and their airlines are made up and stand still. Terminals 1 and 2 are scenery over the runways.
 
+## Osaka
+
+**M** has a switch between **Tokyo** and **Osaka** in its corner. Osaka is reached only from there: pick a district and a sight,
+and press **Go there**. The same switch leads back to Tokyo.
+
+It is the middle of the city that is called Minami, 2.9 km² from Amerikamura to Shinsekai, in three districts with a walk each:
+
+- **Shinsaibashi**: from Midosuji under the roof of Shinsaibashi-suji, by Daimaru and Big Step to Triangle Park in Amerikamura.
+- **Namba**: from Ebisu Bridge with its runner along Dotonbori, by Hozen-ji and its lane to Namba Station and Namba Parks.
+- **Shinsekai**: from Den Den Town to Tsutenkaku, along Jan-Jan Yokocho and the gate of Tennoji Zoo.
+
+These are mapped streets and buildings with real shop names, and the sights are modelled by hand. There are no trains,
+traffic, bikes, apartments or shops to walk into there yet.
+
 ## Rebuild the eastern districts
 
 The extensions in `data/yotsuya/`, `data/tokyo/`, `data/shinagawa/`, `data/ueno/`, `data/keikyu/`, `data/chuo/`,
-`data/marunouchi/`, `data/ginza/`, `data/minato/`, `data/wards/` and `data/central/` ship in Git alongside the existing DVC snapshot.
+`data/marunouchi/`, `data/ginza/`, `data/minato/`, `data/wards/`, `data/central/` and `data/osaka/` ship in Git alongside the existing DVC snapshot.
 The street models stream as you approach, and a section's maps are fetched when they come into view. The guides and the distant
 skyline load at startup.
 Rebuild them with Python 3.13, the packages in `tools/requirements.txt` and Bun.
@@ -353,6 +368,8 @@ Rebuild them with Python 3.13, the packages in `tools/requirements.txt` and Bun.
         CRATER_AREA="$part" python tools/wards.py || break
     done
     CRATER_AREA=odaiba python tools/sea.py
+    CRATER_AREA=namba python tools/fetch_plateau.py   # one file of 1.2 GB for all of Osaka
+    CRATER_AREA=namba python tools/osaka.py   # and so for shinsaibashi and shinsekai
     bun tools/east-skyline.mjs
     python tools/central.py
     python tools/build_central.py
@@ -406,6 +423,9 @@ one in `data/ginza/overture/`, and each line takes its tracks from the same plac
 Minato City has nine areas: `nogizaka`, `roppongi`, `azabu`, `shiba`, `shimbashi`, `mita`, `shirokane`, `shinagawa` and
 `odaiba`, with one extract in `data/minato/overture/`. Four can be built at the same time in about a minute. `tools/sea.py`
 makes the water and the far shore round them, where no tile is, and has to run again when an area on the bay gets other tiles.
+
+Osaka has three areas, `shinsaibashi`, `namba` and `shinsekai`, with one extract in `data/osaka/overture/`. They can be built at
+the same time.
 
 For Tokyo Station the Shinagawa generator downloads a pinned 2.4 MB extract to `data/work/marunouchi.json`. The generator projects
 the footprints into the same coordinates as the western walk and uses upper roof faces to separate towers
@@ -484,6 +504,9 @@ stop.
 - Minato City: buildings, also those across the bay, adapted from MLIT Project PLATEAU 2023 via Pacific Spatial Solutions (CC BY
   4.0); streets, parks, water, the Rainbow Bridge, the monorail and the Yurikamome © OpenStreetMap contributors (ODbL 1.0) and
   shop names (CDLA-Permissive 2.0) via Overture Maps.
+- Osaka: buildings adapted from MLIT Project PLATEAU 2022 via Pacific Spatial Solutions (CC BY 4.0); streets, parks, water and
+  railways © OpenStreetMap contributors (ODbL 1.0) and shop names (CDLA-Permissive 2.0) via Overture Maps. The sights are
+  modelled for this project.
 - Ueno–Shinagawa station names, order, locations and line geometry adapted from
   [Mini Tokyo 3D](https://github.com/nagix/mini-tokyo-3d/tree/51eb1f61f54046dd63eb25ab6903079ef09c7a7e/data),
   © 2019–2026 Akihiko Kusanagi ([MIT](data/shinagawa/LICENSE.txt)), using Public Transportation Open Data Center data.

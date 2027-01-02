@@ -263,8 +263,8 @@
     <canvas
       id="view"
       tabindex="0"
-      aria-label="3D view of the walk around Shinjuku, Harajuku, Shibuya, Ochanomizu, Ueno, Asakusa, Tokyo Station, Tsukiji, Roppongi, Odaiba, Toyosu, Wakasu, Shinagawa and Haneda Airport. Drag to look around, W A S D to walk."
-      data-label="新宿、原宿、渋谷、御茶ノ水、上野、浅草、東京駅、築地、六本木、お台場、豊洲、若洲、品川、羽田空港をめぐる散歩の3D画面。ドラッグで見回し、W A S Dで歩きます。|3D view of the walk around Shinjuku, Harajuku, Shibuya, Ochanomizu, Ueno, Asakusa, Tokyo Station, Tsukiji, Roppongi, Odaiba, Toyosu, Wakasu, Shinagawa and Haneda Airport. Drag to look around, W A S D to walk.|漫步新宿、原宿、澀谷、御茶之水、上野、淺草、東京車站、築地、六本木、台場、豐洲、若洲、品川與羽田機場的3D畫面。拖曳可環顧四周，W A S D行走。"
+      aria-label="3D view of the walk around Shinjuku, Harajuku, Shibuya, Ochanomizu, Ueno, Asakusa, Tokyo Station, Tsukiji, Roppongi, Odaiba, Toyosu, Wakasu, Shinagawa, Haneda Airport and Osaka. Drag to look around, W A S D to walk."
+      data-label="新宿、原宿、渋谷、御茶ノ水、上野、浅草、東京駅、築地、六本木、お台場、豊洲、若洲、品川、羽田空港、大阪をめぐる散歩の3D画面。ドラッグで見回し、W A S Dで歩きます。|3D view of the walk around Shinjuku, Harajuku, Shibuya, Ochanomizu, Ueno, Asakusa, Tokyo Station, Tsukiji, Roppongi, Odaiba, Toyosu, Wakasu, Shinagawa, Haneda Airport and Osaka. Drag to look around, W A S D to walk.|漫步新宿、原宿、澀谷、御茶之水、上野、淺草、東京車站、築地、六本木、台場、豐洲、若洲、品川、羽田機場與大阪的3D畫面。拖曳可環顧四周，W A S D行走。"
     ></canvas>
 
     <div id="hud" hidden>
@@ -520,7 +520,7 @@
     </dialog>
     <dialog id="gallery" aria-labelledby="gallery-title">
       <header>
-        <h2 id="gallery-title" data-text="東京蒐集帖|Tokyo Collection|東京收藏冊">Tokyo Collection</h2>
+        <h2 id="gallery-title" data-text="旅の蒐集帖|Travel Collection|旅行收藏冊">Travel Collection</h2>
         <nav id="gallery-tabs" aria-label="What is collected" data-label="蒐集の種類|What is collected|收藏種類"></nav>
         <p id="gallery-share"></p>
         <button id="gallery-close" class="close" type="button" aria-label="Close" data-label="閉じる|Close|關閉">×</button>
@@ -561,42 +561,54 @@
           <ol id="place-list"></ol>
         </div>
         <div class="map">
-          <fieldset id="layers">
-            <legend data-text="地図に表示|Show on the map|在地圖上顯示">Show on the map</legend>
-            <label>
-              <input
-                type="radio"
-                name="layer"
-                value="landmark"
-                aria-label="Landmarks"
-                data-label="名所|Landmarks|景點"
-                autocomplete="off"
-                checked
-              />
-              <svg class="pictogram" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-pin"></use></svg>
-              <span aria-hidden="true" data-text="名所|Landmarks|景點">Landmarks</span>
-            </label>
-            <label>
-              <input type="radio" name="layer" value="station" aria-label="Trains" data-label="鉄道|Trains|鐵路" autocomplete="off" />
-              <svg class="pictogram" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-train"></use></svg>
-              <span aria-hidden="true" data-text="鉄道|Trains|鐵路">Trains</span>
-            </label>
-            <label>
-              <input type="radio" name="layer" value="bikes" aria-label="Bikes" data-label="自転車|Bikes|自行車" autocomplete="off" />
-              <svg class="pictogram" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-bike"></use></svg>
-              <span aria-hidden="true" data-text="自転車|Bikes|自行車">Bikes</span>
-            </label>
-            <label>
-              <input type="radio" name="layer" value="home" aria-label="Apartments" data-label="部屋|Apartments|公寓" autocomplete="off" />
-              <svg class="pictogram" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-house"></use></svg>
-              <span aria-hidden="true" data-text="部屋|Apartments|公寓">Apartments</span>
-            </label>
-            <label>
-              <input type="radio" name="layer" value="store" aria-label="Stores" data-label="お店|Stores|商店" autocomplete="off" />
-              <svg class="pictogram" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-basket"></use></svg>
-              <span aria-hidden="true" data-text="お店|Stores|商店">Stores</span>
-            </label>
-          </fieldset>
+          <div class="corner">
+            <fieldset id="cities">
+              <legend data-text="都市|City|城市">City</legend>
+            </fieldset>
+            <fieldset id="layers">
+              <legend data-text="地図に表示|Show on the map|在地圖上顯示">Show on the map</legend>
+              <label>
+                <input
+                  type="radio"
+                  name="layer"
+                  value="landmark"
+                  aria-label="Landmarks"
+                  data-label="名所|Landmarks|景點"
+                  autocomplete="off"
+                  checked
+                />
+                <svg class="pictogram" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-pin"></use></svg>
+                <span aria-hidden="true" data-text="名所|Landmarks|景點">Landmarks</span>
+              </label>
+              <label>
+                <input type="radio" name="layer" value="station" aria-label="Trains" data-label="鉄道|Trains|鐵路" autocomplete="off" />
+                <svg class="pictogram" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-train"></use></svg>
+                <span aria-hidden="true" data-text="鉄道|Trains|鐵路">Trains</span>
+              </label>
+              <label>
+                <input type="radio" name="layer" value="bikes" aria-label="Bikes" data-label="自転車|Bikes|自行車" autocomplete="off" />
+                <svg class="pictogram" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-bike"></use></svg>
+                <span aria-hidden="true" data-text="自転車|Bikes|自行車">Bikes</span>
+              </label>
+              <label>
+                <input
+                  type="radio"
+                  name="layer"
+                  value="home"
+                  aria-label="Apartments"
+                  data-label="部屋|Apartments|公寓"
+                  autocomplete="off"
+                />
+                <svg class="pictogram" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-house"></use></svg>
+                <span aria-hidden="true" data-text="部屋|Apartments|公寓">Apartments</span>
+              </label>
+              <label>
+                <input type="radio" name="layer" value="store" aria-label="Stores" data-label="お店|Stores|商店" autocomplete="off" />
+                <svg class="pictogram" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-basket"></use></svg>
+                <span aria-hidden="true" data-text="お店|Stores|商店">Stores</span>
+              </label>
+            </fieldset>
+          </div>
           <canvas id="overview" role="img" tabindex="0"></canvas>
           <div class="foot">
             <div id="spot" role="status" hidden></div>
@@ -753,10 +765,10 @@
       <button id="retry" type="button" data-text="もう一度試す|Try again|再試一次" hidden>Try again</button>
       <p
         class="about"
-        data-text="新宿や渋谷から上野、浅草、銀座、東京タワー、豊洲、東京湾の島々まで。オープンな地図データでつくった東京の街歩き。|A walk through Tokyo from Shinjuku and Shibuya to Ueno, Asakusa, Ginza, Tokyo Tower, Toyosu and the islands of Tokyo Bay, built from open map data.|從新宿、澀谷走到上野、淺草、銀座、東京鐵塔、豐洲與東京灣的島嶼，以開放地圖資料打造的東京漫步。"
+        data-text="新宿や渋谷から上野、浅草、銀座、東京タワー、豊洲、東京湾の島々まで。そして大阪の難波へ。オープンな地図データでつくった街歩き。|A walk through Tokyo from Shinjuku and Shibuya to Ueno, Asakusa, Ginza, Tokyo Tower, Toyosu and the islands of Tokyo Bay, and through Namba in Osaka, built from open map data.|從新宿、澀谷走到上野、淺草、銀座、東京鐵塔、豐洲與東京灣的島嶼，還有大阪的難波，以開放地圖資料打造的城市漫步。"
       >
-        A walk through Tokyo from Shinjuku and Shibuya to Ueno, Asakusa, Ginza, Tokyo Tower, Toyosu and the islands of Tokyo Bay, built from
-        open map data.
+        A walk through Tokyo from Shinjuku and Shibuya to Ueno, Asakusa, Ginza, Tokyo Tower, Toyosu and the islands of Tokyo Bay, and
+        through Namba in Osaka, built from open map data.
       </p>
     </main>
 
