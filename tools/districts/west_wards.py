@@ -15,7 +15,7 @@ WALKS = {
         ("ikebukuro_forest", "Ikebukuro-no-Mori", "池袋の森", (1030, -5000), (1022, -4983), 6),
         ("kita_ikebukuro", "Kita-Ikebukuro Station", "北池袋駅", (1471, -5683), (1490, -5703), 3),
     ]),
-    "sunshine": ("IE", "Higashi-Ikebukuro", "東池袋", "Hareza → Minami-Ikebukuro Park", 6, [
+    "sunshine": ("IE", "Higashi-Ikebukuro", "東池袋", "Hareza → Ikebukuro Station", 6, [
         ("hareza", "Hareza Ikebukuro", "Hareza池袋", (1376, -4647), (1319, -4638), 42),
         ("naka_ikebukuro", "Naka-Ikebukuro Park", "中池袋公園", (1314, -4611), (1334, -4613), 5),
         ("sunshine60", "Sunshine 60", "サンシャイン60", (1596, -4372), (1592, -4466), 240),
@@ -26,7 +26,7 @@ WALKS = {
         ("otsukadai", "Otsukadai Park", "大塚台公園", (2281, -4466), (2271, -4483), 5),
         ("itabashi_station", "Itabashi Station", "板橋駅", (1711, -6133), (1688, -6137), 7),
     ]),
-    "zoshigaya": ("ZS", "Zoshigaya", "雑司が谷", "Missionary Museum → Mejiro", 6, [
+    "zoshigaya": ("ZS", "Zoshigaya", "雑司が谷", "Missionary Museum → Philatelic Museum", 6, [
         ("missionary", "Zoshigaya Missionary Museum", "雑司が谷旧宣教師館", (1816, -3409), (1806, -3389), 10),
         ("zoshigaya_cemetery", "Zoshigaya Cemetery", "雑司ヶ谷霊園", (1736, -3636), (1717, -3606), 5),
         ("kishimojin", "Zoshigaya Kishimojin", "雑司ヶ谷鬼子母神堂", (1159, -3564), (1157, -3595), 13),
@@ -36,7 +36,7 @@ WALKS = {
         ("kishimojin_tram", "Kishibojimmae Tram Stop", "鬼子母神前停留場", (1298, -3352), (1288, -3336), 5),
         ("omokagebashi", "Omokagebashi Tram Stop", "面影橋停留場", (1244, -2553), (1226, -2546), 5),
     ]),
-    "otsuka": ("OS", "Otsuka", "大塚", "Tenso Shrine → Taisho University", 5, [
+    "otsuka": ("OS", "Otsuka", "大塚", "Tenso Shrine → Myogyoji Temple", 5, [
         ("otsuka_tenso", "Otsuka Tenso Shrine", "大塚天祖神社", (2511, -4473), (2511, -4493), 15),
         ("otsuka_station", "Otsuka Station", "大塚駅", (2532, -4598), (2609, -4587), 58),
         ("sugamo_shinden", "Sugamo-shinden Tram Stop", "巣鴨新田停留場", (2463, -5050), (2450, -5064), 5),
@@ -66,7 +66,7 @@ WALKS = {
         ("kongoin", "Kongoin Temple", "金剛院", (-432, -4116), (-400, -4127), 11),
         ("senkawa", "Senkawa Station", "千川駅", (-1000, -5352), (-1014.2, -5343.1), 5),
     ]),
-    "ochiai": ("OA", "Ochiai", "落合", "Otomeyama Park → Nakai", 6, [
+    "ochiai": ("OA", "Ochiai", "落合", "Nakamura Tsune Atelier → Nakai", 6, [
         ("nakamura", "Nakamura Tsune Atelier", "中村彝アトリエ記念館", (63, -3423), (47, -3408), 7),
         ("otomeyama", "Otomeyama Park", "おとめ山公園", (134, -3135), (121, -3121), 6),
         ("yakuoin", "Yakuoin Temple", "薬王院", (-256, -3090), (-230, -3056), 25),
@@ -77,7 +77,7 @@ WALKS = {
         ("seseragi", "Seseragi-no-Sato Park", "せせらぎの里公苑", (-560, -2762), (-541, -2758), 5),
         ("nakai_goryo", "Nakai Goryo Shrine", "中井御霊神社", (-1854, -2916), (-1835, -2913), 8),
     ]),
-    "takadanobaba": ("TB", "Takadanobaba", "高田馬場", "Takadanobaba → Shin-Okubo", 7, [
+    "takadanobaba": ("TB", "Takadanobaba", "高田馬場", "Waseda Shochiku → Kaichu Inari Shrine", 7, [
         ("waseda_shochiku", "Waseda Shochiku Cinema", "早稲田松竹", (698, -2399), (693.5, -2429.6), 8),
         ("big_box", "Takadanobaba BIG BOX", "高田馬場BIG BOX", (343, -2508), (394, -2560), 49),
         ("suwa", "Suwa Shrine", "諏訪神社", (649, -2109), (641, -2091), 14),
@@ -99,7 +99,7 @@ WALKS = {
         ("hakoneyama", "Hakoneyama Hill", "箱根山", (1290, -1580), (1270, -1578), 10),
         ("wakamatsu_kawada", "Wakamatsu-Kawada Station", "若松河田駅", (1625, -1040), (1638, -1026), 5),
     ]),
-    "ushigome": ("UG", "Ushigome", "牛込", "Akagi Shrine → Ichigaya", 6, [
+    "ushigome": ("UG", "Ushigome", "牛込", "Akagi Shrine → Ministry of Defense", 6, [
         ("akagi", "Akagi Shrine", "赤城神社", (3219, -1649), (3215, -1617), 10),
         ("la_kagu", "la kagu", "ラカグ", (2961, -1506), (2933, -1531), 10),
         ("yarai_noh", "Yarai Noh Theatre", "矢来能楽堂", (2886, -1404), (2903.9, -1393.3), 10),
@@ -134,7 +134,7 @@ WALKS = {
         ("sasazuka", "Sasazuka Station", "笹塚駅", (-3021, 1810), (-3120, 1838), 12),
         ("hatsudai", "Hatsudai Station", "初台駅", (-1232, 951), (-1242, 966), 5),
     ]),
-    "uehara": ("UH", "Uehara", "上原", "Nishihara Park → Koga Museum", 6, [
+    "uehara": ("UH", "Uehara", "上原", "Yoyogi-Nishihara Park → Koga Museum", 6, [
         ("nishihara_park", "Yoyogi-Nishihara Park", "代々木西原公園", (-1455, 1818), (-1437, 1828), 6),
         ("jica", "JICA Tokyo", "JICA東京", (-2316, 1867), (-2309, 1821), 23),
         ("oyama_park", "Yoyogi-Oyama Park", "代々木大山公園", (-2252, 2020), (-2319, 1998), 6),
@@ -154,7 +154,7 @@ WALKS = {
         ("log_road", "Log Road Daikanyama", "ログロード代官山", (429, 4373), (404, 4380), 11),
         ("saigoyama", "Saigoyama Park", "西郷山公園", (-419, 4391), (-414, 4410), 6),
     ]),
-    "ebisu": ("EB", "Ebisu", "恵比寿", "Hikawa Shrine → Yebisu Garden Place", 6, [
+    "ebisu": ("EB", "Ebisu", "恵比寿", "Hikawa Shrine → Photographic Art Museum", 6, [
         ("shibuya_hikawa", "Shibuya Hikawa Shrine", "渋谷氷川神社", (932, 3876), (936, 3908), 11),
         ("hanawa", "Hanawa Hokiichi Museum", "塙保己一史料館", (988, 3957), (1013, 3961), 11),
         ("yamatane", "Yamatane Museum of Art", "山種美術館", (1196, 4088), (1167.5, 4094.9), 26),
@@ -184,7 +184,7 @@ WALKS = {
         ("shinagawa_central_park", "Shinagawa Central Park", "しながわ中央公園", (2498, 8925), (2483.6, 8936.5), 6),
         ("shinagawa_hall", "Shinagawa City Office", "品川区役所", (2692, 8920), (2634, 8924), 46),
     ]),
-    "togoshi": ("TG", "Togoshi", "戸越", "Togoshi Ginza → Togoshi Park", 5, [
+    "togoshi": ("TG", "Togoshi", "戸越", "Togoshi-Ginza → Togoshi Park", 5, [
         ("togoshi_ginza_station", "Togoshi-Ginza Station", "戸越銀座駅", (1306, 8205), (1321, 8163), 6),
         ("togoshi_ginza", "Togoshi Ginza", "戸越銀座商店街", (1545, 8308), (1505, 8298.5), 8),
         ("togoshi_hachiman", "Togoshi Hachiman Shrine", "戸越八幡神社", (1790, 8456), (1785, 8479), 11),
@@ -226,7 +226,7 @@ WALKS = {
         ("oi_racecourse_station", "Oikeibajo-mae Station", "大井競馬場前駅", (4208, 10526), (4211, 10492), 10),
         ("kumin_park", "Shinagawa Kumin Park", "しながわ区民公園", (3479, 10861), (3493, 10849), 6),
     ]),
-    "yashio": ("YS", "Yashio", "八潮", "Yashio Kita Park → Oi Sports Park", 5, [
+    "yashio": ("YS", "Yashio", "八潮", "Yashio Kita Park → Oi Hockey Stadium", 5, [
         ("yashio_north", "Yashio Kita Park", "八潮北公園", (4854, 8586), (4804, 8581), 6),
         ("incinerator", "Shinagawa Incineration Plant", "品川清掃工場", (4841, 8933), (4782, 8854), 36),
         ("yashio_park", "Yashio Park", "八潮公園", (4774, 9901), (4809, 9895), 6),

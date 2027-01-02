@@ -237,7 +237,7 @@ async function boot(): Promise<CraterDebug> {
   const inCity = MALLS.filter(
     ({ at: [x, z] }) => x > data.bounds.minX && x < data.bounds.maxX && z > data.bounds.minZ && z < data.bounds.maxZ,
   );
-  data.landmarks.push(...mallLandmarks(inCity));
+  data.landmarks.push(...mallLandmarks(inCity).filter((mall) => data.districts.some((d) => d.id === mall.district)));
   const glow = new GlowWindow(maps.glow, phone ? 4 : 2);
   const uniforms = createSharedUniforms(glow.texture, bounds);
   const [startX, startZ, startYaw] = startOf(data, left);

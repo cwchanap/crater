@@ -13,6 +13,7 @@ import { Places } from '../src/places';
 import { PLAYER_RADIUS } from '../src/player';
 import { neighbours } from '../src/railSigns';
 import { withRailway } from '../src/railway';
+import { isSight } from '../src/sightseeing';
 import { StoreRooms } from '../src/storeRooms';
 import { tileAt, tileBounds, tileGrid } from '../src/tiles';
 import { models, type Line } from '../src/tokyo';
@@ -195,10 +196,13 @@ describe('the five central and eastern wards on the joined map', () => {
   it('gives every added or revised sight a single listing and room behind the player for the arrival camera', () => {
     const ids = new Set(data.landmarks.map((m) => m.id));
     expect(ids.size).toBe(data.landmarks.length);
+    // the gallery has a page for each district, and counts the sights of all pages
+    const districts = new Set(data.districts.map((d) => d.id));
+    expect(data.landmarks.filter((m) => isSight(m) && !districts.has(m.district)).map((m) => m.name)).toEqual([]);
     for (const mark of central.landmarks) {
-      const m = data.landmarks.find((l) => l.id === mark.id)!;
-      const [x, z, yaw] = m.spawn;
+      const [x, z, yaw] = mark.spawn;
       if (!isThere(x)) continue;
+      const m = data.landmarks.find((l) => l.id === mark.id)!;
       expect(locate(data, x, z).district.id, m.name).toBe(m.district);
       expect(locate(data, x, z).area?.name, m.name).toBeTruthy();
       const spot = places.findFree(x, z, null, PLAYER_RADIUS);
