@@ -3,6 +3,7 @@ import { catalogue, type Catalogue } from '../src/catalogue';
 import { CollisionWorld } from '../src/collision';
 import { Sightseeing } from '../src/sightseeing';
 import { withRailway } from '../src/railway';
+import { arrivalPitch } from '../src/travel';
 import type { District, Landmark, RailwayData, StationData, StoreSite, WorldData } from '../src/world';
 import { isBuilt, read, readPolygons } from './builtCity';
 import { addEast } from './eastern';
@@ -89,10 +90,11 @@ describe.runIf(isBuilt)('in the real city', () => {
         () => false,
         () => 0,
       );
+      const pitch = arrivalPitch(sight);
       let seen = null;
       // one is moved up to 4.5 m forward from there, for the camera's sake
       const at = collision.withRoomBehind(x, z, yaw, 4.5, 0.3);
-      for (let t = 0; t < 1 && !seen; t += 0.1) seen = sightseeing.update(0.1, { ...at, yaw, sheet: sight.sheet ?? null });
+      for (let t = 0; t < 1 && !seen; t += 0.1) seen = sightseeing.update(0.1, { ...at, yaw, pitch, sheet: sight.sheet ?? null });
       expect(seen?.id).toBe(sight.id);
     }
   });

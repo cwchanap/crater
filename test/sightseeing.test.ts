@@ -6,7 +6,7 @@ import type { Landmark } from '../src/world';
 /** North is -z, which is yaw 0. The tower is seen from 50 m south of it. */
 const tower = { id: 'tower', x: 0, z: -50, spawn: [0, 0, 0], height: 100 } as unknown as Landmark;
 const hall = { ...tower, id: 'hall', x: 200, spawn: [200, 0, 0], sheet: 3 } as Landmark;
-const south: Visitor = { x: 0, z: 0, sheet: null, yaw: 0 };
+const south: Visitor = { x: 0, z: 0, sheet: null, yaw: 0, pitch: -0.06 };
 
 describe('a sight', () => {
   it('is any landmark that is no entrance of a station', () => {
@@ -64,6 +64,18 @@ describe('a photo is taken', () => {
   it('not when looking elsewhere, or from too far', () => {
     expect(after({ yaw: 0.8 })).toBeUndefined();
     expect(after({ z: 40 })).toBeUndefined();
+  });
+
+  it('not when looking at the sky or at the pavement before it', () => {
+    sightseeing = new Sightseeing([{ ...tower, height: 5 }], (id) => seen.has(id), clear);
+    expect(after({ pitch: 0.7 })).toBeUndefined();
+    expect(after({ pitch: -0.7 })).toBeUndefined();
+    expect(after({ pitch: -0.3 })).toBe('tower');
+  });
+
+  it('when looking up at a tall one, or down at one underfoot', () => {
+    expect(after({ pitch: 1.2 })).toBe('tower');
+    expect(after({ z: -49, pitch: -0.9 })).toBe('tower');
   });
 
   it('of a tower that one arrives far from only there, or close by', () => {

@@ -12,6 +12,8 @@ import type { Landmark } from './world';
 const MOMENT = 0.6;
 /** rad it may be off the middle of the view. */
 const TOWARDS = 0.52;
+/** rad the middle of the view may be over its top or under its foot. */
+const OVER = 0.4;
 /** m from where one arrives within which there is a view of it, whatever the walls round it say. */
 const ARRIVED = 15;
 /** How much further off than that one may be elsewhere: as a share of it, and m at least; but never this far, as from a tower. */
@@ -53,6 +55,7 @@ export const sightline =
 export interface Visitor extends Point {
   sheet: number | null;
   yaw: number;
+  pitch: number;
 }
 
 export class Sightseeing {
@@ -88,10 +91,12 @@ export class Sightseeing {
     const { x, z, distance } = subjectOf(sight);
     const [dx, dz] = [x - player.x, z - player.z];
     if (Math.abs(angleDelta(player.yaw, yawFromDirection(dx, dz))) > TOWARDS) return false;
+    const away = Math.hypot(dx, dz);
+    const [foot, top] = [-EYE_HEIGHT, sight.height - EYE_HEIGHT].map((up) => Math.atan2(up, away));
+    if (player.pitch < foot - OVER || player.pitch > top + OVER) return false;
     const [fromX, fromZ] = sight.spawn;
     if (Math.hypot(fromX - player.x, fromZ - player.z) < ARRIVED) return true;
     const reach = Math.min(Math.max(distance * FURTHER, distance + ROOM), FAR);
-    const away = Math.hypot(dx, dz);
     if (away > reach) return false;
     // from its middle to its walls, as those who arrive see them
     const size = distance - this.clear({ x: fromX, z: fromZ }, sight);

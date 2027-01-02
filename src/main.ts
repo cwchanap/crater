@@ -1039,7 +1039,7 @@ async function boot(): Promise<CraterDebug> {
       return;
     }
     const { x, z } = player.position;
-    const sight = sightseeing.update(dt, { x, z, sheet: player.sheet, yaw: rig.yaw });
+    const sight = sightseeing.update(dt, { x, z, sheet: player.sheet, yaw: rig.yaw, pitch: rig.pitch });
     // where the city is still coming in, they have to go on looking
     if (sight && around(250, 120)) void photograph(sight);
   };
