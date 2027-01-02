@@ -37,7 +37,16 @@ class Footpath:
             for hole in part.interiors:
                 draw.polygon(cells(hole.coords), fill=GROUND)
         for part in lanes:
-            draw.polygon(cells(part.exterior.coords), fill=LANE)
+            if not part.interiors:
+                draw.polygon(cells(part.exterior.coords), fill=LANE)
+                continue
+            # a street that runs in a circle leaves what it goes around as it is
+            ring = Image.new("1", size)
+            inked = ImageDraw.Draw(ring)
+            inked.polygon(cells(part.exterior.coords), fill=1)
+            for hole in part.interiors:
+                inked.polygon(cells(hole.coords), fill=0)
+            image.paste(LANE, mask=ring)
         for walk in walks:
             draw.line(cells(np.reshape(walk, (-1, 2))), fill=WALKED, width=3)
         for near, cost in ((ROOM, CLOSE), (TIGHT, math.inf)):
