@@ -15,10 +15,10 @@ export const escape = (text: string): string => text.replace(/[&<>"]/g, (c) => E
 
 const hash = (text: string): number => [...text].reduce((sum, c) => (sum * 31 + c.codePointAt(0)!) >>> 0, 7);
 
-/** Letters as large as the card allows: `share` percent of its width for the whole name, and `most` px at most. */
-function fitted(text: string, share: number, most: number): string {
-  const ems = [...text].reduce((sum, c) => sum + (c.charCodeAt(0) < 256 ? 0.6 : 1), 0);
-  return `font-size:min(${most}px,${(share / Math.max(1, ems)).toFixed(1)}cqw)`;
+/** Letters as large as the card allows: `share` percent of its width (or height) for the whole name, and `most` px at most. */
+function fitted(text: string, share: number, most: number, of: 'cqw' | 'cqh' = 'cqw'): string {
+  const ems = [...text].reduce((sum, c) => sum + (c.charCodeAt(0) < 256 ? 0.75 : 1), 0);
+  return `font-size:min(${most}px,${(share / Math.max(1, ems)).toFixed(1)}${of})`;
 }
 
 /** What a station is known for, 40 by 42. `--in` is the colour of the paper behind it. */
@@ -125,10 +125,11 @@ export function postcard(landmark: Landmark, seen: boolean, large = false): stri
   const { id, nameJa } = landmark;
   const design = hash(id) % 4;
   const own = `<small>${escape(reading(nameOf(landmark)))}</small>`;
-  const japanese = (share: number, most: number): string =>
-    `<span lang="ja" style="${fitted(nameJa, share, most)}">${escape(nameJa)}</span>`;
+  const japanese = (share: number, most: number, of?: 'cqh'): string =>
+    `<span lang="ja" style="${fitted(nameJa, share, most, of)}">${escape(nameJa)}</span>`;
   if (!seen) return `<div class="postcard blank"><p>${japanese(50, large ? 36 : 19)}${own}</p><i></i></div>`;
-  const words = design === 2 ? japanese(large ? 58 : 60, large ? 34 : 18) : japanese(60, large ? 40 : 22);
+  // the name runs down the side of the third design
+  const words = design === 2 ? japanese(80, large ? 34 : 18, 'cqh') : japanese(60, large ? 40 : 22);
   return `<div class="postcard" data-design="${design}" style="${inks(id)}"><i data-photo="${escape(id)}"></i><p>${words}${own}</p></div>`;
 }
 

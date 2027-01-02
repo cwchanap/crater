@@ -129,14 +129,14 @@ async function pick(page: Page, index: number): Promise<void> {
 const numberOf = (id: string): number => readWorld<WorldData>('world.json').districts.findIndex((d) => d.id === id);
 
 /** Those of the wards' guide come after the lines. The malls are the game's own, and come last. */
-const landmarksOf = (district: string): WorldData['landmarks'] =>
-  [
-    ...[
-      readWorld<WorldData>('world.json'),
-      ...[...LINES, 'central/guide'].map((guide) => readWorld<WorldData>(`${guide}.json`, 'data')),
-    ].flatMap(({ landmarks }) => landmarks),
-    ...mallLandmarks(MALLS),
-  ].filter((l) => l.district === district);
+const everyLandmark = (): WorldData['landmarks'] => [
+  ...[
+    readWorld<WorldData>('world.json'),
+    ...[...LINES, 'central/guide'].map((guide) => readWorld<WorldData>(`${guide}.json`, 'data')),
+  ].flatMap(({ landmarks }) => landmarks),
+  ...mallLandmarks(MALLS),
+];
+const landmarksOf = (district: string): WorldData['landmarks'] => everyLandmark().filter((l) => l.district === district);
 
 /** Shows the district of a landmark in the list of the open places panel, and returns its button there. */
 async function listed(page: Page, { id, district }: WorldData['landmarks'][number]): Promise<Locator> {
@@ -2630,6 +2630,42 @@ test.describe('on a touch screen', () => {
     expect(await entry.evaluate((dialog) => dialog.scrollTop)).toBe(0);
     await entry.locator('.close').tap({ timeout: 3000 });
     await expect(entry).toBeHidden();
+  });
+
+  test('has the whole name on every postcard, and of every district above them, upright and sideways', async ({ page }) => {
+    const sights = Object.fromEntries(everyLandmark().map(({ id }) => [id, { date: '2027-01-02', time: 'day' }]));
+    await page.addInitScript((kept) => localStorage.setItem('crater.gallery', kept), JSON.stringify({ sights }));
+    await page.goto('./');
+    await page.locator('#start').tap();
+    await page.evaluate(() => window.__crater.stop());
+    await page.locator('#btn-phone').tap();
+    await page.locator('#phone').getByText('Gallery', { exact: true }).tap();
+    for (const [width, height] of [
+      [320, 568],
+      [667, 375],
+    ]) {
+      await page.setViewportSize({ width, height });
+      const spilt = await page.evaluate(() => {
+        /** Whether the letters of `text` are all in `box`. */
+        const fits = (text: Element, box: DOMRect): boolean => {
+          const letters = document.createRange();
+          letters.selectNodeContents(text);
+          const { left, right, top, bottom } = letters.getBoundingClientRect();
+          return left > box.left - 1 && right < box.right + 1 && top > box.top - 1 && bottom < box.bottom + 1;
+        };
+        const title = document.querySelector('#gallery .turn')!;
+        const spilt: string[] = [];
+        const first = title.textContent;
+        do {
+          if (![...title.children].every((part) => fits(part, title.getBoundingClientRect()))) spilt.push(title.textContent);
+          for (const name of document.querySelectorAll('#gallery .postcard:not(.blank) p span'))
+            if (!fits(name, name.closest('.postcard')!.getBoundingClientRect())) spilt.push(name.textContent);
+          document.querySelector<HTMLElement>('#gallery-next')!.click();
+        } while (title.textContent !== first && spilt.length < 20);
+        return spilt;
+      });
+      expect.soft(spilt, `${width}x${height}`).toEqual([]);
+    }
   });
 
   test('fits a whole menu on a matchbox, and the dishes of the whole city below, upright and sideways', async ({ page }) => {
