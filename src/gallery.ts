@@ -3,7 +3,7 @@
  * one of restaurants for each district that has some, as pieces of old paper (paper.ts). Each opens to tell more, and takes
  * the player there.
  */
-import type { Catalogue, Restaurant, Station } from './catalogue';
+import type { Catalogue, Restaurant, Station, StationStop } from './catalogue';
 import type { Collection, Passes, Patronage } from './collection';
 import { sheetDialog } from './dialog';
 import { element, make } from './dom';
@@ -251,8 +251,9 @@ export class Gallery {
       parts.map(({ id }) => passes(id)).reduce((a, b) => ({ in: a.in + b.in, out: a.out + b.out }));
     const often = (station: Station): number => sum(station).in + sum(station).out;
     const stations = [...this.all.stations].sort((a, b) => often(b) - often(a));
-    const entry = (station: Station): Entry => {
-      const { name, nameJa, parts, entrance } = station;
+    /** With the ticket of one of its lines, which leads to the entrance for that. */
+    const entry = (station: Station, stop: StationStop): Entry => {
+      const { name, nameJa, parts } = station;
       const both = sum(station);
       const rows = parts.map(({ id, code, line }) => {
         const { in: entered, out } = passes(id);
@@ -261,13 +262,14 @@ export class Gallery {
       return {
         ...{ done: often(station) > 0, name, title: [nameJa, name] },
         state: often(station) ? `${times(both.in)} in, ${times(both.out)} out` : 'not used yet',
-        card: () => ticket(station, both),
+        card: () => ticket(station, stop, both),
         about: `<table><tr><th>Gate</th><th>入 In</th><th>出 Out</th></tr>${rows.join('')}</table>`,
-        go: () => this.on.travel(entrance),
+        go: () => this.on.travel(stop.entrance),
       };
     };
-    const entries = stations.map(entry);
-    const ofLine = (code: string): Entry[] => entries.filter((_, i) => stations[i].lines.has(code));
+    const entries = stations.map((station) => entry(station, station.stops[0]));
+    const ofLine = (code: string): Entry[] =>
+      stations.flatMap((station) => station.stops.filter(({ line }) => line.code === code).map((stop) => entry(station, stop)));
     const pages: Page[] = [
       { title: ['全線', 'All lines'], entries },
       ...this.all.lines.map(({ code, name, nameJa }) => ({ title: [nameJa, name] as const, entries: ofLine(code) })),

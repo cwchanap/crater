@@ -14,15 +14,22 @@ export interface StationPart {
   line: RailLine;
 }
 
+/** Where a line stops at the stations of a name. */
+export interface StationStop {
+  /** The station's number on this line. */
+  code: string;
+  line: RailLine;
+  /** Where one gets to who wants to go there. */
+  entrance: Landmark;
+}
+
 /** All stations of one name. */
 export interface Station {
   name: string;
   nameJa: string;
   parts: StationPart[];
-  /** The codes of the lines whose trains stop there, which may share the gates of one. */
-  lines: Set<string>;
-  /** Where one gets to who wants to go there. */
-  entrance: Landmark;
+  /** One for each line whose trains stop there, which may share the gates of another; that of the first part comes first. */
+  stops: StationStop[];
 }
 
 export interface Restaurant {
@@ -44,17 +51,22 @@ export interface Catalogue {
 
 function stationsOf({ landmarks }: Pick<WorldData, 'landmarks'>, railway: RailwayData): Station[] {
   const stations = new Map<string, Station>();
+  const addStop = (station: Station, number: number, line: RailLine, code: string): void => {
+    if (station.stops.some((stop) => stop.line.code === line.code)) return;
+    const [x, z] = railway.gates.find((gate) => gate.station === number)?.line ?? [0, 0];
+    station.stops.push({ code, line, entrance: stationEntrance(landmarks, station.nameJa, { code, x, z }) });
+  };
   railway.stations.forEach(({ id, code, name, nameJa, line = railway.line }, number) => {
     let station = stations.get(nameJa);
-    if (!station) {
-      const [x, z] = railway.gates.find((gate) => gate.station === number)?.line ?? [0, 0];
-      const entrance = stationEntrance(landmarks, nameJa, { code, x, z });
-      stations.set(nameJa, (station = { name, nameJa, parts: [], lines: new Set(), entrance }));
-    }
+    if (!station) stations.set(nameJa, (station = { name, nameJa, parts: [], stops: [] }));
     station.parts.push({ id, code, line });
+    addStop(station, number, line, code);
   });
   for (const { line = railway.line, stops } of railway.tracks) {
-    for (const stop of stops) stations.get(railway.stations[stop.station].nameJa)!.lines.add(line.code);
+    for (const stop of stops) {
+      const { nameJa, code } = railway.stations[stop.station];
+      addStop(stations.get(nameJa)!, stop.station, line, stop.code ?? code);
+    }
   }
   return [...stations.values()];
 }
