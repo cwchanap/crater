@@ -121,6 +121,23 @@ it('names the districts from afar, and closer in the landmarks and the neighbour
   expect(texts()).not.toContain('1');
 });
 
+it('shows one city alone, however far a wide screen reaches', () => {
+  size = { width: 3000, height: 600 };
+  const sea = landmark('Canal', -20000, 0, 'O');
+  const both = { ...data, districts: [...data.districts, district('O', 'Osaka', -20000)], landmarks: [...landmarks, sea] };
+  const canal = spot('landmark', 'Canal', -20000, 0);
+  big = new BigMap(canvas, map, both, rail, { pick, choose, covered: () => covered });
+  big.open(player, [...places, canal]);
+  big.toCity();
+  expect(texts()).toEqual(expect.arrayContaining(['Alpha', 'Beta', 'Gamma']));
+  expect(texts()).not.toContain('Osaka');
+  big.enter({ minX: -25000, maxX: -15000, minZ: -5000, maxZ: 5000 });
+  expect(texts()).toContain('Osaka');
+  expect(texts()).not.toContain('Gamma');
+  // nor is the player's arrow there, who is in the other
+  expect(colours()).not.toContain('#fff');
+});
+
 it('shows one kind of thing at a time', () => {
   const others = (...own: string[]): string[] => [...BIKES, ...HOMES, ...STORE].filter((colour) => !own.includes(colour));
   const only = (...own: string[]): void => {
