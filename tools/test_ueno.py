@@ -31,6 +31,11 @@ class Way(unittest.TestCase):
         way = shapely.LineString(Footpath([], street, [], [street]).between((-30, 0), (0, 30)))
         self.assertLess(way.difference(street.buffer(0.5)).length, 1)
 
+    def test_goes_along_a_street_that_runs_in_a_circle_not_across_what_lies_in_it(self):
+        street = shapely.Point(0, 0).buffer(21).difference(shapely.Point(0, 0).buffer(19))
+        way = shapely.LineString(Footpath([], street, [], [street]).between((-20, 0), (20, 0)))
+        self.assertLess(way.difference(street.buffer(0.5)).length, 1)
+
     def test_says_when_there_is_no_way(self):
         ring = shapely.Point(0, 0).buffer(20).difference(shapely.Point(0, 0).buffer(15))
         halves = [ring.intersection(shapely.box(-30, -30, 0, 30)), ring.intersection(shapely.box(0, -30, 30, 30))]

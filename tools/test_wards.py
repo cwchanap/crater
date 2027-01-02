@@ -68,6 +68,21 @@ class WardWalks(unittest.TestCase):
             with self.subTest(walk=key, at=at):
                 self.assertTrue(any(sh.box(*box).buffer(-3).contains(sh.Point(at)) for box in AREAS[key].strip.values()))
 
+    def test_a_tower_is_as_high_on_both_sides_of_a_seam(self):
+        towers = []
+        for key in WALKS:
+            guide = json.loads((ROOT / "data" / "wards" / f"{key}.json").read_bytes())
+            towers += [(key, height, sh.Polygon(list(zip(ring[::2], ring[1::2]))).buffer(0))
+                       for height, *ring in guide["polygons"] if height > 12]
+        tree = sh.STRtree([outline for *_, outline in towers])
+        for key, height, outline in towers:
+            for i in tree.query(outline, predicate="dwithin", distance=0.1) if height > 60 else ():
+                other, low, beside = towers[i]
+                shared = outline.buffer(0.1).intersection(beside.buffer(0.1))
+                # a long straight cut, not two houses at a corner
+                if other != key and shared.length > 20:
+                    self.assertLess(height - low, 30, (key, other, outline.centroid))
+
     def test_walks_and_minato_extensions_have_tiles_and_matching_maps(self):
         for key in [*BANDS, *EDGES]:
             with self.subTest(walk=key):

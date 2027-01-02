@@ -304,8 +304,8 @@ PLATEAU_CLAMP = {
                 (1102.6, 5232.6), (1090.7, 5244.4), (1097.0, 5250.7), (1094.4, 5253.2), (1105.2, 5263.9), (1102.2, 5267.0),
                 (1105.1, 5269.9), (1103.9, 5271.0), (1119.0, 5286.1)]), 45),
         ]),
-        # the waste plant below its chimney
-        ((550, 4066), 26, []),
+        # as high as the rest of it, across the border of Azabu
+        ((1857, 4772), 20.6, []),
     ],
     "osaki": [
         # Gate City between its towers
@@ -343,6 +343,8 @@ PLATEAU_CLAMP = {
         ]),
     ],
     "tennozu": [
+        # as high as the rest of it, across the border of the old Tokaido
+        ((3922, 9912), 61.7, []),
         # the two Hitachi towers
         ((4398, 8873), 30, [
             (shapely.Polygon([(4441.0, 8833.8), (4386.2, 8829.1), (4382.9, 8868.0), (4437.7, 8872.6)]), 102),
@@ -366,6 +368,9 @@ PLATEAU_CLAMP = {
         ]),
     ],
     "ushigome": [
+        # two as high as the rest of them, across the border of Iidabashi
+        ((2807, -97), 43.4, []),
+        ((3894, -1534), 31.8, []),
         # the communications building below its mast
         ((2375, -375), 55, []),
         # the hall below the Toppan building

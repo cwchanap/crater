@@ -225,4 +225,5 @@ NAMED_HALLS = {
                       ((8841, 1886), "深川不動堂", "copper", (8822, 1928))],
     **west_wards.NAMED_HALLS,
 }.get(ID, [])
-PLATEAU_CLAMP = west_wards.PLATEAU_CLAMP.get(ID, [])
+# of all walks: a building on a seam has to be as high on the other side
+PLATEAU_CLAMP = [known for walk in west_wards.PLATEAU_CLAMP.values() for known in walk]
