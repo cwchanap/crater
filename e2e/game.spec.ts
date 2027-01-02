@@ -2855,8 +2855,8 @@ test('follows the five ward guides from Places to the street, including side tri
       tiles.some((tile) => tile.startsWith(district + '_')),
       sight,
     ).toBe(true);
-    await expect(page.locator('#area-ja')).toContainText(badge);
-    await expect(page.locator('#area-en')).not.toBeEmpty();
+    await expect(page.locator('#area-name')).toContainText(badge);
+    await expect(page.locator('#area-about')).not.toBeEmpty();
     await page.keyboard.down('KeyW');
     await step(page, 0.6);
     await page.keyboard.up('KeyW');
