@@ -1842,7 +1842,7 @@ h1 {
 }
 
 /* six rows of stops on a laptop, nine on a phone */
-@media (max-height: 800px), (max-width: 640px) and (max-height: 940px) {
+@media (max-height: 940px) {
   h1 {
     font-size: clamp(56px, 18vw, 72px);
   }
@@ -1857,14 +1857,14 @@ h1 {
   }
 }
 
-@media (max-width: 1100px) and (max-height: 800px) {
+@media (max-width: 1100px) and (max-height: 800px), (max-height: 660px) {
   #title .stop small {
     display: none;
   }
 }
 
 /* the two saved-game buttons need the room of the line below them */
-@media (max-height: 760px), (max-width: 520px) and (max-height: 800px) {
+@media (max-height: 760px), (max-width: 640px) and (max-height: 900px) {
   #title:has(#start-over:not([hidden]), #sure:not([hidden])) .about {
     display: none;
   }
@@ -1877,7 +1877,7 @@ h1 {
   }
 }
 
-@media (max-height: 715px) {
+@media (max-height: 715px), (max-width: 640px) and (max-height: 760px) {
   #title .about {
     display: none;
   }
@@ -1889,7 +1889,7 @@ h1 {
   }
 }
 
-@media (max-width: 640px) and (max-height: 715px) {
+@media (max-width: 640px) and (max-height: 820px) {
   .sign .route {
     --columns: 10;
   }
@@ -1917,7 +1917,7 @@ h1 {
 }
 
 /* the letters alone, as on a phone on its side */
-@media (max-width: 520px) and (max-height: 680px) {
+@media (max-width: 520px) and (max-height: 680px), (max-width: 640px) and (min-height: 531px) and (max-height: 680px) {
   .sign .route {
     --columns: 10;
   }
@@ -1964,7 +1964,7 @@ h1 {
   }
 }
 
-@media (max-height: 300px), (max-width: 520px) and (max-height: 320px) {
+@media (max-height: 300px), (max-width: 520px) and (max-height: 480px) {
   #title {
     gap: 4px;
     padding: 4px;
@@ -1980,6 +1980,11 @@ h1 {
 
   #title .languages {
     top: 2px;
+    margin-bottom: 0;
+  }
+
+  #title .sign {
+    padding: 4px 0 2px;
   }
 
   #title .languages button {
@@ -1993,8 +1998,20 @@ h1 {
     margin-top: 4px;
   }
 
+  #start,
+  #sure button {
+    min-height: 44px;
+  }
+
   #travel .sign {
     padding: 6px 0;
+  }
+}
+
+/* as many letters in a row as can be read */
+@media (max-width: 520px) and (min-height: 350px) and (max-height: 480px) {
+  #title .route {
+    --columns: 12;
   }
 }
 

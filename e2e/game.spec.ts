@@ -1634,8 +1634,17 @@ test('goes on where the last visit left off, and starts over when told to twice'
   await page.reload();
   await over.waitFor();
   const original = page.viewportSize()!;
-  for (const height of [761, 301, 260]) {
-    await page.setViewportSize({ width: 520, height });
+  for (const [width, height] of [
+    [520, 761],
+    [520, 301],
+    [520, 260],
+    [390, 360],
+    [320, 840],
+    [600, 640],
+    [1200, 620],
+    [1440, 840],
+  ]) {
+    await page.setViewportSize({ width, height });
     await expect(page.locator('#title .sign')).toBeInViewport({ ratio: 1 });
     await expect(over).toBeInViewport({ ratio: 1 });
   }
@@ -2633,7 +2642,8 @@ test.describe('on a touch screen', () => {
   });
 
   test('has the whole name on every postcard, and of every district above them, upright and sideways', async ({ page }) => {
-    const sights = Object.fromEntries(everyLandmark().map(({ id }) => [id, { date: '2027-01-02', time: 'day' }]));
+    const sections = SECTIONS.flatMap((name) => readWorld<WorldData>(`${name}.json`, 'data').landmarks);
+    const sights = Object.fromEntries([...everyLandmark(), ...sections].map(({ id }) => [id, { date: '2027-01-02', time: 'day' }]));
     await page.addInitScript((kept) => localStorage.setItem('crater.gallery', kept), JSON.stringify({ sights }));
     await page.goto('./');
     await page.locator('#start').tap();
@@ -2658,6 +2668,7 @@ test.describe('on a touch screen', () => {
         const first = title.textContent;
         do {
           if (![...title.children].every((part) => fits(part, title.getBoundingClientRect()))) spilt.push(title.textContent);
+          for (const blank of document.querySelectorAll('#gallery .postcard.blank')) spilt.push(`not seen: ${blank.textContent}`);
           for (const name of document.querySelectorAll('#gallery .postcard:not(.blank) p span'))
             if (!fits(name, name.closest('.postcard')!.getBoundingClientRect())) spilt.push(name.textContent);
           document.querySelector<HTMLElement>('#gallery-next')!.click();
