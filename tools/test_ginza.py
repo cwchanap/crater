@@ -1,9 +1,10 @@
-"""Tests of the four parts of the city along the Ginza Line: that one bumps into what is drawn of their sights and into nothing else,
+"""Tests of the Ginza Line and ward walks: that one bumps into what is drawn of their sights and into nothing else,
 that no side of them is missing and nothing hangs in the air, and what becomes of the map's houses. Needs no downloads."""
 import json
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 import numpy as np
 import shapely
@@ -12,12 +13,15 @@ import landmarks_aoyama
 import landmarks_asakusa
 import landmarks_nihombashi
 import landmarks_toranomon
+import landmarks_wards
 import mapped
 import monuments_aoyama as aoyama
 import monuments_asakusa as asakusa
 import monuments_nihombashi as nihombashi
 import monuments_sensoji as sensoji
 import monuments_toranomon as toranomon
+import monuments_wards as wards
+from districts.wards import WALKS
 from handmade import Monument, Site, make_way, mostly_on, rectangle
 from meshes import Mesh
 from test_minato import BODY, GUIDES, between, rings, split, tree_of
@@ -57,6 +61,20 @@ def sights() -> list:
     return [(sight, drawn_by) for drawn_by, planned in plans.items() for plan in planned for sight in (plan if isinstance(plan, list) else [plan])]
 
 
+def ward_buildings():
+    # Stand in for the surveyed roofs used by the sports halls, ship and bridge.
+    site = city(*(house(at) for at in ((8481, 5179), (10364, 4298), (10701, 4705), (8105, 5952), (8119, 2512), (7161, 3572))))
+    for name in WALKS:
+        with patch.object(wards, "NAME", name):
+            models = wards.models(site)
+        for sight in models:
+            # Bridges have walkable decks and the ship uses the surveyed hull.
+            if sight.model in {"kachidoki", "triton_bridge", "meiji_maru"}:
+                continue
+            if sight.solids and sight.model in landmarks_wards.BUILDERS:
+                yield sight, landmarks_wards
+
+
 def spread(held: np.ndarray, links: list) -> np.ndarray:
     """What of all faces hangs together with those that are held, directly or through others, by pairs of faces that touch."""
     a, b = np.reshape(links, (-1, 2)).T
@@ -84,16 +102,19 @@ def in_the_air(mesh: Mesh) -> list[np.ndarray]:
     return [faces[i] for i in np.flatnonzero(~spread(held, links))]
 
 
+def draw(sight, drawn_by):
+    mesh = Mesh(uvs=True, colors=True)
+    drawn_by.BUILDERS[sight.model](mesh, sight.spec)
+    # as the game gets it
+    solid = shapely.union_all(rings([row for row in mapped.outlines(sight.solids) if row[0] > BODY[0]]))
+    return sight, mesh, solid.buffer(0)
+
+
 class Sights(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.drawn = []
-        for sight, drawn_by in sights():
-            mesh = Mesh(uvs=True, colors=True)
-            drawn_by.BUILDERS[sight.model](mesh, sight.spec)
-            # as the game gets it
-            solid = shapely.union_all(rings([row for row in mapped.outlines(sight.solids) if row[0] > BODY[0]]))
-            cls.drawn.append((sight, mesh, solid.buffer(0)))
+        cls.drawn = [draw(*plan) for plan in sights()]
+        cls.buildings = cls.drawn + [draw(*plan) for plan in ward_buildings()]
 
     @staticmethod
     def walls(mesh: Mesh, low: float, high: float) -> list:
@@ -101,14 +122,15 @@ class Sights(unittest.TestCase):
         return [shapely.MultiPoint(part).convex_hull for face in split(mesh) if len(part := between(face, low, high))]
 
     def test_nobody_walks_through_their_walls(self):
-        for sight, mesh, solid in self.drawn:
+        for sight, mesh, solid in self.buildings:
             # an outline has fewer corners than what is drawn
-            ways = [wall.difference(solid.buffer(RADIUS + 0.1)) for wall in self.walls(mesh, *BODY)]
+            reach = solid.buffer(RADIUS + 0.1)
+            ways = [wall.difference(reach) for wall in self.walls(mesh, *BODY)]
             with self.subTest(sight.model):
                 self.assertEqual([way.centroid.wkt for way in ways if way.length > 0.05], [])
 
     def test_nobody_is_stopped_by_what_is_not_there(self):
-        for sight, mesh, solid in self.drawn:
+        for sight, mesh, solid in self.buildings:
             near = shapely.union_all([wall.buffer(2 * RADIUS, quad_segs=2) for wall in self.walls(mesh, 0.1, 2.0)])
             with self.subTest(sight.model):
                 self.assertLess(solid.boundary.difference(near).length, 0.05)

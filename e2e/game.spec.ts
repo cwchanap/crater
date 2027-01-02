@@ -2358,6 +2358,8 @@ test.describe('on a touch screen', () => {
     for (const [tab, name] of [
       ['akasaka', 'House of Representatives'],
       ['minowa', 'Taito Riverside Stadium'],
+      ['aomi', 'Aomi Minami Pier Park'],
+      ['aomi', 'Akatsuki Pier Park'],
       ['toranomon', 'Toranomon Hills Business Tower'],
       ['sunamachi', 'Minami-suna SUNAMO'],
     ]) {
@@ -2367,6 +2369,7 @@ test.describe('on a touch screen', () => {
       const row = (await stop.boundingBox())!;
       const heading = (await page.locator('#place-list .divider').boundingBox())!;
       const list = (await page.locator('#place-list').boundingBox())!;
+      expect(row.height, name).toBeLessThanOrEqual(list.height - heading.height);
       expect(row.y, name).toBeGreaterThanOrEqual(heading.y + heading.height - 1);
       expect(row.y + row.height, name).toBeLessThanOrEqual(list.y + list.height + 1);
     }

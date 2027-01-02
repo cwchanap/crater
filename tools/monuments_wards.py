@@ -44,6 +44,14 @@ def building(site, model, at, front, half, height, *, ground=None):
                     solids=[(ground, height)], stands_for=replace, replaces=ground.buffer(0.5), clear=ground.buffer(4))
 
 
+def ground_floor(sight, *parts):
+    """Fit the solid to the walls and columns in the model's local coordinates, keeping the survey cutout."""
+    x, z = sight.spec["facing"]
+    floor = sh.transform(sh.union_all(parts), lambda points: points @ [[z, -x], [x, z]] + sight.spec["middle"])
+    sight.solids = [(part, sight.spec["height"]) for part in sh.get_parts(floor)]
+    return sight
+
+
 def open_gate(site, at, front, width=20, *, model="castle_gate", depth=5.8, height=13):
     """The survey has the upper storey, but the middle of the gate below it is open."""
     portal = building(site, model, at, front, (width, depth), height)
@@ -65,10 +73,13 @@ def kudan(site):
     shrine, ground = hall((3854, -453), (0.967, -0.255), (14, 11), 8, 16, "yasukuni", "shrine", porch=True)
     shrine.replaces = ground.buffer(2)
     museum = building(site, "showakan", (4547, -560), (-0.87, 0.49), (11, 19), 41)
+    ground_floor(museum, sh.box(-11, -19, 11, 8), sh.Point(0, 8).buffer(10.8, quad_segs=6),
+                 *(sh.box(x - 0.1, 18, x + 0.1, 18.5) for x in range(-6, 7, 2)))
     ring = [(-36, -25), (-41, -6), (-27, 31), (-24, 42), (24, 42), (25, 31), (41, 0), (31, -30), (17, -41), (-14, -41)]
     outline = sh.Polygon((4756, -175) + np.array(ring) @ [[0.6, 0.8], [-0.8, 0.6]])
     science = building(site, "science", (4756, -175), (-0.80, 0.60), (24, 42), 30, ground=outline)
     science.spec["ring"] = ring
+    ground_floor(science, sh.Polygon(ring), *(sh.box(x - 0.22, 42, x + 0.22, 42.7) for x in range(-21, 22, 3)))
     return [arena, shrine, torii((3894, -462), (0.967, -0.255), 9, 12), museum, science,
             open_gate(site, (3952.3, -480.4), (0.967, -0.255), 14, model="shinmon", depth=9),
             open_gate(site, (3915.4, -398), (0.33, 0.94), 4, model="timber_gate", depth=3.3, height=9),
@@ -158,7 +169,10 @@ def models(site: Site) -> list[Monument]:
                 open_gate(site, (5398.2, 432), (-0.24, 0.97), 19),
                 open_gate(site, (6059.7, -1280.5), (-0.54, 0.84), 5.5, model="timber_gate", depth=3.6, height=12)]
     if NAME == "yanaka":
-        return [building(site, "honkan", (6867, -3202), (-0.515, 0.857), (56, 34), 30)]
+        gallery = building(site, "honkan", (6867, -3202), (-0.515, 0.857), (56, 34), 30)
+        return [ground_floor(gallery, sh.box(-56, -34, 56, 34), sh.box(-12, 29, 12, 38),
+                             *(sh.box(x - 9, 9, x + 9, 35) for x in (-46, 46)),
+                             *(sh.box(x - 0.48, 38, x + 0.48, 39) for x in range(-9, 10, 3)))]
     if NAME == "minowa":
         middle, axis = (9470, -3119), (-0.54, 0.842)
         delta = np.array(axis) / np.linalg.norm(axis) * 24
@@ -172,8 +186,14 @@ def models(site: Site) -> list[Monument]:
         shrine.signs = [name_post("水天宮", (7644, 736), front)]
         return [shrine, torii((7642, 731), front, 6.5, 8)]
     if NAME == "tsukiji":
-        return [kachidoki(site), building(site, "kabukiza", (6099, 2266), (-1, 1), (36, 28), 146),
-                building(site, "honganji", (6501, 2602), (-1, -1), (44, 21), 34)]
+        theatre = building(site, "kabukiza", (6099, 2266), (-1, 1), (36, 28), 146)
+        ground_floor(theatre, sh.box(-35, -28, 35, 4), sh.box(-36, 3, 36, 28),
+                     *(sh.box(x - 0.4, 28, x + 0.4, 29) for x in range(-34, 35, 4)))
+        temple = building(site, "honganji", (6501, 2602), (-1, -1), (44, 21), 34)
+        ground_floor(temple, sh.box(-44, -21, 44, 21), sh.box(-17, -19, 17, 21.5),
+                     *(sh.box(x - 4, 12, x + 4, 22) for x in (-24, 24)),
+                     *(sh.box(x - 0.55, 21.5, x + 0.55, 22.5) for x in range(-14, 15, 4)))
+        return [kachidoki(site), theatre, temple]
     if NAME == "tsukishima":
         return [triton_bridge(site)]
     if NAME == "kiyosumi":
@@ -186,7 +206,11 @@ def models(site: Site) -> list[Monument]:
         gate = building(site, "lock_gate", (13283.3, 772.3), face, (11.4, 4.8), 18)
         side = np.array(gate.spec["middle"]) + np.outer([-11, 11], [-0.518, 0.855])
         gate.signs = [board(side, 0.5, 13.65, 9.5, 1.45, "荒川ロックゲート", 3, 4.95)]
-        return [gate, building(site, "lock_gate", (13205, 726), face, (7, 4), 6)]
+        gates = [gate, building(site, "lock_gate", (13205, 726), face, (7, 4), 6)]
+        for lock in gates:
+            w, d = lock.spec["half"]
+            ground_floor(lock, sh.box(-w, -0.95, w, 0.95), sh.box(-w, -d, -0.66 * w, d), sh.box(0.66 * w, -d, w, d))
+        return gates
     if NAME == "monzennakacho":
         # The roof survey treats the preserved three-master as a 25 m tall block.
         centre = (8119.35, 2511.69)
@@ -210,12 +234,14 @@ def models(site: Site) -> list[Monument]:
         return [exhibition(site), sports_hall(site, "coliseum", (8105, 5952), (0.324, 0.946), (72, 78), 42)]
     if NAME == "aomi":
         ship = Monument("soya", 6619, 7858, {"middle": (6619, 7858), "facing": (0.55, 0.83)})
-        return [building(site, "miraikan", (6891, 7848), (-0.56, -0.83), (62, 37), 44), ship]
+        museum = building(site, "miraikan", (6891, 7848), (-0.56, -0.83), (62, 37), 44)
+        return [ground_floor(museum, sh.box(-62, -37, 62, 25), sh.box(-60, 24, 60, 34.2)), ship]
     if NAME == "shinkiba":
         return [building(site, "tropical", (11670, 4293), (0.12, 0.99), (55, 18), 24)]
     if NAME == "wakasu":
         base = sh.Point(12065, 7676).buffer(2.2, quad_segs=4)
         return [building(site, "wind", (12065, 7676), (0.87, 0.49), (2, 2), 60, ground=base), bridge()]
     if NAME == "uminomori":
-        return [bridge(), building(site, "finish", (10531, 9102), (0.56, 0.83), (6, 5), 17)]
+        tower = building(site, "finish", (10531, 9102), (0.56, 0.83), (6, 5), 17)
+        return [bridge(), ground_floor(tower, sh.box(-6, -5, 6, 5), sh.box(-1, -5.6, 1, -5))]
     return []
