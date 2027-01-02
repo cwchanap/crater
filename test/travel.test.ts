@@ -143,6 +143,12 @@ describe('the travel board', () => {
     panel.show(PARK);
     expect(element('travel').hidden).toBe(false);
     expect([element('travel-name').textContent, element('travel-about').textContent]).toEqual(['公園', 'Park']);
+    expect(element('travel-name').lang).toBe('ja');
+    // no name of a place, so not in Japanese
+    panel.show({ lines: ['Good morning', ''], said: true, district: '' });
+    expect(element('travel-name').lang).toBe('en');
+    panel.show(PARK);
+    expect(element('travel-name').lang).toBe('ja');
     expect(marked()).toEqual([null, 'true']);
     panel.hide();
     expect(element('travel').hidden).toBe(true);

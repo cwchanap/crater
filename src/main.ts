@@ -463,13 +463,14 @@ async function boot(): Promise<CraterDebug> {
     gateInput();
   };
   /** Goes dark under these names meanwhile. */
-  const goTo = ({ x, z }: { x: number; z: number }, lines: Destination['lines'], move: Trip['move']): void => {
+  const goTo = ({ x, z }: { x: number; z: number }, to: Omit<Destination, 'district'>, move: Trip['move']): void => {
     input.release();
     const { id: district } = districtAt(data.districts, x, z);
-    trip.start({ lines, district }, { move, ready: () => around(250, 120) && malls.complete });
+    trip.start({ ...to, district }, { move, ready: () => around(250, 120) && malls.complete });
     gateInput();
   };
-  const goHome = (home: Apartment, move: Trip['move']): void => goTo(home, [`${home.nameJa} ${home.number}`, reading(nameOf(home))], move);
+  const goHome = (home: Apartment, move: Trip['move']): void =>
+    goTo(home, { lines: [`${home.nameJa} ${home.number}`, reading(nameOf(home))] }, move);
   const goUp = (home: Apartment): void =>
     goHome(home, () => {
       // the bike waits in the street
@@ -499,7 +500,7 @@ async function boot(): Promise<CraterDebug> {
     if (!inside || !at || !('lift' in at)) return;
     const { mall } = inside;
     const { label, theme } = mall.floors[level];
-    goTo(player.position, [`${label} ${theme[0]}`, reading(theme)], () => {
+    goTo(player.position, { lines: [`${label} ${theme[0]}`, reading(theme)] }, () => {
       const { x, z, yaw } = malls.enter(mall.id, level).atLift(at.lift);
       put(x, z, yaw);
       sound.play('lift', 0.2);
@@ -515,6 +516,7 @@ async function boot(): Promise<CraterDebug> {
     trip.start(
       {
         lines: [t(morning ? ['おはようございます', 'Good morning', '早安'] : ['こんばんは', 'Good evening', '晚安']), ''],
+        said: true,
         district: '',
       },
       { move: () => setTime(morning ? 'day' : 'night', true), ready: () => performance.now() - from > 1600 },
@@ -525,7 +527,7 @@ async function boot(): Promise<CraterDebug> {
   /** To the front of a bike station, facing the bikes, where E rents one. */
   const cycle = (station: BikeStation): void => {
     const [x, z] = toWorld(station, 0, 1.2);
-    goTo(station, [station.name, t(SERVICES[station.service].names)], () => {
+    goTo(station, { lines: [station.name, t(SERVICES[station.service].names)] }, () => {
       stand(x, z, station.yaw, 3.5);
       // down at the bikes, wherever the player looked before
       rig.pitch = -0.25;
@@ -535,7 +537,7 @@ async function boot(): Promise<CraterDebug> {
   const goToStore = (site: StoreSite): void => {
     const [x0, x1] = data.stores.kinds[site.kind].door;
     const [x, z] = toWorld(site, (x0 + x1) / 2, 1.6);
-    goTo(site, [site.name, t(TRADES[site.kind].names)], () => {
+    goTo(site, { lines: [site.name, t(TRADES[site.kind].names)] }, () => {
       stand(x, z, site.yaw, 3.5);
       rig.pitch = -0.06;
     });
@@ -546,7 +548,7 @@ async function boot(): Promise<CraterDebug> {
    */
   const goToBike = (bike: RentedBike): void => {
     const [rx, rz] = rightFromYaw(bike.yaw);
-    goTo(bike, [t(['あなたの自転車', 'Your bike', '你的自行車']), ''], () => {
+    goTo(bike, { lines: [t(['あなたの自転車', 'Your bike', '你的自行車']), ''], said: true }, () => {
       const at = places.findFree(bike.x - rx * 0.8, bike.z - rz * 0.8, null, PLAYER_RADIUS);
       const hasRoom = (yaw: number): boolean => {
         const { x, z } = places.withRoomBehind(at, yaw, 3.5, PLAYER_RADIUS);

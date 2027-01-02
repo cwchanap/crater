@@ -11,7 +11,7 @@ import { element, make, pictogram } from './dom';
 import { TRADES } from './goods';
 import type { Homes } from './homes';
 import type { Pose } from './hud';
-import { onLanguage, reading, signed, t, type Words } from './language';
+import { reading, relabel, signed, t, worded, type Words } from './language';
 import { yawFromDirection } from './math';
 import { yen } from './notices';
 import { RailMap, type MapLine, type MapStation, type MapStop } from './railMap';
@@ -72,9 +72,8 @@ export class PlacesPanel {
     this.district.addEventListener('change', () => this.choose(this.district.selectedIndex));
     // picking the one that is chosen already is no change
     element('district-show').addEventListener('click', () => this.choose(this.chosen));
-    const buttons = (): void => this.lines.replaceChildren(...this.rail.lines.map((line) => this.lineButton(line)));
-    buttons();
-    onLanguage(buttons);
+    this.lines.replaceChildren(...this.rail.lines.map((line) => this.lineButton(line)));
+    relabel(this.lines);
     element('map-in').addEventListener('click', () => this.map.zoom(1));
     element('map-out').addEventListener('click', () => this.map.zoom(-1));
     element('map-me').addEventListener('click', () => this.map.toPlayer());
@@ -201,14 +200,15 @@ export class PlacesPanel {
   /** A station with these of its lines. It is where the first of them stops, and leads to the gates there. */
   private stationSpot(station: MapStation, stops: readonly MapStop[]): Spot {
     const [{ x, z }] = stops;
+    // the suffix last: a name in names.zh.json is without it
+    const [ja, en, zh] = nameOf(station);
+    const name: Words = [`${ja}駅`, `${en} Station`, `${zh}站`];
     return {
       kind: 'station',
       x,
       z,
-      nameJa: `${station.nameJa}駅`,
-      about: [reading(nameOf({ nameJa: `${station.nameJa}駅`, name: `${station.name} Station` })), stops.map(({ code }) => code).join(', ')]
-        .filter(Boolean)
-        .join(' · '),
+      nameJa: name[0],
+      about: [reading(name), stops.map(({ code }) => code).join(', ')].filter(Boolean).join(' · '),
       station,
       stops,
       part: (some) => this.stationSpot(station, some),
@@ -368,8 +368,8 @@ export class PlacesPanel {
   private lineButton(line: MapLine): HTMLButtonElement {
     const badge = make('b', { textContent: line.code });
     badge.style.setProperty('--of', line.color);
-    const name = t(nameOf(line));
-    const button = make('button', { type: 'button', ariaLabel: name }, badge, make('span', { textContent: name }));
+    const name = nameOf(line);
+    const button = worded(make('button', { type: 'button' }, badge, worded(make('span'), 'text', name)), 'label', name);
     button.addEventListener('click', () => {
       const on = button.getAttribute('aria-pressed') !== 'true';
       this.pick(null);

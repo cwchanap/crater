@@ -91,6 +91,9 @@ describe('the names of the city', () => {
   it('are in Chinese characters, without the kana between them', () => {
     expect(['渋谷', '霞ケ関', '四ツ谷', '代々木'].map(inChinese)).toEqual(['澀谷', '霞關', '四谷', '代代木']);
     expect(nameOf({ name: 'Shibuya', nameJa: '渋谷' })).toEqual(PLACE);
+    expect(['遥', '酢', '親疎通り', '氷川坂', '弁天堂'].map(inChinese)).toEqual(['遙', '醋', '親疏通', '冰川坂', '辯天堂']);
+    // right in Chinese already
+    expect(inChinese('秘峰煙才')).toBe('秘峰煙才');
   });
 
   it('stay in English where there is no Chinese one', () => {
@@ -98,12 +101,13 @@ describe('the names of the city', () => {
     expect(nameOf({ name: 'Wonder', nameJa: 'ふしぎ' })).toEqual(['ふしぎ', 'Wonder', 'Wonder']);
   });
 
-  /** Every `nameJa` in a file, however deep, and every street, whose `name` is Japanese. */
+  /** Every `nameJa` in a file, however deep, every street, whose `name` is Japanese, and every gate of a station, whose `ja` is. */
   const collect = (value: unknown, into: Set<string>): void => {
     if (!value || typeof value !== 'object') return;
-    const { nameJa, streets } = value as { nameJa?: unknown; streets?: unknown };
+    const { nameJa, streets, gates } = value as { nameJa?: unknown; streets?: unknown; gates?: unknown };
     if (typeof nameJa === 'string') into.add(nameJa);
     if (Array.isArray(streets)) for (const { name } of streets as { name: string }[]) into.add(name);
+    if (Array.isArray(gates)) for (const { ja } of gates as { ja: string }[]) into.add(ja);
     for (const part of Object.values(value)) collect(part, into);
   };
   const lacking = (files: string[]): string[] => {

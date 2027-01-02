@@ -1,7 +1,7 @@
 /** The two lines the game has for the player: what E does here, and what has just happened. */
 import { element } from './dom';
 import { onPress } from './input';
-import { t, type Words } from './language';
+import { t, worded, type Words } from './language';
 
 /** ms a line about what happened stays up. */
 const TOLD = 3500;
@@ -35,7 +35,8 @@ export class Notices {
 
   tell(words: Words): void {
     clearTimeout(this.hush);
-    this.toast.textContent = t(words);
+    // marked, so that it changes with the language while it is up
+    worded(this.toast, 'text', words).textContent = t(words);
     this.toast.classList.add('shown');
     this.hush = window.setTimeout(() => this.toast.classList.remove('shown'), TOLD);
   }

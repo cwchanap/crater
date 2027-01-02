@@ -141,7 +141,7 @@ export function ticket(station: Station, { line, code }: StationStop, { in: ente
     : `<span>${t(['未使用', 'Not used', '未使用'])}</span>`;
   return `<div class="ticket${used ? '' : ' blank'}" data-design="${hash(nameJa) % 3}" style="--c:${ink(line)}">
     <div class="face">
-      <small>${escape(line.nameJa)} ${escape(code)}</small>
+      <small lang="ja">${escape(line.nameJa)} ${escape(code)}</small>
       <b lang="ja" style="${fitted(nameJa, 64, 31)}">${escape(nameJa)}</b>
       <em>${escape(reading(nameOf(station)))}</em>
       <svg viewBox="0 0 40 42" width="40" height="40" fill="currentColor" aria-hidden="true">${MOTIFS[KNOWN_FOR[nameJa] ?? 'towers']}</svg>
