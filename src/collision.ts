@@ -111,7 +111,10 @@ export class CollisionWorld {
     /** Of each polygon in turn; without them they are in everyone's way, and reach down for ever. */
     levels: readonly Levels[] = [],
   ) {
-    for (const [n, [height, ...pts]] of polygons.entries()) {
+    for (const [n, polygon] of polygons.entries()) {
+      const height = polygon[0];
+      // a copy by `slice` is no larger than it has to be, which counts with a whole city of them
+      const pts = polygon.slice(1);
       if (pts.length < 6) continue;
       const xs = pts.filter((_, i) => i % 2 === 0);
       const zs = pts.filter((_, i) => i % 2 === 1);

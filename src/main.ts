@@ -347,6 +347,8 @@ async function boot(): Promise<CraterDebug> {
     underground.street,
   );
   scene.add(outdoors, sky.group, player.object, underground.inside, interior.group, malls.inner);
+  // the collision has its own copy of every footprint in the city
+  world.polygons.length = 0;
 
   const post = new Post(renderer, phone ? 2 : 4);
   // a 2x screen has four times the pixels of a 1x one: start at 1.5, and let a fast desktop climb

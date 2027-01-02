@@ -3,7 +3,7 @@ import { existsSync } from 'node:fs';
 import { test as base, expect, type Locator, type Page } from '@playwright/test';
 import central from '../data/central/guide.json';
 import { APARTMENTS } from '../src/apartments';
-import { CollisionWorld } from '../src/collision';
+import { type Bounds, CollisionWorld } from '../src/collision';
 import { doorstep } from '../src/homes';
 import { TRADES } from '../src/goods';
 import { WORKPLACE } from '../src/jobs';
@@ -167,6 +167,14 @@ function furthest(): WorldData['landmarks'][number] {
 /** What has to be true of the tiles and signs that are there when the player stands at (x, z). */
 function expectTilesAround({ tiles, signCount }: Stats, x: number, z: number): void {
   const data = readWorld<WorldData>('world.json');
+  // the walks around the old city come in with it, and bring their own signs
+  const strips: Record<string, Bounds> = {};
+  for (const name of SECTIONS) {
+    const walk = readWorld<Pick<WorldData, 'signs'> & { tiles?: Record<string, number[]> }>(`${name}.json`, 'data');
+    for (const [tile, [minX, minZ, maxX, maxZ]] of Object.entries(walk.tiles ?? {})) strips[tile] = { minX, minZ, maxX, maxZ };
+    if (walk.tiles) data.signs.push(...walk.signs);
+  }
+  data.tiles = { ...data.tiles, names: [...data.tiles.names, ...Object.keys(strips)], strips };
   const grid = tileGrid(data);
   const { near, far } = TILE_RANGE.desktop;
   expect(tiles).toEqual(expect.arrayContaining(tilesWithin(grid, x, z, near)));
