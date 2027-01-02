@@ -30,6 +30,8 @@ interface Entry {
 interface Page {
   /** Of a district or line, as a sign has it. */
   title: readonly [large: string, small: string];
+  /** The title is no name but words in the player's language. */
+  said?: true;
   entries: Entry[];
 }
 
@@ -154,7 +156,7 @@ export class Gallery {
     const page = this.kinds[kind].pages[this.at[kind]];
     const [large, small] = page.title;
     element('gallery-page').innerHTML =
-      `<b lang="ja">${escape(large)}</b> <small>${escape(small)}</small> <em>${count(page.entries)}/${page.entries.length}</em>`;
+      `<b${page.said ? '' : ' lang="ja"'}>${escape(large)}</b> <small>${escape(small)}</small> <em>${count(page.entries)}/${page.entries.length}</em>`;
     this.entries.dataset.kind = KINDS[kind];
     this.entries.replaceChildren(
       ...page.entries.map((entry) => {
@@ -286,7 +288,7 @@ export class Gallery {
     const ofLine = (code: string): Entry[] =>
       stations.flatMap((station) => station.stops.filter(({ line }) => line.code === code).map((stop) => entry(station, stop)));
     const pages: Page[] = [
-      { title: [t(['全線', 'All lines', '所有路線']), ''], entries },
+      { title: [t(['全線', 'All lines', '所有路線']), ''], said: true, entries },
       ...this.all.lines.map((line) => ({ title: signed(nameOf(line)), entries: ofLine(line.code) })),
     ];
     return { pages, total: entries.length, done: count(entries) };

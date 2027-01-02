@@ -166,12 +166,14 @@ describe('the stations', () => {
     expect(tab(1).getAttribute('aria-pressed')).toBe('true');
     expect(tab(0).getAttribute('aria-pressed')).toBe('false');
     expect(page()).toContain('All lines 1/2');
+    expect(element('gallery-page').querySelector('b')!.lang).toBe('');
     expect(labels()).toEqual(['Shinjuku, 2 times in, once out', 'Yoyogi, not used yet']);
   });
 
   it('are turned over by line', () => {
     element('gallery-next').click();
     expect(page()).toContain('Yamanote Line');
+    expect(element('gallery-page').querySelector('b')!.lang).toBe('ja');
     expect(entries()).toHaveLength(2);
     element('gallery-next').click();
     expect(page()).toContain('Marunouchi Line');

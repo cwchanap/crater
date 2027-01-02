@@ -31,7 +31,7 @@
 #gallery ul {
   list-style: none;
 }
-#gallery small {
+#gallery small:not([lang]) {
   font-family: inherit;
   letter-spacing: 0;
 }

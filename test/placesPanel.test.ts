@@ -4,6 +4,7 @@ import { CityMap } from '../src/cityMap';
 import { APARTMENTS, type Apartment } from '../src/apartments';
 import { element } from '../src/dom';
 import type { Layer } from '../src/bigMap';
+import { startLanguage } from '../src/language';
 import { PlacesPanel } from '../src/placesPanel';
 import type { BikeStation, District, Landmark, StoreSite, WorldData } from '../src/world';
 import { fakeCanvas, pageBody } from './canvas.fixture';
@@ -266,7 +267,7 @@ describe('the trains', () => {
   });
 
   it('have one line stand out when it is tapped, until it is tapped again or something else is shown', () => {
-    expect(lines().map((line) => [line.ariaLabel, line.textContent])).toEqual([
+    expect(lines().map((line) => [line.getAttribute('aria-label'), line.textContent])).toEqual([
       ['Blue Line', 'BBlue Line'],
       ['Red Line', 'RRed Line'],
     ]);
@@ -286,11 +287,36 @@ describe('the trains', () => {
     expect(pressed()).toEqual(['false', 'false']);
   });
 
+  it('have the line that stands out do so in another language too', () => {
+    startLanguage(() => ({ getItem: () => 'en', setItem: () => {} }));
+    const pick = (lang: string): void => document.querySelector<HTMLElement>(`.languages button[lang="${lang}"]`)!.click();
+    lines()[1].click();
+    pick('ja');
+    expect(lines().map((line) => [line.getAttribute('aria-label'), line.textContent])).toEqual([
+      ['青線', 'B青線'],
+      ['赤線', 'R赤線'],
+    ]);
+    expect(pressed()).toEqual(['false', 'true']);
+    pick('en');
+  });
+
   it('say on the card which lines stop at a station, and lead there', () => {
     canvas().dispatchEvent(new KeyboardEvent('keydown', { code: 'Enter' }));
     expect(element('spot').querySelector('p')!.textContent).toBe('中駅Middle Station · B2, R20 m');
     element('spot').querySelector('button')!.click();
     expect(travel).toHaveBeenCalledExactlyOnceWith(middle);
+  });
+
+  it('say on the card in Chinese what a station with kana in its name is called', () => {
+    const airport = structuredClone(railway);
+    for (const station of airport.stations) if (station.nameJa === '中') station.nameJa = '羽田空港第3ターミナル';
+    build(data, undefined, airport);
+    startLanguage(() => ({ getItem: () => 'zh-Hant', setItem: () => {} }));
+    panel.show(at(0, 0));
+    show('station');
+    canvas().dispatchEvent(new KeyboardEvent('keydown', { code: 'Enter' }));
+    expect(element('spot').querySelector('p')!.textContent).toContain('羽田機場第3航廈站');
+    document.querySelector<HTMLElement>('.languages button[lang="en"]')!.click();
   });
 
   it('lead to the gates that have neither the number nor the name of the station', () => {

@@ -7,7 +7,8 @@ is on the screen at once.
 
 - **Menus in one language, names as they are in Tokyo.** Buttons, notices and prompts are in the player's language alone. What is
   written in the city, as a station, a street, a shop shelf or a dish, keeps its Japanese name, with its `reading` small under it: what
-  it is called in the player's language. Nothing is under it in Japanese, or where both are the same.
+  it is called in the player's language. Nothing is under it in Japanese, or where both are the same. The till of a shift on a small
+  screen has room for one of the two: what the customer calls it.
 - **Signs in the city stay Japanese,** as they are there. The announcements on the trains are in Japanese
   and English, whatever the language.
 - **The first visit** takes the first language of the browser that the game has, or else English. Any Chinese is taken for

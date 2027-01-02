@@ -1,6 +1,6 @@
 /** Fast travel: the view goes dark under the place's name, the player is moved, and it lifts when the city there is in. */
 import { element } from './dom';
-import { onLanguage } from './language';
+import { language, onLanguage } from './language';
 import { buildLine } from './line';
 import { clamp } from './math';
 import type { District, Landmark } from './world';
@@ -23,6 +23,8 @@ export function arrivalPitch(landmark: Landmark): number {
 export interface Destination {
   /** The place's name, and under it its reading or what it is. */
   lines: readonly [large: string, small: string];
+  /** The large line is no name but words in the player's language. */
+  said?: true;
   /** The id of its district. */
   district: string;
 }
@@ -44,8 +46,11 @@ export function travelBoard(districts: readonly District[]): Panel {
   line();
   onLanguage(line);
   return {
-    show({ lines: [large, small], district }) {
-      element('travel-name').textContent = large;
+    show({ lines: [large, small], said, district }) {
+      const name = element('travel-name');
+      name.textContent = large;
+      // for its letters (style.css) and for whoever has it read out
+      name.lang = said ? language() : 'ja';
       element('travel-about').textContent = small;
       stops.forEach((stop, i) => (stop.ariaCurrent = districts[i].id === district ? 'true' : null));
       board.hidden = false;
