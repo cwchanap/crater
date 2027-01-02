@@ -190,6 +190,7 @@
   box-shadow: 0 4px 11px rgb(0 0 0/0.4);
 }
 #gallery .postcard {
+  container-type: size;
   position: relative;
   display: flex;
   flex-direction: column;
@@ -1057,5 +1058,21 @@
     min-width: 0;
     padding-inline: 2px;
     font-size: 14px;
+  }
+}
+/* the name of two places is as wide as a small phone, so its reading goes below it */
+@media (max-width: 400px) {
+  #gallery-page {
+    display: grid;
+    grid-template: 'name count' 'reading count' / auto auto;
+    gap: 0 10px;
+    line-height: 1.2;
+  }
+  #gallery-page small {
+    grid-area: reading;
+  }
+  #gallery-page em {
+    grid-area: count;
+    align-self: center;
   }
 }
