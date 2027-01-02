@@ -99,6 +99,7 @@ export class CityMap {
   }
 
   hide(view: View): void {
+    if (!this.visible[view].size) return;
     this.visible[view].clear();
     this.releaseUnused();
   }

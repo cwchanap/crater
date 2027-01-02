@@ -119,6 +119,8 @@ export class Hud {
   }
 
   private drawMinimap(pose: Pose): void {
+    const up = pose.below === null && !pose.mall;
+    if (!up) this.map.hide('minimap');
     const canvas = this.minimap;
     const size = canvas.clientWidth;
     if (!size) return;
@@ -127,8 +129,6 @@ export class Hud {
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
     const radius = size / 2;
-    /** Whether it shows the city, not a floor of the station or of a mall. */
-    const up = pose.below === null && !pose.mall;
     const perMetre = radius / (up ? MAP_METRES : PLAN_METRES);
     ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
     ctx.fillStyle = '#10141d';

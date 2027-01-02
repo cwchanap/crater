@@ -16,6 +16,8 @@ export interface PhoneApp {
   readonly colour: string;
   /** Called each time the player turns to the app. */
   open(phone: Phone): void;
+  /** Called when another screen replaces the app or the phone is put away. */
+  hide?(): void;
 }
 
 /** The game has one hour for the day and one for the night. */
@@ -68,7 +70,10 @@ export class Phone {
       KeyP: () => this.close(),
       KeyB: () => (this.app === bag ? this.close() : this.turnTo(bag)),
     });
-    dialog.addEventListener('close', () => on.closed());
+    dialog.addEventListener('close', () => {
+      this.leaveApp();
+      on.closed();
+    });
     this.bar.addEventListener('click', () => (this.app ? this.turnTo(null) : this.close()));
   }
 
@@ -116,7 +121,14 @@ export class Phone {
     if (first.matches(':focus-visible')) first.scrollIntoView({ block: 'nearest' });
   }
 
+  private leaveApp(): void {
+    this.app?.hide?.();
+    this.app = null;
+    this.refresh = undefined;
+  }
+
   private turnTo(app: PhoneApp | null): void {
+    this.leaveApp();
     this.app = app;
     this.bar.setAttribute('aria-label', app ? 'Home screen' : 'Put the phone away');
     if (app) app.open(this);
