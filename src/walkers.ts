@@ -1,6 +1,6 @@
 /** The pedestrians as plain numbers: where they appear on the walk lines and how they move. crowd.ts draws them. */
 import type { CollisionWorld, Point } from './collision';
-import { angleDelta, clamp, damp, mulberry32, yawFromDirection } from './math';
+import { angleDelta, cellKey, clamp, damp, mulberry32, yawFromDirection } from './math';
 import type { RoadSurface } from './roadSurface';
 
 const RANGE = 125;
@@ -134,7 +134,11 @@ function openness(collision: Obstacles, x: number, z: number, ux: number, uz: nu
 /** Recycled as the player moves, so that there are always as many around as the streets there ask for. */
 export class Walkers {
   readonly list: Walker[] = [];
-  private readonly blocks = new Map<string, SpawnPoint[]>();
+  private readonly lines: Line[];
+  /** Of each block of the city the pieces of walks in it: the number of the walk and the index of the point they start at, in turn. */
+  private readonly blocks = new Map<number, number[]>();
+  /** The places in the blocks within reach. Those of the whole city would be over a million. */
+  private places = new Map<number, SpawnPoint[]>();
   private nearby: SpawnPoint[] = [];
   private nearbyFrom = { x: Infinity, z: Infinity };
   /** How many the walks near by ask for, and how busy the busiest of those is. */
@@ -152,7 +156,7 @@ export class Walkers {
    * near by ask for.
    */
   constructor(
-    walks: readonly number[][],
+    private readonly walks: readonly number[][],
     collision: Obstacles | ((walk: number[]) => Obstacles),
     count: number,
     private readonly onSpawn: (index: number) => void = () => {},
@@ -162,27 +166,22 @@ export class Walkers {
   ) {
     this.boundsOf = typeof collision === 'function' ? collision : () => collision;
     const lines: Line[] = walks.map(() => ({ along: [0], spans: [] }));
+    this.lines = lines;
     const c = road.crossings;
     for (let k = 0; k + 3 < c.length; k += 4) lines[c[k]]?.spans.push({ id: k / 4, from: c[k + 1], to: c[k + 2] });
     for (const [index, walk] of walks.entries()) {
-      const line = lines[index];
+      const { along } = lines[index];
       for (let at = 0; at + 3 < walk.length; at += 2) {
-        const length = Math.hypot(walk[at + 2] - walk[at], walk[at + 3] - walk[at + 1]);
-        const ux = (walk[at + 2] - walk[at]) / length;
-        const uz = (walk[at + 3] - walk[at + 1]) / length;
-        const before = line.along[at / 2];
-        line.along.push(before + length);
-        for (let s = 0; s < length; s += 2.5) {
-          // nobody appears in the road
-          if (line.spans.some((span) => before + s > span.from - 2 * KERB && before + s < span.to + 2 * KERB)) continue;
-          const x = walk[at] + ux * s;
-          const z = walk[at + 1] + uz * s;
-          const key = `${Math.floor(x / BLOCK)},${Math.floor(z / BLOCK)}`;
-          const point: SpawnPoint = { walk, line, at, s, x, z, busy: busy?.[index] ?? 1, room: -1 };
+        along.push(along[at / 2] + Math.hypot(walk[at + 2] - walk[at], walk[at + 3] - walk[at + 1]));
+        let last = NaN;
+        this.alongPiece(index, at, (_, x, z) => {
+          const key = cellKey(Math.floor(x / BLOCK), Math.floor(z / BLOCK));
+          if (key === last) return;
+          last = key;
           const block = this.blocks.get(key);
-          if (block) block.push(point);
-          else this.blocks.set(key, [point]);
-        }
+          if (block) block.push(index, at);
+          else this.blocks.set(key, [index, at]);
+        });
       }
     }
 
@@ -214,16 +213,46 @@ export class Walkers {
     }
   }
 
+  /** Every 2.5 m of a piece of a walk where somebody may appear: s along it and where that is. */
+  private alongPiece(index: number, at: number, visit: (s: number, x: number, z: number) => void): void {
+    const { along, spans } = this.lines[index];
+    const { ax, az, ux, uz, length } = segment(this.walks[index], at, 1);
+    const before = along[at / 2];
+    for (let s = 0; s < length; s += 2.5) {
+      // nobody appears in the road
+      if (spans.some((span) => before + s > span.from - 2 * KERB && before + s < span.to + 2 * KERB)) continue;
+      visit(s, ax + ux * s, az + uz * s);
+    }
+  }
+
+  private placesIn(key: number): SpawnPoint[] {
+    const places: SpawnPoint[] = [];
+    const block = this.blocks.get(key) ?? [];
+    for (let k = 0; k < block.length; k += 2) {
+      const [index, at] = [block[k], block[k + 1]];
+      this.alongPiece(index, at, (s, x, z) => {
+        if (cellKey(Math.floor(x / BLOCK), Math.floor(z / BLOCK)) !== key) return;
+        places.push({ walk: this.walks[index], line: this.lines[index], at, s, x, z, busy: this.busy?.[index] ?? 1, room: -1 });
+      });
+    }
+    return places;
+  }
+
   /** Gathers the places within reach of (x, z), and how many people they ask for. */
   private lookAround(x: number, z: number): void {
     const reach = RANGE - 15;
     this.nearbyFrom = { x, z };
     this.nearby = [];
+    const places = new Map<number, SpawnPoint[]>();
     for (let i = Math.floor((x - reach) / BLOCK); i <= Math.floor((x + reach) / BLOCK); i++) {
       for (let j = Math.floor((z - reach) / BLOCK); j <= Math.floor((z + reach) / BLOCK); j++) {
-        for (const p of this.blocks.get(`${i},${j}`) ?? []) if (Math.hypot(p.x - x, p.z - z) < reach) this.nearby.push(p);
+        const key = cellKey(i, j);
+        const block = this.places.get(key) ?? this.placesIn(key);
+        places.set(key, block);
+        for (const p of block) if (Math.hypot(p.x - x, p.z - z) < reach) this.nearby.push(p);
       }
     }
+    this.places = places;
     this.busiest = this.nearby.reduce((most, p) => Math.max(most, p.busy), 0);
     // each place stands for 2.5 m of its walk
     const metres = this.nearby.reduce((sum, p) => sum + 2.5 * p.busy, 0);
