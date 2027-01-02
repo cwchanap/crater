@@ -1,6 +1,7 @@
 /** One mix for the walk. The city keeps playing across the thresholds of shops and station stairs. */
 import type { GameCue } from './games/miniGame';
 import { element } from './dom';
+import { onLanguage, t } from './language';
 import { clamp, smooth } from './math';
 import type { Player } from './player';
 import { ARRIVING, type Railway, type Train } from './railway';
@@ -71,15 +72,20 @@ export class Sound {
   /** Called by Start walking, while the browser allows audio. Never hold up the game for a download. */
   start(): void {
     const button = element<HTMLButtonElement>('sound');
+    const write = (): void => {
+      const on = this.enabled ? t(['オン', 'On', '開']) : t(['オフ', 'Off', '關']);
+      element('sound-state').textContent = button.disabled ? t(['なし', 'None here', '無']) : on;
+    };
+    onLanguage(write);
     const none = (): void => {
       button.disabled = true;
       button.setAttribute('aria-pressed', 'false');
-      element('sound-state').textContent = 'None here';
+      write();
     };
     const sync = (confirm = false): void => {
       if (button.disabled) return;
       button.setAttribute('aria-pressed', String(this.enabled));
-      element('sound-state').textContent = this.enabled ? 'On' : 'Off';
+      write();
       if (!this.enabled || document.hidden) {
         // Suspending the audio clock alone would replay old cues when sound returns.
         this.stopShots();

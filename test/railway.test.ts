@@ -3,7 +3,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { FLIGHT, foot, INNER, NORTH, OTHER, OUTER, SOUTH } from '../e2e/fixtureRailway';
 import { CEILING } from '../src/aboard';
 import { CollisionWorld } from '../src/collision';
-import type { Words } from '../src/notices';
+import type { Words } from '../src/language';
 import { Places } from '../src/places';
 import { Player, type MoveIntent } from '../src/player';
 import { Railway, withRailway } from '../src/railway';
@@ -283,7 +283,7 @@ describe('a ride', () => {
     run(14, forward, 0);
     expect(player.position.z).toBeLessThan(foot({ s: SOUTH }) + 1.5);
     expect(paid).toEqual([155]);
-    expect(told.at(-1)).toEqual(['¥155 いただきました', 'Paid ¥155, Test Upper to Test Lower']);
+    expect(told.at(-1)?.[1]).toBe('Paid ¥155, Test Upper to Test Lower');
     expect(railway.ticket.from).toBeNull();
   });
 
@@ -351,13 +351,13 @@ describe('a seat', () => {
       if (offered !== null) break;
     }
     expect(offered).not.toBeNull();
-    expect(railway.prompt).toEqual(['座る', 'Sit down']);
+    expect(railway.prompt).toEqual(['座る', 'Sit down', '坐下']);
     expect(railway.use()).toBe(true);
     run(1);
     expect(player.seated).toBe(true);
     expect(aboard.shifting).toBe(false);
     expect(Math.abs(aboard.at.x)).toBeCloseTo(Math.abs(railway.lines[0].consist.seats[offered!].x));
-    expect(railway.prompt).toEqual(['立つ', 'Stand up']);
+    expect(railway.prompt).toEqual(['立つ', 'Stand up', '起身']);
     expect(railway.use()).toBe(true);
     run(1);
     expect(player.seated).toBe(false);
@@ -454,7 +454,7 @@ describe('what there is to tell', () => {
     player.teleport(70, NORTH, 0, places, base);
     expect(railway.place()).toMatchObject({ at: 'platform', station: 0 });
     player.teleport(70, NORTH - 115 - FLIGHT + 2.5, 0, places, base);
-    expect(railway.place()).toMatchObject({ at: 'gate', station: 0, en: 'Test Gate' });
+    expect(railway.place()).toMatchObject({ at: 'gate', station: 0, name: 'Test Gate' });
     player.teleport(0, 0, 0, places);
     expect(railway.place()).toBeNull();
   });

@@ -7,8 +7,23 @@
   --night: #0b0e1a;
   --edge: max(12px, env(safe-area-inset-left));
   --ja: 'Hiragino Sans', 'Hiragino Kaku Gothic ProN', 'Yu Gothic', 'Noto Sans JP', 'Noto Sans CJK JP', IPAGothic, sans-serif;
+  --zh: 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', 'Noto Sans CJK TC', sans-serif;
   --latin: 'Helvetica Neue', Helvetica, Arial, 'Noto Sans', sans-serif;
+  /* the letters of the player's language (language.ts), and Japanese ones for the names of places and goods */
+  --text: var(--latin);
   color-scheme: dark;
+}
+
+[lang='ja'] {
+  --text: var(--ja);
+}
+
+[lang='zh-Hant'] {
+  --text: var(--zh);
+}
+
+:where([lang]) {
+  font-family: var(--text);
 }
 
 * {
@@ -24,7 +39,7 @@ body {
   overflow: hidden;
   background: var(--night);
   color: var(--paper);
-  font-family: var(--latin);
+  font-family: var(--text);
   -webkit-tap-highlight-color: transparent;
 }
 
@@ -119,9 +134,9 @@ button {
   flex-direction: column;
 }
 
-#area-ja {
+#area-name {
   --size: 24px;
-  font-family: var(--ja);
+  font-family: var(--text);
   /* shrinks with the name's length rather than running out of the plate: 1.09em is a character and its spacing */
   font-size: min(var(--size), (var(--width) - var(--beside)) / var(--chars, 4) / 1.09);
   font-weight: 700;
@@ -130,7 +145,7 @@ button {
   white-space: nowrap;
 }
 
-#area-en {
+#area-about {
   font-size: 12px;
   font-weight: 700;
   letter-spacing: 0.04em;
@@ -145,11 +160,11 @@ button {
   color: var(--paper);
   padding: 5px 12px 6px;
   font-size: 12px;
-  font-family: var(--ja);
+  font-family: var(--text);
 }
 
-#street-en {
-  font-family: var(--latin);
+#street-about {
+  font-family: var(--text);
   opacity: 0.7;
 }
 
@@ -190,23 +205,23 @@ button {
   background: var(--ink);
   color: var(--paper);
   padding: 8px 12px 9px;
-  font: 700 16px/1.2 var(--ja);
+  font: 700 16px/1.2 var(--text);
 }
 
 #next small {
   display: block;
-  font-family: var(--latin);
+  font-family: var(--text);
   font-size: 11px;
   opacity: 0.75;
 }
 
-#next .side {
-  color: var(--exit);
-  font-size: 13px;
+#next-call {
+  font-size: 12px;
 }
 
-#next .side small {
-  opacity: 1;
+#side {
+  color: var(--exit);
+  font-size: 13px;
 }
 
 #corner {
@@ -223,7 +238,7 @@ button {
   list-style: none;
   background: rgb(16 20 29 / 0.78);
   color: var(--paper);
-  font: 600 11px/1.5 var(--latin);
+  font: 600 11px/1.5 var(--text);
 }
 
 #map-key li::before {
@@ -305,7 +320,7 @@ button {
   background: var(--paper);
   color: var(--ink);
   border-bottom: 4px solid var(--ink);
-  font-family: var(--ja);
+  font-family: var(--text);
   font-weight: 700;
   font-size: 15px;
   line-height: 1.15;
@@ -366,7 +381,7 @@ body.touch :is(#tools kbd, #tools .tip) {
 }
 
 small {
-  font-family: var(--latin);
+  font-family: var(--text);
   font-size: 10px;
   font-weight: 700;
   letter-spacing: 0.03em;
@@ -516,7 +531,7 @@ body.touch #plate {
   --width: min(330px, 100vw - 148px);
 }
 
-body.touch #area-ja {
+body.touch #area-name {
   --size: 20px;
 }
 
@@ -600,7 +615,7 @@ body.touch #hint .keys {
     padding-right: 12px;
   }
 
-  #area-ja {
+  #area-name {
     --size: 20px;
   }
 }
@@ -816,7 +831,7 @@ body.touch #plate:has(#ride:not([hidden])) ~ #purse {
   gap: 5px;
   min-width: 0;
   color: var(--ink);
-  font-family: var(--ja);
+  font-family: var(--text);
   font-size: 15px;
   font-weight: 700;
   line-height: 1.15;
@@ -922,19 +937,19 @@ body.touch #plate:has(#ride:not([hidden])) ~ #purse {
   box-shadow: none;
 }
 
-#travel-ja {
-  font-family: var(--ja);
+#travel-name {
+  font-family: var(--text);
   font-size: clamp(26px, 7cqw, 40px);
   font-weight: 700;
   letter-spacing: 0.1em;
 }
 
-#travel-ja,
-#travel-en {
+#travel-name,
+#travel-about {
   text-wrap: balance;
 }
 
-#travel-en {
+#travel-about {
   color: var(--muted);
   font-size: 16px;
   font-weight: 700;
@@ -995,14 +1010,8 @@ body.touch #plate:has(#ride:not([hidden])) ~ #purse {
   flex: none;
   display: flex;
   align-items: center;
-  gap: 6px;
   min-height: 56px;
   padding: 0 60px 0 12px;
-  font-size: 13px;
-}
-
-#side-title span {
-  font-family: var(--ja);
   font-size: 20px;
 }
 
@@ -1024,7 +1033,7 @@ body.touch #plate:has(#ride:not([hidden])) ~ #purse {
   background: #fff;
   color: var(--ink);
   color-scheme: light;
-  font: 700 14px var(--ja);
+  font: 700 14px var(--text);
 }
 
 #district-show {
@@ -1091,7 +1100,7 @@ body.touch #plate:has(#ride:not([hidden])) ~ #purse {
   height: var(--size);
   padding: 0 14px 0 10px;
   background: rgb(22 24 29 / 0.88);
-  font: 700 14px var(--ja);
+  font: 700 14px var(--text);
   white-space: nowrap;
   cursor: pointer;
 }
@@ -1222,7 +1231,7 @@ body.touch #plate:has(#ride:not([hidden])) ~ #purse {
 }
 
 #spot b {
-  font-family: var(--ja);
+  font-family: var(--text);
   font-size: 15px;
 }
 
@@ -1237,14 +1246,9 @@ body.touch #plate:has(#ride:not([hidden])) ~ #purse {
   padding: 0 14px;
   background: var(--ink);
   color: var(--exit);
-  font-family: var(--ja);
+  font-family: var(--text);
   font-size: 13px;
   font-weight: 700;
-}
-
-#spot .go small {
-  display: block;
-  font: 600 11px var(--latin);
 }
 
 /* the lines, each to be followed over the map */
@@ -1392,16 +1396,25 @@ body.touch #plate:has(#ride:not([hidden])) ~ #purse {
   height: 20px;
 }
 
-#place-list .ja {
-  font-family: var(--ja);
+#place-list .name {
+  font-family: var(--text);
   font-weight: 700;
   font-size: 15px;
 }
 
-#place-list .en {
+#place-list .about {
   grid-column: 2;
   font-size: 11px;
   color: var(--muted);
+}
+
+/* nothing under the name in Japanese */
+#place-list .about:empty {
+  display: none;
+}
+
+#place-list .name:has(+ .about:empty) {
+  grid-row: span 2;
 }
 
 #place-list .distance {
@@ -1629,7 +1642,7 @@ body.touch #plate:has(#ride:not([hidden])) ~ #purse {
   text-wrap: balance;
 }
 
-/* the line on the title has no room for the English names on a small screen */
+/* the line on the title has no room for the readings on a small screen */
 @media (max-width: 900px), (max-height: 600px) {
   #title .stop small {
     display: none;
@@ -1655,6 +1668,43 @@ body.touch #plate:has(#ride:not([hidden])) ~ #purse {
 
   .sign .stop b {
     border-width: 2px;
+  }
+}
+
+/* a row of the languages there are, each in its own words: in the settings and on the title */
+.languages {
+  display: flex;
+  border: 2px solid currentcolor;
+}
+
+.languages button {
+  min-height: 40px;
+  padding: 0 10px;
+  font-family: var(--text);
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.languages button + button {
+  border-left: 2px solid currentcolor;
+}
+
+.languages [aria-pressed='true'] {
+  background: var(--exit);
+  color: var(--ink);
+}
+
+#title .languages {
+  align-self: flex-end;
+}
+
+/* in the corner where the sign leaves it free */
+@media (min-width: 641px) and (min-height: 700px) {
+  #title .languages {
+    position: absolute;
+    top: max(12px, env(safe-area-inset-top));
+    right: max(12px, env(safe-area-inset-right));
   }
 }
 
@@ -1686,13 +1736,13 @@ body.touch #plate:has(#ride:not([hidden])) ~ #purse {
 }
 
 .kana {
-  font-family: var(--ja);
+  font-family: var(--text);
   font-size: 14px;
   letter-spacing: 0.4em;
 }
 
 h1 {
-  font-family: var(--ja);
+  font-family: var(--text);
   font-size: clamp(56px, 18vw, 92px);
   line-height: 1.1;
   letter-spacing: 0.2em;
@@ -1726,10 +1776,6 @@ h1 {
 
 #start {
   font-size: 20px;
-}
-
-#start small {
-  font-size: 12px;
 }
 
 #start-over {
@@ -1771,12 +1817,7 @@ h1 {
   cursor: default;
 }
 
-#sure small {
-  display: block;
-  font-size: 12px;
-}
-
-.about {
+#title .about {
   font-size: 12px;
   opacity: 0.75;
 }
@@ -1800,7 +1841,7 @@ h1 {
     font-size: 48px;
   }
 
-  .about {
+  #title .about {
     display: none;
   }
 
@@ -1808,6 +1849,12 @@ h1 {
     --tall: 28px;
     row-gap: 5px;
     margin-top: 10px;
+  }
+}
+
+@media (max-width: 640px) and (max-height: 560px) {
+  .kana {
+    display: none;
   }
 }
 
@@ -1848,6 +1895,22 @@ h1 {
 
   #title .sign {
     padding: 8px 0 4px;
+  }
+
+  /* on the sign, beside its name */
+  #title .languages {
+    align-self: auto;
+    position: relative;
+    z-index: 1;
+    margin: 0 8px -46px auto;
+    border-color: var(--ink);
+    color: var(--ink);
+  }
+
+  #title .languages button {
+    min-height: 34px;
+    padding: 0 6px;
+    font-size: 11px;
   }
 
   #title .route {
@@ -1896,7 +1959,7 @@ h1 {
   }
 }
 
-/* The seven-stop service uses JY numbers here. The next stop is named in both languages below. */
+/* The seven-stop service uses JY numbers here. The next stop is named below. */
 #ride-line:has(> :nth-child(7)) .stop :is(span, small) {
   display: none;
 }

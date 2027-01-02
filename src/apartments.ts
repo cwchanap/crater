@@ -3,7 +3,7 @@
  * frame is that of a store: origin in the middle of the window wall, +z out over the street, +x to the right of someone
  * outside who looks in, so that the room is z -depth..0.
  */
-import type { Words } from './notices';
+import type { Words } from './language';
 
 export type FurnitureKind =
   | 'bath'
@@ -35,7 +35,7 @@ export interface Furniture {
 }
 
 export interface Layout {
-  /** What an agent calls it, and its floor space in m2. */
+  /** What it is called, and its floor space in m2. */
   type: Words;
   area: number;
   /** m: width along the window, depth and height. */
@@ -55,7 +55,7 @@ const piece = (kind: FurnitureKind, front: Facing, ...at: [number, number, numbe
 
 export const LAYOUTS = {
   studio: {
-    type: ['1R', 'studio'],
+    type: ['ワンルーム', 'Studio', '套房'],
     area: 26,
     size: [4.4, 6, 2.6],
     window: [-1.9, 1.9, 0.35, 2.3],
@@ -79,7 +79,7 @@ export const LAYOUTS = {
     ],
   },
   family: {
-    type: ['1LDK', 'one bedroom'],
+    type: ['1LDK', 'One bedroom', '一房一廳'],
     area: 49,
     size: [7, 7, 2.6],
     window: [-3.1, 3.1, 0.12, 2.35],
@@ -109,7 +109,7 @@ export const LAYOUTS = {
     ],
   },
   penthouse: {
-    type: ['1LDK', 'penthouse'],
+    type: ['ペントハウス', 'Penthouse', '頂樓公寓'],
     area: 72,
     size: [9, 8, 3],
     window: [-4.35, 4.35, 0.08, 2.8],
@@ -182,7 +182,7 @@ export interface Apartment {
   /** ¥ a month. */
   rent: number;
   /** What one sees from the window. */
-  view: string;
+  view: Words;
   layout: keyof typeof LAYOUTS;
   colours: keyof typeof COLOURS;
 }
@@ -203,7 +203,7 @@ export const APARTMENTS: readonly Apartment[] = [
     z: -630.6,
     yaw: 2.9356,
     rent: 98_000,
-    view: 'The neon of Kabukicho',
+    view: ['歌舞伎町のネオン', 'The neon of Kabukicho', '歌舞伎町的霓虹燈'],
     layout: 'studio',
     colours: 'plum',
   },
@@ -218,7 +218,7 @@ export const APARTMENTS: readonly Apartment[] = [
     z: 140.4,
     yaw: -0.3406,
     rent: 238_000,
-    view: 'Shinjuku Gyoen and the Docomo tower',
+    view: ['新宿御苑とドコモタワー', 'Shinjuku Gyoen and the Docomo tower', '新宿御苑與DoCoMo大樓'],
     layout: 'family',
     colours: 'matcha',
   },
@@ -233,7 +233,7 @@ export const APARTMENTS: readonly Apartment[] = [
     z: 878.14,
     yaw: -3.1385,
     rent: 112_000,
-    view: 'The towers of Nishi-Shinjuku',
+    view: ['西新宿の高層ビル', 'The towers of Nishi-Shinjuku', '西新宿的高樓'],
     layout: 'studio',
     colours: 'oak',
   },
@@ -248,7 +248,7 @@ export const APARTMENTS: readonly Apartment[] = [
     z: 2171.8,
     yaw: 1.9656,
     rent: 265_000,
-    view: 'The shops of Harajuku',
+    view: ['原宿の街並み', 'The shops of Harajuku', '原宿的商店街'],
     layout: 'family',
     colours: 'oak',
   },
@@ -263,7 +263,7 @@ export const APARTMENTS: readonly Apartment[] = [
     z: 3742.15,
     yaw: -1.7798,
     rent: 288_000,
-    view: 'The towers round Shibuya Station',
+    view: ['渋谷駅前の高層ビル', 'The towers round Shibuya Station', '澀谷站周圍的高樓'],
     layout: 'family',
     colours: 'walnut',
   },
@@ -278,7 +278,7 @@ export const APARTMENTS: readonly Apartment[] = [
     z: 3348.75,
     yaw: -0.7712,
     rent: 640_000,
-    view: 'The Scramble Crossing and 109',
+    view: ['スクランブル交差点と109', 'The Scramble Crossing and 109', '全向十字路口與109'],
     layout: 'penthouse',
     colours: 'walnut',
   },

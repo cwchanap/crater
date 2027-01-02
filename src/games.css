@@ -28,11 +28,7 @@
 #phone .game > span {
   display: block;
   padding: 7px 4px 0;
-  font: 700 16px/1.2 var(--ja);
-}
-#phone .game small {
-  display: block;
-  font: 700 13px var(--latin);
+  font: 700 16px/1.2 var(--text);
 }
 #phone .game em {
   display: block;
@@ -70,11 +66,7 @@
 }
 #phone .lobby h2 {
   padding: 16px 18px 0;
-  font: 700 25px/1.2 var(--ja);
-}
-#phone .lobby h2 small {
-  display: block;
-  font: 700 15px var(--latin);
+  font: 700 25px/1.2 var(--text);
 }
 #phone .lobby p {
   padding: 8px 18px 0;
@@ -106,13 +98,13 @@
   padding: 0 16px;
   border-radius: 14px;
   background: #e2dfd3;
-  font: 700 16px var(--ja);
+  font: 700 16px var(--text);
   display: flex;
   align-items: center;
   justify-content: space-between;
 }
 #phone .level small {
-  font: 700 13px var(--latin);
+  font: 700 13px var(--text);
 }
 #phone .many .level {
   padding: 0;
@@ -163,16 +155,7 @@
   outline-color: #fff;
 }
 #phone .play h2 {
-  font: 700 17px/1.15 var(--ja);
-  white-space: nowrap;
-}
-#phone .play h2 span {
-  margin: 0;
-  font-size: 21px;
-}
-#phone .play h2 small {
-  display: block;
-  font: 700 12px var(--latin);
+  font: 700 19px/1.15 var(--text);
 }
 #phone .play dl {
   margin-left: auto;
@@ -279,16 +262,12 @@
   box-shadow: 0 2px 8px rgb(22 24 29 / 0.35);
   text-align: center;
   white-space: nowrap;
-  font: 700 16px/1.15 var(--ja);
+  font: 700 16px/1.15 var(--text);
   opacity: 0;
   pointer-events: none;
   transition:
     opacity 0.2s,
     transform 0.2s;
-}
-#phone .told small {
-  display: block;
-  font: 700 12px/1.15 var(--latin);
 }
 #phone .told.shown {
   opacity: 1;
@@ -318,15 +297,7 @@
 #phone .card h3 {
   display: block;
   padding: 0;
-  font: 700 15px var(--latin);
-  color: var(--ink);
-}
-#phone .card h3 span {
-  display: block;
-  font: 700 23px/1.25 var(--ja);
-}
-#phone .card h3 small {
-  font-size: 15px;
+  font: 700 23px/1.25 var(--text);
 }
 #phone .card p {
   padding: 8px 6px 16px;
@@ -805,11 +776,10 @@
   #phone .told {
     top: 100%;
     width: 160px;
-    padding: 3px 0;
+    padding: 3px 6px;
     font-size: 13px;
-  }
-  #phone .told small {
-    font-size: 11px;
+    white-space: normal;
+    text-wrap: balance;
   }
   #phone .floor {
     grid-area: 1 / 2 / 3 / 3;

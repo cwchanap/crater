@@ -57,6 +57,7 @@
   display: grid;
   gap: 0.15rem;
   min-width: 0;
+  opacity: 0.75;
 }
 
 .guide .about b {

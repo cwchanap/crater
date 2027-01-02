@@ -1,5 +1,6 @@
 /** Fast travel: the view goes dark under the place's name, the player is moved, and it lifts when the city there is in. */
 import { element } from './dom';
+import { onLanguage } from './language';
 import { buildLine } from './line';
 import { clamp } from './math';
 import type { District, Landmark } from './world';
@@ -19,7 +20,12 @@ export function arrivalPitch(landmark: Landmark): number {
 }
 
 /** What the board over the dark says. */
-export type Destination = Pick<Landmark, 'name' | 'nameJa' | 'district'>;
+export interface Destination {
+  /** The place's name, and under it its reading or what it is. */
+  lines: readonly [large: string, small: string];
+  /** The id of its district. */
+  district: string;
+}
 
 export interface Panel {
   show(to: Destination): void;
@@ -27,17 +33,20 @@ export interface Panel {
 }
 
 /**
- * The board in the page: the place's name in both languages, over the line with its district's stop marked. The buttons of
+ * The board in the page: the place's name, over the line with its district's stop marked. The buttons of
  * the game under it are out of reach meanwhile, by keyboard too.
  */
 export function travelBoard(districts: readonly District[]): Panel {
   const board = element('travel');
   const hud = element('hud');
-  const stops = buildLine(element('travel-line'), districts);
+  let stops: HTMLElement[] = [];
+  const line = (): void => void (stops = buildLine(element('travel-line'), districts));
+  line();
+  onLanguage(line);
   return {
-    show({ nameJa, name, district }) {
-      element('travel-ja').textContent = nameJa;
-      element('travel-en').textContent = name;
+    show({ lines: [large, small], district }) {
+      element('travel-name').textContent = large;
+      element('travel-about').textContent = small;
       stops.forEach((stop, i) => (stop.ariaCurrent = districts[i].id === district ? 'true' : null));
       board.hidden = false;
       hud.inert = true;

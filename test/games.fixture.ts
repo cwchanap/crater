@@ -2,7 +2,7 @@
 import { vi } from 'vitest';
 import type { MiniGame, Play, Result, Stage, Stat } from '../src/games/miniGame';
 import { mulberry32 } from '../src/math';
-import type { Words } from '../src/notices';
+import type { Words } from '../src/language';
 
 export interface Playing {
   play: Play;
@@ -45,7 +45,7 @@ export function playing(game: MiniGame, choice = 0, seed = 1): Playing {
     field: it.field,
     sound: (cue) => void it.sounds.push(cue),
     controls: it.controls,
-    stats: (...stats: Stat[]) => (it.stats = Object.fromEntries(stats)),
+    stats: (...stats: Stat[]) => (it.stats = Object.fromEntries(stats.map(([label, value]) => [label[1], value]))),
     tell: (words: Words) => void it.told.push(words[1]),
     score: (score) => void it.scores.push(score),
     over: (result) => void it.results.push(result),

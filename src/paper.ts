@@ -4,7 +4,9 @@
  * designs and colours, which its name decides, so that it always looks the same. The styles are in gallery.css.
  */
 import type { Restaurant, Station, StationStop } from './catalogue';
+import { nameOf } from './cityNames';
 import type { Passes, Patronage } from './collection';
+import { reading, t } from './language';
 import type { Meal } from './meals';
 import type { Landmark, RailLine } from './world';
 
@@ -119,27 +121,29 @@ const RAYS = `<svg class="rays" viewBox="-50 -50 100 100" preserveAspectRatio="x
 export const dish = ({ art }: Meal): string => `<svg viewBox="0 0 48 48" aria-hidden="true">${art}</svg>`;
 
 /** A postcard with the player's photo, which the gallery puts in; or one's back, still to be written. */
-export function postcard({ id, name, nameJa }: Landmark, seen: boolean, large = false): string {
+export function postcard(landmark: Landmark, seen: boolean, large = false): string {
+  const { id, nameJa } = landmark;
   const design = hash(id) % 4;
-  const english = `<small>${escape(name)}</small>`;
+  const own = `<small>${escape(reading(nameOf(landmark)))}</small>`;
   const japanese = (share: number, most: number): string =>
     `<span lang="ja" style="${fitted(nameJa, share, most)}">${escape(nameJa)}</span>`;
-  if (!seen) return `<div class="postcard blank"><p>${japanese(50, large ? 36 : 19)}${english}</p><i></i></div>`;
+  if (!seen) return `<div class="postcard blank"><p>${japanese(50, large ? 36 : 19)}${own}</p><i></i></div>`;
   const words = design === 2 ? japanese(large ? 58 : 60, large ? 34 : 18) : japanese(60, large ? 40 : 22);
-  return `<div class="postcard" data-design="${design}" style="${inks(id)}"><i data-photo="${escape(id)}"></i><p>${words}${english}</p></div>`;
+  return `<div class="postcard" data-design="${design}" style="${inks(id)}"><i data-photo="${escape(id)}"></i><p>${words}${own}</p></div>`;
 }
 
 /** A card ticket of one of the station's lines, punched once its gates have been used. */
-export function ticket({ name, nameJa }: Station, { line, code }: StationStop, { in: entered, out }: Passes): string {
+export function ticket(station: Station, { line, code }: StationStop, { in: entered, out }: Passes): string {
+  const { nameJa } = station;
   const used = entered + out > 0;
   const times = used
-    ? `<span>入<small>In</small><b>${entered}</b></span><span>出<small>Out</small><b>${out}</b></span>`
-    : '<span>未使用<small>Not used</small></span>';
+    ? `<span>${t(['入', 'In', '進'])}<b>${entered}</b></span><span>${t(['出', 'Out', '出'])}<b>${out}</b></span>`
+    : `<span>${t(['未使用', 'Not used', '未使用'])}</span>`;
   return `<div class="ticket${used ? '' : ' blank'}" data-design="${hash(nameJa) % 3}" style="--c:${ink(line)}">
     <div class="face">
       <small>${escape(line.nameJa)} ${escape(code)}</small>
       <b lang="ja" style="${fitted(nameJa, 64, 31)}">${escape(nameJa)}</b>
-      <em>${escape(name)}</em>
+      <em>${escape(reading(nameOf(station)))}</em>
       <svg viewBox="0 0 40 42" width="40" height="40" fill="currentColor" aria-hidden="true">${MOTIFS[KNOWN_FOR[nameJa] ?? 'towers']}</svg>
     </div>
     <p>${times}</p>
@@ -150,13 +154,15 @@ export function ticket({ name, nameJa }: Station, { line, code }: StationStop, {
 export function matchbox({ site, address, area, meals }: Restaurant, { visits, meals: eaten }: Patronage): string {
   const key = site.name + address;
   const ate = meals.filter(({ id }) => eaten[id]).sort((a, b) => eaten[b.id] - eaten[a.id]);
-  const counts = ate.map((meal) => `<span>${dish(meal)}${eaten[meal.id]}</span>`).join('') || '<small>Nothing eaten yet</small>';
+  const counts =
+    ate.map((meal) => `<span>${dish(meal)}${eaten[meal.id]}</span>`).join('') ||
+    `<small>${t(['まだ何も食べていません', 'Nothing eaten yet', '還沒吃過'])}</small>`;
   return `<div class="matchbox${visits ? '' : ' blank'}" data-design="${hash(key) % 4}" style="${inks(key)}">
     ${RAYS}
     <b lang="ja" style="${fitted(site.name, 76, 21)}">${escape(site.name)}</b>
-    <small>${escape(area)}</small>
+    <small>${escape(t(nameOf(area)))}</small>
     <i>${dish(ate[0] ?? meals[hash(key) % meals.length])}</i>
     <p>${visits ? counts : ''}</p>
-    ${visits ? `<em>${visits}<u>回</u></em>` : ''}
+    ${visits ? `<em>${visits}<u>${t(['回', '×', '次'])}</u></em>` : ''}
   </div>`;
 }

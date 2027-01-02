@@ -1,5 +1,6 @@
 /** The part-time jobs (docs/jobs.md): what each kind of place pays for which hours, and what the player has worked so far. */
-import type { Words } from './notices';
+import type { Words } from './language';
+import { yen } from './notices';
 import type { Kept } from './shop';
 import type { TimeOfDay } from './sky';
 import type { StoresData, StoreSpot } from './world';
@@ -19,7 +20,7 @@ export interface Job {
   /** Yen for each customer who did not have to wait long. */
   bonus: number;
   /** What there is to do: a line, and how. */
-  work: readonly (readonly [what: string, how: string])[];
+  work: readonly (readonly [what: Words, how: Words])[];
 }
 
 /** The kind of store that takes on staff. */
@@ -28,15 +29,27 @@ export const WORKPLACE = 'konbini';
 /** Tokyo's minimum wage is ¥1,280 since October 2026, and a quarter more is due after ten in the evening. */
 export const STORE_JOB: Job = {
   hours: [
-    { names: ['昼', 'Day'], from: 9, length: 8, wage: 1300, time: 'day' },
-    { names: ['夜', 'Night'], from: 22, length: 8, wage: 1625, time: 'night' },
+    { names: ['昼', 'Day', '日班'], from: 9, length: 8, wage: 1300, time: 'day' },
+    { names: ['夜', 'Night', '大夜班'], from: 22, length: 8, wage: 1625, time: 'night' },
   ],
   bonus: 150,
   work: [
-    ['Serve at the till', 'Scan, add hot food, give change'],
-    ['Keep the shelves full', 'Carry a crate from the staff door to the marked shelf'],
+    [
+      ['レジで接客', 'Serve at the till', '收銀'],
+      ['読み取り、レジ横の注文、おつり', 'Scan, add hot food, give change', '掃描商品、加點熱食、找零'],
+    ],
+    [
+      ['品出し', 'Keep the shelves full', '補貨'],
+      [
+        'スタッフ用ドアから、印のついた棚へ箱を運ぶ',
+        'Carry a crate from the staff door to the marked shelf',
+        '把箱子從員工門搬到有標記的貨架',
+      ],
+    ],
   ],
 };
+
+export const anHour = (wage: number): Words => [`時給${yen(wage)}`, `${yen(wage)} an hour`, `時薪${yen(wage)}`];
 
 /** The hour as a clock has it: 17 is 17:00, and 30 is 6:00. */
 export const oclock = (hour: number): string => `${hour % 24}:00`;

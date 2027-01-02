@@ -43,7 +43,7 @@ const SIGN_BACK = 0.4;
 const STANDS = -DEPTH / 2 + 0.03;
 
 /** The board of a service's signs: a bike from the side over its name. */
-function board({ ja, en, colour, ink }: Service): CanvasTexture {
+function board({ names: [ja, en], colour, ink }: Service): CanvasTexture {
   const canvas = document.createElement('canvas');
   canvas.width = 368;
   canvas.height = 400;

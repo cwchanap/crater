@@ -5,7 +5,8 @@
 import { ApartmentRoom } from './apartmentRoom';
 import type { Apartment } from './apartments';
 import type { Point } from './collision';
-import { yen, type Words } from './notices';
+import type { Words } from './language';
+import { yen } from './notices';
 import type { Kept, Shop } from './shop';
 import { toLocal, toWorld } from './storeRooms';
 
@@ -22,11 +23,16 @@ export function doorstep(home: Apartment, out: number): Point & { yaw: number } 
   return { x, z, yaw: home.yaw };
 }
 
-/** 13 as "13th". */
-export function ordinal(n: number): string {
+/** 13 as "13th", and as 13階. */
+export function storey(n: number): Words {
   const teen = Math.floor((n % 100) / 10) === 1;
-  return `${n}${(!teen && ['th', 'st', 'nd', 'rd'][n % 10]) || 'th'}`;
+  return [`${n}階`, `${n}${(!teen && ['th', 'st', 'nd', 'rd'][n % 10]) || 'th'}`, `${n}樓`];
 }
+
+export const onFloor = (n: number): Words => {
+  const [ja, en, zh] = storey(n);
+  return [ja, `${en} floor`, zh];
+};
 
 export class Homes {
   private readonly rented = new Set<string>();
@@ -78,10 +84,14 @@ export class Homes {
   /** The offer in words. */
   prompt(night: boolean): Words | null {
     const { at, offer } = this;
-    if (offer === 'see') return [`空室を見る ${yen(at!.rent)}`, `See the apartment for rent, ${yen(at!.rent)}`];
-    if (offer === 'enter') return ['部屋に入る', 'Go up to your apartment'];
-    if (offer === 'leave') return ['外に出る', 'Go down to the street'];
-    if (offer === 'sleep') return night ? ['朝まで寝る', 'Sleep until morning'] : ['夜まで寝る', 'Sleep until night'];
+    if (offer === 'see') {
+      const rent = yen(at!.rent);
+      return [`空室を見る ${rent}`, `See the apartment for rent, ${rent}`, `看看出租套房 ${rent}`];
+    }
+    if (offer === 'enter') return ['部屋に入る', 'Go up to your apartment', '回到住處'];
+    if (offer === 'leave') return ['外に出る', 'Go down to the street', '下樓到街上'];
+    if (offer === 'sleep')
+      return night ? ['朝まで寝る', 'Sleep until morning', '睡到早上'] : ['夜まで寝る', 'Sleep until night', '睡到晚上'];
     return null;
   }
 

@@ -9,7 +9,13 @@ import { pageBody } from './canvas.fixture';
 
 const text = (id: string): string => element(id).textContent!.trim();
 const marks = (): HTMLElement[] => [...element('marks').children] as HTMLElement[];
-const mark = (x: number, y: number, z: number, urgent = false): Mark => ({ words: ['補充', 'Crate: drinks'], urgent, x, y, z });
+const mark = (x: number, y: number, z: number, urgent = false): Mark => ({
+  words: ['箱：お飲みもの', 'Crate: drinks', '箱子：飲料'],
+  urgent,
+  x,
+  y,
+  z,
+});
 
 let hud: ShiftHud;
 let camera: PerspectiveCamera;
@@ -55,7 +61,7 @@ describe('the marks', () => {
       ['here', expect.closeTo(innerWidth * 0.6732, 0), expect.closeTo(innerHeight * 0.3268 - 9, 0)],
     ]);
     expect(marks().map((node) => node.classList.contains('urgent'))).toEqual([false, true]);
-    expect(marks()[0].textContent).toBe('補充Crate: drinks');
+    expect(marks()[0].textContent).toBe('Crate: drinks');
   });
 
   it('stay at the edge, pointing to the side, for what is out of view or behind', () => {

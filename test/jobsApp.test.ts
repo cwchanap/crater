@@ -36,7 +36,12 @@ beforeEach(() => {
     },
   );
   const bag = new BagApp(shop);
-  phone = new Phone([app, bag], bag, shop, { opening: vi.fn(), closed: vi.fn(), time: () => 'day', place: () => ['新宿', 'Shinjuku'] });
+  phone = new Phone([app, bag], bag, shop, {
+    opening: vi.fn(),
+    closed: vi.fn(),
+    time: () => 'day',
+    place: () => ['新宿', 'Shinjuku', '新宿'],
+  });
   phone.takeOut();
 });
 const open = (): void =>

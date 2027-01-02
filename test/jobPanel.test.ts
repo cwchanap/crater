@@ -128,7 +128,7 @@ describe('the till', () => {
     panel.close();
     expect(end).toHaveBeenLastCalledWith(false);
     panel.till(sale, end);
-    expect(text('job-title')).toBe('おつりChange');
+    expect(text('job-title')).toBe('Change');
     expect(text('job-note')).toBe('On the tray¥500');
   });
 });

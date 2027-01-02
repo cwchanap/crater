@@ -4,7 +4,11 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="theme-color" content="#05071a" />
-    <title>東京散歩 · Shinjuku, Shibuya, Roppongi, Odaiba, Tokyo Station, Ueno, Asakusa, Koto and Haneda Airport</title>
+    <title
+      data-text="東京散歩 · 新宿、渋谷、六本木、お台場、東京駅、上野、浅草、江東、羽田空港|東京散歩 · Shinjuku, Shibuya, Roppongi, Odaiba, Tokyo Station, Ueno, Asakusa, Koto and Haneda Airport|東京散步 · 新宿、澀谷、六本木、台場、東京車站、上野、淺草、江東、羽田機場"
+    >
+      東京散歩 · Shinjuku, Shibuya, Roppongi, Odaiba, Tokyo Station, Ueno, Asakusa, Koto and Haneda Airport
+    </title>
     <link
       rel="icon"
       href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23f6f4ee'/%3E%3Crect y='20' width='32' height='6' fill='%238fc31f'/%3E%3C/svg%3E"
@@ -260,52 +264,60 @@
       id="view"
       tabindex="0"
       aria-label="3D view of the walk around Shinjuku, Harajuku, Shibuya, Ochanomizu, Ueno, Asakusa, Tokyo Station, Tsukiji, Roppongi, Odaiba, Toyosu, Wakasu, Shinagawa and Haneda Airport. Drag to look around, W A S D to walk."
+      data-label="新宿、原宿、渋谷、御茶ノ水、上野、浅草、東京駅、築地、六本木、お台場、豊洲、若洲、品川、羽田空港をめぐる散歩の3D画面。ドラッグで見回し、W A S Dで歩きます。|3D view of the walk around Shinjuku, Harajuku, Shibuya, Ochanomizu, Ueno, Asakusa, Tokyo Station, Tsukiji, Roppongi, Odaiba, Toyosu, Wakasu, Shinagawa and Haneda Airport. Drag to look around, W A S D to walk.|漫步新宿、原宿、澀谷、御茶之水、上野、淺草、東京車站、築地、六本木、台場、豐洲、若洲、品川與羽田機場的3D畫面。拖曳可環顧四周，W A S D行走。"
     ></canvas>
 
     <div id="hud" hidden>
       <div id="marks"></div>
-      <section id="plate" aria-label="Where you are">
+      <section id="plate" aria-label="Where you are" data-label="現在地|Where you are|目前位置">
         <div class="board">
           <span class="badge" aria-hidden="true"><span id="area-code">SJ</span><b id="area-number">01</b></span>
-          <p class="names"><span id="area-ja" lang="ja">新宿</span><span id="area-en">Shinjuku</span></p>
+          <p class="names"><span id="area-name" lang="ja">新宿</span><span id="area-about"></span></p>
         </div>
-        <p id="street" hidden><span id="street-ja" lang="ja"></span><span id="street-en"></span></p>
+        <p id="street" hidden><span id="street-name" lang="ja"></span><span id="street-about"></span></p>
         <div id="ride" hidden><div class="route" id="ride-line"></div></div>
         <p id="next" aria-live="polite" hidden>
-          <span><b id="next-ja" lang="ja"></b><small id="next-en"></small></span>
-          <span class="side"><b id="side-ja" lang="ja"></b><small id="side-en"></small></span>
+          <span><span id="next-call"></span> <b id="next-name" lang="ja"></b><small id="next-about"></small></span>
+          <b id="side"></b>
         </p>
       </section>
 
       <div id="corner">
-        <ul id="map-key" aria-label="Shops on the minimap" hidden></ul>
-        <button id="minimap-button" type="button" aria-label="Open map and places"><canvas id="minimap"></canvas></button>
+        <ul id="map-key" aria-label="Shops on the minimap" data-label="ミニマップのお店|Shops on the minimap|小地圖上的商店" hidden></ul>
+        <button
+          id="minimap-button"
+          type="button"
+          aria-label="Open map and places"
+          data-label="地図と行き先を開く|Open map and places|開啟地圖與地點"
+        >
+          <canvas id="minimap"></canvas>
+        </button>
       </div>
 
-      <nav id="tools" aria-label="Options">
-        <button id="btn-places" type="button" aria-label="Places" aria-keyshortcuts="M">
+      <nav id="tools" aria-label="Options" data-label="メニュー|Options|選單">
+        <button id="btn-places" type="button" aria-label="Places" data-label="行き先|Places|地點" aria-keyshortcuts="M">
           <svg class="pictogram" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-map" /></svg><kbd aria-hidden="true">M</kbd>
-          <span class="tip"><span lang="ja">行き先</span> <small>Places</small></span>
+          <span class="tip" data-text="行き先|Places|地點">Places</span>
         </button>
-        <button id="btn-phone" type="button" aria-label="Phone" aria-keyshortcuts="P">
+        <button id="btn-phone" type="button" aria-label="Phone" data-label="スマホ|Phone|手機" aria-keyshortcuts="P">
           <svg class="pictogram" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-phone" /></svg><kbd aria-hidden="true">P</kbd>
-          <span class="tip"><span lang="ja">スマホ</span> <small>Phone</small></span>
+          <span class="tip" data-text="スマホ|Phone|手機">Phone</span>
         </button>
         <button id="btn-time" type="button" aria-keyshortcuts="N">
           <svg class="pictogram" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-sun" /></svg><kbd aria-hidden="true">N</kbd>
-          <span class="tip"><span id="time-ja" lang="ja">昼</span> <small id="time-en">Day</small></span>
+          <span id="time-next" class="tip"></span>
         </button>
-        <button id="btn-view" type="button" aria-label="View" aria-keyshortcuts="V">
+        <button id="btn-view" type="button" aria-label="View" data-label="視点|View|視角" aria-keyshortcuts="V">
           <svg class="pictogram" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-view" /></svg><kbd aria-hidden="true">V</kbd>
-          <span class="tip"><span lang="ja">視点</span> <small>View</small></span>
+          <span class="tip" data-text="視点|View|視角">View</span>
         </button>
-        <button id="btn-lock" type="button" aria-label="Lock" aria-keyshortcuts="L" aria-pressed="true">
+        <button id="btn-lock" type="button" aria-label="Lock" data-label="固定|Lock|鎖定" aria-keyshortcuts="L" aria-pressed="true">
           <svg class="pictogram" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-lock" /></svg><kbd aria-hidden="true">L</kbd>
-          <span class="tip"><span lang="ja">固定</span> <small>Lock</small></span>
+          <span class="tip" data-text="固定|Lock|鎖定">Lock</span>
         </button>
-        <button id="btn-settings" type="button" aria-label="Settings" aria-keyshortcuts="Escape">
+        <button id="btn-settings" type="button" aria-label="Settings" data-label="設定|Settings|設定" aria-keyshortcuts="Escape">
           <svg class="pictogram" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-gear" /></svg><kbd aria-hidden="true">Esc</kbd>
-          <span class="tip"><span lang="ja">設定</span> <small>Settings</small></span>
+          <span class="tip" data-text="設定|Settings|設定">Settings</span>
         </button>
       </nav>
 
@@ -313,33 +325,55 @@
         <p class="keys">
           <span
             ><span class="cross"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></span
-            ><svg class="pictogram" viewBox="0 0 24 24" role="img" aria-label="walk"><use href="#i-walk" /></svg
+            ><svg class="pictogram" viewBox="0 0 24 24" role="img" aria-label="walk" data-label="歩く|walk|行走"><use href="#i-walk" /></svg
           ></span>
           <span
-            ><kbd>Shift</kbd><svg class="pictogram" viewBox="0 0 24 24" role="img" aria-label="run"><use href="#i-run" /></svg
+            ><kbd>Shift</kbd
+            ><svg class="pictogram" viewBox="0 0 24 24" role="img" aria-label="run" data-label="走る|run|奔跑"><use href="#i-run" /></svg
           ></span>
           <span
-            ><kbd>Space</kbd><svg class="pictogram" viewBox="0 0 24 24" role="img" aria-label="hop"><use href="#i-jump" /></svg
+            ><kbd>Space</kbd
+            ><svg class="pictogram" viewBox="0 0 24 24" role="img" aria-label="hop" data-label="ジャンプ|hop|跳躍">
+              <use href="#i-jump" /></svg
           ></span>
           <span
-            ><svg class="pictogram" viewBox="0 0 24 24" role="img" aria-label="drag or click"><use href="#i-mouse" /></svg
-            ><svg class="pictogram" viewBox="0 0 24 24" role="img" aria-label="to look"><use href="#i-view" /></svg
+            ><svg
+              class="pictogram"
+              viewBox="0 0 24 24"
+              role="img"
+              aria-label="drag or click"
+              data-label="ドラッグまたはクリックで|drag or click|拖曳或點擊以"
+            >
+              <use href="#i-mouse" /></svg
+            ><svg class="pictogram" viewBox="0 0 24 24" role="img" aria-label="to look" data-label="見回す|to look|環顧四周">
+              <use href="#i-view" /></svg
           ></span>
           <span
-            ><kbd>E</kbd><svg class="pictogram" viewBox="0 0 24 24" role="img" aria-label="use"><use href="#i-hand" /></svg
+            ><kbd>E</kbd
+            ><svg class="pictogram" viewBox="0 0 24 24" role="img" aria-label="use" data-label="使う|use|使用"><use href="#i-hand" /></svg
           ></span>
           <span
-            ><kbd>B</kbd><svg class="pictogram" viewBox="0 0 24 24" role="img" aria-label="bag"><use href="#i-bag" /></svg
+            ><kbd>B</kbd
+            ><svg class="pictogram" viewBox="0 0 24 24" role="img" aria-label="bag" data-label="持ち物|bag|背包"><use href="#i-bag" /></svg
           ></span>
         </p>
         <p class="fingers">
           <span
-            ><svg class="pictogram" viewBox="0 0 24 24" role="img" aria-label="Left thumb, far to run:"><use href="#i-stick" /></svg
-            ><svg class="pictogram" viewBox="0 0 24 24" role="img" aria-label="walk"><use href="#i-walk" /></svg
+            ><svg
+              class="pictogram"
+              viewBox="0 0 24 24"
+              role="img"
+              aria-label="Left thumb, far to run:"
+              data-label="左の親指、大きく動かすと走る:|Left thumb, far to run:|左手拇指，推遠即可奔跑："
+            >
+              <use href="#i-stick" /></svg
+            ><svg class="pictogram" viewBox="0 0 24 24" role="img" aria-label="walk" data-label="歩く|walk|行走"><use href="#i-walk" /></svg
           ></span>
           <span
-            ><svg class="pictogram" viewBox="0 0 24 24" role="img" aria-label="Right thumb:"><use href="#i-swipe" /></svg
-            ><svg class="pictogram" viewBox="0 0 24 24" role="img" aria-label="look"><use href="#i-view" /></svg
+            ><svg class="pictogram" viewBox="0 0 24 24" role="img" aria-label="Right thumb:" data-label="右の親指:|Right thumb:|右手拇指：">
+              <use href="#i-swipe" /></svg
+            ><svg class="pictogram" viewBox="0 0 24 24" role="img" aria-label="look" data-label="見回す|look|環顧四周">
+              <use href="#i-view" /></svg
           ></span>
         </p>
       </div>
@@ -347,33 +381,38 @@
       <p id="credit">© OpenStreetMap contributors · PLATEAU (MLIT)</p>
 
       <div id="pad">
-        <button id="btn-run" type="button" aria-label="Run" aria-pressed="false">
+        <button id="btn-run" type="button" aria-label="Run" data-label="走る|Run|奔跑" aria-pressed="false">
           <svg class="pictogram" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-run" /></svg>
         </button>
-        <button id="btn-jump" type="button" aria-label="Jump">
+        <button id="btn-jump" type="button" aria-label="Jump" data-label="ジャンプ|Jump|跳躍">
           <svg class="pictogram" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-jump" /></svg>
         </button>
       </div>
       <div id="stick" hidden aria-hidden="true"><i></i></div>
 
-      <div id="shift" role="group" aria-label="Your shift" hidden>
+      <div id="shift" role="group" aria-label="Your shift" data-label="勤務中|Your shift|你的班次" hidden>
         <span id="shift-clock"></span>
         <span
           ><span class="track"><i id="shift-done"></i></span><small id="shift-until"></small
         ></span>
-        <span><span id="shift-served"></span><small>served</small></span>
-        <span><span id="shift-earned"></span><small>so far</small></span>
+        <span><span id="shift-served"></span><small data-text="接客済み|served|已接待">served</small></span>
+        <span><span id="shift-earned"></span><small data-text="ここまで|so far|目前所得">so far</small></span>
       </div>
       <button id="purse" type="button" aria-keyshortcuts="B" hidden>
-        <svg class="pictogram" viewBox="0 0 24 24" role="img" aria-label="Purse"><use href="#i-wallet" /></svg><b id="purse-yen"></b>
+        <svg class="pictogram" viewBox="0 0 24 24" role="img" aria-label="Purse" data-label="お財布|Purse|錢包">
+          <use href="#i-wallet" /></svg
+        ><b id="purse-yen"></b>
         <span id="purse-basket" hidden
-          ><svg class="pictogram" viewBox="0 0 24 24" role="img" aria-label="Basket"><use href="#i-basket" /></svg><b id="basket-count"></b
+          ><svg class="pictogram" viewBox="0 0 24 24" role="img" aria-label="Basket" data-label="かご|Basket|購物籃">
+            <use href="#i-basket" /></svg
+          ><b id="basket-count"></b
         ></span>
-        <svg class="pictogram" viewBox="0 0 24 24" role="img" aria-label="Bag"><use href="#i-bag" /></svg><b id="purse-bag"></b>
+        <svg class="pictogram" viewBox="0 0 24 24" role="img" aria-label="Bag" data-label="持ち物|Bag|背包"><use href="#i-bag" /></svg
+        ><b id="purse-bag"></b>
       </button>
       <button id="use" type="button" aria-keyshortcuts="E" hidden>
         <kbd aria-hidden="true">E</kbd>
-        <span><span id="use-ja" lang="ja"></span><small id="use-en"></small></span>
+        <span id="use-words"></span>
       </button>
       <p id="toast" role="status"></p>
     </div>
@@ -382,7 +421,7 @@
       <div class="sheet">
         <header>
           <h2 id="shop-title"></h2>
-          <button id="shop-close" class="close" type="button" aria-label="Close">✕</button>
+          <button id="shop-close" class="close" type="button" aria-label="Close" data-label="閉じる|Close|關閉">✕</button>
         </header>
         <div id="shop-body" class="scroll"></div>
         <footer>
@@ -394,10 +433,10 @@
     <dialog id="settings" class="shop" aria-labelledby="settings-title">
       <div class="sheet">
         <header>
-          <h2 id="settings-title"><span lang="ja">設定</span> Settings</h2>
-          <button id="settings-close" class="close" type="button" aria-label="Close">✕</button>
+          <h2 id="settings-title" data-text="設定|Settings|設定">Settings</h2>
+          <button id="settings-close" class="close" type="button" aria-label="Close" data-label="閉じる|Close|關閉">✕</button>
         </header>
-        <button id="sound" type="button" aria-label="Sound" aria-pressed="true" autofocus>
+        <button id="sound" type="button" aria-label="Sound" data-label="音|Sound|聲音" aria-pressed="true" autofocus>
           <svg
             width="24"
             height="24"
@@ -412,16 +451,24 @@
             <path class="waves" d="M13 7q3 3 0 6M16 4q5 6 0 12" />
             <path class="mute" d="m13 8 4 4m0-4-4 4" />
           </svg>
-          <span><span lang="ja">音</span> <small>Sound</small></span>
+          <span data-text="音|Sound|聲音">Sound</span>
           <span id="sound-state" aria-hidden="true">On</span>
         </button>
+        <div id="language">
+          <span id="language-label" data-text="言語|Language|語言">Language</span>
+          <div class="languages" role="group" aria-labelledby="language-label">
+            <button type="button" lang="en">English</button>
+            <button type="button" lang="ja">日本語</button>
+            <button type="button" lang="zh-Hant">繁體中文</button>
+          </div>
+        </div>
       </div>
     </dialog>
     <dialog id="job" class="shop" aria-labelledby="job-title">
       <div class="sheet">
         <header>
           <h2 id="job-title"></h2>
-          <button id="job-close" class="close" type="button" aria-label="Close">✕</button>
+          <button id="job-close" class="close" type="button" aria-label="Close" data-label="閉じる|Close|關閉">✕</button>
         </header>
         <div id="job-body" class="scroll"></div>
         <footer>
@@ -434,11 +481,11 @@
       <div class="sheet">
         <header>
           <h2 id="floors-title"></h2>
-          <button id="floors-close" class="close" type="button" aria-label="Close">✕</button>
+          <button id="floors-close" class="close" type="button" aria-label="Close" data-label="閉じる|Close|關閉">✕</button>
         </header>
         <div id="floors-body" class="scroll"></div>
         <footer>
-          <p><span lang="ja">行きたい階を押してください。</span> Press a floor to ride there.</p>
+          <p data-text="行きたい階を押してください。|Press a floor to ride there.|請按想去的樓層。">Press a floor to ride there.</p>
         </footer>
       </div>
     </dialog>
@@ -446,7 +493,7 @@
       <div class="sheet">
         <header>
           <h2 id="lease-title"></h2>
-          <button id="lease-close" class="close" type="button" aria-label="Close">✕</button>
+          <button id="lease-close" class="close" type="button" aria-label="Close" data-label="閉じる|Close|關閉">✕</button>
         </header>
         <div id="lease-body" class="scroll"></div>
         <footer>
@@ -473,15 +520,15 @@
     </dialog>
     <dialog id="gallery" aria-labelledby="gallery-title">
       <header>
-        <h2 id="gallery-title"><span lang="ja">東京蒐集帖</span><small>Tokyo Collection</small></h2>
-        <nav id="gallery-tabs" aria-label="What is collected"></nav>
-        <p id="gallery-share" title="Of all there is"></p>
-        <button id="gallery-close" class="close" type="button" aria-label="Close">×</button>
+        <h2 id="gallery-title" data-text="東京蒐集帖|Tokyo Collection|東京收藏冊">Tokyo Collection</h2>
+        <nav id="gallery-tabs" aria-label="What is collected" data-label="蒐集の種類|What is collected|收藏種類"></nav>
+        <p id="gallery-share"></p>
+        <button id="gallery-close" class="close" type="button" aria-label="Close" data-label="閉じる|Close|關閉">×</button>
       </header>
       <div class="turn">
-        <button id="gallery-back" type="button" aria-label="Page before">‹</button>
+        <button id="gallery-back" type="button" aria-label="Page before" data-label="前のページ|Page before|上一頁">‹</button>
         <p id="gallery-page" aria-live="polite"></p>
-        <button id="gallery-next" type="button" aria-label="Next page">›</button>
+        <button id="gallery-next" type="button" aria-label="Next page" data-label="次のページ|Next page|下一頁">›</button>
       </div>
       <div id="gallery-entries"></div>
       <div id="gallery-dishes" hidden></div>
@@ -489,19 +536,24 @@
     </dialog>
     <div id="travel" role="status" hidden>
       <div class="sign">
-        <p id="travel-ja" lang="ja"></p>
-        <p id="travel-en"></p>
+        <p id="travel-name" lang="ja"></p>
+        <p id="travel-about"></p>
         <div class="route" id="travel-line" aria-hidden="true"></div>
       </div>
     </div>
 
-    <dialog id="places" aria-label="Map">
+    <dialog id="places" aria-label="Map" data-label="地図|Map|地圖">
       <div id="places-sheet" class="sheet map-only">
         <div id="places-side" class="places">
           <h2 id="side-title"></h2>
           <div id="district-row">
-            <select id="district" aria-label="Part of the city"></select>
-            <button id="district-show" type="button" aria-label="Show all of it on the map">
+            <select id="district" aria-label="Part of the city" data-label="エリア|Part of the city|城市區域"></select>
+            <button
+              id="district-show"
+              type="button"
+              aria-label="Show all of it on the map"
+              data-label="全体を地図に表示|Show all of it on the map|在地圖上顯示整區"
+            >
               <svg class="pictogram" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-whole"></use></svg>
             </button>
           </div>
@@ -510,65 +562,85 @@
         </div>
         <div class="map">
           <fieldset id="layers">
-            <legend>Show on the map</legend>
+            <legend data-text="地図に表示|Show on the map|在地圖上顯示">Show on the map</legend>
             <label>
-              <input type="radio" name="layer" value="landmark" aria-label="Landmarks" autocomplete="off" checked />
+              <input
+                type="radio"
+                name="layer"
+                value="landmark"
+                aria-label="Landmarks"
+                data-label="名所|Landmarks|景點"
+                autocomplete="off"
+                checked
+              />
               <svg class="pictogram" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-pin"></use></svg>
-              <span aria-hidden="true"><span lang="ja">名所</span> <small>Landmarks</small></span>
+              <span aria-hidden="true" data-text="名所|Landmarks|景點">Landmarks</span>
             </label>
             <label>
-              <input type="radio" name="layer" value="station" aria-label="Trains" autocomplete="off" />
+              <input type="radio" name="layer" value="station" aria-label="Trains" data-label="鉄道|Trains|鐵路" autocomplete="off" />
               <svg class="pictogram" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-train"></use></svg>
-              <span aria-hidden="true"><span lang="ja">鉄道</span> <small>Trains</small></span>
+              <span aria-hidden="true" data-text="鉄道|Trains|鐵路">Trains</span>
             </label>
             <label>
-              <input type="radio" name="layer" value="bikes" aria-label="Bikes" autocomplete="off" />
+              <input type="radio" name="layer" value="bikes" aria-label="Bikes" data-label="自転車|Bikes|自行車" autocomplete="off" />
               <svg class="pictogram" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-bike"></use></svg>
-              <span aria-hidden="true"><span lang="ja">自転車</span> <small>Bikes</small></span>
+              <span aria-hidden="true" data-text="自転車|Bikes|自行車">Bikes</span>
             </label>
             <label>
-              <input type="radio" name="layer" value="home" aria-label="Apartments" autocomplete="off" />
+              <input type="radio" name="layer" value="home" aria-label="Apartments" data-label="部屋|Apartments|公寓" autocomplete="off" />
               <svg class="pictogram" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-house"></use></svg>
-              <span aria-hidden="true"><span lang="ja">部屋</span> <small>Apartments</small></span>
+              <span aria-hidden="true" data-text="部屋|Apartments|公寓">Apartments</span>
             </label>
             <label>
-              <input type="radio" name="layer" value="store" aria-label="Stores" autocomplete="off" />
+              <input type="radio" name="layer" value="store" aria-label="Stores" data-label="お店|Stores|商店" autocomplete="off" />
               <svg class="pictogram" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-basket"></use></svg>
-              <span aria-hidden="true"><span lang="ja">店</span> <small>Stores</small></span>
+              <span aria-hidden="true" data-text="お店|Stores|商店">Stores</span>
             </label>
           </fieldset>
           <canvas id="overview" role="img" tabindex="0"></canvas>
           <div class="foot">
             <div id="spot" role="status" hidden></div>
-            <div id="rail-lines" role="group" aria-label="Lines" hidden></div>
+            <div id="rail-lines" role="group" aria-label="Lines" data-label="路線|Lines|路線" hidden></div>
             <details id="credits">
               <summary>© OpenStreetMap contributors · PLATEAU (MLIT)</summary>
               <div id="attribution"></div>
             </details>
           </div>
-          <button id="map-list" type="button" aria-label="List of places" aria-controls="places-side" aria-expanded="false">
+          <button
+            id="map-list"
+            type="button"
+            aria-label="List of places"
+            data-label="場所の一覧|List of places|地點清單"
+            aria-controls="places-side"
+            aria-expanded="false"
+          >
             <svg class="pictogram" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-list"></use></svg>
           </button>
           <div class="zoom">
-            <button id="map-in" type="button" aria-label="Zoom in" aria-keyshortcuts="+">
+            <button id="map-in" type="button" aria-label="Zoom in" data-label="拡大|Zoom in|放大" aria-keyshortcuts="+">
               <svg class="pictogram" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-plus"></use></svg>
             </button>
-            <button id="map-out" type="button" aria-label="Zoom out" aria-keyshortcuts="-">
+            <button id="map-out" type="button" aria-label="Zoom out" data-label="縮小|Zoom out|縮小" aria-keyshortcuts="-">
               <svg class="pictogram" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-minus"></use></svg>
             </button>
-            <button id="map-me" type="button" aria-label="Where you are">
+            <button id="map-me" type="button" aria-label="Where you are" data-label="現在地|Where you are|目前位置">
               <svg class="pictogram" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-here"></use></svg>
             </button>
-            <button id="map-city" type="button" aria-label="Whole city">
+            <button id="map-city" type="button" aria-label="Whole city" data-label="街全体|Whole city|整座城市">
               <svg class="pictogram" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-whole"></use></svg>
             </button>
           </div>
         </div>
-        <button id="places-close" type="button" aria-label="Close">✕</button>
+        <button id="places-close" type="button" aria-label="Close" data-label="閉じる|Close|關閉">✕</button>
       </div>
     </dialog>
 
     <main id="title">
+      <div class="languages" role="group" aria-label="Language" data-label="言語|Language|語言">
+        <button type="button" lang="en">English</button>
+        <button type="button" lang="ja">日本語</button>
+        <button type="button" lang="zh-Hant">繁體中文</button>
+      </div>
       <div class="sign">
         <p class="kana" lang="ja">しんじゅく</p>
         <h1><span lang="ja">新宿</span></h1>
@@ -578,79 +650,97 @@
           id="progress"
           role="progressbar"
           aria-label="Loading the city"
+          data-label="街を読み込み中|Loading the city|正在載入城市"
           aria-valuemin="0"
           aria-valuemax="100"
           aria-valuenow="0"
         >
-          <div class="stop on"><b>SJ</b><span lang="ja">新宿</span><small>Shinjuku</small></div>
-          <div class="stop"><b>HR</b><span lang="ja">原宿・代々木</span><small>Harajuku &amp; Yoyogi</small></div>
-          <div class="stop"><b>SB</b><span lang="ja">渋谷</span><small>Shibuya</small></div>
-          <div class="stop"><b>GE</b><span lang="ja">神宮外苑</span><small>Jingu Gaien</small></div>
-          <div class="stop"><b>YT</b><span lang="ja">四谷</span><small>Yotsuya</small></div>
-          <div class="stop"><b>ID</b><span lang="ja">飯田橋</span><small>Iidabashi</small></div>
-          <div class="stop"><b>KD</b><span lang="ja">九段</span><small>Kudan</small></div>
-          <div class="stop"><b>JB</b><span lang="ja">神保町</span><small>Jimbocho</small></div>
-          <div class="stop"><b>OC</b><span lang="ja">御茶ノ水</span><small>Ochanomizu</small></div>
-          <div class="stop"><b>UE</b><span lang="ja">上野</span><small>Ueno</small></div>
-          <div class="stop"><b>YN</b><span lang="ja">谷中</span><small>Yanaka</small></div>
-          <div class="stop"><b>MW</b><span lang="ja">三ノ輪</span><small>Minowa</small></div>
-          <div class="stop"><b>AS</b><span lang="ja">浅草</span><small>Asakusa</small></div>
-          <div class="stop"><b>KR</b><span lang="ja">蔵前</span><small>Kuramae</small></div>
-          <div class="stop"><b>NB</b><span lang="ja">日本橋</span><small>Nihombashi</small></div>
-          <div class="stop"><b>NG</b><span lang="ja">人形町</span><small>Ningyocho</small></div>
-          <div class="stop"><b>TY</b><span lang="ja">東京駅</span><small>Tokyo Station</small></div>
-          <div class="stop"><b>GZ</b><span lang="ja">銀座</span><small>Ginza</small></div>
-          <div class="stop"><b>TJ</b><span lang="ja">築地</span><small>Tsukiji</small></div>
-          <div class="stop"><b>TS</b><span lang="ja">月島</span><small>Tsukishima</small></div>
-          <div class="stop"><b>KY</b><span lang="ja">清澄</span><small>Kiyosumi</small></div>
-          <div class="stop"><b>MN</b><span lang="ja">門前仲町</span><small>Monzen-nakacho</small></div>
-          <div class="stop"><b>KA</b><span lang="ja">亀戸</span><small>Kameido</small></div>
-          <div class="stop"><b>OJ</b><span lang="ja">大島</span><small>Ojima</small></div>
-          <div class="stop"><b>SN</b><span lang="ja">砂町</span><small>Sunamachi</small></div>
-          <div class="stop"><b>KS</b><span lang="ja">霞が関</span><small>Kasumigaseki</small></div>
-          <div class="stop"><b>TR</b><span lang="ja">虎ノ門</span><small>Toranomon</small></div>
-          <div class="stop"><b>AK</b><span lang="ja">赤坂</span><small>Akasaka</small></div>
-          <div class="stop"><b>AY</b><span lang="ja">青山</span><small>Aoyama</small></div>
-          <div class="stop"><b>NZ</b><span lang="ja">乃木坂</span><small>Nogizaka</small></div>
-          <div class="stop"><b>RP</b><span lang="ja">六本木</span><small>Roppongi</small></div>
-          <div class="stop"><b>AZ</b><span lang="ja">麻布十番</span><small>Azabu-Juban</small></div>
-          <div class="stop"><b>SH</b><span lang="ja">芝公園</span><small>Shiba Park</small></div>
-          <div class="stop"><b>SM</b><span lang="ja">新橋</span><small>Shimbashi</small></div>
-          <div class="stop"><b>MT</b><span lang="ja">三田</span><small>Mita</small></div>
-          <div class="stop"><b>OD</b><span lang="ja">お台場</span><small>Odaiba</small></div>
-          <div class="stop"><b>AO</b><span lang="ja">青海</span><small>Aomi</small></div>
-          <div class="stop"><b>AR</b><span lang="ja">有明</span><small>Ariake</small></div>
-          <div class="stop"><b>TO</b><span lang="ja">豊洲</span><small>Toyosu</small></div>
-          <div class="stop"><b>TM</b><span lang="ja">辰巳</span><small>Tatsumi</small></div>
-          <div class="stop"><b>KB</b><span lang="ja">新木場</span><small>Shin-kiba</small></div>
-          <div class="stop"><b>WK</b><span lang="ja">若洲</span><small>Wakasu</small></div>
-          <div class="stop"><b>UM</b><span lang="ja">海の森</span><small>Umi-no-Mori</small></div>
-          <div class="stop"><b>SK</b><span lang="ja">白金</span><small>Shirokane</small></div>
-          <div class="stop"><b>SG</b><span lang="ja">品川</span><small>Shinagawa</small></div>
-          <div class="stop"><b>OT</b><span lang="ja">旧東海道</span><small>Old Tokaido</small></div>
-          <div class="stop"><b>KM</b><span lang="ja">蒲田</span><small>Kamata</small></div>
-          <div class="stop"><b>HN</b><span lang="ja">羽田空港</span><small>Haneda Airport</small></div>
+          <div class="stop on"><b>SJ</b><span lang="ja">新宿</span><small data-text="|Shinjuku|">Shinjuku</small></div>
+          <div class="stop">
+            <b>HR</b><span lang="ja">原宿・代々木</span><small data-text="|Harajuku &amp; Yoyogi|原宿・代代木">Harajuku &amp; Yoyogi</small>
+          </div>
+          <div class="stop"><b>SB</b><span lang="ja">渋谷</span><small data-text="|Shibuya|澀谷">Shibuya</small></div>
+          <div class="stop"><b>GE</b><span lang="ja">神宮外苑</span><small data-text="|Jingu Gaien|">Jingu Gaien</small></div>
+          <div class="stop"><b>YT</b><span lang="ja">四谷</span><small data-text="|Yotsuya|">Yotsuya</small></div>
+          <div class="stop"><b>ID</b><span lang="ja">飯田橋</span><small data-text="|Iidabashi|">Iidabashi</small></div>
+          <div class="stop"><b>KD</b><span lang="ja">九段</span><small data-text="|Kudan|">Kudan</small></div>
+          <div class="stop"><b>JB</b><span lang="ja">神保町</span><small data-text="|Jimbocho|">Jimbocho</small></div>
+          <div class="stop"><b>OC</b><span lang="ja">御茶ノ水</span><small data-text="|Ochanomizu|御茶之水">Ochanomizu</small></div>
+          <div class="stop"><b>UE</b><span lang="ja">上野</span><small data-text="|Ueno|">Ueno</small></div>
+          <div class="stop"><b>YN</b><span lang="ja">谷中</span><small data-text="|Yanaka|">Yanaka</small></div>
+          <div class="stop"><b>MW</b><span lang="ja">三ノ輪</span><small data-text="|Minowa|三之輪">Minowa</small></div>
+          <div class="stop"><b>AS</b><span lang="ja">浅草</span><small data-text="|Asakusa|淺草">Asakusa</small></div>
+          <div class="stop"><b>KR</b><span lang="ja">蔵前</span><small data-text="|Kuramae|藏前">Kuramae</small></div>
+          <div class="stop"><b>NB</b><span lang="ja">日本橋</span><small data-text="|Nihombashi|">Nihombashi</small></div>
+          <div class="stop"><b>NG</b><span lang="ja">人形町</span><small data-text="|Ningyocho|">Ningyocho</small></div>
+          <div class="stop"><b>TY</b><span lang="ja">東京駅</span><small data-text="|Tokyo Station|東京站">Tokyo Station</small></div>
+          <div class="stop"><b>GZ</b><span lang="ja">銀座</span><small data-text="|Ginza|">Ginza</small></div>
+          <div class="stop"><b>TJ</b><span lang="ja">築地</span><small data-text="|Tsukiji|">Tsukiji</small></div>
+          <div class="stop"><b>TS</b><span lang="ja">月島</span><small data-text="|Tsukishima|">Tsukishima</small></div>
+          <div class="stop"><b>KY</b><span lang="ja">清澄</span><small data-text="|Kiyosumi|">Kiyosumi</small></div>
+          <div class="stop"><b>MN</b><span lang="ja">門前仲町</span><small data-text="|Monzen-nakacho|">Monzen-nakacho</small></div>
+          <div class="stop"><b>KA</b><span lang="ja">亀戸</span><small data-text="|Kameido|龜戶">Kameido</small></div>
+          <div class="stop"><b>OJ</b><span lang="ja">大島</span><small data-text="|Ojima|">Ojima</small></div>
+          <div class="stop"><b>SN</b><span lang="ja">砂町</span><small data-text="|Sunamachi|">Sunamachi</small></div>
+          <div class="stop"><b>KS</b><span lang="ja">霞が関</span><small data-text="|Kasumigaseki|霞關">Kasumigaseki</small></div>
+          <div class="stop"><b>TR</b><span lang="ja">虎ノ門</span><small data-text="|Toranomon|虎之門">Toranomon</small></div>
+          <div class="stop"><b>AK</b><span lang="ja">赤坂</span><small data-text="|Akasaka|">Akasaka</small></div>
+          <div class="stop"><b>AY</b><span lang="ja">青山</span><small data-text="|Aoyama|">Aoyama</small></div>
+          <div class="stop"><b>NZ</b><span lang="ja">乃木坂</span><small data-text="|Nogizaka|">Nogizaka</small></div>
+          <div class="stop"><b>RP</b><span lang="ja">六本木</span><small data-text="|Roppongi|">Roppongi</small></div>
+          <div class="stop"><b>AZ</b><span lang="ja">麻布十番</span><small data-text="|Azabu-Juban|">Azabu-Juban</small></div>
+          <div class="stop"><b>SH</b><span lang="ja">芝公園</span><small data-text="|Shiba Park|">Shiba Park</small></div>
+          <div class="stop"><b>SM</b><span lang="ja">新橋</span><small data-text="|Shimbashi|">Shimbashi</small></div>
+          <div class="stop"><b>MT</b><span lang="ja">三田</span><small data-text="|Mita|">Mita</small></div>
+          <div class="stop"><b>OD</b><span lang="ja">お台場</span><small data-text="|Odaiba|台場">Odaiba</small></div>
+          <div class="stop"><b>AO</b><span lang="ja">青海</span><small data-text="|Aomi|">Aomi</small></div>
+          <div class="stop"><b>AR</b><span lang="ja">有明</span><small data-text="|Ariake|">Ariake</small></div>
+          <div class="stop"><b>TO</b><span lang="ja">豊洲</span><small data-text="|Toyosu|豐洲">Toyosu</small></div>
+          <div class="stop"><b>TM</b><span lang="ja">辰巳</span><small data-text="|Tatsumi|">Tatsumi</small></div>
+          <div class="stop"><b>KB</b><span lang="ja">新木場</span><small data-text="|Shin-kiba|">Shin-kiba</small></div>
+          <div class="stop"><b>WK</b><span lang="ja">若洲</span><small data-text="|Wakasu|">Wakasu</small></div>
+          <div class="stop"><b>UM</b><span lang="ja">海の森</span><small data-text="|Umi-no-Mori|海之森">Umi-no-Mori</small></div>
+          <div class="stop"><b>SK</b><span lang="ja">白金</span><small data-text="|Shirokane|">Shirokane</small></div>
+          <div class="stop"><b>SG</b><span lang="ja">品川</span><small data-text="|Shinagawa|">Shinagawa</small></div>
+          <div class="stop"><b>OT</b><span lang="ja">旧東海道</span><small data-text="|Old Tokaido|舊東海道">Old Tokaido</small></div>
+          <div class="stop"><b>KM</b><span lang="ja">蒲田</span><small data-text="|Kamata|">Kamata</small></div>
+          <div class="stop"><b>HN</b><span lang="ja">羽田空港</span><small data-text="|Haneda Airport|羽田機場">Haneda Airport</small></div>
         </div>
       </div>
       <p id="status" role="status">Loading the city…</p>
-      <button id="start" type="button" hidden><span lang="ja">街へ出る</span><small>Start walking</small></button>
-      <button id="start-over" type="button" hidden><span lang="ja">はじめから</span> Start over</button>
+      <button id="start" type="button" hidden></button>
+      <button id="start-over" type="button" data-text="はじめから|Start over|重新開始" hidden>Start over</button>
       <div id="sure" role="alertdialog" aria-labelledby="sure-title" aria-describedby="sure-text" hidden>
-        <p id="sure-title"><span lang="ja">最初からやり直しますか？</span> Start over?</p>
-        <p id="sure-text">Your money, bag, apartments, work and game records will be erased.</p>
+        <p id="sure-title" data-text="最初からやり直しますか？|Start over?|要重新開始嗎？">Start over?</p>
+        <p
+          id="sure-text"
+          data-text="お金、持ち物、部屋、仕事とゲームの記録がすべて消えます。|Your money, bag, apartments, work and game records will be erased.|你的金錢、背包、住處、工作與遊戲紀錄都會被清除。"
+        >
+          Your money, bag, apartments, work and game records will be erased.
+        </p>
         <div class="pair">
-          <button id="sure-no" type="button"><span lang="ja">やめる</span><small>Keep them</small></button>
-          <button id="sure-yes" type="button"><span lang="ja">消去する</span><small>Erase and start over</small></button>
+          <button id="sure-no" type="button" data-text="やめる|Keep them|保留">Keep them</button>
+          <button id="sure-yes" type="button" data-text="消去してはじめから|Erase and start over|清除並重新開始">
+            Erase and start over
+          </button>
         </div>
       </div>
-      <button id="retry" type="button" hidden>Try again</button>
-      <p class="about">
-        A walk through Tokyo from Shinjuku and Shibuya to Ueno, Asakusa, Ginza, Tokyo Tower, Toyosu and the islands of Tokyo Bay, built from
-        open map data.
+      <button id="retry" type="button" data-text="もう一度試す|Try again|再試一次" hidden>Try again</button>
+      <p
+        class="about"
+        data-text="新宿や渋谷から上野、浅草、銀座、東京タワー、豊洲、東京湾の島々まで。オープンな地図データでつくった東京の街歩き。|A walk through Tokyo from Shinjuku and Shibuya to Ueno, Asakusa, Ginza, Tokyo Tower, Toyosu and the islands of Tokyo Bay, built from open map data.|從新宿、澀谷走到上野、淺草、銀座、東京鐵塔、豐洲與東京灣的島嶼，以開放地圖資料打造的東京漫步。"
+      >
+        A walk through Tokyo from Shinjuku and Shibuya to Ueno, Asakusa, Ginza, Tokyo Tower, Toyosu and the islands of Tokyo Bay, built from open map data.
       </p>
     </main>
 
-    <noscript><p class="noscript">This walk needs JavaScript and WebGL.</p></noscript>
+    <noscript>
+      <p class="noscript">
+        This walk needs JavaScript and WebGL.<br />
+        <span lang="ja">この散歩にはJavaScriptとWebGLが必要です。</span><br />
+        <span lang="zh-Hant">這趟散步需要JavaScript與WebGL。</span>
+      </p>
+    </noscript>
     <script type="module" src="./src/main.ts"></script>
   </body>
 </html>

@@ -1,9 +1,10 @@
 /** DOM heads-up display, styled after Tokyo station signage: place plate, minimap, places panel. */
 import type { Apartment } from './apartments';
 import type { CityMap } from './cityMap';
+import { nameOf } from './cityNames';
 import { element, make } from './dom';
 import { TRADES } from './goods';
-import { ordinal, type Homes } from './homes';
+import { onFloor, type Homes } from './homes';
 import { segmentDistance } from './math';
 import type { Places } from './places';
 import { drawMallFloor } from './mallMap';
@@ -12,10 +13,13 @@ import { PlacesPanel } from './placesPanel';
 import { StationPlan } from './plan';
 import type { RailPlace } from './railway';
 import { RidePlate } from './ridePlate';
+import { onLanguage, signed, t, type Words } from './language';
 import { SERVICES, type RentedBike } from './rental';
 import type { TimeOfDay } from './sky';
 import { drawArrow, drawDiamond, drawHouse, drawRing, locate } from './wayfinding';
 import type { BikeStation, Landmark, RailwayData, StationData, StoreSite, WorldData } from './world';
+
+const YOUR_HOME: Words = ['あなたの部屋', 'Your home', '你的住處'];
 
 const MAP_METRES = 120;
 /** Halls are small beside streets, so the plan below ground is drawn closer. */
@@ -59,6 +63,7 @@ export class Hud {
   private nextPlateAt = 0;
   private readonly plan: StationPlan;
   private readonly line: RidePlate;
+  private time: TimeOfDay = 'day';
 
   constructor(
     private readonly data: WorldData,
@@ -73,6 +78,11 @@ export class Hud {
     shop: (store: StoreSite) => void,
   ) {
     this.line = new RidePlate(railway);
+    onLanguage(() => {
+      this.keyed = '';
+      this.nextPlateAt = 0;
+      this.setTime(this.time);
+    });
     // on a small screen the purse stands under the plate, however tall that is with what it carries
     const plate = element('plate');
     new ResizeObserver(() => element('hud').style.setProperty('--plate', `${plate.offsetHeight}px`)).observe(plate);
@@ -81,11 +91,11 @@ export class Hud {
   }
 
   setTime(time: TimeOfDay): void {
-    const next = time === 'night' ? ['昼', 'Day'] : ['夜', 'Night'];
-    element('time-ja').textContent = next[0];
-    element('time-en').textContent = next[1];
+    this.time = time;
+    element('time-next').textContent = t(time === 'night' ? ['昼', 'Day', '白天'] : ['夜', 'Night', '夜晚']);
     const button = element('btn-time');
-    button.setAttribute('aria-label', `Switch to ${next[1].toLowerCase()}`);
+    const label: Words = time === 'night' ? ['昼にする', 'Switch to day', '切換為白天'] : ['夜にする', 'Switch to night', '切換為夜晚'];
+    button.setAttribute('aria-label', t(label));
     button.querySelector('use')!.setAttribute('href', time === 'night' ? '#i-sun' : '#i-moon');
   }
 
@@ -111,7 +121,7 @@ export class Hud {
     this.key.replaceChildren(
       ...kinds.map((kind) => {
         const item = document.createElement('li');
-        item.textContent = TRADES[kind].en;
+        item.textContent = t(TRADES[kind].names);
         item.style.setProperty('--kind', TRADES[kind].pin);
         return item;
       }),
@@ -257,55 +267,58 @@ export class Hud {
     if (node.textContent !== text) node.textContent = text;
   }
 
-  private setPlate(nameJa: string, name: string, code: string, number: string, lead = ''): void {
-    this.setText('area-ja', nameJa);
-    const en = element('area-en');
+  private setPlate([name, about]: readonly [name: string, about: string], code: string, number: string, lead = ''): void {
+    this.setText('area-name', name);
+    const under = element('area-about');
     // a narrow screen leaves the lead out (style.css)
-    if (en.textContent !== lead + name) en.replaceChildren(...(lead ? [make('span', { className: 'far' }, lead)] : []), name);
+    if (under.textContent !== lead + about) under.replaceChildren(...(lead ? [make('span', { className: 'far' }, lead)] : []), about);
     this.setText('area-code', code);
     this.setText('area-number', number);
     // style.css shrinks a long name to fit the plate
-    element('plate').style.setProperty('--chars', String(nameJa.length));
+    element('plate').style.setProperty('--chars', String(name.length));
   }
 
   /** What stands where the street's name would: the store, the bike station or the apartment building one is at. */
-  private site({ store, station, home, indoors, mall }: Pose): [name: string, kind: string] | null {
-    if (mall) return mall.shop ? [mall.shop.name, TRADES[mall.shop.kind].en] : [...mall.ground.mall.floors[mall.ground.level].theme];
+  private site({ store, station, home, indoors, mall }: Pose): readonly [name: string, kind: string] | null {
+    if (mall) {
+      const { shop, ground } = mall;
+      return shop ? [shop.name, t(TRADES[shop.kind].names)] : signed(ground.mall.floors[ground.level].theme);
+    }
     if (store !== null) {
       const { name, kind } = this.data.stores.sites[store];
-      return [name, TRADES[kind].en];
+      return [name, t(TRADES[kind].names)];
     }
-    if (home && indoors) return [`${home.nameJa} ${home.number}`, `Your home, ${ordinal(home.storey)} floor`];
-    if (home) return [home.nameJa, this.homes.isRented(home) ? 'Your home' : 'Apartment for rent'];
+    if (home && indoors) return [`${home.nameJa} ${home.number}`, `${t(YOUR_HOME)} · ${t(onFloor(home.storey))}`];
+    if (home) return [home.nameJa, t(this.homes.isRented(home) ? YOUR_HOME : ['空室あり', 'Apartment for rent', '空房出租中'])];
     if (station === null) return null;
     const { name, service } = this.data.bikes[station];
-    return [name, SERVICES[service].en];
+    return [name, t(SERVICES[service].names)];
   }
 
   private updatePlate(pose: Pose): void {
     const { x, z, below, rail } = pose;
     const head = this.line.show(rail);
-    if (head) return this.setPlate(head.nameJa, head.name, head.code, head.number, head.lead);
+    if (head) return this.setPlate(head.lines, head.code, head.number, head.lead);
     const { district, area, number } = locate(this.data, x, z);
     if (below !== null) {
       const hall = this.halls.areaAt(x, z);
-      this.setPlate(hall?.nameJa ?? '新宿駅', hall?.name ?? 'Shinjuku Station', district.code, hall?.level ?? 'B1');
+      this.setPlate(signed(nameOf(hall ?? { nameJa: '新宿駅', name: 'Shinjuku Station' })), district.code, hall?.level ?? 'B1');
       element('street').hidden = true;
       return;
     }
     if (pose.mall) {
       const { mall, level } = pose.mall.ground;
       const [what, kind] = this.site(pose)!;
-      this.setPlate(mall.nameJa, mall.name, district.code, mall.floors[level].label);
-      this.setText('street-ja', what);
-      this.setText('street-en', kind);
+      this.setPlate(signed(nameOf(mall)), district.code, mall.floors[level].label);
+      this.setText('street-name', what);
+      this.setText('street-about', kind);
       element('street').hidden = false;
       return;
     }
-    const { nameJa, name } = area ?? district;
+    const lines = signed(nameOf(area ?? district));
     // away from every area the badge is the district's stop on the line: its code alone
-    if (area) this.setPlate(nameJa, name, district.code, String(number).padStart(2, '0'));
-    else this.setPlate(nameJa, name, '', district.code);
+    if (area) this.setPlate(lines, district.code, String(number).padStart(2, '0'));
+    else this.setPlate(lines, '', district.code);
     let street: WorldData['streets'][number] | undefined;
     let nearest = 28;
     for (const s of this.data.streets) {
@@ -318,10 +331,11 @@ export class Hud {
       }
     }
     const site = this.site(pose);
-    this.setText('street-ja', site?.[0] ?? street?.name ?? '');
-    this.setText('street-en', site ? site[1] : street?.nameEn && street.nameEn !== street.name ? street.nameEn : '');
+    const [what, about] = site ?? (street ? signed(nameOf({ nameJa: street.name, name: street.nameEn ?? street.name })) : ['', '']);
+    this.setText('street-name', what);
+    this.setText('street-about', about);
     // a street that only repeats the name above it is left out
-    element('street').hidden = !site && (!street || street.name === nameJa);
+    element('street').hidden = !site && (!street || street.name === lines[0]);
   }
 
   /** Redraws at once, for a caller that will screenshot rather than wait for the next frame. */

@@ -1,5 +1,6 @@
 /** The letting agent's floor plan of an apartment, as SVG, drawn from the layout the room itself is built from. */
 import type { FurnitureKind, Layout } from './apartments';
+import { t } from './language';
 
 /** Pieces too small, or too low, to be on a plan. */
 const LEFT_OUT: ReadonlySet<FurnitureKind> = new Set(['chair', 'lamp', 'plant', 'rug', 'table']);
@@ -29,14 +30,14 @@ export function floorPlan({ size, window: [w0, w1], door: [d0, d1], furniture }:
 
   return (
     `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${-WALL} ${-WALL} ${(width + 2 * WALL).toFixed(2)} ${(depth + 2 * WALL).toFixed(2)}" ` +
-    `role="img" aria-label="Floor plan" font-size="0.34" font-family="var(--ja)" fill="${INK}">` +
+    `role="img" aria-label="${t(['間取り図', 'Floor plan', '平面圖'])}" font-size="0.34" font-family="var(--text)" fill="${INK}">` +
     `<rect x="${-WALL / 2}" y="${-WALL / 2}" width="${width + WALL}" height="${depth + WALL}" fill="#fffdf6" stroke="${INK}" stroke-width="${WALL}"/>` +
     pieces.join('') +
     line(w0, w1, -WALL / 2, '#4aa3c4', WALL * 0.8) +
     line(d0, d1, depth + WALL / 2, '#fffdf6', WALL * 1.1) +
     door +
-    (bath ? label('浴室', (bath[0] + bath[1]) / 2, (bath[2] + bath[3]) / 2) : '') +
-    label('玄関', (d0 + d1) / 2, -depth + leaf + 0.25) +
+    (bath ? label(t(['浴室', 'Bath', '浴室']), (bath[0] + bath[1]) / 2, (bath[2] + bath[3]) / 2) : '') +
+    label(t(['玄関', 'Door', '玄關']), (d0 + d1) / 2, -depth + leaf + 0.25) +
     '</svg>'
   );
 }

@@ -4,7 +4,8 @@
  */
 import { sheetDialog } from './dialog';
 import { element, make, pictogram } from './dom';
-import { say, yen, type Words } from './notices';
+import { reading, t, type Words } from './language';
+import { say, yen } from './notices';
 import type { Shop } from './shop';
 import type { TimeOfDay } from './sky';
 
@@ -23,28 +24,22 @@ export interface PhoneApp {
 /** The game has one hour for the day and one for the night. */
 const CLOCK: Record<TimeOfDay, string> = { day: '14:00', night: '21:00' };
 
-export const ja = (text: string) => make('span', { lang: 'ja' }, text);
-
 export function button(className: string, content: (Node | string)[], act: () => void): HTMLButtonElement {
   const node = make('button', { type: 'button', className }, ...content);
   node.addEventListener('click', act);
   return node;
 }
 
-/** A button's or a title's words, the English small under the Japanese. */
-export const both = ([japanese, english]: Words): Node[] => [ja(japanese), make('small', {}, english)];
-
 /** A page under the app's title, which scrolls. */
 export function appPage({ names, colour }: PhoneApp, ...content: Node[]): HTMLElement {
-  const title = make('header', {}, make('h2', {}, ja(names[0]), names[1]));
+  const title = make('header', {}, make('h2', {}, t(names)));
   const page = make('div', { className: 'app' }, title, make('div', { className: 'scroll' }, ...content));
   page.style.setProperty('--app', colour);
   return page;
 }
 
 /** The heading of a list, with how many are in it. */
-export const heading = ([japanese, english]: Words, count: number): HTMLElement =>
-  make('h3', {}, ja(japanese), english, make('b', {}, String(count)));
+export const heading = (words: Words, count: number): HTMLElement => make('h3', {}, t(words), make('b', {}, String(count)));
 
 export class Phone {
   private readonly dialog = element<HTMLDialogElement>('phone');
@@ -130,7 +125,10 @@ export class Phone {
   private turnTo(app: PhoneApp | null): void {
     this.leaveApp();
     this.app = app;
-    this.bar.setAttribute('aria-label', app ? 'Home screen' : 'Put the phone away');
+    this.bar.setAttribute(
+      'aria-label',
+      t(app ? ['ホーム画面', 'Home screen', '主畫面'] : ['スマホをしまう', 'Put the phone away', '收起手機']),
+    );
     if (app) app.open(this);
     else this.home();
   }
@@ -139,24 +137,24 @@ export class Phone {
     const here = make('p', { className: 'here' });
     let shown = '';
     const refresh = (): void => {
-      const [placeJa, place] = this.on.place();
-      if (place !== shown) here.replaceChildren(ja(placeJa), place);
-      shown = place;
+      const place = this.on.place();
+      if (place[0] !== shown) here.replaceChildren(make('span', { lang: 'ja' }, place[0]), reading(place));
+      shown = place[0];
     };
     refresh();
     const icons = this.apps.map((app) => {
       const face = make('span', { className: 'icon', innerHTML: pictogram(app.icon) });
       face.style.setProperty('--app', app.colour);
-      return button('', [face, make('span', {}, ...both(app.names))], () => this.turnTo(app));
+      return button('', [face, make('span', {}, t(app.names))], () => this.turnTo(app));
     });
     const page = make(
       'div',
       { className: 'start' },
       make('p', { className: 'clock' }, CLOCK[this.on.time()]),
       here,
-      make('div', { className: 'wallet' }, make('span', {}, ...both(['お財布', 'Purse'])), make('b', {}, yen(this.shop.purse))),
+      make('div', { className: 'wallet' }, make('span', {}, t(['お財布', 'Purse', '錢包'])), make('b', {}, yen(this.shop.purse))),
       make('div', { className: 'apps' }, ...icons),
     );
-    this.show('Phone', page, refresh);
+    this.show(t(['スマホ', 'Phone', '手機']), page, refresh);
   }
 }

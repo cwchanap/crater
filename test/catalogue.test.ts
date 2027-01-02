@@ -60,9 +60,9 @@ describe('what there is to collect', () => {
   it('is the restaurants, with where they are and what they serve', () => {
     const [noodles, beef] = built.restaurants;
     expect(built.restaurants).toHaveLength(2);
-    expect(noodles).toMatchObject({ address: '10,700', district: 'south', area: 'Lane' });
+    expect(noodles).toMatchObject({ address: '10,700', district: 'south', area: { name: 'Lane' } });
     expect(noodles.meals.map(({ id }) => id)).toContain('miso');
-    expect(beef).toMatchObject({ address: '-5,-600', district: 'north', area: 'The north' });
+    expect(beef).toMatchObject({ address: '-5,-600', district: 'north', area: { name: 'The north' } });
     expect(beef.meals.map(({ id }) => id)).toContain('gyudon');
   });
 });

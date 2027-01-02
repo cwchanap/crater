@@ -557,13 +557,13 @@ describe('the Ginza Line', () => {
           if (Math.hypot(spot[0] - x, spot[1] - z) < 10) continue;
           expect(stand(spot, sheet), `${name}, ${along} m along it`).toEqual({ at: 'platform', line, station, platform });
         }
-        const { ja, en, out } = gate;
+        const { out } = gate;
         const [[foot, head]] = flights(rail.sheets[sheet]);
         for (const spot of [
           [x + out[0] * 5, z + out[1] * 5],
           [(foot.x + head.x) / 2, (foot.z + head.z) / 2],
         ])
-          expect(stand(spot, sheet), `${name}, outside its gates`).toEqual({ at: 'gate', station, ja, en });
+          expect(stand(spot, sheet), `${name}, outside its gates`).toEqual({ at: 'gate', station, nameJa: gate.ja, name: gate.en });
       }
     }
     expect(found).toBe(10);

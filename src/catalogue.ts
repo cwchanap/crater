@@ -37,7 +37,7 @@ export interface Restaurant {
   address: string;
   /** The id of its district, and the name of the part of it where it stands. */
   district: string;
-  area: string;
+  area: Pick<District, 'name' | 'nameJa'>;
   meals: readonly Meal[];
 }
 
@@ -82,7 +82,7 @@ export function catalogue(data: WorldData, railway: RailwayData): Catalogue {
       const { meals } = TRADES[site.kind];
       if (!meals) return [];
       const { area, district } = locate(data, site.x, site.z);
-      return { site, address: addressOf(site), district: district.id, area: (area ?? district).name, meals };
+      return { site, address: addressOf(site), district: district.id, area: area ?? district, meals };
     }),
   };
 }

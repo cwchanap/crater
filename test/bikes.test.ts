@@ -60,7 +60,7 @@ describe('the stations', () => {
 
   it('have the name of the service on their sign, lit at night', () => {
     const written = canvases.all.flatMap((c) => c.of('fillText').map((call) => call.args[0]));
-    expect(written).toEqual([SERVICES.docomo.ja, SERVICES.docomo.en, SERVICES.hello.ja, SERVICES.hello.en]);
+    expect(written).toEqual([...SERVICES.docomo.names.slice(0, 2), ...SERVICES.hello.names.slice(0, 2)]);
     expect(compile(list('docomo').material as MeshLambertMaterial).fragmentShader).toContain('* uNight');
   });
 

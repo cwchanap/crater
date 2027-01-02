@@ -1,5 +1,6 @@
 /** Number Place, which the English-speaking world calls sudoku. Every puzzle is made on the spot and has one solution. */
 import { make, pictogram } from '../dom';
+import { t, type Words } from '../language';
 import { numbersCover } from './art';
 import { shuffled, wayOf, STEP, type MiniGame, type Random } from './miniGame';
 
@@ -57,27 +58,38 @@ export function puzzle(clues: number, random: Random): { given: number[]; soluti
   return { given, solution };
 }
 
-const LEVELS = [
-  { label: 'やさしい', small: 'Easy', clues: 42 },
-  { label: 'ふつう', small: 'Medium', clues: 34 },
-  { label: 'むずかしい', small: 'Hard', clues: 27 },
-] as const;
+const LEVELS: readonly { names: Words; clues: number }[] = [
+  { names: ['やさしい', 'Easy', '簡單'], clues: 42 },
+  { names: ['ふつう', 'Medium', '普通'], clues: 34 },
+  { names: ['むずかしい', 'Hard', '困難'], clues: 27 },
+];
+const NOTES: Words = ['メモ', 'Notes', '筆記'];
+const ERASE: Words = ['消す', 'Erase', '擦除'];
+const HELP: Words = ['ヒント', 'Hint', '提示'];
 /** Seconds that a hint costs. */
 const HINT = 30;
 export const clock = (seconds: number): string => `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, '0')}`;
 
 export const numberPlace: MiniGame = {
   id: 'numbers',
-  names: ['ナンプレ', 'Sudoku'],
+  names: ['ナンプレ', 'Sudoku', '數獨'],
   colour: '#5a4a86',
   cover: numbersCover,
-  how: `Every row, column and box has the numbers 1 to 9 once each. Notes keeps small numbers for later. A hint costs ${HINT} seconds.`,
-  keys: 'Arrows to point, 1 to 9 to write, N for notes',
-  record: { label: 'Best time', show: clock, lower: true, each: true },
+  how: [
+    `どの行、列、ブロックにも1から9の数字が1つずつ入ります。「メモ」で小さな数字を書きとめられます。ヒントは${HINT}秒かかります。`,
+    `Every row, column and box has the numbers 1 to 9 once each. Notes keeps small numbers for later. A hint costs ${HINT} seconds.`,
+    `每一行、每一列、每個九宮格都要填入1到9各一次。「筆記」可先記下小數字。使用提示會增加${HINT}秒。`,
+  ],
+  keys: [
+    '矢印キーで選び、1から9で書きこみ、Nでメモ。',
+    'Arrows to point, 1 to 9 to write, N for notes.',
+    '方向鍵選格，1到9填入，N切換筆記。',
+  ],
+  record: { label: ['最短時間', 'Best time', '最佳時間'], show: clock, lower: true, each: true },
   choices: (best) =>
-    LEVELS.map(({ label, small }, i) => {
+    LEVELS.map(({ names }, i) => {
       const time = best(i);
-      return { label, small: time === undefined ? small : `${small} · ${clock(time)}` };
+      return { label: t(names), small: time === undefined ? undefined : clock(time) };
     }),
   play(stage, level) {
     const { given, solution } = puzzle(LEVELS[level].clues, Math.random);
@@ -106,7 +118,11 @@ export const numberPlace: MiniGame = {
       pad.forEach((key, n) => (key.disabled = written.filter((digit) => digit === n + 1).length > 8));
       note.setAttribute('aria-pressed', String(noting));
     };
-    const time = (): void => stage.stats(['Time', clock(seconds)], ['Still empty', String(written.filter((d) => !d).length)]);
+    const time = (): void =>
+      stage.stats(
+        [['時間', 'Time', '時間'], clock(seconds)],
+        [['空きマス', 'Still empty', '剩餘空格'], String(written.filter((d) => !d).length)],
+      );
     const write = (digit: number): void => {
       if (over || given[at]) return;
       const erasing = !digit || (noting ? !!(notes[at] & (1 << (digit - 1))) : written[at] === digit);
@@ -125,11 +141,13 @@ export const numberPlace: MiniGame = {
       if (written.some((d, i) => d !== solution[i])) return;
       over = true;
       stage.score(Math.floor(seconds));
+      const [ja, en, zh] = LEVELS[level].names;
+      const took = clock(seconds);
       stage.over({
         won: true,
         ending: 'solved',
-        words: ['完成！', 'Solved!'],
-        line: `${LEVELS[level].small} in ${clock(seconds)}.`,
+        words: ['完成！', 'Solved!', '完成！'],
+        line: [`${ja}を${took}でクリア。`, `${en} in ${took}.`, `以${took}完成${zh}難度。`],
       });
     };
     const hint = (): void => {
@@ -139,20 +157,22 @@ export const numberPlace: MiniGame = {
       written[at] = 0;
       write(solution[at]);
     };
-    const press = (label: string, does: () => void, ...content: (Node | string)[]): HTMLButtonElement => {
-      const node = make('button', { type: 'button', ariaLabel: label }, ...content);
+    const press = (label: Words, does: () => void, ...content: (Node | string)[]): HTMLButtonElement => {
+      const node = make('button', { type: 'button', ariaLabel: t(label) }, ...content);
       node.addEventListener('click', does);
       return node;
     };
-    const word = (icon: string, text: string) => [make('span', { innerHTML: icon }), make('small', {}, text)];
+    const word = (icon: string, text: Words) => [make('span', { innerHTML: icon }), make('small', {}, t(text))];
     const toggle = (): void => {
       noting = !noting;
       show();
     };
-    const pad = Array.from({ length: 9 }, (_, n) => press(`Write ${n + 1}`, () => write(n + 1), String(n + 1)));
-    const note = press('Notes', toggle, ...word(pictogram('pencil'), 'Notes'));
-    const erase = press('Erase', () => write(0), ...word(pictogram('erase'), 'Erase'));
-    const help = press('Hint', hint, ...word(pictogram('hint'), 'Hint'));
+    const pad = Array.from({ length: 9 }, (_, n) =>
+      press([`${n + 1}を書く`, `Write ${n + 1}`, `填入${n + 1}`], () => write(n + 1), String(n + 1)),
+    );
+    const note = press(NOTES, toggle, ...word(pictogram('pencil'), NOTES));
+    const erase = press(ERASE, () => write(0), ...word(pictogram('erase'), ERASE));
+    const help = press(HELP, hint, ...word(pictogram('hint'), HELP));
     stage.controls.classList.add('digits');
     stage.controls.append(...pad.slice(0, 5), note, ...pad.slice(5), erase, help);
     cells.forEach((cell, i) =>

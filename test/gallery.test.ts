@@ -21,7 +21,7 @@ const station = (name: string, nameJa: string, ...parts: Station['parts']): Stat
   stops: parts.map(({ code, line }) => ({ code, line, entrance: entrance(code) })),
 });
 const restaurant = (name: string, address: string, districtId: string, meals = RAMEN): Restaurant => ({
-  ...{ address, district: districtId, area: 'Lane', meals },
+  ...{ address, district: districtId, area: { name: 'Lane', nameJa: '小路' }, meals },
   site: { kind: 'ramen', name, x: 0, z: 0, yaw: 0 },
 });
 const all: Catalogue = {
@@ -85,7 +85,7 @@ describe('the gallery', () => {
     collection.enter('1,1');
     collection.enter('1,1');
     gallery.show();
-    expect([0, 1, 2].map((i) => tab(i).textContent)).toEqual(['名所Landmarks1/3', '駅Stations1/2', '飲食店Restaurants1/3']);
+    expect([0, 1, 2].map((i) => tab(i).textContent)).toEqual(['Landmarks1/3', 'Stations1/2', 'Restaurants1/3']);
     expect(element('gallery-share').textContent).toBe('37%');
   });
 
@@ -209,7 +209,7 @@ it('has names as they are written, whatever is in them', () => {
     ...all,
     lines: [line],
     stations: [station('<i>Odd</i>', '<i>駅</i>', { id: 'odd', code: '<i>1</i>', line })],
-    restaurants: [restaurant('麺屋', '1,1', 'north', [{ ...meal, en: '"<i>Soup</i>"' }])],
+    restaurants: [restaurant('麺屋', '1,1', 'north', [{ ...meal, names: ['汁', '"<i>Soup</i>"', '湯'] }])],
   };
   gallery = new Gallery(odd, collection, { url }, on);
   gallery.show();
@@ -247,8 +247,8 @@ describe('the restaurants', () => {
       dish.textContent!.trim(),
     ]);
     expect(dishes).toHaveLength(RAMEN.length + BEEF_BOWLS.length);
-    expect(dishes).toContainEqual([BEEF_BOWLS[0].en, '×2']);
-    expect(dishes).toContainEqual([RAMEN[0].en, '×0']);
+    expect(dishes).toContainEqual([BEEF_BOWLS[0].names[1], '×2']);
+    expect(dishes).toContainEqual([RAMEN[0].names[1], '×0']);
     tab(0).click();
     expect(element('gallery-dishes').hidden).toBe(true);
   });

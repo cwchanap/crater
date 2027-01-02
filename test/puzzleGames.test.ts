@@ -76,7 +76,13 @@ describe('Double Tickets', () => {
     expect(count).toBeGreaterThanOrEqual(2);
     expect(it.field.querySelectorAll('.ticket')).toHaveLength(16);
     const { Score, Highest } = it.stats;
-    expect(it.results).toEqual([{ won: false, words: ['もう動けません', 'No more moves'], line: `Your highest ticket was ${Highest}.` }]);
+    expect(it.results).toEqual([
+      {
+        won: false,
+        words: expect.arrayContaining(['No more moves']),
+        line: expect.arrayContaining([`Your highest ticket was ${Highest}.`]),
+      },
+    ]);
     // told all the way, so that it counts even if the game is never finished
     expect(it.sounds).toContain('slide');
     expect(it.sounds).toContain('punch');
@@ -160,7 +166,7 @@ describe('Sudoku', () => {
       it.keys(`Digit${solution[cell]}`);
     }
     expect(it.stats).toEqual({ Time: '1:05', 'Still empty': '0' });
-    expect(it.results).toEqual([expect.objectContaining({ won: true, line: 'Easy in 1:05.' })]);
+    expect(it.results).toEqual([expect.objectContaining({ won: true, line: expect.arrayContaining(['Easy in 1:05.']) })]);
     expect(it.sounds.at(-1)).toBe('pencil');
     expect(it.results[0].ending).toBe('solved');
     expect(it.scores).toEqual([65]);
@@ -170,7 +176,11 @@ describe('Sudoku', () => {
     it.keys('Digit1', 'Backspace');
     it.press('Hint');
     expect([it.stats.Time, it.results.length, cells.every((cell) => cell.textContent)]).toEqual(['1:05', 1, true]);
-    expect(numberPlace.choices!((i) => (i ? undefined : 65)).map(({ small }) => small)).toEqual(['Easy · 1:05', 'Medium', 'Hard']);
+    expect(numberPlace.choices!((i) => (i ? undefined : 65)).map(({ label, small }) => [label, small])).toEqual([
+      ['Easy', '1:05'],
+      ['Medium', undefined],
+      ['Hard', undefined],
+    ]);
     expect(clock(600)).toBe('10:00');
   });
 

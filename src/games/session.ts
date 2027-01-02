@@ -1,9 +1,10 @@
 /** One go at a game: its page, with the figures over the board, and the cards for a pause and for the end. */
 import { make, pictogram } from '../dom';
-import type { Words } from '../notices';
-import { both, button, ja } from '../phone';
-import type { MiniGame, Play, Result, Stage } from './miniGame';
+import { t, type Words } from '../language';
+import { button } from '../phone';
+import type { MiniGame, Play, Result, Stage, Stat } from './miniGame';
 
+const ALL: Words = ['すべてのゲーム', 'All games', '所有遊戲'];
 /** ms that a notice stays. */
 const TOLD = 1500;
 /** ms before the keyboard is on the card at the end, so that a key still being hit for the game does not press it. */
@@ -24,6 +25,7 @@ export interface SessionEvents {
 export class Session {
   readonly page: HTMLElement;
   private readonly play: Play;
+  private readonly name = make('h2');
   private readonly figures = make('dl');
   /** The board and the game's buttons, which are out of reach behind a card. */
   private readonly table: HTMLElement[];
@@ -31,7 +33,7 @@ export class Session {
   private readonly told = make('p', { className: 'told', role: 'status' });
   private state: 'playing' | 'paused' | 'over' = 'playing';
   private card: HTMLElement | null = null;
-  private figuresShown = '';
+  private shown: Stat[] = [];
   private hush = 0;
   private calm = 0;
   private best = false;
@@ -48,14 +50,15 @@ export class Session {
       on.leave();
     });
     back.innerHTML = pictogram('back');
-    back.ariaLabel = 'All games';
+    back.ariaLabel = t(ALL);
     this.table = [make('div', { className: 'floor' }, field), controls];
     this.page = make(
       'div',
       { className: 'app play', tabIndex: -1 },
-      make('header', {}, back, make('h2', {}, ...both(game.names)), this.figures, this.told),
+      make('header', {}, back, this.name, this.figures, this.told),
       ...this.table,
     );
+    this.name.textContent = t(game.names);
     this.page.style.setProperty('--app', game.colour);
     this.page.addEventListener('keydown', (e) => this.key(e));
     // pressing the game's buttons leaves the keyboard with the game
@@ -79,14 +82,18 @@ export class Session {
     if (this.state !== 'paused') this.play.frame?.(ms);
   }
 
+  /** Also for a game that waits already: the language may have changed since. */
   pause(): void {
-    if (this.state !== 'playing') return;
+    if (this.state === 'over') return;
     this.state = 'paused';
+    this.name.textContent = t(this.game.names);
+    this.write();
+    this.card?.remove();
     this.show(
-      ['一時停止中', 'Paused'],
-      'The game waited for you.',
-      button('pill quiet', both(['はじめから', 'Start again']), () => this.on.again()),
-      button('pill', both(['つづける', 'Go on']), () => {
+      ['一時停止中', 'Paused', '已暫停'],
+      ['ゲームはそのまま待っています。', 'The game waited for you.', '遊戲在這裡等你回來。'],
+      button('pill quiet', [t(['はじめから', 'Start again', '重新開始'])], () => this.on.again()),
+      button('pill', [t(['つづける', 'Go on', '繼續'])], () => {
         this.state = 'playing';
         this.card?.remove();
         for (const part of this.table) part.inert = false;
@@ -110,15 +117,18 @@ export class Session {
     e.stopPropagation();
   }
 
-  private stats(stats: Parameters<Stage['stats']>): void {
-    const text = stats.flat().join('|');
-    if (text === this.figuresShown) return;
-    this.figuresShown = text;
-    this.figures.replaceChildren(...stats.map(([label, value]) => make('div', {}, make('dt', {}, label), make('dd', {}, value))));
+  private stats(stats: Stat[]): void {
+    if (stats.length === this.shown.length && stats.every(([, value], i) => value === this.shown[i][1])) return;
+    this.shown = stats;
+    this.write();
   }
 
-  private tell([japanese, english]: Words): void {
-    this.told.replaceChildren(ja(japanese), make('small', {}, english));
+  private write(): void {
+    this.figures.replaceChildren(...this.shown.map(([label, value]) => make('div', {}, make('dt', {}, t(label)), make('dd', {}, value))));
+  }
+
+  private tell(words: Words): void {
+    this.told.textContent = t(words);
     this.told.classList.add('shown');
     this.hush = TOLD;
   }
@@ -131,19 +141,20 @@ export class Session {
     else if (!result.ending) on.sound('gameOver');
     on.ended();
     const more = result.won && game.next && choice + 1 < game.choices!(() => undefined).length;
+    const [ja, en, zh] = result.line;
     this.show(
       result.words,
-      this.best && !game.next ? `${result.line} That is your best yet.` : result.line,
-      button('pill quiet', both(['ほかのゲーム', 'All games']), () => on.leave()),
+      this.best && !game.next ? [`${ja}自己ベストです！`, `${en} That is your best yet.`, `${zh}這是你的最佳紀錄！`] : result.line,
+      button('pill quiet', [t(ALL)], () => on.leave()),
       more
-        ? button('pill', both(game.next!), () => on.start(choice + 1))
-        : button('pill', both(['もう一度', 'Play again']), () => on.start(choice)),
+        ? button('pill', [t(game.next!)], () => on.start(choice + 1))
+        : button('pill', [t(['もう一度', 'Play again', '再玩一次'])], () => on.start(choice)),
     );
     this.calm = CALM;
   }
 
-  private show(words: Words, line: string, ...buttons: HTMLElement[]): void {
-    const text = [make('h3', {}, ...both(words)), make('p', {}, line)];
+  private show(words: Words, line: Words, ...buttons: HTMLElement[]): void {
+    const text = [make('h3', {}, t(words)), make('p', {}, t(line))];
     this.card = make('div', { className: 'card' }, make('div', {}, ...text, make('div', { className: 'pair' }, ...buttons)));
     this.page.append(this.card);
     this.told.classList.remove('shown');

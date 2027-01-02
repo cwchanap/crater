@@ -1,5 +1,6 @@
 /** Bento Box: each level is an order to be filled in so many moves. */
 import { make } from '../dom';
+import type { Words } from '../language';
 import { FOOD, bentoCover, pieceImage } from './art';
 import { MatchBoard, type Power } from './matchThree';
 import { MatchView } from './matchView';
@@ -33,15 +34,23 @@ const picture = (food: Food, power?: Power): string => pieceImage(FOOD[food], po
 
 export const bento: MiniGame = {
   id: 'bento',
-  names: ['お弁当', 'Bento Box'],
+  names: ['お弁当', 'Bento Box', '便當'],
   colour: '#a8321f',
   cover: bentoCover,
   pieces: Object.values(FOOD),
-  how: 'Fill the order before the moves run out. Swap neighbours to line up three. Four leave chopsticks that clear a line, five or a corner wasabi that clears a square.',
-  keys: 'Arrows to point, Enter and one to swap',
-  record: { label: 'Orders filled', show: (best) => `${best} of ${ORDERS.length}` },
+  how: [
+    '手数がなくなる前に注文をそろえましょう。となりどうしを入れかえて3つ並べます。4つ並べると1列を消すおはし、5つや角なら周りを消すわさびが残ります。',
+    'Fill the order before the moves run out. Swap neighbours to line up three. Four leave chopsticks that clear a line, five or a corner wasabi that clears a square.',
+    '在步數用完前完成訂單。交換相鄰的食材，讓三個連成一線。四個會留下能清除一整行的筷子，五個或轉角則留下能清除周圍一圈的山葵。',
+  ],
+  keys: [
+    '矢印キーで選び、Enterのあと矢印キーで入れかえ。',
+    'Arrows to point, Enter and one to swap.',
+    '方向鍵選擇，按Enter後再按方向鍵交換。',
+  ],
+  record: { label: ['できた注文', 'Orders filled', '完成訂單'], show: (best) => `${best}/${ORDERS.length}` },
   choices: (best) => ORDERS.map((_, i) => ({ label: String(i + 1), locked: i > (best(i) ?? 0) })),
-  next: ['次の注文', 'Next order'],
+  next: ['次の注文', 'Next order', '下一份訂單'],
   play(stage, level) {
     const { moves, kinds, order } = ORDERS[level];
     let left = moves;
@@ -49,7 +58,7 @@ export const bento: MiniGame = {
     const chips = [...wanted.keys()].map((food) => ({ food, count: make('b') }));
     const tray = chips.map(({ food, count }) => make('span', { innerHTML: picture(food) }, count));
     const show = (): void => {
-      stage.stats(['Order', String(level + 1)], ['Moves left', String(left)]);
+      stage.stats([['注文', 'Order', '訂單'], String(level + 1)], [['残り手数', 'Moves left', '剩餘步數'], String(left)]);
       chips.forEach(({ food, count }, i) => {
         count.textContent = String(wanted.get(food) || '✓');
         tray[i].classList.toggle('filled', !wanted.get(food));
@@ -69,7 +78,7 @@ export const bento: MiniGame = {
           const count = wanted.get(food);
           if (count) wanted.set(food, count - 1);
         }
-        if (chain === 3) stage.tell(['いい詰め方！', 'Well packed!']);
+        if (chain === 3) stage.tell(['いい詰め方！', 'Well packed!', '裝得漂亮！']);
         show();
       },
       settled: () => {
@@ -78,9 +87,19 @@ export const bento: MiniGame = {
         view.stop();
         if (filled) {
           stage.score(level + 1);
-          const line = `Order ${level + 1} filled with ${many(left, 'move')} to spare.`;
-          stage.over({ won: true, ending: 'order', words: ['お待ちどおさま！', 'Order up!'], line });
-        } else stage.over({ won: false, words: ['お弁当が間に合わず', 'Out of moves'], line: 'The customer left without their bento.' });
+          const line: Words = [
+            `注文${level + 1}が${left}手を残して完成しました。`,
+            `Order ${level + 1} filled with ${many(left, 'move')} to spare.`,
+            `完成第${level + 1}份訂單，還剩${left}步。`,
+          ];
+          stage.over({ won: true, ending: 'order', words: ['お待ちどおさま！', 'Order up!', '便當做好了！'], line });
+        } else {
+          stage.over({
+            won: false,
+            words: ['お弁当が間に合わず', 'Out of moves', '步數用完了'],
+            line: ['お客さまはお弁当を待たずに帰りました。', 'The customer left without their bento.', '客人沒拿到便當就離開了。'],
+          });
+        }
       },
     });
     stage.field.append(make('div', { className: 'order' }, ...tray), make('div', { className: 'fit lacquer' }, view.node));

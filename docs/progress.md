@@ -14,7 +14,7 @@ city around that place already there behind the title.
   stop it stood at or was coming to. A ride that is not paid for yet still is paid at the gate.
 - **A shift is not gone on with, but is paid.** What it had earned goes to the bank on the next visit, as when walking out of the store.
 - **Small things are not kept:** the basket (as when leaving a store), a meal being eaten, a game open on the phone, and the camera.
-- **Start over** on the title erases it all but the choice of sound, after asking once more, and loads the page again. The
+- **Start over** on the title erases it all but the settings (sound and language), after asking once more, and loads the page again. The
   button that erases takes no press for its first 0.6 s, as it comes up under the finger of a double tap.
 
 ## How it is put together
@@ -29,6 +29,7 @@ city around that place already there behind the title.
 | `crater.games` | `games/records.ts` | best results | on a new one |
 | `crater.gallery` | `collection.ts` | landmarks seen, gates passed, restaurants and dishes ([gallery.md](gallery.md)) | on each of them |
 | `crater.sound` | `sound.ts` | sound on or off: a setting, which starting over leaves | on switching it |
+| `crater.language` | `language.ts` | the language of the screens ([languages.md](languages.md)): a setting, too | on picking one |
 
 The photos of the gallery are too large for that: `photos.ts` keeps them in the browser's IndexedDB. **Start over** erases them too.
 

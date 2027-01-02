@@ -94,8 +94,8 @@ const pose = (x: number, z: number, more: Partial<Pose> = {}): Pose => ({
 /** Has the places panel show things of this kind. */
 const show = (layer: string): void => element('layers').querySelector<HTMLInputElement>(`[value=${layer}]`)!.click();
 const text = (id: string): string => element(id).textContent ?? '';
-const plate = (): string[] => ['area-code', 'area-number', 'area-ja', 'area-en'].map(text);
-const street = () => [text('street-ja'), text('street-en'), element('street').hidden];
+const plate = (): string[] => ['area-code', 'area-number', 'area-name', 'area-about'].map(text);
+const street = () => [text('street-name'), text('street-about'), element('street').hidden];
 
 let canvases: ReturnType<typeof fakeCanvas>;
 let travel: ReturnType<typeof vi.fn<(landmark: Landmark) => void>>;
@@ -123,10 +123,10 @@ describe('the display', () => {
     const picture = () => element('btn-time').querySelector('use')!.getAttribute('href');
     hud.setTime('night');
     expect(picture()).toBe('#i-sun');
-    expect([text('time-ja'), text('time-en'), element('btn-time').getAttribute('aria-label')]).toEqual(['昼', 'Day', 'Switch to day']);
+    expect([text('time-next'), element('btn-time').getAttribute('aria-label')]).toEqual(['Day', 'Switch to day']);
     hud.setTime('day');
     expect(picture()).toBe('#i-moon');
-    expect([text('time-ja'), text('time-en'), element('btn-time').getAttribute('aria-label')]).toEqual(['夜', 'Night', 'Switch to night']);
+    expect([text('time-next'), element('btn-time').getAttribute('aria-label')]).toEqual(['Night', 'Switch to night']);
   });
 
   it('drops the key hints once dismissed', () => {
@@ -174,7 +174,7 @@ describe('the apartments', () => {
     hud.refresh(pose(0, 0, { home: mine }));
     expect(street()).toEqual([mine.nameJa, 'Your home', false]);
     hud.refresh(pose(0, 0, { home: mine, indoors: true }));
-    expect(street()).toEqual([`${mine.nameJa} ${mine.number}`, 'Your home, 13th floor', false]);
+    expect(street()).toEqual([`${mine.nameJa} ${mine.number}`, 'Your home · 13th floor', false]);
   });
 
   it('are visited from the panel', () => {
@@ -222,7 +222,7 @@ describe('the place plate', () => {
 
   it('leaves out a street that only repeats the name above it', () => {
     hud.update(0, pose(0, -30));
-    expect(text('area-ja')).toBe('歌舞伎町');
+    expect(text('area-name')).toBe('歌舞伎町');
     expect(element('street').hidden).toBe(true);
   });
 
@@ -236,7 +236,7 @@ describe('the place plate', () => {
 
   it('names the convenience store the player is in instead of the street', () => {
     hud.update(0, pose(24, 10, { store: 0 }));
-    expect([text('street-ja'), text('street-en'), element('street').hidden]).toEqual(['Corner Mart', 'Convenience store', false]);
+    expect([text('street-name'), text('street-about'), element('street').hidden]).toEqual(['Corner Mart', 'Convenience store', false]);
   });
 
   it('names the hall and level below ground, or just the station between halls', () => {
@@ -252,11 +252,11 @@ describe('the place plate', () => {
   it('is rewritten four times a second at most, and at once on demand', () => {
     hud.update(1000, pose(0, 0));
     hud.update(1100, pose(200, 0));
-    expect(text('area-en')).toBe('Kabukicho');
+    expect(text('area-about')).toBe('Kabukicho');
     hud.update(1250, pose(200, 0));
-    expect(text('area-en')).toBe('Nishi');
+    expect(text('area-about')).toBe('Nishi');
     hud.refresh(pose(0, 0));
-    expect(text('area-en')).toBe('Kabukicho');
+    expect(text('area-about')).toBe('Kabukicho');
   });
 });
 
@@ -486,6 +486,6 @@ describe('the minimap', () => {
     hud.togglePlaces(pose(0, 0));
     hud.update(0, pose(0, 0));
     expect(hud.placesOpen).toBe(true);
-    expect(text('area-en')).toBe('Kabukicho');
+    expect(text('area-about')).toBe('Kabukicho');
   });
 });

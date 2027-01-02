@@ -6,7 +6,7 @@ import { BagApp } from '../src/bagApp';
 import { element } from '../src/dom';
 import { Homes } from '../src/homes';
 import { HomesApp } from '../src/homesApp';
-import type { Words } from '../src/notices';
+import type { Words } from '../src/language';
 import { Phone, type PhoneApp } from '../src/phone';
 import { Shop } from '../src/shop';
 import type { TimeOfDay } from '../src/sky';
@@ -44,7 +44,7 @@ beforeEach(() => {
   time = 'night';
   // 300 m from the first apartment
   at = { x: first.x + 300, z: first.z };
-  place = ['新宿', 'Shinjuku'];
+  place = ['新宿', 'Shinjuku', '新宿'];
   shop = new Shop(storage);
   homes = new Homes(APARTMENTS, shop, storage);
   on = { opening: vi.fn(), closed: vi.fn(), visit: vi.fn(), movedOut: vi.fn() };
@@ -55,7 +55,7 @@ beforeEach(() => {
     visit: on.visit,
     movedOut: on.movedOut,
   });
-  const away: PhoneApp = { names: ['地図', 'Map'], icon: 'pin', colour: '#000', open: (it) => it.close() };
+  const away: PhoneApp = { names: ['地図', 'Map', '地圖'], icon: 'pin', colour: '#000', open: (it) => it.close() };
   phone = new Phone([housing, bag, away], bag, shop, { ...on, time: () => time, place: () => place });
 });
 
@@ -64,7 +64,7 @@ describe('the phone', () => {
     expect(phone.isOpen).toBe(false);
     phone.takeOut();
     expect([phone.isOpen, on.opening.mock.calls.length, dialog().dataset.time]).toEqual([true, 1, 'night']);
-    expect(text()).toBe('21:00新宿Shinjukuお財布Purse¥5,000住まいHomes持ち物Bag地図Map');
+    expect(text()).toBe('21:00新宿ShinjukuPurse¥5,000HomesBagMap');
     expect(document.activeElement).toBe(button('Homes'));
     phone.close();
     time = 'day';
@@ -74,9 +74,9 @@ describe('the phone', () => {
 
   it('keeps up with the place while a train goes on', () => {
     phone.takeOut();
-    place = ['渋谷', 'Shibuya'];
+    place = ['渋谷', 'Shibuya', '澀谷'];
     phone.update();
-    expect(text()).toContain('21:00渋谷Shibuyaお財布');
+    expect(text()).toContain('21:00渋谷ShibuyaPurse');
     // an app without anything that changes is left alone
     button('Bag').click();
     phone.update();
@@ -133,7 +133,7 @@ describe('the bag', () => {
     shop.take('cola');
     shop.pay();
     phone.takeOut('bag');
-    expect(text()).toBe('持ち物Bagレジ袋Bought in the stores2コーラCola× 2');
+    expect(text()).toBe('BagBought in the stores2コーラCola× 2');
     expect(screen().querySelector('.bag svg')).not.toBeNull();
   });
 });
@@ -169,7 +169,7 @@ describe('homes', () => {
   it('leads to the door of one for rent, and says what it costs', () => {
     open();
     button(first.nameJa).click();
-    for (const said of ['Kabukicho Heights, apartment 1303', '¥98,000one payment', 'Studio, 26\u00a0m²', '13th', 'You have ¥5,000'])
+    for (const said of ['歌舞伎町ハイツ 1303Kabukicho Heights', '¥98,000one payment', 'Studio · 26\u00a0m²', '13th', 'You have ¥5,000'])
       expect(screen().textContent).toContain(said);
     expect(screen().querySelector('.plan svg')).not.toBeNull();
     button('Go to the door').click();
@@ -222,7 +222,7 @@ describe('homes', () => {
     button(first.nameJa).click();
     at = { x: first.x + 40, z: first.z };
     phone.update();
-    expect(text()).toContain('Kabukicho, 40 m away');
+    expect(text()).toContain('Kabukicho · 40 m');
   });
 
   it('knows the one the player is in', () => {
@@ -232,6 +232,6 @@ describe('homes', () => {
     expect(text()).toContain('You are here');
     button(first.nameJa).click();
     expect(button('Go in').disabled).toBe(true);
-    expect(text()).toContain('Kabukicho, you are here');
+    expect(text()).toContain('Kabukicho · you are here');
   });
 });

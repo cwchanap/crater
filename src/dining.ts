@@ -7,7 +7,7 @@ import type { Point } from './collision';
 import { TRADES } from './goods';
 import { clamp } from './math';
 import type { Meal } from './meals';
-import type { Words } from './notices';
+import type { Words } from './language';
 import type { MoveIntent, Player } from './player';
 import type { Kept, Shop } from './shop';
 import { addressOf, toWorld, type StoreRooms } from './storeRooms';
@@ -92,11 +92,14 @@ export class Dining {
   /** What E does here, if it is for this. */
   get prompt(): Words | null {
     if (this.place) {
-      if (this.course === 'done') return ['ごちそうさま', 'Get up'];
-      return this.course === 'served' ? ['いただきます', `Eat the ${this.place.meal.en.toLowerCase()}`] : null;
+      if (this.course === 'done') return ['ごちそうさま', 'Get up', '用餐完畢，起身'];
+      const [ja, en, zh] = this.place.meal.names;
+      return this.course === 'served' ? [`${ja}を食べる`, `Eat the ${en.toLowerCase()}`, `享用${zh}`] : null;
     }
     if (!this.free) return null;
-    return ['席にすわる', this.owed(this.inside) ? 'Take a seat with your ticket' : 'Take a seat'];
+    return this.owed(this.inside)
+      ? ['食券を出して席にすわる', 'Take a seat with your ticket', '持餐券入座']
+      : ['席にすわる', 'Take a seat', '入座'];
   }
 
   /** Does that. False if there is nothing to do. */
@@ -111,13 +114,20 @@ export class Dining {
   private sit(): void {
     const [store, stand] = [this.inside!, this.free!];
     const meal = this.owed(store);
-    if (!meal) return this.on.tell(['先に食券をお求めください', 'Buy a meal ticket at the machine by the door first.']);
+    if (!meal) {
+      return this.on.tell([
+        '先に入口の券売機で食券をお求めください',
+        'Buy a meal ticket at the machine by the door first.',
+        '請先在門口的售票機購買餐券',
+      ]);
+    }
     const seat = stand.seat!;
     this.place = { store, meal, stand, seat, yaw: this.rooms.data.sites[store].yaw + (seat.yaw * Math.PI) / 180 };
     this.settle();
     this.go('waiting');
     this.on.sat(this.place.yaw, seat.yaw < 0 && seat.z > -BY_DOOR ? -1 : 1);
-    this.on.tell(['少々お待ちください', `Your ${meal.en.toLowerCase()} will be right with you.`]);
+    const [ja, en, zh] = meal.names;
+    this.on.tell([`${ja}をお持ちします。少々お待ちください`, `Your ${en.toLowerCase()} will be right with you.`, `${zh}馬上送來，請稍候`]);
   }
 
   /** Puts the player on their seat, hands in the lap. */

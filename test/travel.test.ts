@@ -5,13 +5,13 @@ import { FastTravel, travelBoard, type Destination } from '../src/travel';
 import type { District } from '../src/world';
 import { pageBody } from './canvas.fixture';
 
-const GATE = { name: 'Gate', nameJa: '門', district: 'north' };
-const PARK = { name: 'Park', nameJa: '公園', district: 'south' };
+const GATE: Destination = { lines: ['門', 'Gate'], district: 'north' };
+const PARK: Destination = { lines: ['公園', 'Park'], district: 'south' };
 
 function setup() {
   let time = 0;
   const log: string[] = [];
-  const panel = { show: (to: Destination) => log.push(`dark ${to.nameJa} ${to.name}`), hide: () => log.push('light') };
+  const panel = { show: (to: Destination) => log.push(`dark ${to.lines.join(' ')}`), hide: () => log.push('light') };
   const travel = new FastTravel(panel, () => time);
   const state = { ready: false };
   const trip = (place: string) => ({ move: () => log.push(`at ${place}`), ready: () => state.ready });
@@ -138,16 +138,16 @@ describe('the travel board', () => {
     expect(element('travel').hidden).toBe(true);
   });
 
-  it('says where to in both languages, with the stop of its district marked', () => {
+  it('says where to, with the stop of its district marked', () => {
     const { panel, marked } = board();
     panel.show(PARK);
     expect(element('travel').hidden).toBe(false);
-    expect([element('travel-ja').textContent, element('travel-en').textContent]).toEqual(['公園', 'Park']);
+    expect([element('travel-name').textContent, element('travel-about').textContent]).toEqual(['公園', 'Park']);
     expect(marked()).toEqual([null, 'true']);
     panel.hide();
     expect(element('travel').hidden).toBe(true);
     panel.show(GATE);
-    expect([element('travel-ja').textContent, element('travel-en').textContent]).toEqual(['門', 'Gate']);
+    expect([element('travel-name').textContent, element('travel-about').textContent]).toEqual(['門', 'Gate']);
     expect(marked()).toEqual(['true', null]);
   });
 

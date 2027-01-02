@@ -1,8 +1,8 @@
 /** What a game on the phone is to the Games app and what the app gives it (docs/games.md), and what the games share. */
-import type { Words } from '../notices';
+import type { Words } from '../language';
 
 /** One figure over the board. */
-export type Stat = readonly [label: string, value: string];
+export type Stat = readonly [label: Words, value: string];
 
 export interface Result {
   readonly won: boolean;
@@ -10,7 +10,7 @@ export interface Result {
   readonly ending?: 'order' | 'solved' | 'halt';
   readonly words: Words;
   /** What came of it, in a line. */
-  readonly line: string;
+  readonly line: Words;
 }
 
 export type GameCue =
@@ -55,6 +55,7 @@ export interface Play {
   key?(code: string, held: boolean): boolean;
 }
 
+/** In the player's language. */
 export interface Choice {
   readonly label: string;
   readonly small?: string;
@@ -70,10 +71,10 @@ export interface MiniGame {
   /** Board images to have ready before the player can start. */
   readonly pieces?: readonly string[];
   /** How it is played, by touch and with keys. */
-  readonly how: string;
-  readonly keys: string;
+  readonly how: Words;
+  readonly keys: Words;
   /** What the best is called and how it is written. `lower` is for times, `each` for a best of each choice. */
-  readonly record: { readonly label: string; show(best: number): string; readonly lower?: boolean; readonly each?: boolean };
+  readonly record: { readonly label: Words; show(best: number): string; readonly lower?: boolean; readonly each?: boolean };
   /** What there is to choose from before it starts. `best` gives what is on record, for one choice where each has its own. */
   choices?(best: (choice: number) => number | undefined): Choice[];
   /** Where the choices are levels, one after the other: what the button for the next one says. */
@@ -81,7 +82,7 @@ export interface MiniGame {
   play(stage: Stage, choice: number): Play;
 }
 
-/** So many of a thing, in words. */
+/** So many of a thing, in English. */
 export const count = (n: number, thing: string): string => `${n} ${thing}${n === 1 ? '' : 's'}`;
 
 export type Random = () => number;

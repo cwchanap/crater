@@ -6,10 +6,12 @@ import { Aboard, LEFT, PAST_DOOR, PASSABLE } from './aboard';
 import type { Surroundings } from './camera';
 import type { Way } from './collection';
 import type { Point } from './collision';
+import { nameOf } from './cityNames';
+import type { Words } from './language';
 import { carYaw, Consist, fromCar, railsAt, toCar, Track, type CarPose } from './consist';
 import { goesOut, Ticket } from './fare';
 import { forwardFromYaw, rightFromYaw, segmentDistance, smooth, yawFromDirection } from './math';
-import { yen, type Words } from './notices';
+import { yen } from './notices';
 import type { Places, Raised } from './places';
 import { PLAYER_RADIUS, type MoveIntent, type Player } from './player';
 import { Timetable, type Run } from './timetable';
@@ -64,7 +66,7 @@ export interface PlatformSpot extends Point {
 
 /** Where on the line the player is, for the plate. */
 export type RailPlace =
-  | { at: 'gate'; station: number; ja: string; en: string }
+  | { at: 'gate'; station: number; nameJa: string; name: string }
   | { at: 'platform'; line: number; station: number; platform: string }
   /** Beside another line, by where its trains would go. */
   | ({ at: 'other' } & Pick<OtherPlatform, 'station' | 'platform' | 'name' | 'nameJa' | 'code' | 'color'>)
@@ -212,7 +214,7 @@ export class Railway {
     if (atEnd) {
       if (!this.walkingOff) {
         this.walkingOff = true;
-        this.says.tell(['終点です。ホームに降ります', 'End of the line: stepping off onto the platform']);
+        this.says.tell(['終点です。ホームに降ります', 'End of the line: stepping off onto the platform', '終點站到了，請下車']);
       }
       if (!run || run.next === null || run.leaves < PUT_OFF) this.putOff(data.stops[data.stops.length - 1]);
     }
@@ -302,10 +304,21 @@ export class Railway {
       this.says.passed?.(gate.station, 'out');
       const due = this.ticket.leave(gate.station);
       if (!due) continue;
-      const names = this.data.stations;
       if (this.says.pay(due.yen)) {
-        this.says.tell([`${yen(due.yen)} いただきました`, `Paid ${yen(due.yen)}, ${names[due.from].name} to ${names[gate.station].name}`]);
-      } else this.says.tell(['残高が足りません。今回はこのままどうぞ', 'Not enough in your purse: go on through this time']);
+        const fare = yen(due.yen);
+        const [from, to] = [due.from, gate.station].map((station) => nameOf(this.data.stations[station]));
+        this.says.tell([
+          `${fare} いただきました。${from[0]}から${to[0]}まで`,
+          `Paid ${fare}, ${from[1]} to ${to[1]}`,
+          `已支付${fare}，${from[2]}到${to[2]}`,
+        ]);
+      } else {
+        this.says.tell([
+          '残高が足りません。今回はこのままどうぞ',
+          'Not enough in your purse: go on through this time',
+          '餘額不足，這次請直接通過',
+        ]);
+      }
     }
   }
 
@@ -351,9 +364,11 @@ export class Railway {
     const { data, turns } = this.lines[line];
     const back = turns && this.lines.find((other) => other.data.after === line);
     if (back) {
+      const [ja, en, zh] = nameOf(back.data);
       this.says.tell([
-        `折り返し${back.data.nameJa}行きです。少々お待ちください`,
-        `This train goes back ${back.data.name}: get on in a moment`,
+        `折り返し${ja}行きです。少々お待ちください`,
+        `This train goes back ${en}: get on in a moment`,
+        `本列車折返開往${zh}，請稍候上車`,
       ]);
       return;
     }
@@ -365,6 +380,7 @@ export class Railway {
       this.says.tell([
         `${platform}番線は降車専用です。${other.platform}番線からご乗車ください`,
         `Platform ${platform} is for arrivals only: board at platform ${other.platform}`,
+        `${platform}號月台僅供下車，請在${other.platform}號月台上車`,
       ]);
     }
   }
@@ -383,8 +399,8 @@ export class Railway {
   get prompt(): Words | null {
     const { aboard } = this;
     if (!aboard || this.walkingOff) return null;
-    if (aboard.seat !== null) return ['立つ', 'Stand up'];
-    return aboard.seatInReach() === null ? null : ['座る', 'Sit down'];
+    if (aboard.seat !== null) return ['立つ', 'Stand up', '起身'];
+    return aboard.seatInReach() === null ? null : ['座る', 'Sit down', '坐下'];
   }
 
   /** Sits down or stands up. False if neither is to be done. */
@@ -433,7 +449,7 @@ export class Railway {
     }
     const { x, z } = player.position;
     const gate = this.data.gates.find((gate) => this.level(gate) && segmentDistance(x, z, ...gate.line) < NEAR_GATE);
-    if (gate) return { at: 'gate', station: gate.station, ja: gate.ja, en: gate.en };
+    if (gate) return { at: 'gate', station: gate.station, nameJa: gate.ja, name: gate.en };
     if (player.sheet === null || player.sheet < this.base) return null;
     const sheet = player.sheet - this.base;
     const far = (track: Track, [px, pz] = [x, z]): number => {
@@ -462,7 +478,7 @@ export class Railway {
     if (here) {
       const [ax, az, bx, bz] = here.line;
       if (!side || far(side.track) > far(side.track, [(ax + bx) / 2, (az + bz) / 2]))
-        return { at: 'gate', station: here.station, ja: here.ja, en: here.en };
+        return { at: 'gate', station: here.station, nameJa: here.ja, name: here.en };
     }
     return side?.place ?? null;
   }

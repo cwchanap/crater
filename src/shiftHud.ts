@@ -3,7 +3,8 @@ import { Vector3, type PerspectiveCamera } from 'three';
 import { element, make } from './dom';
 import { freeSpot, type Box } from './freeSpot';
 import { oclock } from './jobs';
-import { say, yen, type Words } from './notices';
+import { t, type Words } from './language';
+import { say, yen } from './notices';
 import type { Shift } from './shift';
 
 /** Something to do, over a place in the world. */
@@ -36,10 +37,11 @@ export class ShiftHud {
   update(shift: Shift | null, marks: readonly Mark[], camera: PerspectiveCamera): void {
     this.bar.hidden = !shift;
     while (this.marks.children.length > marks.length) this.marks.lastChild!.remove();
-    while (this.marks.children.length < marks.length) this.marks.append(make('p', {}, make('span', { lang: 'ja' }), make('small')));
+    while (this.marks.children.length < marks.length) this.marks.append(make('p'));
     if (!shift) return;
     say(element('shift-clock'), shift.clock);
-    say(element('shift-until'), `until ${oclock(shift.hours.from + shift.hours.length)}`);
+    const end = oclock(shift.hours.from + shift.hours.length);
+    say(element('shift-until'), t([`${end}まで`, `until ${end}`, `到${end}`]));
     say(element('shift-served'), String(shift.served));
     say(element('shift-earned'), yen(shift.pay));
     element('shift-done').style.width = `${(shift.progress * 100).toFixed(1)}%`;
@@ -62,8 +64,7 @@ export class ShiftHud {
 
   /** Fills in a mark, and says where on the screen it belongs, in px. */
   private point(node: HTMLElement, { words, urgent, x, y, z }: Mark, camera: PerspectiveCamera): { x: number; y: number } {
-    say(node.children[0], words[0]);
-    say(node.children[1], words[1]);
+    say(node, t(words));
     node.classList.toggle('urgent', urgent);
     const seen = this.at.set(x, y, z).applyMatrix4(camera.matrixWorldInverse);
     const behind = seen.z > -0.1;

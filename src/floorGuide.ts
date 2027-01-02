@@ -1,9 +1,9 @@
 /** The floor guide of a mall at its lifts (docs/malls.md): all its floors with their shops, and a ride to each. */
 import { sheetDialog } from './dialog';
 import { element, make } from './dom';
+import { nameOf } from './cityNames';
+import { reading, t } from './language';
 import type { Mall } from './mallPlan';
-
-const ja = (text: string) => make('span', { lang: 'ja' }, text);
 
 export class FloorGuide {
   private readonly dialog = element<HTMLDialogElement>('floors');
@@ -27,10 +27,16 @@ export class FloorGuide {
     this.on.opening();
     this.opened();
     this.dialog.style.setProperty('--mall', mall.colour);
-    element('floors-title').replaceChildren(ja(mall.nameJa), `${mall.name}, floor guide`);
+    const title = [reading(nameOf(mall)), t(['フロアガイド', 'floor guide', '樓層介紹'])].filter(Boolean).join(' · ');
+    element('floors-title').replaceChildren(make('span', { lang: 'ja' }, mall.nameJa), make('small', {}, title));
     const rows = mall.floors.map(({ label, theme, shops }, level) => {
       const names = [...new Set(shops.map(([name]) => name))].join('・');
-      const words = make('span', { className: 'about' }, make('b', {}, ja(theme[0]), theme[1]), make('small', { lang: 'ja' }, names));
+      const words = make(
+        'span',
+        { className: 'about' },
+        make('b', {}, t(theme)),
+        ...(names === t(theme) ? [] : [make('small', { lang: 'ja' }, names)]),
+      );
       const button = make('button', { type: 'button' }, make('strong', {}, label), words);
       if (level === current) button.setAttribute('aria-current', 'location');
       button.addEventListener('click', () => {

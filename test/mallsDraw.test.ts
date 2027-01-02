@@ -233,7 +233,7 @@ describe('the malls in the game', () => {
     const malls = make();
     const ground = malls.enter('flags', 2);
     malls.follow(ground.atLift(0), false);
-    expect(malls.prompt).toEqual(['エレベーター', 'Take the lift']);
+    expect(malls.prompt).toEqual(['エレベーターに乗る', 'Take the lift', '搭乘電梯']);
     expect(malls.shop).toBeNull();
     const { units, fittings } = ground.at(2);
     malls.follow(ground.front(units[0]), false);
