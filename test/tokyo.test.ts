@@ -292,6 +292,16 @@ describe('Tokyo Station', () => {
     }
   });
 
+  it('stops walkers at the four stone posts and the railings of Hachiman Bridge', () => {
+    for (const along of [-8, -5, 5, 8]) {
+      const start = { x: 9052 + along * 0.982, z: 2010.25 + along * 0.19 };
+      for (const side of [-1, 1]) {
+        const end = city.move(start, -0.19 * side * 3, 0.982 * side * 3, 0.35);
+        expect(Math.hypot(end.x - start.x, end.z - start.z)).toBeLessThan(1);
+      }
+    }
+  });
+
   it('keeps the shrine approaches, castle gates and bridges open in both directions, including the join at sea', () => {
     for (const [x, z, endX, endZ] of [
       [3901, -466, 4003, -494], // Yasukuni approach through Shinmon
@@ -309,6 +319,7 @@ describe('Tokyo Station', () => {
       [8691, -2057, 8828, -1974], // Both sidewalks across the Asakusa / Kuramae join
       [8701, -2074, 8838, -1991],
       [9041, 2008.3, 9066, 2013], // Hachiman Bridge
+      [9053.8, 2002.3, 9050.7, 2018], // Hachimanbori Promenade through the middle of the bridge
       [7200, 2385, 7354, 2557], // Tsukuda Bridge, past the last bend in the riverbank
       [6656, 2988, 6794, 3170], // Kachidoki Bridge
       [6636, 2975.75, 6798, 3191.75], // Through the towers on both sidewalks

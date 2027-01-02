@@ -4,7 +4,7 @@ import shapely as sh
 
 from area import NAME
 from districts.wards import LANDMARKS
-from handmade import Monument, Site, rectangle
+from handmade import Monument, Site, beside, rectangle
 from monuments_shibuya import board, outline, standing_at
 from precincts import hall, name_post, torii
 
@@ -138,6 +138,18 @@ def kachidoki(site):
     return bridge
 
 
+def hachiman():
+    """The promenade crosses at ground level here. Leave the central four metres open under the arches."""
+    middle, axis = (9052, 2010.25), (0.982, 0.19)
+    bridge = Monument("hachiman", *middle, {"middle": middle, "along": axis},
+                      clear=rectangle(middle, axis, (9, 3)))
+    for t in (-1.25, 1.25):
+        for end in (-1, 1):
+            bridge.solids.append((rectangle(beside(middle, axis, end * 8, t), axis, (0.25, 0.3)), 1.25))
+            bridge.solids.append((rectangle(beside(middle, axis, end * 5, t), axis, (3, 0.12)), 1.1))
+    return bridge
+
+
 def triton_bridge(site):
     """Both covered landings turn towards Reimei Bridge. The survey joins the far one to the shopping centre."""
     a, b = np.array((7160, 3573)), np.array((7220, 3646))
@@ -218,9 +230,7 @@ def models(site: Site) -> list[Monument]:
                         ground=standing_at(site, *centre)["geom"])
         side = np.array(centre) + np.outer([23, -23], [0.686, 0.728])
         ship.signs = [board(side, 0.1, 4.4, 4.5, 1.15, "明治丸", 3, 4.3)]
-        middle = (9052, 2010.25)
-        return [ship, Monument("hachiman", *middle, {"middle": middle, "along": (0.982, 0.19)},
-                               clear=rectangle(middle, (0.982, 0.19), (9, 3)))]
+        return [ship, hachiman()]
     if NAME == "sunamachi":
         # Both Tokyo Bay Marina and the water off Yumenoshima Park are on this sheet.
         return [Monument("marina", *at, {"middle": at, "along": (1, -0.09)})

@@ -480,11 +480,15 @@ def hachiman(mesh, spec):
     for t in (-1.25, 1.25):
         arch = [(x, 2.9 - 0.043 * x * x, t) for x in range(-8, 9, 2)]
         f.beam(arch, 0.21, 0.22, RED)
-        f.box(-8, 8, 0, 0.22, t - 0.12, t + 0.12, RED)
-        f.box(-8, 8, 1, 1.1, t - 0.1, t + 0.1, DARK)
+        # The promenade passes between the two central uprights.
+        for start, end in ((-8, -2), (2, 8)):
+            f.box(start, end, 0, 0.22, t - 0.12, t + 0.12, RED)
+            f.box(start, end, 1, 1.1, t - 0.1, t + 0.1, DARK)
         for x, y, _ in arch[1:-1]:
+            if x == 0:
+                continue
             f.tube((x, 0, t), (x, y, t), 0.08, 0.08, RED, 6)
-            if x:
+            if abs(x) > 2:
                 f.tube((x - np.sign(x) * 2, 0, t), (x, y, t), 0.05, 0.05, RED, 6)
         for x in (-8, 8):
             f.box(x - 0.25, x + 0.25, 0, 1.25, t - 0.3, t + 0.3, STONE)
