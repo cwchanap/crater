@@ -24,8 +24,9 @@ RIVER = [
     ([[-19592.6, -275.2], [-19592.5, -288.0], [-19746.2, -290.1], [-19746.4, -287.9], [-19749.9, -277.3]], []),
 ]
 
-# Lanes under glass: what hangs at their ends, the line down the middle and the height of the top
+# Lanes under glass: what hangs at their ends, the line down the middle and the height of the top. The first goes on in Shinsaibashi
 LANES = [
+    ("心斎橋筋", [(-20023.5, -329.5), (-20020.9, -500.0)], 13.5),
     ("戎橋筋", [(-20024.5, -238.0), (-20023.6, -183.8), (-20018.7, -93.0)], 13.5),
     ("戎橋筋", [(-20016.3, -44.0), (-20013.8, 14.2), (-20008.9, 63.7), (-20001.6, 118.0)], 13.5),
     ("千日前", [(-19857.2, -238.0), (-19853.2, -143.3), (-19855.2, -137.2), (-19855.3, -93.0)], 13.0),

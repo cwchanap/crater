@@ -91,7 +91,7 @@ Osaka (`tools/osaka.py`, three areas in `data/osaka/`) is built like a part of T
 centimetres. So nothing but the map has to know of cities: `src/cities.ts` tells by x alone which one a place is in. The map
 shows one city at a time, with a switch between them, and leaves out the distances from one to the other. What only Tokyo has
 yet, its trains, bikes, apartments and stores, cannot be picked for Osaka. To add a part of Osaka, go on as for Tokyo with `_in_osaka` in `tools/area.py`.
-A further city needs its place on that axis, far from the others, and a line in `CITIES`.
+A further city needs its place on that axis, far from the others, a line in `CITIES`, and its stretch of the axis in `cityAt`.
 
 The Marunouchi and the Ginza Line lie under many of these sections and are none of them: `line.json` in `data/marunouchi/` and
 in `data/ginza/` has a box for each of a line's models, which `addLine` puts in `tiles.under`. They stream like tiles, but no
