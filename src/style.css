@@ -787,6 +787,7 @@ body.touch #plate:has(#ride:not([hidden])) ~ #purse {
 
 /* the title's has the whole line on it */
 #title .sign {
+  position: relative;
   width: min(1120px, 100%);
 }
 
@@ -1456,9 +1457,12 @@ body.touch #plate:has(#ride:not([hidden])) ~ #purse {
 
 /* The full Japanese name fits above the distance on a short landscape screen. */
 @media (max-height: 380px) {
-  #place-list .ja {
+  #place-list .name {
     grid-column: 2 / -1;
     line-height: 1.2;
+  }
+  #place-list .name:has(+ .about:empty) {
+    grid-row: auto;
   }
 
   #place-list .distance {
@@ -1473,7 +1477,7 @@ body.touch #plate:has(#ride:not([hidden])) ~ #purse {
   #place-list button {
     line-height: 1.2;
   }
-  #place-list .ja {
+  #place-list .name {
     font-size: 14px;
   }
 }
@@ -1695,16 +1699,18 @@ body.touch #plate:has(#ride:not([hidden])) ~ #purse {
   color: var(--ink);
 }
 
+/* on the sign: above its name, or in the corner where there is room beside it */
 #title .languages {
-  align-self: flex-end;
+  width: max-content;
+  margin: 0 auto 4px;
 }
 
-/* in the corner where the sign leaves it free */
-@media (min-width: 641px) and (min-height: 700px) {
+@media (min-width: 641px), (min-width: 461px) and (max-height: 530px) {
   #title .languages {
     position: absolute;
-    top: max(12px, env(safe-area-inset-top));
-    right: max(12px, env(safe-area-inset-right));
+    top: 8px;
+    right: 8px;
+    margin: 0;
   }
 }
 
@@ -1836,11 +1842,14 @@ h1 {
   }
 }
 
-@media (max-height: 715px) {
+/* on a narrow screen the languages take a row of their own */
+@media (max-height: 715px), (max-width: 640px) and (max-height: 860px) {
   h1 {
     font-size: 48px;
   }
+}
 
+@media (max-height: 715px) {
   #title .about {
     display: none;
   }
@@ -1885,6 +1894,12 @@ h1 {
     display: none;
   }
 
+  #title .languages button {
+    min-height: 34px;
+    padding: 0 6px;
+    font-size: 11px;
+  }
+
   h1 {
     font-size: 34px;
   }
@@ -1895,22 +1910,6 @@ h1 {
 
   #title .sign {
     padding: 8px 0 4px;
-  }
-
-  /* on the sign, beside its name */
-  #title .languages {
-    align-self: auto;
-    position: relative;
-    z-index: 1;
-    margin: 0 8px -46px auto;
-    border-color: var(--ink);
-    color: var(--ink);
-  }
-
-  #title .languages button {
-    min-height: 34px;
-    padding: 0 6px;
-    font-size: 11px;
   }
 
   #title .route {
