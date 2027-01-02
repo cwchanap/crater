@@ -26,8 +26,8 @@ const HIDDEN = 0.4;
 /** The landmarks that stand for an entrance of a station, which the gallery counts by its gates. Most have its number: "jy05". */
 const NUMBERED = /^(jy|jb|jc|kk|m|g)\d\d$/;
 const ENTRANCES = new Set(['east_exit', 'west_exit', 'south_gate', 'metro_promenade', 'hachiko_gate']);
-/** Stations and tram stops that no train of the game calls at yet. 川の駅 is a rest area on the river. */
-const STATION = /((?<!の)駅|停留場)$/;
+/** Stations and tram stops that no train of the game calls at yet. 川の駅 is a rest area on the river, and the last is for freight. */
+const STATION = /((?<!の|貨物ターミナル)駅|停留場)$/;
 
 export const isSight = ({ id, nameJa }: Pick<Landmark, 'id' | 'nameJa'>): boolean =>
   !NUMBERED.test(id) && !ENTRANCES.has(id) && !STATION.test(nameJa);

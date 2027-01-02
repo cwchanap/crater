@@ -67,12 +67,13 @@ def sights() -> list:
 def ward_buildings():
     # Stand in for the surveyed roofs used by the sports halls, ship and bridge.
     roofs = [house(at) for at in ((8481, 5179), (10364, 4298), (10701, 4705), (8105, 5952), (8119, 2512), (7161, 3572))]
-    # And for those behind the new doors of Toshima, Shinjuku, Shibuya and Shinagawa.
-    doors = [house(place[3], (5.0, 5.0)) for *_, places in west.WALKS.values() for place in places if place[0] in west.ENTRANCES]
-    site = city(*roofs, *doors)
+    site = city(*roofs)
     street = {"geom": shapely.LineString([(1500, 8297), (1600, 8323)]), "names": {"primary": "戸越銀座通り"}, "class": "residential"}
     for name in WALKS:
-        with patch.object(wards, "NAME", name), patch.object(west, "overture", return_value=[street]), \
+        # a straight piece of the tram's tracks at each of its stops
+        rails = [{"geom": shapely.LineString([(x, z - 30), (x, z + 30)]), "names": None, "class": "tram"}
+                 for _, (x, z) in west.TRAM_STOPS.get(name, ())]
+        with patch.object(wards, "NAME", name), patch.object(west, "overture", return_value=[street, *rails]), \
                 patch.object(monuments_ueno, "overture", return_value=[street]):
             models = wards.models(site)
         for sight in models:

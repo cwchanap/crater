@@ -129,7 +129,7 @@ def cottage(mesh, spec):
             f.box(s - 0.12, s + 0.12, 0.5, eave, t - 0.12, t + 0.12, trim, matte=True)
     f.box(-0.75, 0.75, 0, 2.3, d, d + 0.14, trim, matte=True)
     f.box(-1.1, 1.1, 2.5, 2.62, d, d + 1.0, roof, matte=True)
-    if spec["roof"][0] > 120:  # the studios have a great north window
+    if spec.get("studio"):  # its great north window
         f.box(-w * 0.45, w * 0.45, 0.9, eave - 0.2, -d - 0.16, -d - 0.05, GLASS)
     Roof(f, -w, w, -d, d, eave, spec["height"], over=0.7, lift=0, hip=0, sweep=1).build(roof, DARK, trim, plaster=wall)
 

@@ -98,7 +98,7 @@ def tram_stop(way, bed, words: str, at: tuple) -> list[Monument]:
     """A low roof with a bench and the name on either side of the tracks."""
     nearest = min(lines(way), key=sh.Point(at).distance)
     d = nearest.project(sh.Point(at))
-    a, b = (np.array(nearest.interpolate(d + k).coords[0]) for k in (-4, 4))
+    a, b = (np.array(nearest.interpolate(max(d + k, 0)).coords[0]) for k in (-4, 4))
     along = (b - a) / np.linalg.norm(b - a)
     across = np.array((-along[1], along[0]))
     out = []
@@ -108,8 +108,8 @@ def tram_stop(way, bed, words: str, at: tuple) -> list[Monument]:
         middle = np.asarray(at) + across * side * (far + 1.3)
         facing = -across * side
         post = lambda s, t, half: rectangle(middle + along * s + across * side * t, along, half)
-        wall = np.array([middle + along * 2.2 * k * side + facing * -0.72 for k in (-1, 1)])
-        sign = {"t": words, "x": round(float(wall.mean(0)[0]), 2), "z": round(float(wall.mean(0)[1]), 2), "y": 1.75, "v": 0, "c": 7,
+        wall = middle - facing * 0.72
+        sign = {"t": words, "x": round(float(wall[0]), 2), "z": round(float(wall[1]), 2), "y": 1.75, "v": 0, "c": 7,
                 "nx": round(float(facing[0]), 4), "nz": round(float(facing[1]), 4), "w": 2.6, "h": 0.6, "k": 3}
         out.append(Monument("tram_stop", *middle, {"middle": middle.round(2).tolist(), "facing": facing.round(4).tolist()},
                             solids=[(post(0, 0.85, (3, 0.08)), 2.4), (post(0, 0.5, (1.6, 0.2)), 0.5)], replaces=post(0, 0, (4, 1.2)), paved=post(0, 0, (PLATFORM / 2, 1.2)),
@@ -125,7 +125,7 @@ def tram(at, along) -> Monument:
 
 
 def cottage(site, at, front, half, height, **look) -> Monument:
-    """A small house with a pitched roof: its colours, storeys, and whether its walls are boarded."""
+    """A small house with a pitched roof: its colours, storeys, whether its walls are boarded, and whether it is a painter's studio."""
     house = building(site, "cottage", at, front, half, height)
     house.spec.update(look)
     return house
@@ -181,9 +181,9 @@ def nagasaki(site):
 
 def ochiai(site):
     return [cottage(site, (60.9, -3427.4), (-0.068, 0.998), (5.8, 4.5), 6.4, wall=(226, 214, 190), trim=(98, 70, 50), roof=(150, 74, 56),
-                    storeys=1, boards=True),
+                    storeys=1, boards=True, studio=True),
             cottage(site, (-622.3, -3426.8), (0.052, -0.999), (5.1, 3.3), 7, wall=(226, 230, 224), trim=(78, 104, 92), roof=(128, 66, 54),
-                    storeys=1, boards=True),
+                    storeys=1, boards=True, studio=True),
             cottage(site, (-1468.2, -2869.1), (0.444, 0.896), (5.6, 5.2), 6.2, wall=(206, 190, 158), trim=(84, 62, 46), roof=(82, 86, 92),
                     storeys=1, boards=False)]
 
