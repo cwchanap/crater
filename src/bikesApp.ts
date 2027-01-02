@@ -2,6 +2,7 @@
  * The phone's app for rental bikes: the stations round the player with the bikes left at each, and the bike the player has
  * out. On a bike it has the stations that take it back. Renting, paying and returning stay at the racks (rental.ts).
  */
+import { boundsOf, cityAt, farOff } from './cities';
 import type { CityMap } from './cityMap';
 import { make, pictogram } from './dom';
 import type { Pose } from './hud';
@@ -9,7 +10,7 @@ import { t, type Words } from './language';
 import { say, yen } from './notices';
 import { appPage, button, heading, type Phone, type PhoneApp } from './phone';
 import { SERVICES, type Rental, type RentedBike } from './rental';
-import { distanceText, drawArrow, drawPin, drawRing, mapView } from './wayfinding';
+import { drawArrow, drawPin, drawRing, mapView } from './wayfinding';
 import type { BikeStation, WorldData } from './world';
 
 interface Row {
@@ -102,7 +103,12 @@ export class BikesApp implements PhoneApp {
     const title: Words = bike?.ridden
       ? ['返却できる場所', 'Return it here', '可在此還車']
       : ['近くのポート', 'Nearest stations', '附近的租借站'];
-    const page = appPage(this, ...(bike ? [this.own(phone, bike, left)] : []), heading(title, rows.length), list);
+    const none = make(
+      'p',
+      { className: 'none' },
+      t(['この街にはまだありません。', 'There are none in this city yet.', '這座城市還沒有。']),
+    );
+    const page = appPage(this, ...(bike ? [this.own(phone, bike, left)] : []), heading(title, rows.length), rows.length ? list : none);
     page.querySelector('header')!.after(canvas);
     // aboard a train the distances change; the order of the list stays, so that nothing moves away under a finger
     phone.show(t(this.names), page, () => {
@@ -128,7 +134,7 @@ export class BikesApp implements PhoneApp {
 
   /** A distance that is not broken over two lines. */
   private farOff(place: { x: number; z: number }): string {
-    return distanceText(this.away(place)).replace(' ', '\u00a0');
+    return farOff(this.on.player(), place).replace(' ', '\u00a0');
   }
 
   /** The stations of use to the player, the nearest first. */
@@ -136,6 +142,7 @@ export class BikesApp implements PhoneApp {
     const { rental } = this;
     const { stations, docks } = rental;
     const riding = rental.bike?.ridden ?? false;
+    const city = cityAt(this.on.player());
     return stations
       .map((station, id) => ({
         id,
@@ -143,7 +150,7 @@ export class BikesApp implements PhoneApp {
         far: document.createTextNode(this.farOff(station)),
         left: docks[id].filter((has) => has !== riding).length,
       }))
-      .filter(({ id }) => !riding || rental.takesBack(id))
+      .filter(({ id, station }) => cityAt(station) === city && (!riding || rental.takesBack(id)))
       .sort((a, b) => this.away(a.station) - this.away(b.station));
   }
 
@@ -207,10 +214,11 @@ export class BikesApp implements PhoneApp {
     canvas.height = Math.round(height * ratio);
     ctx.scale(ratio, ratio);
 
-    const { bounds } = this;
     const { bike } = this.rental;
-    const parked = bike && !bike.ridden ? bike : null;
     const at = this.on.player();
+    const city = cityAt(at);
+    const bounds = boundsOf(city, this.bounds);
+    const parked = bike && !bike.ridden && cityAt(bike) === city ? bike : null;
     const { stations, across } = height < LOW ? HOLDS_LOW : HOLDS;
     const shown = [
       at,

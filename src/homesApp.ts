@@ -3,6 +3,7 @@
  * of. Who has which is homes.ts, and renting one is the sheet at its door (leasePanel.ts).
  */
 import { LAYOUTS, type Apartment } from './apartments';
+import { farOff } from './cities';
 import type { Point } from './collision';
 import { make, pictogram } from './dom';
 import { floorPlan } from './floorPlan';
@@ -11,7 +12,6 @@ import { onFloor, storey, type Homes } from './homes';
 import { reading, t, type Words } from './language';
 import { say, yen } from './notices';
 import { appPage, button, heading, type Phone, type PhoneApp } from './phone';
-import { distanceText } from './wayfinding';
 
 /** A photo of each room, by the apartment's id. */
 const PHOTOS = import.meta.glob<string>(['./photos/*.jpg', '!./photos/wallpaper-*'], { eager: true, query: '?url', import: 'default' });
@@ -84,7 +84,7 @@ export class HomesApp implements PhoneApp {
 
   /** How far it is, not to be broken over two lines. */
   private farOff(home: Apartment): string {
-    return distanceText(this.away(home)).replace(' ', '\u00a0');
+    return farOff(this.on.player(), home).replace(' ', '\u00a0');
   }
 
   /** The same on the page, where it is kept up to date. */

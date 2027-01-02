@@ -10,6 +10,7 @@ import { CarCamera } from './carCamera';
 import { catalogue } from './catalogue';
 import { applyCentralGuide } from './central';
 import { GlowWindow } from './cityMap';
+import { cityAt } from './cities';
 import { nameOf } from './cityNames';
 import { Collection } from './collection';
 import { CollisionWorld, type Point } from './collision';
@@ -417,6 +418,11 @@ async function boot(): Promise<CraterDebug> {
   const teleport: typeof put = (...at) => {
     homes.leave();
     malls.leave();
+    // a rental bike stays in its own city, where its stations are
+    if (cityAt({ x: at[0] }) !== cityAt(player.position)) {
+      rental.leave();
+      mountOrNot();
+    }
     put(...at);
   };
   /** As `teleport`, with `room` metres behind them for the camera. */

@@ -1,9 +1,11 @@
 /**
  * Join the western grid, Shinjuku-dori, Tokyo Station, the streets up to Ueno, those along the Keikyu Line to Haneda Airport,
- * those along the Chuo, Marunouchi and Ginza lines, and the walks through the nine wards in the same metre coordinates.
+ * those along the Chuo, Marunouchi and Ginza lines, and the walks through the nine wards in the same metre coordinates. Osaka
+ * comes the same way, and lies apart from them (cities.ts).
  */
 import footprints from '../data/west/footprints.json';
 import { centralFootprints, streetNames } from './central';
+import { cityAt, cityOf } from './cities';
 import { CityMap } from './cityMap';
 import { boxAround, type Bounds } from './collision';
 import { ARRIVALS_ONLY } from './railSigns';
@@ -149,8 +151,8 @@ function join(west: RailwayData, halls: Sign[], other: OtherPlatform, line: Rail
 }
 
 /**
- * Append the sections in place. Keep data.bounds on the western grid so tileGrid counts only
- * regular columns. Use the returned bounds for movement and maps across the whole city.
+ * Append the districts of all sections in place. Keep data.bounds on the western grid so tileGrid counts only
+ * regular columns. Use the returned bounds for movement and maps across the whole city, and Osaka.
  */
 export function addTokyo(data: WorldData, polygons: number[][], tiles: TokyoTile[], railway?: RailwayData) {
   const strips: Record<string, Bounds> = {};
@@ -237,7 +239,8 @@ export function joinMaps(world: World, guides: Record<string, TokyoTile>): { min
     { bounds: bay, tiles: [bay], picture: () => fetched(file('minato/sea-map.png')) },
     { ...west, picture: withBuildings(bounds, world.minimap) },
   ];
-  const city = boxAround(Object.values(guides).flatMap((guide) => guide.district.box));
+  const tokyo = cityAt({ x: bounds.minX });
+  const city = boxAround(Object.values(guides).flatMap(({ district }) => (cityOf(district) === tokyo ? district.box : [])));
   const overview = { bounds: city, tiles: [city], picture: () => fetched(file('central/overview.png')) };
   return {
     minimap: new CityMap(
@@ -245,7 +248,8 @@ export function joinMaps(world: World, guides: Record<string, TokyoTile>): { min
         ...base,
         ...east.map((sheet) => ({
           ...sheet,
-          overview,
+          // that of Tokyo is large, while Osaka is small enough for its own pictures at any scale
+          ...(cityAt({ x: sheet.bounds.minX }) === tokyo && { overview }),
           picture: async () => withBuildings(sheet.bounds, await fetched(file(`${sheet.name}-map.png`))),
         })),
       ],

@@ -604,7 +604,7 @@ test('opens the map with its list hidden, which has the district the player is i
   await page.locator('#map-list').focus();
   await page.keyboard.press('Enter');
   await expect(page.locator('#place-list')).toBeVisible();
-  await expect(page.locator('#district option')).toHaveCount(districts.length + SECTIONS.length);
+  await expect(page.locator('#district option')).toHaveCount(districts.length + SECTIONS.filter((id) => !id.startsWith('osaka')).length);
   await expectDistrict(start);
   await expect(chosen).toContainText('Here');
   await page.locator('#district').selectOption({ index: next });
@@ -2533,7 +2533,7 @@ test.describe('on a touch screen', () => {
     ]) {
       await page.setViewportSize({ width, height });
       await page.locator('#btn-places').tap();
-      const buttons = ['#layers', '#map-list', '.zoom', '#credits', '#places-close'];
+      const buttons = ['#cities', '#layers', '#map-list', '.zoom', '#credits', '#places-close'];
       await checkApart(page, buttons);
       await showLayer(page, 'station');
       await checkApart(page, [...buttons, '#rail-lines']);
@@ -2957,6 +2957,67 @@ test('follows the five ward guides from Places to the street, including side tri
     const next = (await stats(page)).player;
     expect(Math.hypot(player.x - next.x, player.z - next.z), sight).toBeGreaterThan(0.3);
   }
+});
+
+test('travels to Osaka and back by the map alone, which has one city at a time', async ({ page }) => {
+  await enter(page);
+  const [station] = readWorld<WorldData>('world.json').bikes;
+  await page.evaluate(
+    ([x, z, yaw]) => window.__crater.setPose(x, z, yaw),
+    [station.x + Math.sin(station.yaw), station.z + Math.cos(station.yaw), station.yaw],
+  );
+  await step(page, 0.1);
+  await page.keyboard.press('KeyE');
+  await step(page, 0.1);
+  expect((await stats(page)).bike).toMatchObject({ ridden: true });
+  const cities = page.locator('#cities input');
+  const districts = page.locator('#district option');
+  await page.keyboard.press('KeyM');
+  await expect(cities.nth(0)).toBeChecked();
+  const tokyo = await districts.count();
+  await cities.nth(1).check();
+  await expect(districts).toHaveText([/Shinsaibashi/, /Namba/, /Shinsekai/]);
+  // there are no trains, bikes, apartments or stores yet
+  await expect(page.locator('#layers input:disabled')).toHaveCount(4);
+  for (const [district, sight, name, badge] of [
+    ['shinsaibashi', 'Triangle Park', /Shinsaibashi/, 'アメリカ村'],
+    ['namba', 'Dotonbori', /Namba/, '道頓堀'],
+    ['shinsekai', 'Tsutenkaku', /Shinsekai/, '新世界'],
+  ] as const) {
+    if (!(await page.locator('#places').isVisible())) await page.keyboard.press('KeyM');
+    await expect(cities.nth(1)).toBeChecked();
+    await choose(page, name);
+    await page
+      .locator(PLACES)
+      .filter({ has: page.getByText(sight, { exact: true }) })
+      .click();
+    await expect(page.locator('#travel-line .stop')).toHaveCount(3);
+    await settled(page);
+    const { player, place, tiles, bike } = await stats(page);
+    expect(place, sight).toBe('street');
+    expect(player.x, sight).toBeLessThan(-19_000);
+    // the rental bike stays in Tokyo, where its stations are
+    expect(bike!.ridden, sight).toBe(false);
+    expect(bike!.x, sight).toBeGreaterThan(-2_000);
+    expect(
+      tiles.some((tile) => tile.startsWith(district + '_')),
+      sight,
+    ).toBe(true);
+    await expect(page.locator('#area-name')).toContainText(badge);
+    await page.keyboard.down('KeyW');
+    await step(page, 0.6);
+    await page.keyboard.up('KeyW');
+    const next = (await stats(page)).player;
+    expect(Math.hypot(player.x - next.x, player.z - next.z), sight).toBeGreaterThan(0.3);
+  }
+  // nothing of Tokyo is a distance away from here
+  await page.keyboard.press('KeyM');
+  await cities.nth(0).check();
+  await expect(districts).toHaveCount(tokyo);
+  await choose(page, 0);
+  await page.locator(PLACES).first().click();
+  await settled(page);
+  expect((await stats(page)).player.x).toBeGreaterThan(-2_000);
 });
 
 test('keeps Daimyo-koji and Marunouchi on the badge when walking from the Ginza map to Tokyo Station', async ({ page }) => {

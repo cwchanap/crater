@@ -5,7 +5,7 @@ import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import westernBuildings from '../data/west/buildings.glb?url';
 import footprints from '../data/west/footprints.json';
 import { APARTMENTS, type Apartment } from './apartments';
-import type { Bounds } from './collision';
+import type { Bounds, Extent } from './collision';
 import { applyWestGuide } from './west';
 import { nextTask } from './task';
 import { START_FILES } from './worldFiles';
@@ -191,7 +191,7 @@ export interface StoresData {
 }
 
 export interface WorldData {
-  bounds: Bounds;
+  bounds: Extent;
   attribution: string[];
   /** The city model's squares, `size` metres wide: the files under tiles/. */
   tiles: { size: number; names: string[]; strips?: Record<string, Bounds>; under?: Record<string, Bounds> };

@@ -85,6 +85,13 @@ afterEach(() => {
 });
 
 describe('the bikes app', () => {
+  it('has none in the other city', () => {
+    at = { x: -20_000, z: 0 };
+    open();
+    expect(rows()).toEqual([]);
+    expect(screen().textContent).toContain('There are none in this city yet.');
+  });
+
   it('lists the stations by distance with the bikes they have, the nearest open', () => {
     open();
     expect(rows()).toEqual([

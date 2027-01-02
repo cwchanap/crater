@@ -1,9 +1,10 @@
 /**
- * The Places panel: the map of the city over the whole screen (bigMap.ts), which shows one kind of thing at a time, and a list
- * of those at its side, shown when asked for. Whatever is on either can be travelled to.
+ * The Places panel: the map of a city over the whole screen (bigMap.ts), which shows one kind of thing at a time, and a list
+ * of those at its side, shown when asked for. Whatever is on either can be travelled to, and two buttons turn to the other city.
  */
 import type { Apartment } from './apartments';
 import { BigMap, type Covered, type Layer, type Spot } from './bigMap';
+import { boundsOf, CITIES, cityAt, cityOf, farOff, type City } from './cities';
 import type { CityMap } from './cityMap';
 import { nameOf } from './cityNames';
 import { Track } from './consist';
@@ -42,10 +43,14 @@ export class PlacesPanel {
   private readonly list = element<HTMLOListElement>('place-list');
   private readonly district = element<HTMLSelectElement>('district');
   private readonly lines = element('rail-lines');
+  private readonly cities = element('cities');
   private layer: Layer = 'landmark';
+  /** The one on the map. */
+  private city: City;
   /** Where the player was when the panel was opened, and their bike. */
   private at: Whereabouts = { x: 0, z: 0, facing: 0, bike: null };
-  /** The number in `data.districts` of the one whose landmarks are listed. */
+  /** The numbers in `data.districts` of the one the player is in, and of the one whose landmarks are listed. */
+  private here = 0;
   private chosen = 0;
 
   constructor(
@@ -61,7 +66,8 @@ export class PlacesPanel {
     },
   ) {
     this.rail = new RailMap(railway);
-    this.map = new BigMap(this.canvas, map, data, this.rail, {
+    this.city = cityOf(data.districts[0]);
+    this.map = new BigMap(this.canvas, map, { ...data, bounds: boundsOf(this.city, data.bounds) }, this.rail, {
       pick: (spot) => this.pick(spot),
       choose: (district) => this.choose(district),
       covered: () => this.covered(),
@@ -69,14 +75,27 @@ export class PlacesPanel {
     this.dialog.querySelectorAll<HTMLInputElement>('#layers input').forEach((input) => {
       input.addEventListener('change', () => this.turnTo(input.value as Layer));
     });
-    this.district.addEventListener('change', () => this.choose(this.district.selectedIndex));
+    this.cities.append(
+      ...CITIES.map((city) => {
+        const input = worded(make('input', { type: 'radio', name: 'city', value: city.id, autocomplete: 'off' }), 'label', city.names);
+        input.addEventListener('change', () => this.tour(city));
+        return make('label', {}, input, worded(make('span', { ariaHidden: 'true' }), 'text', city.names));
+      }),
+    );
+    relabel(this.cities);
+    this.cities.hidden = CITIES.filter((city) => this.districts(city).length).length < 2;
+    this.district.addEventListener('change', () => this.choose(Number(this.district.value)));
     // picking the one that is chosen already is no change
     element('district-show').addEventListener('click', () => this.choose(this.chosen));
     this.lines.replaceChildren(...this.rail.lines.map((line) => this.lineButton(line)));
     relabel(this.lines);
     element('map-in').addEventListener('click', () => this.map.zoom(1));
     element('map-out').addEventListener('click', () => this.map.zoom(-1));
-    element('map-me').addEventListener('click', () => this.map.toPlayer());
+    element('map-me').addEventListener('click', () => {
+      // from the other city back to the streets round the player, with the sights there
+      if (cityAt(this.at) !== this.city) this.choose(this.here, false);
+      this.map.toPlayer();
+    });
     element('map-city').addEventListener('click', () => {
       this.pick(null);
       this.map.toCity();
@@ -108,25 +127,59 @@ export class PlacesPanel {
   /** Opens on the streets round the player, with the landmarks of their district numbered: the one the street plate names. */
   show(at: Whereabouts): void {
     this.at = at;
-    const here = this.data.districts.indexOf(locate(this.data, at.x, at.z).district);
-    this.district.replaceChildren(
-      ...this.data.districts.map((district, i) =>
-        make('option', {
-          textContent: signed(nameOf(district)).join(' ').trim() + (i === here ? t([' · 現在地', ' · Here', ' · 目前位置']) : ''),
-        }),
-      ),
-    );
+    this.here = this.data.districts.indexOf(locate(this.data, at.x, at.z).district);
     this.dialog.showModal();
     this.spots = this.allSpots();
+    this.enter(cityAt(at));
     this.map.open(at, [...this.spots.values()]);
     this.follow(null);
     this.pick(null);
-    this.choose(here, false);
+    this.choose(this.here, false);
     this.dialog.querySelector<HTMLInputElement>('#layers input:checked')!.focus();
   }
 
   close(): void {
     this.dialog.close();
+  }
+
+  /** The numbers in `data.districts` of those of a city. */
+  private districts(city: City): number[] {
+    return [...this.data.districts.keys()].filter((i) => cityOf(this.data.districts[i]) === city);
+  }
+
+  /** Turns the map and the list to a city. What only the other has cannot be asked for. */
+  private enter(city: City): void {
+    this.cities.querySelector<HTMLInputElement>(`[value=${city.id}]`)!.checked = true;
+    this.district.replaceChildren(
+      ...this.districts(city).map((i) =>
+        make('option', {
+          value: String(i),
+          textContent:
+            signed(nameOf(this.data.districts[i])).join(' ').trim() + (i === this.here ? t([' · 現在地', ' · Here', ' · 目前位置']) : ''),
+        }),
+      ),
+    );
+    const kinds = (own: boolean): Set<Layer> =>
+      new Set([...this.spots.values()].flatMap((spot) => ((cityAt(spot) === city) === own ? [spot.kind] : [])));
+    const [here, elsewhere] = [kinds(true), kinds(false)];
+    this.dialog.querySelectorAll<HTMLInputElement>('#layers input').forEach((input) => {
+      const layer = input.value as Layer;
+      input.disabled = elsewhere.has(layer) && !here.has(layer);
+      if (input.checked && input.disabled) {
+        this.dialog.querySelector<HTMLInputElement>('#layers [value=landmark]')!.checked = true;
+        this.turnTo('landmark');
+      }
+    });
+    if (city === this.city) return;
+    this.city = city;
+    this.map.enter(boundsOf(city, this.data.bounds));
+  }
+
+  /** Shows all of a city, and lists what is in the player's part of it or else in its first. */
+  private tour(city: City): void {
+    const own = this.districts(city);
+    this.choose(own.includes(this.here) ? this.here : own[0], false);
+    this.map.toCity();
   }
 
   /** Has the map and the list show things of one kind alone. */
@@ -142,7 +195,7 @@ export class PlacesPanel {
   private covered(): Covered {
     const box = (selector: string): DOMRect => this.dialog.querySelector(selector)!.getBoundingClientRect();
     const map = this.canvas.getBoundingClientRect();
-    const layers = box('#layers');
+    const layers = box('.corner');
     // down the left side, or on a phone along the top
     const beside = layers.height > layers.width;
     // the line that is always there: opened the credits are for reading, and the map does not make way for them
@@ -268,14 +321,19 @@ export class PlacesPanel {
   }
 
   /** How far something is from the player, as the crow flies. */
-  private away({ x, z }: { x: number; z: number }): string {
-    return distanceText(Math.hypot(x - this.at.x, z - this.at.z));
+  private away(place: { x: number; z: number }): string {
+    return farOff(this.at, place);
   }
 
   /** Lists the landmarks of a district, and has the map go there unless told not to. */
   private choose(index: number, go = true): void {
+    const city = cityOf(this.data.districts[index]);
+    if (city !== this.city) {
+      this.pick(null);
+      this.enter(city);
+    }
     this.chosen = index;
-    this.district.selectedIndex = index;
+    this.district.value = String(index);
     if (go) this.pick(null);
     this.fill();
     this.map.choose(new Map(this.stops().map(({ landmark, label }) => [this.spots.get(landmark)!, label])), go);
@@ -289,7 +347,7 @@ export class PlacesPanel {
     const landmarks = layer === 'landmark';
     const title = t(TITLES[layer]);
     element('side-title').replaceChildren(make('span', {}, title));
-    element('district-row').hidden = !landmarks || this.data.districts.length < 2;
+    element('district-row').hidden = !landmarks || this.district.length < 2;
     const note = element('route-note');
     note.hidden = !landmarks || !route;
     note.replaceChildren(...(route ? [make('b', { textContent: route.name }), make('span', { textContent: route.caption })] : []));
@@ -347,7 +405,7 @@ export class PlacesPanel {
   private nearby(layer: 'bikes' | 'home' | 'store'): HTMLLIElement[] {
     const away = ({ x, z }: Spot): number => Math.hypot(x - this.at.x, z - this.at.z);
     return [...this.spots.values()]
-      .filter((spot) => spot.kind === layer)
+      .filter((spot) => spot.kind === layer && cityAt(spot) === this.city)
       .sort((a, b) => away(a) - away(b))
       .map((spot) => {
         const mark = make('b', { className: 'number', innerHTML: pictogram({ bikes: 'bike', home: 'house', store: 'basket' }[layer]) });

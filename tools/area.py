@@ -65,6 +65,8 @@ _along_marunouchi = partial(_strip, "marunouchi", (139.6950, 35.6640, 139.7760, 
 _along_ginza = partial(_strip, "ginza", (139.6950, 35.6540, 139.8160, 35.7250))
 # and what those lines leave of Minato City, from the palace at Akasaka to the bay
 _in_minato = partial(_strip, "minato", (139.7085, 35.6205, 139.7845, 35.6805))
+# another city, with an origin of its own (below)
+_in_osaka = partial(_strip, "osaka", (135.4955, 34.6480, 135.5105, 34.6760))
 
 AREAS |= {
     # Shinagawa's Keikyu station and the old Tokaido down to Omorikaigan
@@ -169,6 +171,13 @@ AREAS |= {
     "odaiba": _in_minato("odaiba", (4360.0, 5470.0, 7360.0, 7470.0), "13103_minato-ku_2023", "13109_shinagawa-ku_2023",
                          "13108_koto-ku_2023", boxes=(
         *_squares(*((x, z) for z in (5470, 5970, 6470, 6970) for x in range(4360, 7360, 500)), size=500),)),
+    # Osaka's Minami: Amerikamura and Shinsaibashi, Dotonbori and Namba Station, Den Den Town down to Tsutenkaku
+    "shinsaibashi": _in_osaka("shinsaibashi", (-20500.0, -1000.0, -19250.0, -500.0), "27100_osaka-shi_2022",
+                              rows={z: (-20500, -19250) for z in (-1000, -750)}),
+    "namba": _in_osaka("namba", (-20500.0, -500.0, -19250.0, 750.0), "27100_osaka-shi_2022",
+                       rows={z: (-20500, -19250) for z in range(-500, 750, 250)}),
+    "shinsekai": _in_osaka("shinsekai", (-20000.0, 750.0, -19250.0, 2000.0), "27100_osaka-shi_2022",
+                           rows={750: (-20000, -19250), **{z: (-19750, -19250) for z in range(1000, 2000, 250)}}),
     # the lines themselves, under all of those and beyond (metro_line.py): they have no streets
     "metro": _along_marunouchi("metro", (-700.0, -900.0, 5950.0, 2000.0)),
     "ginza_line": _along_ginza("ginza_line", (-300.0, -3000.0, 9200.0, 3700.0)),
@@ -188,8 +197,12 @@ BBOX = _AREA.bbox
 BOUNDS = _AREA.bounds
 PLATEAU_WARDS = _AREA.wards
 OVERTURE, RAW, WORK = _AREA.overture, _AREA.raw, _AREA.work
+# Or one of the parts of Osaka?
+OSAKA = _AREA.overture == ROOT / "data" / "osaka" / "overture"
 # World origin (0, 0) of the game: Shinjuku Station. +X is east, -Z is north, units are metres.
-ORIGIN = (139.7005, 35.6900)
+# Osaka is 400 km away, where a float no longer tells centimetres. It lies 20 km west of Shinjuku in the game, out of sight of
+# Tokyo: its origin is 20 km east of Namba Station, at Namba's own latitude.
+ORIGIN = (135.7200, 34.6665) if OSAKA else (139.7005, 35.6900)
 OVERTURE_RELEASE = "2026-12-16.0"
 OUT = ROOT / "public" / "world"
 

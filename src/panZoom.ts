@@ -30,7 +30,8 @@ export class PanZoom {
 
   constructor(
     private readonly canvas: HTMLCanvasElement,
-    private readonly bounds: Bounds,
+    /** What the map is of. After a change the view has to be set anew. */
+    public bounds: Bounds,
     private readonly on: { change(): void; tap(x: number, y: number): void },
   ) {
     canvas.addEventListener('pointerdown', (e) => {

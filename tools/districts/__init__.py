@@ -12,15 +12,16 @@ import importlib.util
 
 from area import NAME, WARD
 from districts import (akasaka, aoyama, asakusa, azabu, gaien, ginza, haneda, harajuku, iidabashi, kamata, kasumigaseki, mita,
-                       nihombashi, nogizaka, ochanomizu, odaiba, roppongi, shiba, shibuya, shimbashi, shinagawa, shinjuku,
-                       shirokane, tokaido, toranomon, ueno)
+                       namba, nihombashi, nogizaka, ochanomizu, odaiba, roppongi, shiba, shibuya, shimbashi, shinagawa, shinjuku,
+                       shinsaibashi, shinsekai, shirokane, tokaido, toranomon, ueno)
 
 DISTRICTS = {"west": [shinjuku, harajuku, shibuya], "ueno": [ueno], "tokaido": [tokaido], "kamata": [kamata],
              "haneda": [haneda], "gaien": [gaien], "iidabashi": [iidabashi], "ochanomizu": [ochanomizu],
              "akasaka": [akasaka], "kasumigaseki": [kasumigaseki], "ginza": [ginza], "nogizaka": [nogizaka],
              "roppongi": [roppongi], "azabu": [azabu], "shiba": [shiba], "shimbashi": [shimbashi], "mita": [mita],
              "shirokane": [shirokane], "shinagawa": [shinagawa], "odaiba": [odaiba], "aoyama": [aoyama],
-             "toranomon": [toranomon], "nihombashi": [nihombashi], "asakusa": [asakusa], "metro": [], "ginza_line": []}.get(NAME)
+             "toranomon": [toranomon], "nihombashi": [nihombashi], "asakusa": [asakusa], "shinsaibashi": [shinsaibashi], "namba": [namba],
+             "shinsekai": [shinsekai], "metro": [], "ginza_line": []}.get(NAME)
 if WARD:
     from districts import wards
     DISTRICTS = [wards]

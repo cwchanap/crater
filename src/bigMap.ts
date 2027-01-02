@@ -2,6 +2,7 @@
  * The city on the Places panel: what is drawn at which scale, and what a tap on it finds. It shows one kind of thing at a time,
  * its layer. From afar it names the districts, and closer in the neighbourhoods and the things themselves.
  */
+import type { Bounds } from './collision';
 import type { CityMap } from './cityMap';
 import { nameOf } from './cityNames';
 import { reading, signed } from './language';
@@ -255,6 +256,12 @@ export class BigMap {
     this.before = this.streets;
   }
 
+  /** Turns to another city, all of it. */
+  enter(bounds: Bounds): void {
+    this.hand.bounds = bounds;
+    this.hand.jump(this.holding(this.corners));
+  }
+
   close(): void {
     this.hand.letGo();
     this.map.hide('places');
@@ -335,12 +342,15 @@ export class BigMap {
 
   toCity(): void {
     this.before = 0;
-    const { minX, maxX, minZ, maxZ } = this.data.bounds;
-    const corners = [
+    this.hold(this.corners);
+  }
+
+  private get corners(): { x: number; z: number }[] {
+    const { minX, maxX, minZ, maxZ } = this.hand.bounds;
+    return [
       { x: minX, z: minZ },
       { x: maxX, z: maxZ },
     ];
-    this.hold(corners);
   }
 
   /** The scale that shows the streets round the player. */
@@ -364,7 +374,7 @@ export class BigMap {
     const { left, top, right, bottom } = this.on.covered();
     const [width, height] = [clientWidth - left - right, clientHeight - top - bottom];
     // On a small phone, centre the walk so the numbers can spread to both sides, even at the edge of the city.
-    const bounds = Math.min(width, height) < 2 * SPREAD ? undefined : this.data.bounds;
+    const bounds = Math.min(width, height) < 2 * SPREAD ? undefined : this.hand.bounds;
     const { x, z, scale } = mapView(places, Math.max(width - 2 * CLEAR, 1), Math.max(height - 2 * CLEAR, 1), bounds);
     // A jump can draw immediately. Lay out the numbers against the same centre it will use.
     return this.hand.allowed({ x: x + (right - left) / 2 / scale, z: z + (bottom - top) / 2 / scale, scale });

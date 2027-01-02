@@ -157,6 +157,19 @@ describe('the travel board', () => {
     expect(marked()).toEqual(['true', null]);
   });
 
+  it('has the line of the city one travels to', () => {
+    document.body.innerHTML = pageBody();
+    const osaka = { ...district('minami', 'NM', 'Namba', '難波'), box: [-20_000, 0, -19_000, 1] } satisfies District;
+    const panel = travelBoard([...districts, osaka]);
+    const codes = (): (string | null)[] => [...element('travel-line').querySelectorAll('b')].map((stop) => stop.textContent);
+    expect(codes()).toEqual(['SJ', 'SB']);
+    panel.show({ lines: ['橋', 'Bridge'], district: 'minami' });
+    expect(codes()).toEqual(['NM']);
+    expect(element('travel-line').querySelector<HTMLElement>('.stop')!.ariaCurrent).toBe('true');
+    panel.show(PARK);
+    expect(codes()).toEqual(['SJ', 'SB']);
+  });
+
   it('puts the buttons of the game out of reach, by keyboard too, until the dark lifts', () => {
     const { panel } = board();
     panel.show(PARK);
