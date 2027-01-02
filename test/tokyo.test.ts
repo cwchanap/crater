@@ -351,7 +351,7 @@ describe('Tokyo Station', () => {
 
   it('stops at exposed edges, including the non-overlapping portion of a seam', () => {
     const empty = new CollisionWorld([], city.bounds);
-    expect(empty.move({ x: -1129, z: 3500 }, -3, 0, 0.35).x).toBeCloseTo(-1129.65);
+    expect(empty.move({ x: -3629, z: 1700 }, -3, 0, 0.35).x).toBeCloseTo(-3629.65);
     expect(empty.move({ x: 5521, z: 800 }, -3, 0, 0.35).x).toBeCloseTo(5518);
     expect(empty.move({ x: 6519, z: 900 }, 3, 0, 0.35).x).toBeCloseTo(6522);
     expect(empty.move({ x: 7269, z: 900 }, 3, 0, 0.35).x).toBeCloseTo(7272);
