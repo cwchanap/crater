@@ -186,7 +186,12 @@ describe('Long Train', () => {
     expect(it.results).toEqual([]);
     it.run(120);
     expect(it.results).toEqual([
-      { ending: 'halt', won: false, words: ['終点です', 'End of the line'], line: 'You came as far as Shinjuku with 0 passengers.' },
+      {
+        ending: 'halt',
+        won: false,
+        words: expect.arrayContaining(['End of the line']),
+        line: expect.arrayContaining(['You came as far as Shinjuku with 0 passengers.']),
+      },
     ]);
     it.run(1000);
     expect(it.results).toHaveLength(1);
@@ -209,7 +214,11 @@ describe('Long Train', () => {
     town.cars = [{ x: 4, y: 7 }, ...cells.filter(({ x, y }) => y !== 7 || (x !== 4 && x !== 5))];
     it.run(400);
     expect(it.results).toEqual([
-      { won: true, words: ['満員御礼', 'Full house'], line: 'The train fills the whole town, with 1 passenger aboard.' },
+      {
+        won: true,
+        words: expect.arrayContaining(['Full house']),
+        line: expect.arrayContaining(['The train fills the whole town, with 1 passenger aboard.']),
+      },
     ]);
     expect(it.scores).toEqual([1]);
   });
@@ -315,7 +324,9 @@ describe('High-Rise', () => {
     const it = playing(highRise);
     expect(it.stats).toEqual({ Floors: '0', Speed: '1' });
     it.run(120_000);
-    expect(it.results).toEqual([{ won: false, words: ['もう積めません', 'No room left'], line: '0 floors handed over.' }]);
+    expect(it.results).toEqual([
+      { won: false, words: expect.arrayContaining(['No room left']), line: expect.arrayContaining(['0 floors handed over.']) },
+    ]);
     // all of it is still on view
     canvases.all[0].calls.length = 0;
     it.run(20);

@@ -31,8 +31,8 @@ describe('the sheet', () => {
     expect(panel.open).toBe(false);
     panel.show(cheap);
     expect([panel.open, on.opening.mock.calls.length]).toEqual([true, 1]);
-    expect(text('lease-title')).toBe('歌舞伎町ハイツ 1303Kabukicho Heights, apartment 1303');
-    for (const said of ['¥98,000', '1R studio, 26 m²', '13th', 'The neon of Kabukicho']) expect(text('lease-body')).toContain(said);
+    expect(text('lease-title')).toBe('歌舞伎町ハイツ 1303Kabukicho Heights');
+    for (const said of ['¥98,000', 'Studio · 26 m²', '13th', 'The neon of Kabukicho']) expect(text('lease-body')).toContain(said);
     expect(element('lease-body').querySelector('.plan svg')).not.toBeNull();
   });
 
@@ -49,11 +49,11 @@ describe('the sheet', () => {
     shop.earn(300_000);
     shop.withdraw(300_000);
     panel.show(cheap);
-    expect([text('lease-note'), text('lease-go')]).toEqual(['お財布 Purse¥305,000', '契約するRent for ¥98,000']);
+    expect([text('lease-note'), text('lease-go')]).toEqual(['Purse¥305,000', 'Rent for ¥98,000']);
     go().click();
     expect([shop.purse, on.paid.mock.calls.length, on.enter.mock.calls.length]).toEqual([207_000, 1, 0]);
     expect(text('lease-note')).toContain('It is yours');
-    expect([text('lease-go'), document.activeElement]).toEqual(['部屋に入るGo up', go()]);
+    expect([text('lease-go'), document.activeElement]).toEqual(['Go up', go()]);
     go().click();
     expect([shop.purse, panel.open, on.enter.mock.calls]).toEqual([207_000, false, [[cheap]]]);
   });
@@ -84,6 +84,6 @@ it('draws a plan of every layout with its window at the top and its door at the 
     // the bathroom is on the right of someone who looks at the window, as it is in the room
     const bath = rects.find((rect) => rect.getAttribute('fill') === '#cfe3ea')!;
     expect(Number(bath.getAttribute('x'))).toBeGreaterThan(width / 2 - 0.9);
-    expect(holder.textContent).toContain('玄関');
+    expect(holder.textContent).toContain('Door');
   }
 });

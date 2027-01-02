@@ -1,5 +1,7 @@
 /** Long Train: a snake that is a train. Whoever it picks up brings a car along, and the city grows in its way. */
 import { trainCover } from './art';
+import { nameOf } from '../cityNames';
+import type { Words } from '../language';
 import { canvasIn, count, onSwipe, wayOf, type MiniGame } from './miniGame';
 import { PER_STATION, Track } from './track';
 import { drawTrack } from './trackView';
@@ -37,16 +39,23 @@ const STATIONS: readonly (readonly [string, string])[] = [
   ['高田馬場', 'Takadanobaba'],
   ['新大久保', 'Shin-Okubo'],
 ];
-const stationOf = (passengers: number) => STATIONS[Math.floor(passengers / PER_STATION) % STATIONS.length];
+function stationOf(passengers: number): Words {
+  const [nameJa, name] = STATIONS[Math.floor(passengers / PER_STATION) % STATIONS.length];
+  return nameOf({ nameJa, name });
+}
 
 export const longTrain: MiniGame = {
   id: 'train',
-  names: ['ながい電車', 'Long Train'],
+  names: ['ながい電車', 'Long Train', '長長電車'],
   colour: '#3f7a12',
   cover: trainCover,
-  how: 'Swipe to steer the train to the next passenger. Each one adds a car. Every five you reach the next station: a new building goes up and the train runs faster.',
-  keys: 'Arrows or W A S D to steer',
-  record: { label: 'Most passengers', show: String },
+  how: [
+    'スワイプで電車を動かし、乗客を迎えに行きます。1人乗るたびに1両増えます。5人ごとに次の駅に着き、新しいビルが建って電車が速くなります。',
+    'Swipe to steer the train to the next passenger. Each one adds a car. Every five you reach the next station: a new building goes up and the train runs faster.',
+    '滑動操控電車去接下一位乘客。每載一人就多一節車廂。每載五人就抵達下一站：會蓋起新大樓，電車也會加速。',
+  ],
+  keys: ['矢印キーかW A S Dで進む向きを変える。', 'Arrows or W A S D to steer.', '方向鍵或W A S D轉向。'],
+  record: { label: ['最多乗客数', 'Most passengers', '最多乘客'], show: String },
   play(stage) {
     const track = new Track(Math.random);
     const canvas = canvasIn(stage.field);
@@ -58,7 +67,10 @@ export const longTrain: MiniGame = {
     let spared = false;
     let over = false;
     const show = (): void =>
-      stage.stats(['Passengers', String(track.boarded)], ['Stations', String(Math.floor(track.boarded / PER_STATION))]);
+      stage.stats(
+        [['乗客', 'Passengers', '乘客'], String(track.boarded)],
+        [['駅', 'Stations', '車站'], String(Math.floor(track.boarded / PER_STATION))],
+      );
     onSwipe(stage.field, 18, (way) => track.turn(way));
     show();
     return {
@@ -81,8 +93,8 @@ export const longTrain: MiniGame = {
             stage.sound(track.boarded % PER_STATION === 0 ? 'arrival' : 'passenger');
             stage.score(track.boarded);
             if (track.boarded % PER_STATION === 0) {
-              const [ja, en] = stationOf(track.boarded);
-              stage.tell([`${ja}に到着`, `Now at ${en}`]);
+              const [ja, en, zh] = stationOf(track.boarded);
+              stage.tell([`${ja}に到着`, `Now at ${en}`, `抵達${zh}`]);
             }
             show();
           }
@@ -91,16 +103,25 @@ export const longTrain: MiniGame = {
             before = [...track.cars];
             stage.over({
               won: true,
-              words: ['満員御礼', 'Full house'],
-              line: `The train fills the whole town, with ${count(track.boarded, 'passenger')} aboard.`,
+              words: ['満員御礼', 'Full house', '全車客滿'],
+              line: [
+                `電車が街いっぱいになりました。乗客は${track.boarded}人です。`,
+                `The train fills the whole town, with ${count(track.boarded, 'passenger')} aboard.`,
+                `電車塞滿了整座城市，共載了${track.boarded}位乘客。`,
+              ],
             });
           } else if (came === 'crash') {
             over = true;
+            const [ja, en, zh] = stationOf(track.boarded);
             stage.over({
               won: false,
               ending: 'halt',
-              words: ['終点です', 'End of the line'],
-              line: `You came as far as ${stationOf(track.boarded)[1]} with ${count(track.boarded, 'passenger')}.`,
+              words: ['終点です', 'End of the line', '終點站到了'],
+              line: [
+                `乗客${track.boarded}人で${ja}まで来ました。`,
+                `You came as far as ${en} with ${count(track.boarded, 'passenger')}.`,
+                `載著${track.boarded}位乘客來到了${zh}。`,
+              ],
             });
           }
         }

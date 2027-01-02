@@ -10,6 +10,7 @@ import { CarCamera } from './carCamera';
 import { catalogue } from './catalogue';
 import { applyCentralGuide } from './central';
 import { GlowWindow } from './cityMap';
+import { nameOf } from './cityNames';
 import { Collection } from './collection';
 import { CollisionWorld, type Point } from './collision';
 import { Crowd } from './crowd';
@@ -27,6 +28,7 @@ import { FloorGuide } from './floorGuide';
 import { Hud, type Pose } from './hud';
 import { Input, onPress, type Action } from './input';
 import { DAYLIT, Interior, LAMPLIT } from './interior';
+import { onLanguage, reading, signed, startLanguage, t, type Words } from './language';
 import { LeasePanel } from './leasePanel';
 import { JobPanel } from './jobPanel';
 import { withStaffDoor, WORKPLACE, WorkRecord } from './jobs';
@@ -34,7 +36,7 @@ import { JobsApp } from './jobsApp';
 import { fillLine } from './line';
 import { cutsFor, inDoorway, mallLandmarks, Malls, MALLS, MALL_LIGHT } from './malls';
 import { angleDelta, forwardFromYaw, rightFromYaw } from './math';
-import { Notices, yen, type Words } from './notices';
+import { Notices, say, yen } from './notices';
 import { Phone, type PhoneApp } from './phone';
 import { PhotoCamera } from './photoCamera';
 import { Photos } from './photos';
@@ -68,7 +70,7 @@ import { addLine, addTokyo, joinMaps, loadLines, loadGuides, models, sea, skylin
 import { Traffic } from './traffic';
 import { Trains } from './trains';
 import { HEADWAY } from './timetable';
-import { arrivalPitch, FastTravel, travelBoard, type Trip } from './travel';
+import { arrivalPitch, FastTravel, travelBoard, type Destination, type Trip } from './travel';
 import { Underground } from './underground';
 import { Vehicles } from './vehicles';
 import { districtAt, locate } from './wayfinding';
@@ -119,8 +121,17 @@ function showProgress(fraction: number): void {
   fillLine(line, fraction);
 }
 
-function fail(message: string, retry: boolean): void {
-  status.textContent = message;
+/** What is written over the title's progress line. */
+const showStatus = (words: Words): void => {
+  message = words;
+  say(status, t(words));
+};
+let message: Words = ['街を読み込んでいます…', 'Loading the city…', '正在載入城市…'];
+onLanguage(() => showStatus(message));
+startLanguage();
+
+function fail(words: Words, retry: boolean): void {
+  showStatus(words);
   for (const id of ['start', 'start-over', 'sure']) element(id).hidden = true;
   const button = element('retry');
   button.hidden = !retry;
@@ -171,7 +182,11 @@ async function boot(): Promise<CraterDebug> {
     renderer = createRenderer(canvas);
   } catch (error) {
     fail(
-      'This walk needs WebGL 2, which this browser or device does not offer.\nTry a current Chrome, Safari, Firefox or Edge with hardware acceleration on.',
+      [
+        'この散歩にはWebGL 2が必要ですが、このブラウザまたは端末では使えません。\n最新のChrome、Safari、Firefox、Edgeで、ハードウェアアクセラレーションを有効にしてお試しください。',
+        'This walk needs WebGL 2, which this browser or device does not offer.\nTry a current Chrome, Safari, Firefox or Edge with hardware acceleration on.',
+        '這趟散步需要WebGL 2，但此瀏覽器或裝置不支援。\n請改用最新版的Chrome、Safari、Firefox或Edge，並開啟硬體加速。',
+      ],
       false,
     );
     throw error;
@@ -197,7 +212,7 @@ async function boot(): Promise<CraterDebug> {
     posterUrl ? new TextureLoader().loadAsync(posterUrl).catch(() => undefined) : undefined,
   ])
     .then(async ([world, guides, lines, posters]) => {
-      status.textContent = 'Building the streets…';
+      showStatus(['街をつくっています…', 'Building the streets…', '正在建造街道…']);
       const bounds = addTokyo(world.data, world.polygons, Object.values(guides), world.railway);
       for (const line of lines) addLine(world.data, world.railway, line);
       applyCentralGuide(world.data, world.polygons);
@@ -213,7 +228,8 @@ async function boot(): Promise<CraterDebug> {
       return { world, bounds, maps: joinMaps(world, guides), trainModels, posters };
     })
     .catch((error: unknown) => {
-      fail(`The city could not be loaded.\n${error instanceof Error ? error.message : String(error)}`, true);
+      const reason = error instanceof Error ? error.message : String(error);
+      fail([`街を読み込めませんでした。\n${reason}`, `The city could not be loaded.\n${reason}`, `無法載入城市。\n${reason}`], true);
       throw error;
     });
 
@@ -439,19 +455,21 @@ async function boot(): Promise<CraterDebug> {
     // before the walk there is nothing to hide
     if (!started) return arrive(landmark);
     input.release();
-    trip.start(landmark, { move: () => arrive(landmark), ready: () => around(250, 120) && malls.complete });
+    trip.start(
+      { lines: signed(nameOf(landmark)), district: landmark.district },
+      { move: () => arrive(landmark), ready: () => around(250, 120) && malls.complete },
+    );
     // at once: a key pressed before the next frame would be held all the way
     gateInput();
   };
   /** Goes dark under these names meanwhile. */
-  const goTo = ({ x, z }: { x: number; z: number }, nameJa: string, name: string, move: Trip['move']): void => {
+  const goTo = ({ x, z }: { x: number; z: number }, lines: Destination['lines'], move: Trip['move']): void => {
     input.release();
     const { id: district } = districtAt(data.districts, x, z);
-    trip.start({ nameJa, name, district }, { move, ready: () => around(250, 120) && malls.complete });
+    trip.start({ lines, district }, { move, ready: () => around(250, 120) && malls.complete });
     gateInput();
   };
-  const goHome = (home: Apartment, move: Trip['move']): void =>
-    goTo(home, `${home.nameJa} ${home.number}`, `${home.name} ${home.number}`, move);
+  const goHome = (home: Apartment, move: Trip['move']): void => goTo(home, [`${home.nameJa} ${home.number}`, reading(nameOf(home))], move);
   const goUp = (home: Apartment): void =>
     goHome(home, () => {
       // the bike waits in the street
@@ -481,7 +499,7 @@ async function boot(): Promise<CraterDebug> {
     if (!inside || !at || !('lift' in at)) return;
     const { mall } = inside;
     const { label, theme } = mall.floors[level];
-    goTo(player.position, `${label} ${theme[0]}`, `${mall.name} ${label}, ${theme[1]}`, () => {
+    goTo(player.position, [`${label} ${theme[0]}`, reading(theme)], () => {
       const { x, z, yaw } = malls.enter(mall.id, level).atLift(at.lift);
       put(x, z, yaw);
       sound.play('lift', 0.2);
@@ -496,7 +514,7 @@ async function boot(): Promise<CraterDebug> {
     input.release();
     trip.start(
       {
-        ...(morning ? { nameJa: 'おはようございます', name: 'Good morning' } : { nameJa: 'こんばんは', name: 'Good evening' }),
+        lines: [t(morning ? ['おはようございます', 'Good morning', '早安'] : ['こんばんは', 'Good evening', '晚安']), ''],
         district: '',
       },
       { move: () => setTime(morning ? 'day' : 'night', true), ready: () => performance.now() - from > 1600 },
@@ -507,7 +525,7 @@ async function boot(): Promise<CraterDebug> {
   /** To the front of a bike station, facing the bikes, where E rents one. */
   const cycle = (station: BikeStation): void => {
     const [x, z] = toWorld(station, 0, 1.2);
-    goTo(station, station.name, `Rental bikes · ${SERVICES[station.service].en}`, () => {
+    goTo(station, [station.name, t(SERVICES[station.service].names)], () => {
       stand(x, z, station.yaw, 3.5);
       // down at the bikes, wherever the player looked before
       rig.pitch = -0.25;
@@ -517,7 +535,7 @@ async function boot(): Promise<CraterDebug> {
   const goToStore = (site: StoreSite): void => {
     const [x0, x1] = data.stores.kinds[site.kind].door;
     const [x, z] = toWorld(site, (x0 + x1) / 2, 1.6);
-    goTo(site, site.name, TRADES[site.kind].en, () => {
+    goTo(site, [site.name, t(TRADES[site.kind].names)], () => {
       stand(x, z, site.yaw, 3.5);
       rig.pitch = -0.06;
     });
@@ -528,7 +546,7 @@ async function boot(): Promise<CraterDebug> {
    */
   const goToBike = (bike: RentedBike): void => {
     const [rx, rz] = rightFromYaw(bike.yaw);
-    goTo(bike, 'あなたの自転車', 'Your bike', () => {
+    goTo(bike, [t(['あなたの自転車', 'Your bike', '你的自行車']), ''], () => {
       const at = places.findFree(bike.x - rx * 0.8, bike.z - rz * 0.8, null, PLAYER_RADIUS);
       const hasRoom = (yaw: number): boolean => {
         const { x, z } = places.withRoomBehind(at, yaw, 3.5, PLAYER_RADIUS);
@@ -574,12 +592,11 @@ async function boot(): Promise<CraterDebug> {
   };
   const whereabouts = ({ x, z }: Point): Words => {
     const { area, district } = locate(data, x, z);
-    const { nameJa, name } = area ?? district;
-    return [nameJa, name];
+    return nameOf(area ?? district);
   };
   const homesApp = new HomesApp(homes, shop, {
     player: () => player.position,
-    whereabouts: (home) => whereabouts(home)[1],
+    whereabouts: (home) => t(whereabouts(home)),
     visit,
     movedOut: (home) => {
       // nobody stays in a room that is not theirs any more
@@ -621,12 +638,12 @@ async function boot(): Promise<CraterDebug> {
   const hiring = data.stores.sites.filter(({ kind }) => kind === WORKPLACE);
   const jobsApp = new JobsApp(hiring, shop, record, {
     player: () => player.position,
-    whereabouts: (site) => whereabouts(site)[1],
+    whereabouts: (site) => t(whereabouts(site)),
     shift: () => work.shift,
     goTo: goToStore,
   });
   const mapApp: PhoneApp = {
-    names: ['地図', 'Map'],
+    names: ['地図', 'Map', '地圖'],
     icon: 'pin',
     colour: '#c2442b',
     open: () => {
@@ -642,7 +659,7 @@ async function boot(): Promise<CraterDebug> {
     goToStore,
   });
   const galleryApp: PhoneApp = {
-    names: ['蒐集帖', 'Gallery'],
+    names: ['蒐集帖', 'Gallery', '收藏冊'],
     icon: 'gallery',
     colour: '#17514f',
     open: () => {
@@ -1021,7 +1038,8 @@ async function boot(): Promise<CraterDebug> {
     // with a wall at their back they have to step away from it first
     if (!taken) return;
     collection.see(sight.id, sky.time);
-    notices.tell([`${sight.nameJa}を蒐集帖に`, `Photo taken: ${sight.name}`]);
+    const [ja, en, zh] = nameOf(sight);
+    notices.tell([`${ja}を蒐集帖に加えました`, `Photo taken: ${en}`, `已拍照收藏：${zh}`]);
     const photo = await taken;
     if (photo) await photos.keep(sight.id, photo);
   };
@@ -1079,7 +1097,12 @@ async function boot(): Promise<CraterDebug> {
     if (left?.wages) {
       shop.earn(left.wages);
       record.add(left.wages);
-      notices.tell(['お疲れさまでした', `Your last shift was cut short: ${yen(left.wages)} paid into your bank account.`]);
+      const pay = yen(left.wages);
+      notices.tell([
+        `前回の勤務は途中で終わりました。${pay}が銀行口座に入りました`,
+        `Your last shift was cut short: ${pay} paid into your bank account.`,
+        `上次的班提前結束了：${pay}已匯入銀行帳戶`,
+      ]);
     }
     keep();
   };
@@ -1105,9 +1128,9 @@ async function boot(): Promise<CraterDebug> {
   sky.set(time, true);
 
   showProgress(1);
-  status.textContent = '';
+  showStatus(['', '', '']);
   title.classList.add('ready');
-  showStart(left && whereabouts(player.position)[1], {
+  showStart(left && whereabouts(player.position), {
     enter,
     startOver: () => {
       progress.erase();
@@ -1118,7 +1141,14 @@ async function boot(): Promise<CraterDebug> {
 
   canvas.addEventListener('webglcontextlost', () => {
     cancelAnimationFrame(frame);
-    fail('The graphics context was lost, usually because the device ran short of memory.', true);
+    fail(
+      [
+        'グラフィックスが停止しました。端末のメモリ不足が主な原因です。',
+        'The graphics context was lost, usually because the device ran short of memory.',
+        '圖形顯示已中斷，通常是裝置記憶體不足所致。',
+      ],
+      true,
+    );
   });
 
   return {

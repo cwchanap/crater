@@ -26,9 +26,9 @@ it('a first walk has only the way in', () => {
 });
 
 it('a later one goes on, or starts over once that is said twice', () => {
-  showStart('Harajuku', on);
+  showStart(['原宿', 'Harajuku', '原宿'], on);
   expect(shown()).toEqual(['start', 'start-over']);
-  expect(element('start').textContent).toBe('つづきからContinue at Harajuku');
+  expect(element('start').textContent).toBe('Continue at Harajuku');
   element('start-over').click();
   expect(shown()).toEqual(['sure']);
   // Enter once more is not to erase anything

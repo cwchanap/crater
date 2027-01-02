@@ -1,6 +1,7 @@
 /** Goods as the screens show them: their pictures, and lists of them. */
 import { make } from './dom';
 import type { Good } from './goods';
+import { named } from './language';
 import { yen } from './notices';
 import { packArt } from './packs';
 import { GOODS, type Items } from './shop';
@@ -18,7 +19,7 @@ export const picture = (good: Good): Node => drawing(packArt(good));
 export function rows(items: Items, priced: boolean): HTMLLIElement[] {
   return [...items].map(([id, n]) => {
     const good = GOODS.get(id)!;
-    const names = make('span', {}, make('b', { lang: 'ja' }, good.ja), make('small', {}, good.en));
+    const names = make('span', {}, ...named(good.names, 'b'));
     return make('li', {}, picture(good), names, make('span', {}, `× ${n}`), ...(priced ? [make('span', {}, yen(good.price * n))] : []));
   });
 }

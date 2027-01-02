@@ -1,10 +1,10 @@
 /** What the restaurants serve, and how the ticket machine pictures it. Prices are yen with tax. */
+import type { Words } from './language';
 
 export interface Meal {
   /** Also names its model in stores.glb: `dish_<id>`. */
   id: string;
-  ja: string;
-  en: string;
+  names: Words;
   price: number;
   /** What a 48 x 48 picture of it has in it, as SVG. */
   art: string;
@@ -32,62 +32,54 @@ const dumpling = (x: number): string =>
 export const RAMEN: readonly Meal[] = [
   {
     id: 'shoyu',
-    ja: '醤油ラーメン',
-    en: 'Soy sauce ramen',
+    names: ['醤油ラーメン', 'Soy sauce ramen', '醬油拉麵'],
     price: 980,
     art: bowl('#b8261c', '#c9803a', SEAWEED, pork(15, 20), egg(27, 23), leek(20, 17)),
   },
   {
     id: 'miso',
-    ja: '味噌ラーメン',
-    en: 'Miso ramen',
+    names: ['味噌ラーメン', 'Miso ramen', '味噌拉麵'],
     price: 1080,
     art: bowl('#2a2c30', '#d79a45', pork(16, 20), '<circle cx="28" cy="20" r="4" fill="#f4d35e"/>', leek(21, 23)),
   },
   {
     id: 'tonkotsu',
-    ja: '豚骨ラーメン',
-    en: 'Pork bone ramen',
+    names: ['豚骨ラーメン', 'Pork bone ramen', '豚骨拉麵'],
     price: 1020,
     art: bowl('#1f3f6e', '#efe0bd', SEAWEED, pork(16, 21), pork(23, 19), leek(27, 23)),
   },
   {
     id: 'tsukemen',
-    ja: 'つけ麺',
-    en: 'Dipping noodles',
+    names: ['つけ麺', 'Dipping noodles', '沾麵'],
     price: 1100,
     art: '<ellipse cx="17" cy="19" rx="15" ry="6" fill="#2a2c30"/><path d="M2 19q1 15 10 17h10q9-2 10-17z" fill="#2a2c30"/><path d="M5 19q4-9 12-8t12 7q-4 5-12 5-9 0-12-4z" fill="#f1d58a"/><path d="M8 18q6-5 10-2t8 1" stroke="#d3b05c" stroke-width="1.500" fill="none"/><ellipse cx="37" cy="31" rx="10" ry="4" fill="#b8261c"/><path d="M27 31q1 11 7 12h6q6-1 7-12z" fill="#b8261c"/><ellipse cx="37" cy="31" rx="8" ry="2.800" fill="#8a4f28"/>',
   },
   {
     id: 'gyoza',
-    ja: '餃子',
-    en: 'Pan-fried dumplings',
+    names: ['餃子', 'Pan-fried dumplings', '煎餃'],
     price: 420,
     art: `<ellipse cx="24" cy="32" rx="22" ry="8" fill="#f4f1ea"/><ellipse cx="24" cy="31" rx="17" ry="5" fill="#dcd6c8"/>${[10, 18, 26, 34].map(dumpling).join('')}`,
   },
   {
     id: 'ajitama',
-    ja: '味玉',
-    en: 'Seasoned egg',
+    names: ['味玉', 'Seasoned egg', '溏心蛋'],
     price: 150,
     art: '<ellipse cx="24" cy="27" rx="19" ry="14" fill="#d9a468"/><ellipse cx="24" cy="27" rx="15" ry="11" fill="#fff"/><circle cx="24" cy="27" r="7" fill="#f2a01f"/>',
   },
 ];
 
 export const BEEF_BOWLS: readonly Meal[] = [
-  { id: 'gyudon', ja: '牛丼 並', en: 'Regular beef bowl', price: 498, art: beefBowl() },
-  { id: 'gyudon_large', ja: '牛丼 大盛', en: 'Large beef bowl', price: 698, art: beefBowl(MORE_BEEF) },
+  { id: 'gyudon', names: ['牛丼 並', 'Regular beef bowl', '牛丼 中碗'], price: 498, art: beefBowl() },
+  { id: 'gyudon_large', names: ['牛丼 大盛', 'Large beef bowl', '牛丼 大碗'], price: 698, art: beefBowl(MORE_BEEF) },
   {
     id: 'negitama',
-    ja: 'ねぎ玉牛丼',
-    en: 'Leek and egg beef bowl',
+    names: ['ねぎ玉牛丼', 'Leek and egg beef bowl', '蔥花生蛋牛丼'],
     price: 648,
     art: beefBowl(leek(15, 17), leek(29, 17), leek(21, 21), '<circle cx="24" cy="17" r="4" fill="#f6a41e"/>'),
   },
   {
     id: 'curry',
-    ja: 'カレー',
-    en: 'Curry and rice',
+    names: ['カレー', 'Curry and rice', '咖哩飯'],
     price: 580,
     art: '<ellipse cx="24" cy="29" rx="22" ry="12" fill="#f4f1ea"/><ellipse cx="27" cy="28" rx="16" ry="8" fill="#7a461c"/><path d="M7 28q2-11 12-10 9 1 7 9-2 8-10 8-8 0-9-7z" fill="#fff"/><g fill="#e87a28"><rect x="30" y="24" width="4" height="3"/><rect x="34" y="29" width="4" height="3"/></g><rect x="28" y="30" width="4" height="3" fill="#d8b05c"/>',
   },

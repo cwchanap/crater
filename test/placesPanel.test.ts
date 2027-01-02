@@ -76,7 +76,7 @@ const show = (layer: Layer): void =>
     .click();
 const rows = (): HTMLButtonElement[] => [...element('place-list').querySelectorAll('button')];
 const listed = (): (string | null)[][] => rows().map((row) => [...row.children].map((part) => part.textContent));
-const names = (): (string | null)[] => rows().map((row) => row.querySelector('.en')!.textContent);
+const names = (): (string | null)[] => rows().map((row) => row.querySelector('.about')!.textContent);
 const marked = (): number[] => options().flatMap((option, i) => (option.includes('Here') ? [i] : []));
 
 /** A key pressed where the keyboard is. */
@@ -139,7 +139,7 @@ describe('the districts of the list', () => {
     expect(panel.open).toBe(false);
     panel.show(at(0, 100));
     expect(panel.open).toBe(true);
-    expect(options()).toEqual(['新宿 Shinjuku', '原宿 Harajuku · 現在地 Here', '渋谷 Shibuya']);
+    expect(options()).toEqual(['新宿 Shinjuku', '原宿 Harajuku · Here', '渋谷 Shibuya']);
     expect(districts().selectedIndex).toBe(1);
     expect(names()).toEqual(['Shrine']);
   });
@@ -184,24 +184,24 @@ describe('what the map shows', () => {
       ['store', false],
     ]);
     expect(document.activeElement).toBe(layers()[0]);
-    expect(title()).toBe('名所 Landmarks');
+    expect(title()).toBe('Landmarks');
     expect(canvas().getAttribute('aria-label')).toBe('Map of Harajuku');
   });
 
   it('is what the list has too, with districts for the landmarks alone', () => {
     panel.show(at(0, 100));
     for (const [layer, heading] of [
-      ['station', '鉄道 Trains'],
-      ['bikes', '自転車 Rental bikes'],
-      ['home', '部屋 Apartments'],
-      ['store', '店 Stores'],
+      ['station', 'Trains'],
+      ['bikes', 'Rental bikes'],
+      ['home', 'Apartments'],
+      ['store', 'Stores'],
     ] as const) {
       show(layer);
       expect(title()).toBe(heading);
       expect(names()).not.toContain('Shrine');
       expect(element('district-row').hidden).toBe(true);
       expect(element('route-note').hidden).toBe(true);
-      expect(canvas().getAttribute('aria-label')).toBe(`${heading.split(' ').slice(1).join(' ')} on the map`);
+      expect(canvas().getAttribute('aria-label')).toBe(`${heading} on the map`);
     }
     show('landmark');
     expect(names()).toEqual(['Shrine']);
@@ -213,7 +213,7 @@ describe('what the map shows', () => {
     show('station');
     panel.close();
     panel.show(at(0, 1500));
-    expect(title()).toBe('鉄道 Trains');
+    expect(title()).toBe('Trains');
     expect(document.activeElement).toBe(layers()[1]);
     expect(element('rail-lines').hidden).toBe(false);
   });
@@ -242,8 +242,8 @@ describe('the trains', () => {
 
   it('are listed line by line, in the order of the ride', () => {
     expect([...element('place-list').querySelectorAll('.divider')].map((line) => line.textContent)).toEqual([
-      'Blue Line青線',
-      'Red Line赤線',
+      '青線Blue Line',
+      '赤線Red Line',
     ]);
     expect(listed()).toEqual([
       ['B1', '西', 'West', '1.0 km'],
@@ -447,7 +447,7 @@ describe('the list of places', () => {
       ['1', '門', 'Gate', '100 m'],
       ['2', '塔', 'Tower', '361 m'],
     ]);
-    expect(rows()[0].querySelector<HTMLElement>('.ja')!.lang).toBe('ja');
+    expect(rows()[0].querySelector<HTMLElement>('.name')!.lang).toBe('ja');
     turnTo(2);
     expect(rows().map((row) => row.querySelector('.distance')!.textContent)).toEqual(['2.3 km', '2.3 km']);
   });

@@ -273,7 +273,7 @@ describe('Bento Box', () => {
     for (const { kinds, order } of ORDERS) for (const food of Object.keys(order)) expect(foods.indexOf(food)).toBeLessThan(kinds);
     const choices = bento.choices!(() => 2);
     expect(choices.map(({ locked }) => locked)).toEqual(ORDERS.map((_, i) => i > 2));
-    expect([bento.record.show(3), choices[4].label]).toEqual(['3 of 12', '5']);
+    expect([bento.record.show(3), choices[4].label]).toEqual(['3/12', '5']);
   });
 
   it('fills the order, or runs out of moves', () => {
@@ -287,7 +287,7 @@ describe('Bento Box', () => {
       expect(it.sounds).toContain('food');
       expect(it.results[0].ending).toBe(won ? 'order' : undefined);
       expect([filled, it.scores]).toEqual([won, won ? [1] : []]);
-      if (won) expect(line).toMatch(new RegExp(`with ${it.stats['Moves left']} moves? to spare`));
+      if (won) expect(line[1]).toMatch(new RegExp(`with ${it.stats['Moves left']} moves? to spare`));
       else expect(it.stats['Moves left']).toBe('0');
       return won;
     });
@@ -313,7 +313,9 @@ describe('Fireworks', () => {
     expect(it.sounds).toEqual(Array(5).fill('tick'));
     expect([it.stats.Seconds, it.results.length]).toEqual(['1', 0]);
     it.run(600);
-    expect(it.results).toEqual([expect.objectContaining({ won: true, line: '0 points went up over the river.' })]);
+    expect(it.results).toEqual([
+      expect.objectContaining({ won: true, line: expect.arrayContaining(['0 points went up over the river.']) }),
+    ]);
     it.run(1000);
     expect(it.results).toHaveLength(1);
   });
@@ -337,7 +339,7 @@ describe('Fireworks', () => {
     expect(points).toBeGreaterThan(1000);
     expect(points % 10).toBe(0);
     expect(it.scores.at(-1)).toBe(points);
-    expect(it.results[0]).toMatchObject({ line: `${it.stats.Points} points went up over the river.` });
+    expect(it.results[0]).toMatchObject({ line: expect.arrayContaining([`${it.stats.Points} points went up over the river.`]) });
     expect(it.told.some((words) => /^[24] more seconds$/.test(words))).toBe(true);
     expect(fireworks.record.show(12_345)).toBe('12,345');
   });

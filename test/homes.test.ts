@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { APARTMENTS } from '../src/apartments';
-import { doorstep, Homes, ordinal } from '../src/homes';
+import { doorstep, Homes, storey } from '../src/homes';
 import { Shop, type Kept } from '../src/shop';
 import { toLocal, toWorld } from '../src/storeRooms';
 
@@ -24,7 +24,7 @@ describe('at the street door', () => {
   it('one is offered a look at an apartment for rent, from right before it only', () => {
     homes.update(doorstep(cheap, 1.1));
     expect([homes.at, homes.offer]).toEqual([cheap, 'see']);
-    expect(homes.prompt(true)).toEqual(['空室を見る ¥98,000', 'See the apartment for rent, ¥98,000']);
+    expect(homes.prompt(true)?.[1]).toBe('See the apartment for rent, ¥98,000');
     for (const [x, z] of [
       [2, 1],
       [0, 3],
@@ -120,7 +120,7 @@ describe('in an apartment', () => {
 });
 
 it('counts floors in English', () => {
-  expect([1, 2, 3, 4, 11, 12, 13, 21, 22, 40].map(ordinal)).toEqual([
+  expect([1, 2, 3, 4, 11, 12, 13, 21, 22, 40].map((n) => storey(n)[1])).toEqual([
     '1st',
     '2nd',
     '3rd',

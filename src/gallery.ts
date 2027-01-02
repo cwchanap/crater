@@ -4,11 +4,13 @@
  * the player there.
  */
 import type { Catalogue, Restaurant, Station, StationStop } from './catalogue';
+import { nameOf } from './cityNames';
 import type { Collection, Passes, Patronage } from './collection';
 import { sheetDialog } from './dialog';
 import { element, make } from './dom';
 import { TRADES } from './goods';
-import { say, type Words } from './notices';
+import { language, named, onLanguage, signed, t, type Words } from './language';
+import { say } from './notices';
 import { dish, escape, ink, matchbox, postcard, ticket } from './paper';
 import type { Photos } from './photos';
 import type { District, Landmark, StoreSite } from './world';
@@ -20,18 +22,18 @@ interface Entry {
   name: string;
   state: string;
   card(large?: boolean): string;
-  title: Words;
+  title: readonly [large: string, small: string];
   about: string;
   go(): void;
 }
 
 interface Page {
-  title: Words;
+  /** Of a district or line, as a sign has it. */
+  title: readonly [large: string, small: string];
   entries: Entry[];
 }
 
 interface Kind {
-  title: Words;
   pages: Page[];
   /** All there is, each once, and how much of that the player has. */
   total: number;
@@ -39,24 +41,26 @@ interface Kind {
 }
 
 const NAMES: readonly Words[] = [
-  ['名所', 'Landmarks'],
-  ['駅', 'Stations'],
-  ['飲食店', 'Restaurants'],
+  ['名所', 'Landmarks', '景點'],
+  ['駅', 'Stations', '車站'],
+  ['飲食店', 'Restaurants', '餐廳'],
 ];
 const KINDS = ['sight', 'station', 'restaurant'];
 /** All dishes there are. */
 const MENU = Object.values(TRADES).flatMap(({ meals = [] }) => meals);
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
-const times = (n: number): string => (n === 1 ? 'once' : `${n} times`);
-const ja = (text: string): string => `<span lang="ja">${escape(text)}</span>`;
+const GO: Words = ['ここへ行く', 'Go there', '前往這裡'];
+const NOT_YET: Words = ['まだ行っていません', 'not visited yet', '尚未造訪'];
+
+const times = (n: number): string => t([`${n}回`, n === 1 ? 'once' : `${n} times`, `${n}次`]);
 /** Those the player has come first. */
 const sorted = (entries: Entry[]): Entry[] => [...entries.filter(({ done }) => done), ...entries.filter(({ done }) => !done)];
 const count = (entries: Entry[]): number => entries.filter(({ done }) => done).length;
 
 function dateText(date: string): string {
   const [year, month, day] = date.split('-').map(Number);
-  return `${day} ${MONTHS[month - 1]} ${year}`;
+  return language() === 'en' ? `${day} ${MONTHS[month - 1]} ${year}` : `${year}年${month}月${day}日`;
 }
 
 export class Gallery {
@@ -94,9 +98,13 @@ export class Gallery {
     element('gallery-close').addEventListener('click', () => dialog.close());
     element('gallery-back').addEventListener('click', () => this.turn(-1));
     element('gallery-next').addEventListener('click', () => this.turn(1));
-    this.tabs = NAMES.map(([japanese, english], kind) => {
-      const tab = make('button', { type: 'button', innerHTML: `${ja(japanese)}<small>${english}</small><b></b>` });
+    this.tabs = NAMES.map((name, kind) => {
+      const label = make('span');
+      const tab = make('button', { type: 'button' }, label, make('b'));
       tab.addEventListener('click', () => this.turnTo(kind));
+      const write = (): void => void (label.textContent = t(name));
+      write();
+      onLanguage(write);
       return tab;
     });
     element('gallery-tabs').replaceChildren(...this.tabs);
@@ -144,9 +152,9 @@ export class Gallery {
     this.kind = kind;
     this.tabs.forEach((tab, i) => tab.setAttribute('aria-pressed', String(i === kind)));
     const page = this.kinds[kind].pages[this.at[kind]];
-    const [japanese, english] = page.title;
+    const [large, small] = page.title;
     element('gallery-page').innerHTML =
-      `<b lang="ja">${escape(japanese)}</b> <small>${escape(english)}</small> <em>${count(page.entries)}/${page.entries.length}</em>`;
+      `<b lang="ja">${escape(large)}</b> <small>${escape(small)}</small> <em>${count(page.entries)}/${page.entries.length}</em>`;
     this.entries.dataset.kind = KINDS[kind];
     this.entries.replaceChildren(
       ...page.entries.map((entry) => {
@@ -178,10 +186,10 @@ export class Gallery {
     const eaten = [...this.collection.restaurants.values()];
     const counts = MENU.map((meal) => {
       const n = eaten.reduce((sum, one) => sum + (one.meals[meal.id] ?? 0), 0);
-      return `<span class="${n ? '' : 'none'}" title="${escape(meal.en)}">${dish(meal)}<b>×${n}</b></span>`;
+      return `<span class="${n ? '' : 'none'}" title="${escape(t(meal.names))}">${dish(meal)}<b>×${n}</b></span>`;
     });
     // in a box of its own: the dialog takes a click beside everything that is in it for one to close it
-    strip.innerHTML = `<div><small>All dishes</small>${counts.join('')}</div>`;
+    strip.innerHTML = `<div><small>${t(['全メニュー', 'All dishes', '所有料理'])}</small>${counts.join('')}</div>`;
   }
 
   private openCard(entry: Entry): void {
@@ -190,13 +198,13 @@ export class Gallery {
     card.dataset.kind = this.entries.dataset.kind;
     card.setAttribute('aria-label', entry.name);
     // the button to close it comes first, as the focus goes there and a small screen is scrolled to it
-    card.innerHTML = `<button class="close" type="button" aria-label="Close">×</button>
+    card.innerHTML = `<button class="close" type="button" aria-label="${t(['閉じる', 'Close', '關閉'])}">×</button>
       <div class="card">${entry.card(true)}</div>
       <div class="facts">
         <h3 lang="ja">${escape(title)}</h3>
-        <p class="english">${escape(subtitle)}</p>
+        <p class="reading">${escape(subtitle)}</p>
         ${entry.about}
-        <button class="go" type="button">${ja('ここへ行く')}<small>Go there</small></button>
+        <button class="go" type="button">${t(GO)}</button>
       </div>`;
     card.querySelector('.close')!.addEventListener('click', () => card.close());
     card.querySelector('.go')!.addEventListener('click', () => {
@@ -216,9 +224,9 @@ export class Gallery {
     entry: (thing: T) => Entry,
   ): { pages: Page[]; districts: District[] } {
     const districts = this.all.districts.filter(({ id }) => things.some((thing) => districtOf(thing) === id));
-    const pages = districts.map(({ id, name, nameJa }) => ({
-      title: [nameJa, name] as const,
-      entries: sorted(things.filter((thing) => districtOf(thing) === id).map(entry)),
+    const pages = districts.map((district) => ({
+      title: signed(nameOf(district)),
+      entries: sorted(things.filter((thing) => districtOf(thing) === district.id).map(entry)),
     }));
     return { pages, districts };
   }
@@ -230,19 +238,21 @@ export class Gallery {
       all,
       ({ district }) => district,
       (landmark) => {
-        const { id, name, nameJa } = landmark;
-        const visit = sights.get(id);
+        const name = nameOf(landmark);
+        const visit = sights.get(landmark.id);
         const where = this.all.districts.find((district) => district.id === landmark.district)!;
-        const first = visit ? `${dateText(visit.date)}, ${visit.time === 'day' ? 'by day' : 'at night'}` : 'Not yet';
+        const first = visit
+          ? dateText(visit.date) + t(visit.time === 'day' ? ['（昼）', ', by day', '（白天）'] : ['（夜）', ', at night', '（夜晚）'])
+          : t(['まだです', 'Not yet', '尚未']);
         return {
-          ...{ done: !!visit, name, state: visit ? '' : 'not visited yet', title: [nameJa, name] },
+          ...{ done: !!visit, name: t(name), state: visit ? '' : t(NOT_YET), title: signed(name) },
           card: (large) => postcard(landmark, !!visit, large),
-          about: `<dl><dt>District</dt><dd>${escape(where.name)}</dd><dt>First visit</dt><dd>${first}</dd></dl>`,
+          about: `<dl><dt>${t(['エリア', 'District', '地區'])}</dt><dd>${escape(t(nameOf(where)))}</dd><dt>${t(['初めて訪れた日', 'First visit', '首次造訪'])}</dt><dd>${first}</dd></dl>`,
           go: () => this.on.travel(landmark),
         };
       },
     );
-    return { kind: { title: NAMES[0], pages, total: all.length, done: all.filter(({ id }) => sights.has(id)).length }, districts };
+    return { kind: { pages, total: all.length, done: all.filter(({ id }) => sights.has(id)).length }, districts };
   }
 
   private stations(): Kind {
@@ -253,17 +263,22 @@ export class Gallery {
     const stations = [...this.all.stations].sort((a, b) => often(b) - often(a));
     /** With the ticket of one of its lines, which leads to the entrance for that. */
     const entry = (station: Station, stop: StationStop): Entry => {
-      const { name, nameJa, parts } = station;
+      const { parts } = station;
+      const name = nameOf(station);
       const both = sum(station);
       const rows = parts.map(({ id, code, line }) => {
         const { in: entered, out } = passes(id);
-        return `<tr><td><b style="background:${ink(line)}">${escape(code)}</b> ${escape(line.name)}</td><td>${entered}</td><td>${out}</td></tr>`;
+        return `<tr><td><b style="background:${ink(line)}">${escape(code)}</b> ${escape(t(nameOf(line)))}</td><td>${entered}</td><td>${out}</td></tr>`;
       });
       return {
-        ...{ done: often(station) > 0, name, title: [nameJa, name] },
-        state: often(station) ? `${times(both.in)} in, ${times(both.out)} out` : 'not used yet',
+        ...{ done: often(station) > 0, name: t(name), title: signed(name) },
+        state: t(
+          often(station)
+            ? [`入場${both.in}回、出場${both.out}回`, `${times(both.in)} in, ${times(both.out)} out`, `進站${both.in}次，出站${both.out}次`]
+            : ['まだ利用していません', 'not used yet', '尚未使用'],
+        ),
         card: () => ticket(station, stop, both),
-        about: `<table><tr><th>Gate</th><th>入 In</th><th>出 Out</th></tr>${rows.join('')}</table>`,
+        about: `<table><tr><th>${t(['改札', 'Gate', '剪票口'])}</th><th>${t(['入場', 'In', '進站'])}</th><th>${t(['出場', 'Out', '出站'])}</th></tr>${rows.join('')}</table>`,
         go: () => this.on.travel(stop.entrance),
       };
     };
@@ -271,10 +286,10 @@ export class Gallery {
     const ofLine = (code: string): Entry[] =>
       stations.flatMap((station) => station.stops.filter(({ line }) => line.code === code).map((stop) => entry(station, stop)));
     const pages: Page[] = [
-      { title: ['全線', 'All lines'], entries },
-      ...this.all.lines.map(({ code, name, nameJa }) => ({ title: [nameJa, name] as const, entries: ofLine(code) })),
+      { title: [t(['全線', 'All lines', '所有路線']), ''], entries },
+      ...this.all.lines.map((line) => ({ title: signed(nameOf(line)), entries: ofLine(line.code) })),
     ];
-    return { title: NAMES[1], pages, total: entries.length, done: count(entries) };
+    return { pages, total: entries.length, done: count(entries) };
   }
 
   private restaurants(): { kind: Kind; districts: District[] } {
@@ -289,19 +304,21 @@ export class Gallery {
         const { visits } = patronage;
         const dishes = meals.map((meal) => {
           const n = patronage.meals[meal.id] ?? 0;
-          return `<li class="${n ? '' : 'none'}">${dish(meal)}<span>${ja(meal.ja)}<small>${escape(meal.en)}</small></span><b>×${n}</b></li>`;
+          return `<li class="${n ? '' : 'none'}">${dish(meal)}<span>${named(meal.names)
+            .map((node) => node.outerHTML)
+            .join('')}</span><b>×${n}</b></li>`;
         });
         return {
-          ...{ done: visits > 0, name: site.name, title: [site.name, area] },
-          state: visits ? times(visits) : 'not visited yet',
+          ...{ done: visits > 0, name: site.name, title: [site.name, t(nameOf(area))] },
+          state: visits ? times(visits) : t(NOT_YET),
           card: () => matchbox(restaurant, patronage),
-          about: `<p class="visits">${visits} visit${visits === 1 ? '' : 's'}</p><ul>${dishes.join('')}</ul>`,
+          about: `<p class="visits">${t([`来店${visits}回`, `${visits} visit${visits === 1 ? '' : 's'}`, `造訪${visits}次`])}</p><ul>${dishes.join('')}</ul>`,
           go: () => this.on.goToStore(site),
         };
       },
     );
     return {
-      kind: { title: NAMES[2], pages, total: all.length, done: all.filter(({ address }) => known(address).visits).length },
+      kind: { pages, total: all.length, done: all.filter(({ address }) => known(address).visits).length },
       districts,
     };
   }

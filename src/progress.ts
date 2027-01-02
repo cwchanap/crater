@@ -9,7 +9,7 @@ import type { TimeOfDay } from './sky';
 const PREFIX = 'crater.';
 const KEY = `${PREFIX}walk`;
 /** A choice about the page, not something the player has achieved: starting over leaves it. */
-const SETTINGS = [`${PREFIX}sound`];
+const SETTINGS = [`${PREFIX}sound`, `${PREFIX}language`];
 
 /** Everything goes by its id or its place in the city: the numbers change when the city is built with more in it. */
 export interface Walk {

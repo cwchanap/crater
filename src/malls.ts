@@ -13,7 +13,7 @@ import { cells, clearance, doorInCity, DOOR_HIGH, flightsFrom, frameOf, streetFl
 import { LevelModel, mallMaterials, Mannequins, Steps, type Materials } from './mallModel';
 import { Painter } from './mallPainter';
 import { damp } from './math';
-import type { Words } from './notices';
+import type { Words } from './language';
 import type { SharedUniforms } from './shading';
 import { storeLabels } from './storeLabels';
 import { toLocal, toWorld } from './storeRooms';
@@ -377,6 +377,6 @@ export class Malls {
   }
 
   get prompt(): Words | null {
-    return this.at && 'lift' in this.at ? ['エレベーター', 'Take the lift'] : null;
+    return this.at && 'lift' in this.at ? ['エレベーターに乗る', 'Take the lift', '搭乘電梯'] : null;
   }
 }

@@ -7,10 +7,11 @@ import type { MiniGame, Stage } from './games/miniGame';
 import { Records } from './games/records';
 import { Session } from './games/session';
 import { make, pictogram } from './dom';
-import { appPage, both, button, ja, type Phone, type PhoneApp } from './phone';
+import { t } from './language';
+import { appPage, button, type Phone, type PhoneApp } from './phone';
 
 export class GamesApp implements PhoneApp {
-  readonly names = ['ゲーム', 'Games'] as const;
+  readonly names = ['ゲーム', 'Games', '遊戲'] as const;
   readonly icon = 'game';
   readonly colour = '#b32462';
   /** Games that are under way, to go on with. */
@@ -35,15 +36,19 @@ export class GamesApp implements PhoneApp {
     const cards = this.games.map((game) => {
       const session = this.sessions.get(game);
       const best = this.records.get(game);
-      const small = session ? 'Paused · go on' : best === undefined ? 'Not played yet' : `${game.record.label} ${game.record.show(best)}`;
+      const small = session
+        ? t(['一時停止中 · つづける', 'Paused · go on', '已暫停 · 繼續'])
+        : best === undefined
+          ? t(['まだ遊んでいません', 'Not played yet', '尚未玩過'])
+          : `${t(game.record.label)} ${game.record.show(best)}`;
       const card = button(
         session ? 'game under-way' : 'game',
-        [make('i', {}, make('img', { src: game.cover, alt: '' })), make('span', {}, ...both(game.names)), make('em', {}, small)],
+        [make('i', {}, make('img', { src: game.cover, alt: '' })), make('span', {}, t(game.names)), make('em', {}, small)],
         () => (session ? this.resume(phone, game, session) : this.lobby(phone, game)),
       );
       return make('li', {}, card);
     });
-    phone.show('Games', appPage(this, make('ul', { className: 'games' }, ...cards)));
+    phone.show(t(this.names), appPage(this, make('ul', { className: 'games' }, ...cards)));
   }
 
   /** How a game is played, and what to start with. */
@@ -51,17 +56,17 @@ export class GamesApp implements PhoneApp {
     const best = this.records.get(game);
     const back = button('back', [], () => this.list(phone));
     back.innerHTML = pictogram('back');
-    back.ariaLabel = 'All games';
-    const about = [make('h2', {}, ...both(game.names))];
-    if (best !== undefined) about.push(make('p', { className: 'best' }, `${game.record.label} `, make('b', {}, game.record.show(best))));
-    about.push(make('p', {}, game.how), make('p', { className: 'with-keys' }, `${game.keys}.`));
+    back.ariaLabel = t(['すべてのゲーム', 'All games', '所有遊戲']);
+    const about = [make('h2', {}, t(game.names))];
+    if (best !== undefined) about.push(make('p', { className: 'best' }, `${t(game.record.label)} `, make('b', {}, game.record.show(best))));
+    about.push(make('p', {}, t(game.how)), make('p', { className: 'with-keys' }, t(game.keys)));
     const foot = make('div', { className: 'foot' });
     if (game.pieces) {
       // Even a quick tap on Play must leave all sixty seconds for Fireworks.
-      foot.append(make('button', { className: 'pill', disabled: true }, ...both(['読込中', 'Loading…'])));
+      foot.append(make('button', { className: 'pill', disabled: true }, t(['読み込み中…', 'Loading…', '載入中…'])));
       void Promise.all(game.pieces.map((src) => make('img', { src }).decode())).then(
         () => foot.replaceChildren(this.starts(phone, game)),
-        () => foot.replaceChildren(button('pill', both(['再試行', 'Retry']), () => this.lobby(phone, game))),
+        () => foot.replaceChildren(button('pill', [t(['再試行', 'Retry', '重試'])], () => this.lobby(phone, game))),
       );
     } else foot.append(this.starts(phone, game));
     const page = make(
@@ -72,15 +77,15 @@ export class GamesApp implements PhoneApp {
       make('div', { className: 'scroll' }, ...about),
       foot,
     );
-    phone.show(game.names[1], page);
+    phone.show(t(game.names), page);
   }
 
   /** The button to start with, or one for each choice there is. */
   private starts(phone: Phone, game: MiniGame): HTMLElement {
     const choices = game.choices?.((choice) => this.records.get(game, choice));
-    if (!choices) return button('pill', both(['あそぶ', 'Play']), () => this.start(phone, game, 0));
+    if (!choices) return button('pill', [t(['あそぶ', 'Play', '開始遊戲'])], () => this.start(phone, game, 0));
     const buttons = choices.map(({ label, small, locked = false }, i) => {
-      const node = button('level', small ? [ja(label), make('small', {}, small)] : [label], () => this.start(phone, game, i));
+      const node = button('level', [label, ...(small ? [make('small', {}, small)] : [])], () => this.start(phone, game, i));
       node.disabled = locked;
       return node;
     });
@@ -118,7 +123,7 @@ export class GamesApp implements PhoneApp {
 
   private show(phone: Phone, game: MiniGame, session: Session): void {
     this.last = game;
-    phone.show(game.names[1], session.page, (dt) => session.frame(dt * 1000));
+    phone.show(t(game.names), session.page, (dt) => session.frame(dt * 1000));
     session.focus();
   }
 }

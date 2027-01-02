@@ -1,5 +1,6 @@
 import { PerspectiveCamera, Vector3 } from 'three';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Words } from '../src/language';
 import { STORE_JOB, withStaffDoor, WORKPLACE, type Hours, type Job } from '../src/jobs';
 import { mulberry32 } from '../src/math';
 import type { Sale } from '../src/sale';
@@ -61,7 +62,7 @@ let record: { add: ReturnType<typeof vi.fn<(pay: number) => void>> };
 let on: {
   started: ReturnType<typeof vi.fn<(hours: Hours) => void>>;
   ended: ReturnType<typeof vi.fn<(over: boolean) => void>>;
-  tell: ReturnType<typeof vi.fn<(words: readonly [string, string]) => void>>;
+  tell: ReturnType<typeof vi.fn<(words: Words) => void>>;
   sound: ReturnType<typeof vi.fn<(cue: 'crate' | 'fill' | 'doorbell') => void>>;
 };
 let work: Work;
@@ -120,10 +121,13 @@ describe('at work', () => {
     pass(30, 'staff', () => work.duty!.short);
     const { id } = work.duty!.short!;
     expect(work.prompt?.[1]).toMatch(/^Take the crate for the /);
-    expect(work.marks[0]).toMatchObject({ urgent: false, words: ['補充', expect.stringContaining('Crate') as string] });
+    expect(work.marks[0]).toMatchObject({
+      urgent: false,
+      words: [expect.any(String), expect.stringContaining('Crate'), expect.any(String)],
+    });
     work.use();
     expect([work.duty!.crate, work.prompt]).toEqual([true, null]);
-    expect(work.marks[0].words[0]).toBe('品切れ');
+    expect(work.marks[0].words[0]).toMatch(/を並べる$/);
     expect([work.marks[0].x, work.marks[0].z]).toEqual([expect.closeTo(100 + spot(id).x), expect.closeTo(50 + spot(id).z)]);
     pass(DT, id === 'drinks' ? 'snacks' : 'drinks');
     expect(work.prompt).toBeNull();
@@ -212,6 +216,6 @@ describe('the end of a shift', () => {
     expect(work.shift).toBeNull();
     expect(sheet.slips).toHaveLength(0);
     expect(on.ended).toHaveBeenCalledExactlyOnceWith(false);
-    expect(on.tell).toHaveBeenLastCalledWith(['お疲れさまでした', expect.stringMatching(/^Shift over: ¥1,\d{3} paid/)]);
+    expect(on.tell).toHaveBeenLastCalledWith(expect.arrayContaining([expect.stringMatching(/^Shift over: ¥1,\d{3} paid/)]));
   });
 });

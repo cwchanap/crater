@@ -211,7 +211,7 @@ describe('a shelf', () => {
     takes()[0].click();
     expect(shop.basket.get('green-tea')).toBe(2);
     expect([backs()[0].hidden, backs()[0].textContent]).toEqual([false, '− 2']);
-    expect(text('shop-note')).toBe('かご Basket2 · ¥346');
+    expect(text('shop-note')).toBe('Basket2 · ¥346');
     backs()[0].click();
     backs()[0].focus();
     backs()[0].click();
@@ -231,7 +231,7 @@ describe('the till', () => {
   it('has nothing to charge for an empty basket', () => {
     panel.update(0, 'konbini', TILL);
     panel.use();
-    expect([pay().disabled, text('shop-note')]).toEqual([true, 'かごは空です。 Your basket is empty.']);
+    expect([pay().disabled, text('shop-note')]).toEqual([true, 'Your basket is empty.']);
   });
 
   it('lists the basket, sells what is on the counter, and bags it all', () => {
@@ -245,7 +245,7 @@ describe('the till', () => {
     expect(lines).toHaveLength(2);
     expect(lines[0]).toContain('× 2¥346');
     expect(lines[1]).toContain('Fried chicken');
-    expect(text('shop-go')).toBe('支払うPay ¥586');
+    expect(text('shop-go')).toBe('Pay ¥586');
     pay().click();
     expect(on.sound).toHaveBeenLastCalledWith('pay');
     expect([shop.purse, shop.basket.size]).toEqual([5000 - 586, 0]);
@@ -314,8 +314,8 @@ describe('the cash machine', () => {
     // ten thousand is more than is left now
     expect([go().disabled, document.activeElement === amounts()[0]]).toEqual([true, true]);
     amounts()[0].click();
-    expect(text('shop-note')).toBe('お財布 Purse¥30,000');
-    expect(amounts().map((button) => button.textContent)).toEqual(['¥5,000', 'All of it, ¥2,300']);
+    expect(text('shop-note')).toBe('Purse¥30,000');
+    expect(amounts().map((button) => button.textContent)).toEqual(['¥5,000', 'All of it ¥2,300']);
     amounts()[1].click();
     expect([shop.purse, shop.bank, panel.open]).toEqual([32_300, 0, true]);
   });
@@ -334,10 +334,10 @@ describe('the ticket machine of a restaurant', () => {
 
   it('sells a ticket for the meal that is picked, and sends the player to a seat', () => {
     expect(meals()).toHaveLength(TRADES.ramen.meals!.length);
-    expect([picked()[0], text('shop-go')]).toEqual(['true', '食券を買うBuy ticket ¥980']);
+    expect([picked()[0], text('shop-go')]).toEqual(['true', 'Buy ticket ¥980']);
     tap(meals()[1]);
     expect(picked().slice(0, 2)).toEqual(['false', 'true']);
-    expect([on.sound.mock.lastCall, text('shop-go')]).toEqual([['basket'], '食券を買うBuy ticket ¥1,080']);
+    expect([on.sound.mock.lastCall, text('shop-go')]).toEqual([['basket'], 'Buy ticket ¥1,080']);
     buy().click();
     expect(dining.buy.mock.calls).toEqual([[3, TRADES.ramen.meals![1]]]);
     expect([panel.open, shop.purse, on.sound.mock.lastCall]).toEqual([false, 3920, ['pay']]);

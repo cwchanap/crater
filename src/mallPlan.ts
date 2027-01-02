@@ -3,6 +3,7 @@
  * is worked out from it, which is where the walls are and where the escalators go through. All of it is in the mall's
  * own frame: +x and +z as the building lies, metres, with y = 0 at the street.
  */
+import type { Words } from './language';
 import { clamp } from './math';
 import { toWorld } from './storeRooms';
 
@@ -31,7 +32,7 @@ export type MallShop = readonly [name: string, kind: ShopKind, ...Rect, front: S
 export interface MallFloor {
   label: string;
   y: number;
-  theme: readonly [ja: string, en: string];
+  theme: Words;
   /** Together the floor one can see, shops and all; they may overlap. */
   halls: readonly Rect[];
   /** Lines the shoppers walk along. */

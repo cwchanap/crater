@@ -3,6 +3,8 @@
  * its layer. From afar it names the districts, and closer in the neighbourhoods and the things themselves.
  */
 import type { CityMap } from './cityMap';
+import { nameOf } from './cityNames';
+import { reading, signed } from './language';
 import { PanZoom, type View } from './panZoom';
 import type { MapLine, MapStation, MapStop, Platform, RailMap } from './railMap';
 import { SERVICES } from './rental';
@@ -18,7 +20,7 @@ export interface Spot {
   x: number;
   z: number;
   nameJa: string;
-  /** Its English name, or what it is. */
+  /** The reading of its name, or what it is. */
   about: string;
   /** Of a bike station or a store. */
   colour?: string;
@@ -143,14 +145,15 @@ class Labels {
 
   measure(lines: readonly Line[]): { wide: number; high: number } {
     const { ctx } = this;
-    const widths = lines.map(([text, size, weight]) => {
+    const written = lines.filter(([text]) => text);
+    const widths = written.map(([text, size, weight]) => {
       ctx.font = font(size, weight);
       return ctx.measureText(text).width;
     });
-    return { wide: Math.max(...widths), high: lines.reduce((sum, [, size]) => sum + size * 1.25, 0) };
+    return { wide: Math.max(...widths), high: written.reduce((sum, [, size]) => sum + size * 1.25, 0) };
   }
 
-  /** The lines one below the other, the first with its top at `y`. Returns where they are, or null for want of room. */
+  /** The lines one below the other, those that are not empty, the first with its top at `y`. Returns where they are, or null for want of room. */
   write(x: number, y: number, lines: readonly Line[], colour: string): Box | null {
     const { ctx } = this;
     const { wide, high } = this.measure(lines);
@@ -167,6 +170,7 @@ class Labels {
     ctx.fillStyle = colour;
     let line = y;
     for (const [text, size, weight] of lines) {
+      if (!text) continue;
       ctx.font = font(size, weight);
       ctx.strokeText(text, x, line + size * 0.62);
       ctx.fillText(text, x, line + size * 0.62);
@@ -474,7 +478,7 @@ export class BigMap {
       const first = (spot: Spot): number => Number(this.chosen.has(spot));
       for (const spot of [...spots].sort((a, b) => first(b) - first(a))) {
         const place = at(spot);
-        const name = layer === 'landmark' ? spot.about : spot.nameJa;
+        const name = (layer === 'landmark' && spot.about) || spot.nameJa;
         const box = seen(place) && labels.write(place.x, place.y + 12, [[name, 12, 700]], YELLOW);
         if (box) {
           this.names.push({ ...box, tap: () => this.on.pick(spot) });
@@ -491,7 +495,7 @@ export class BigMap {
         if (x < 0 || x > width || y < 0 || y > height) continue;
         const lines = [
           [area.nameJa, 13, 700],
-          [area.name, 10, 600],
+          [reading(nameOf(area)), 10, 600],
         ] as const;
         if (labels.write(x, y - 14, lines, '#c9cede')) break;
       }
@@ -549,15 +553,15 @@ export class BigMap {
       station.stops.some(({ line: { stations } }) => station === stations[0] || station === stations[stations.length - 1]);
     const weight = ({ station }: Spot): number => station!.stops.length + (ends(station!) ? 10 : 0);
     for (const spot of shown.sort((a, b) => weight(b) - weight(a))) {
-      const { name, nameJa } = spot.station!;
+      const [name, under] = signed(nameOf(spot.station!));
       const close = this.hand.view.scale >= NAMES;
       const all = marks.get(spot.station!)!;
       for (const platforms of all) {
         // from afar one name is for all its marks
         const named = close || all.length === 1 ? own(spot, platforms) : spot;
         const text: Line[] = [
-          [nameJa, 13, 700],
-          [name, 10, 600],
+          [name, 13, 700],
+          [under, 10, 600],
         ];
         if (close) text.push([named.stops!.map(({ code }) => code).join(' · '), 10, 700]);
         const { wide, high } = labels.measure(text);
@@ -619,7 +623,7 @@ export class BigMap {
       const middle = at(this.middleOf(district));
       const lines = [
         [district.nameJa, 14, 700],
-        [district.name, 10, 600],
+        [reading(nameOf(district)), 10, 600],
       ] as const;
       // over or under its place where the player or another name is on it
       for (const down of [-14, 12, -44]) {

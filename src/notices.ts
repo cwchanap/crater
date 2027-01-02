@@ -1,9 +1,7 @@
 /** The two lines the game has for the player: what E does here, and what has just happened. */
-import { element, make } from './dom';
+import { element } from './dom';
 import { onPress } from './input';
-
-/** The same words in Japanese and in English. */
-export type Words = readonly [japanese: string, english: string];
+import { t, type Words } from './language';
 
 /** ms a line about what happened stays up. */
 const TOLD = 3500;
@@ -27,9 +25,7 @@ export class Notices {
   /** Shows what E does here, or that it does nothing. */
   offer(words: Words | null): void {
     this.button.hidden = !words;
-    if (!words) return;
-    say(element('use-ja'), words[0]);
-    say(element('use-en'), words[1]);
+    if (words) say(element('use-words'), t(words));
   }
 
   /** Whether what happened last is still up. */
@@ -37,9 +33,9 @@ export class Notices {
     return this.toast.classList.contains('shown');
   }
 
-  tell([japanese, english]: Words): void {
+  tell(words: Words): void {
     clearTimeout(this.hush);
-    this.toast.replaceChildren(make('span', { lang: 'ja' }, japanese), make('small', {}, english));
+    this.toast.textContent = t(words);
     this.toast.classList.add('shown');
     this.hush = window.setTimeout(() => this.toast.classList.remove('shown'), TOLD);
   }

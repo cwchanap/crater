@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { Words } from '../src/notices';
+import type { Words } from '../src/language';
 import { dockAt, Rental } from '../src/rental';
 import { Shop } from '../src/shop';
 import type { BikeStation } from '../src/world';

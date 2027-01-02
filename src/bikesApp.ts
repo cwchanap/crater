@@ -5,8 +5,9 @@
 import type { CityMap } from './cityMap';
 import { make, pictogram } from './dom';
 import type { Pose } from './hud';
+import { t, type Words } from './language';
 import { say, yen } from './notices';
-import { appPage, both, button, heading, ja, type Phone, type PhoneApp } from './phone';
+import { appPage, button, heading, type Phone, type PhoneApp } from './phone';
 import { SERVICES, type Rental, type RentedBike } from './rental';
 import { distanceText, drawArrow, drawPin, drawRing, mapView } from './wayfinding';
 import type { BikeStation, WorldData } from './world';
@@ -41,10 +42,8 @@ const MOVED = 3;
 /** CSS pixels from the middle of a pin's head within which a press beside it is for it. */
 const REACH = 26;
 
-const plural = (n: number, word: string): string => `${n} ${word}${n === 1 ? '' : 's'}`;
-
 export class BikesApp implements PhoneApp {
-  readonly names = ['自転車', 'Bikes'] as const;
+  readonly names = ['自転車', 'Bikes', '自行車'] as const;
   readonly icon = 'bike';
   readonly colour = '#2467c9';
   private redraw?: () => void;
@@ -73,7 +72,7 @@ export class BikesApp implements PhoneApp {
 
     const canvas = make('canvas', { className: 'map' });
     canvas.setAttribute('role', 'img');
-    canvas.setAttribute('aria-label', 'Map of the stations around you');
+    canvas.setAttribute('aria-label', t(['まわりのポートの地図', 'Map of the stations around you', '附近租借站的地圖']));
     const list = make('ul', { className: 'stations' });
     const draw = (): void => {
       pins = this.draw(canvas, rows, chosen);
@@ -100,11 +99,13 @@ export class BikesApp implements PhoneApp {
     fill();
 
     const left = document.createTextNode(bike ? this.farOff(bike) : '');
-    const title = bike?.ridden ? (['返却できる場所', 'Return it here'] as const) : (['近くのポート', 'Nearest stations'] as const);
+    const title: Words = bike?.ridden
+      ? ['返却できる場所', 'Return it here', '可在此還車']
+      : ['近くのポート', 'Nearest stations', '附近的租借站'];
     const page = appPage(this, ...(bike ? [this.own(phone, bike, left)] : []), heading(title, rows.length), list);
     page.querySelector('header')!.after(canvas);
     // aboard a train the distances change; the order of the list stays, so that nothing moves away under a finger
-    phone.show('Bikes', page, () => {
+    phone.show(t(this.names), page, () => {
       for (const { station, far } of rows) say(far, this.farOff(station));
       if (bike) say(left, this.farOff(bike));
       if (this.away(drawnAt) > MOVED) draw();
@@ -148,11 +149,14 @@ export class BikesApp implements PhoneApp {
 
   /** The bike the player has out. `far` is how far off it was left. */
   private own(phone: Phone, bike: RentedBike, far: Text): HTMLElement {
-    const { en, colour, ink } = SERVICES[bike.service];
-    const words = bike.ridden
-      ? both(['乗車中', `Return it at any ${en} station`])
-      : [ja('あなたの自転車'), make('small', {}, 'Left in the street, ', far)];
-    const go = button('pill', both(['戻る', 'Go to it']), () => {
+    const { names, colour, ink } = SERVICES[bike.service];
+    const [ja, en, zh] = names;
+    const about = bike.ridden
+      ? [t([`${ja}のポートに返却できます`, `Return it at any ${en} station`, `可在任一${zh}租借站還車`])]
+      : [t(['道に置いてあります · ', 'Left in the street, ', '停放在路邊 · ']), far];
+    const title = t(bike.ridden ? ['乗車中', 'You are riding', '騎乘中'] : ['あなたの自転車', 'Your bike', '你的自行車']);
+    const words = [make('span', {}, title), make('small', {}, ...about)];
+    const go = button('pill', [t(['ここへ戻る', 'Go to it', '前往'])], () => {
       phone.close();
       this.on.goToBike(bike);
     });
@@ -163,19 +167,30 @@ export class BikesApp implements PhoneApp {
   }
 
   private row(phone: Phone, { station, far, left }: Row, on: boolean, choose: () => void): HTMLLIElement {
-    const { en, colour, ink, fare } = SERVICES[station.service];
+    const { names, colour, ink, fare } = SERVICES[station.service];
     const riding = this.rental.bike?.ridden;
     // a full station has one of its bikes taken away for the player's
-    const about = riding ? (left ? `${left} free` : 'takes yours too') : plural(left, 'bike');
-    const words = make('span', { className: 'words' }, ...both([station.name, `${en} · ${about}`]));
+    const about: Words = !riding
+      ? [`${left}台`, `${left} bike${left === 1 ? '' : 's'}`, `${left}輛`]
+      : left
+        ? [`空き${left}台`, `${left} free`, `${left}個空位`]
+        : ['返却できます', 'takes yours too', '仍可還車'];
+    const words = make(
+      'span',
+      { className: 'words' },
+      make('span', { lang: 'ja' }, station.name),
+      make('small', {}, `${t(names)} · ${t(about)}`),
+    );
     const press = button('row', [badge(colour, ink), words, make('b', {}, far)], choose);
     press.setAttribute('aria-expanded', String(on));
     if (!on) return make('li', {}, press);
-    const go = button('pill', both(['ここへ行く', 'Go there']), () => {
+    const go = button('pill', [t(['ここへ行く', 'Go there', '前往這裡'])], () => {
       phone.close();
       this.on.goTo(station);
     });
-    const terms = riding ? make('p', {}, 'Hand your bike in here') : make('p', {}, make('b', {}, yen(fare)), 'a ride, paid at the rack');
+    const terms = riding
+      ? make('p', {}, t(['ここで返却できます', 'Hand your bike in here', '可在此還車']))
+      : make('p', {}, make('b', {}, yen(fare)), t(['1回。ポートで支払います', 'a ride, paid at the rack', '一次，在租借站付款']));
     return make('li', { className: 'on' }, press, make('div', { className: 'do' }, terms, go));
   }
 

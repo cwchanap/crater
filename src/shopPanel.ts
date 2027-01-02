@@ -8,21 +8,23 @@ import { element, make } from './dom';
 import { TRADES, type Shelf } from './goods';
 import { drawing, picture, rows } from './goodsList';
 import { onPress } from './input';
-import { say, yen, type Notices, type Words } from './notices';
+import { named, t, type Words } from './language';
+import { say, yen, type Notices } from './notices';
 import { count, type Shop } from './shop';
 import type { StoreSpot } from './world';
-
-const ja = (text: string, tag: 'span' | 'b' | 'p' = 'span') => make(tag, { lang: 'ja' }, text);
 
 /** What the cash machine pays out at a press, apart from all there is; the last is the one at the foot. */
 const AMOUNTS = [5000, 10_000] as const;
 
+const PAY: Words = ['支払う', 'Pay', '付款'];
+
 /** What the prompt says at a spot. */
 function promptAt({ kind }: StoreSpot, shelf: Shelf | undefined): Words {
-  if (kind === 'till') return ['レジで会計する', 'Go to the till'];
-  if (kind === 'ticket') return ['食券を買う', 'Buy a meal ticket'];
-  if (kind === 'atm' || !shelf) return ['ATMを使う', 'Use the cash machine'];
-  return [`${shelf.ja}を見る`, `Look at the ${shelf.en.toLowerCase()}`];
+  if (kind === 'till') return ['レジで会計する', 'Go to the till', '到收銀台結帳'];
+  if (kind === 'ticket') return ['食券を買う', 'Buy a meal ticket', '購買餐券'];
+  if (kind === 'atm' || !shelf) return ['ATMを使う', 'Use the cash machine', '使用提款機'];
+  const [ja, en, zh] = shelf.names;
+  return [`${ja}を見る`, `Look at the ${en.toLowerCase()}`, `看看${zh}`];
 }
 
 export class ShopPanel {
@@ -107,7 +109,8 @@ export class ShopPanel {
     if (left) {
       // whoever opened a screen at a run can still slide out of the door
       if (this.open) this.dialog.close();
-      if (this.shop.putAllBack()) this.notices.tell(['かごの商品は棚に戻しました', 'Your basket went back on the shelves.']);
+      if (this.shop.putAllBack())
+        this.notices.tell(['かごの商品は棚に戻しました', 'Your basket went back on the shelves.', '購物籃裡的商品已放回貨架']);
     }
     this.show();
   }
@@ -133,26 +136,26 @@ export class ShopPanel {
     this.show();
   }
 
-  private title(japanese: string, english: string): void {
-    element('shop-title').replaceChildren(ja(japanese), english);
+  private title(words: Words): void {
+    element('shop-title').textContent = t(words);
   }
 
   /** The button at the foot. */
-  private button(japanese: string, english: string, act: () => void): HTMLButtonElement {
-    this.go.replaceChildren(ja(japanese), make('small', {}, english));
+  private button(words: Words, act: () => void): HTMLButtonElement {
+    this.go.textContent = t(words);
     this.go.disabled = false;
     this.act = act;
     return this.go;
   }
 
-  private close(english: string): HTMLButtonElement {
-    return this.button('とじる', english, () => this.dialog.close());
+  private close(words: Words = ['お店に戻る', 'Back to the shop', '回到店裡']): HTMLButtonElement {
+    return this.button(words, () => this.dialog.close());
   }
 
   /** Products on a shelf rail: each to take, and once it is in the basket to put back. */
   private goods(shelf: Shelf): { list: HTMLElement; first: HTMLElement; draw(): void } {
     const tiles = shelf.goods.map((good) => {
-      const tag = make('span', { className: 'tag' }, ja(good.ja, 'b'), make('small', {}, good.en), make('i', {}, yen(good.price)));
+      const tag = make('span', { className: 'tag' }, ...named(good.names, 'b'), make('i', {}, yen(good.price)));
       const take = make('button', { type: 'button', className: 'take' }, picture(good), tag);
       const back = make('button', { type: 'button', className: 'back' });
       take.addEventListener('click', () => {
@@ -177,19 +180,23 @@ export class ShopPanel {
           const n = this.shop.basket.get(good.id) ?? 0;
           back.hidden = !n;
           say(back, `− ${n}`);
-          back.setAttribute('aria-label', `Put one back: ${good.en}, ${n} in the basket`);
+          const [ja, en, zh] = good.names;
+          back.setAttribute(
+            'aria-label',
+            t([`${ja}を1つ戻す、かごに${n}個`, `Put one back: ${en}, ${n} in the basket`, `放回一個${zh}，籃內有${n}個`]),
+          );
         }
       },
     };
   }
 
   private shelf(shelf: Shelf): HTMLElement {
-    this.title(shelf.ja, shelf.en);
+    this.title(shelf.names);
     const goods = this.goods(shelf);
     this.scroll.append(goods.list);
     const sum = make('strong');
-    this.note.replaceChildren(ja('かご'), ' Basket', sum);
-    this.close('Back to the shop');
+    this.note.replaceChildren(t(['かご', 'Basket', '購物籃']), sum);
+    this.close();
     this.redraw = () => {
       goods.draw();
       say(sum, `${count(this.shop.basket)} · ${yen(this.shop.total())}`);
@@ -199,7 +206,7 @@ export class ShopPanel {
   }
 
   private till(): HTMLElement {
-    this.title('お会計', 'Till');
+    this.title(['お会計', 'Till', '結帳']);
     // some kinds of store sell a few things at the till itself
     const shelf = this.shelfOf('counter');
     const counter = shelf && this.goods(shelf);
@@ -210,11 +217,11 @@ export class ShopPanel {
     const sums = make(
       'div',
       { className: 'sums' },
-      make('div', { className: 'total' }, make('span', {}, ja('合計'), ' Total'), total),
-      make('div', {}, make('span', {}, ja('お財布'), ' In your purse'), purse),
+      make('div', { className: 'total' }, make('span', {}, t(['合計', 'Total', '合計'])), total),
+      make('div', {}, make('span', {}, t(['お財布', 'In your purse', '錢包餘額'])), purse),
     );
     this.scroll.append(...(counter ? [counter.list] : []), lines, sums);
-    const pay = this.button('支払う', 'Pay', () => {
+    const pay = this.button(PAY, () => {
       if (this.shop.pay()) {
         this.on.sound('pay');
         this.thanks();
@@ -227,46 +234,65 @@ export class ShopPanel {
       const items = count(this.shop.basket);
       say(total, yen(cost));
       say(purse, yen(this.shop.purse));
-      say(pay.querySelector('small')!, items ? `Pay ${yen(cost)}` : 'Pay');
+      say(pay, t(items ? [`${yen(cost)} 支払う`, `Pay ${yen(cost)}`, `支付 ${yen(cost)}`] : PAY));
       pay.disabled = !items || cost > this.shop.purse;
-      if (!items) this.note.replaceChildren(ja('かごは空です。'), ' Your basket is empty.');
-      else if (cost > this.shop.purse && TRADES[this.kind!].atm)
-        this.note.replaceChildren(ja('お金が足りません。'), ' Not enough money. Your wages are at the cash machine.');
-      else if (cost > this.shop.purse)
-        this.note.replaceChildren(
-          ja('お金が足りません。当店にATMはありません。'),
-          ' Not enough money, and no cash machine here: put something back.',
-        );
-      else this.note.textContent = `${items} ${items === 1 ? 'item' : 'items'}`;
+      const words: Words = !items
+        ? ['かごは空です。', 'Your basket is empty.', '購物籃是空的。']
+        : cost <= this.shop.purse
+          ? [`${items}点`, `${items} ${items === 1 ? 'item' : 'items'}`, `${items}件`]
+          : TRADES[this.kind!].atm
+            ? [
+                'お金が足りません。お給料はATMで引き出せます。',
+                'Not enough money. Your wages are at the cash machine.',
+                '錢不夠。薪水可以在提款機領取。',
+              ]
+            : [
+                'お金が足りません。この店にATMはないので、商品を減らしてください。',
+                'Not enough money, and no cash machine here: put something back.',
+                '錢不夠，店內沒有提款機，請放回一些商品。',
+              ];
+      this.note.textContent = t(words);
     };
     this.redraw();
     return counter?.first ?? pay;
   }
 
   private thanks(): void {
-    const left = make('p', { className: 'change' }, ja('お財布の残り'), ' Left in your purse', make('strong', {}, yen(this.shop.purse)));
-    const bagged = make('p', {}, 'Thank you. Your shopping is in your bag.');
-    this.scroll.replaceChildren(make('div', { className: 'note' }, ja('ありがとうございました。', 'p'), bagged, left));
-    this.note.replaceChildren(ja('お支払いが済みました。'), ' Paid.');
+    const left = make(
+      'p',
+      { className: 'change' },
+      t(['お財布の残り', 'Left in your purse', '錢包餘額']),
+      make('strong', {}, yen(this.shop.purse)),
+    );
+    const bagged = make('p', {}, t(['商品はかばんに入れました。', 'Your shopping is in your bag.', '商品已放進背包。']));
+    const thanks = make('p', { className: 'large' }, t(['ありがとうございました。', 'Thank you.', '謝謝惠顧。']));
+    this.scroll.replaceChildren(make('div', { className: 'note' }, thanks, bagged, left));
+    this.note.textContent = t(['お支払いが済みました。', 'Paid.', '付款完成。']);
     this.redraw = () => {};
-    this.close('Back to the shop').focus();
+    this.close().focus();
   }
 
   /** The ticket machine of a restaurant: one meal at a time, picked and then paid for. */
   private tickets(): HTMLElement {
-    this.title('食券', 'Meal tickets');
+    this.title(['食券', 'Meal tickets', '餐券']);
     const store = this.inside!;
     const owed = this.dining.owed(store);
     if (owed) {
-      const ready = make('p', {}, `You have a ticket for ${owed.en.toLowerCase()}. Take a seat, and it will be brought to you.`);
-      this.scroll.append(make('div', { className: 'note' }, ja('お好きな席へどうぞ。', 'p'), ready));
-      this.note.replaceChildren(ja(owed.ja));
-      return this.close('Back to the restaurant');
+      const [ja, en, zh] = owed.names;
+      const ready = t([
+        `${ja}の食券をお持ちです。席にすわると運ばれてきます。`,
+        `You have a ticket for ${en.toLowerCase()}. Take a seat, and it will be brought to you.`,
+        `您已有${zh}的餐券。入座後店員會送上餐點。`,
+      ]);
+      const seat = make('p', { className: 'large' }, t(['お好きな席へどうぞ。', 'Take any seat.', '請任選座位。']));
+      this.scroll.append(make('div', { className: 'note' }, seat, make('p', {}, ready)));
+      this.note.replaceChildren(make('span', { lang: 'ja' }, ja));
+      return this.close(['席のほうへ戻る', 'Back to the restaurant', '回到餐廳']);
     }
     const meals = TRADES[this.kind!].meals!;
     let picked = meals[0];
     const buttons = meals.map((meal) => {
-      const words = [ja(meal.ja, 'b'), make('small', {}, meal.en), make('i', {}, yen(meal.price))];
+      const words = [...named(meal.names, 'b'), make('i', {}, yen(meal.price))];
       const button = make('button', { type: 'button' }, drawing(meal.art), ...words);
       button.addEventListener('click', () => {
         picked = meal;
@@ -276,39 +302,46 @@ export class ShopPanel {
       return button;
     });
     this.scroll.append(make('div', { className: 'machine' }, ...buttons));
-    const buy = this.button('食券を買う', 'Buy ticket', () => {
+    const buy = this.button(['食券を買う', 'Buy ticket', '購買餐券'], () => {
       if (!this.dining.buy(store, picked)) return;
       this.on.sound('pay');
       this.dialog.close();
-      this.notices.tell(['お好きな席へどうぞ', 'Take any seat with your ticket.']);
+      this.notices.tell(['お好きな席へどうぞ', 'Take any seat with your ticket.', '請持餐券任選座位']);
     });
     const purse = make('strong');
     this.redraw = () => {
       buttons.forEach((button, i) => button.setAttribute('aria-pressed', String(meals[i] === picked)));
       const short = picked.price > this.shop.purse;
-      say(buy.querySelector('small')!, `Buy ticket ${yen(picked.price)}`);
+      const price = yen(picked.price);
+      say(buy, t([`${price} 食券を買う`, `Buy ticket ${price}`, `購買餐券 ${price}`]));
       buy.disabled = short;
       say(purse, yen(this.shop.purse));
       if (short)
-        this.note.replaceChildren(
-          ja('お金が足りません。'),
-          ' Not enough money. Your wages are at the cash machine of any convenience store.',
-        );
-      else this.note.replaceChildren(ja('お財布'), ' Purse', purse);
+        this.note.textContent = t([
+          'お金が足りません。お給料はコンビニのATMで引き出せます。',
+          'Not enough money. Your wages are at the cash machine of any convenience store.',
+          '錢不夠。薪水可以在任何便利商店的提款機領取。',
+        ]);
+      else this.note.replaceChildren(t(['お財布', 'Purse', '錢包']), purse);
     };
     this.redraw();
     return buttons[0];
   }
 
   private atm(): HTMLElement {
-    this.title('ATM', 'Cash machine');
+    this.title(['ATM', 'Cash machine', '提款機']);
     const balance = make('strong');
     const about = make('p', {});
     this.scroll.append(
-      make('div', { className: 'note' }, make('p', { className: 'balance' }, ja('口座残高'), ' In your bank account', balance), about),
+      make(
+        'div',
+        { className: 'note' },
+        make('p', { className: 'balance' }, t(['口座残高', 'In your bank account', '帳戶餘額']), balance),
+        about,
+      ),
     );
     const money = make('strong');
-    this.note.replaceChildren(ja('お財布'), ' Purse', money);
+    this.note.replaceChildren(t(['お財布', 'Purse', '錢包']), money);
     const take = (amount: number): void => {
       if (!this.shop.withdraw(amount)) return;
       this.on.sound('pay');
@@ -322,17 +355,27 @@ export class ShopPanel {
     less.addEventListener('click', () => take(small));
     all.addEventListener('click', () => take(this.shop.bank));
     this.scroll.append(make('div', { className: 'amounts' }, less, all));
-    const go = this.button('引き出す', `Withdraw ${yen(usual)}`, () => take(usual));
+    const go = this.button([`${yen(usual)} 引き出す`, `Withdraw ${yen(usual)}`, `提領 ${yen(usual)}`], () => take(usual));
     this.redraw = () => {
       const { bank, purse } = this.shop;
       say(balance, yen(bank));
       say(money, yen(purse));
-      say(all, bank ? `All of it, ${yen(bank)}` : 'All of it');
+      say(all, t(['全額', 'All of it', '全部']) + (bank ? ` ${yen(bank)}` : ''));
       say(
         about,
-        bank
-          ? 'Your wages are here. The machine pays out what you have earned.'
-          : 'Wages are paid in here. Every convenience store is hiring: ask at the staff door, beside the drinks.',
+        t(
+          bank
+            ? [
+                'アルバイトのお給料が入っています。ここで引き出せます。',
+                'Your wages are here. The machine pays out what you have earned.',
+                '打工的薪水存在這裡，可以在此提領。',
+              ]
+            : [
+                'お給料はこの口座に入ります。コンビニはどこもアルバイトを募集中。飲みもの売場のとなりのスタッフ用ドアへどうぞ。',
+                'Wages are paid in here. Every convenience store is hiring: ask at the staff door, beside the drinks.',
+                '薪水會匯入這個帳戶。每家便利商店都在徵人，請到飲料區旁的員工門詢問。',
+              ],
+        ),
       );
       less.disabled = bank < small;
       all.disabled = !bank;

@@ -2,21 +2,29 @@
  * What the name plate says on the railway: at a gate and on a platform the station with its number on the line,
  * and aboard the line, its stations with how far the train has come, the next one and the side its doors open on.
  */
+import { nameOf } from './cityNames';
 import { element, make } from './dom';
+import { onLanguage, reading, signed, t, type Words } from './language';
 import { buildLine, fillLine } from './line';
 import { say } from './notices';
 import type { RailPlace } from './railway';
 import type { RailTrack, RailwayData } from './world';
 
 /** The words for a train that is coming to a station, near it and at it. */
-const CALL = {
-  next: ['次は', 'Next: '],
-  arriving: ['まもなく', 'Arriving at '],
-  now: ['ただいま', 'Now at '],
-} as const;
+const CALL: Record<'next' | 'arriving' | 'now', Words> = {
+  next: ['次は', 'Next', '下一站'],
+  arriving: ['まもなく', 'Arriving at', '即將抵達'],
+  now: ['ただいま', 'Now at', '目前停靠'],
+};
 
 /** A station's code, JY17, as its sign has it: the letters over the number. */
 const badge = (code: string): [letters: string, number: string] => [code.replace(/\d+$/, ''), code.slice(code.search(/\d+$/))];
+
+/** A platform's number as it is on its sign, and where its trains go. */
+const platform = (number: string, way: string): [string, string] => [
+  `${number}番線`,
+  t([way, `Platform ${number} · ${way}`, `${number}號月台 · ${way}`]),
+];
 
 export class RidePlate {
   private readonly plate = element('plate');
@@ -28,13 +36,18 @@ export class RidePlate {
   private shown: number | null = null;
   private platform = '';
 
-  constructor(private readonly data: RailwayData) {}
+  constructor(private readonly data: RailwayData) {
+    onLanguage(() => {
+      this.shown = null;
+      this.platform = '';
+    });
+  }
 
   /**
    * Puts the plate to the line's use, and returns what its head says; null off the line, where it is the walk's. `lead`
    * goes before the name, where there is room for it.
    */
-  show(place: RailPlace | null): { nameJa: string; name: string; code: string; number: string; lead?: string } | null {
+  show(place: RailPlace | null): { lines: readonly [name: string, reading: string]; code: string; number: string; lead?: string } | null {
     const aboard = place?.at === 'aboard';
     this.ride.hidden = this.next.hidden = !aboard;
     // in the colour of the line whose platform it is, as the name boards there; else in that of the walk
@@ -45,40 +58,43 @@ export class RidePlate {
     else this.plate.style.removeProperty('--line');
     if (!place || !station) return null;
     const [code, number] = badge(this.codeOf(place.station, track));
+    const lines = signed(nameOf(station));
     if (place.at === 'gate') {
-      this.street(place.ja, place.en);
-      return { nameJa: station.nameJa, name: station.name, code, number };
+      this.street(...signed(nameOf(place)));
+      return { lines, code, number };
     }
     if (place.at === 'other') {
-      this.street(`${place.platform}番線 ${place.nameJa}`, `Platform ${place.platform} · ${place.name}`);
+      this.street(...platform(place.platform, t(nameOf(place))));
       const [line, stop] = badge(place.code);
-      return { nameJa: station.nameJa, name: station.name, code: line, number: stop };
+      return { lines, code: line, number: stop };
     }
     if (!track) return null;
     // the far end of the way is left out on a narrow screen
-    const [near, ...far] = track.name.split(' & ');
+    const way = nameOf(track);
+    const [near, ...far] = t(way).split(' & ');
     if (place.at === 'platform') {
       if (track.stops[track.stops.length - 1].station === place.station) {
-        this.street(`${place.platform}番線 降車専用`, `Platform ${place.platform} · arrivals only`);
-      } else this.street(`${place.platform}番線`, `Platform ${place.platform} · ${near}`, far);
-      return { nameJa: station.nameJa, name: station.name, code, number };
+        this.street(...platform(place.platform, t(['降車専用', 'arrivals only', '僅供下車'])));
+      } else this.street(...platform(place.platform, near), far);
+      return { lines, code, number };
     }
     element('street').hidden = true;
     this.platform = '';
     this.aboard(place, track);
     const line = track.line ?? this.data.line;
-    const lead = `${line.name} · `;
-    return { nameJa: line.nameJa, name: near, lead, code: line.code, number: line.nameJa[0] };
+    const name = reading(nameOf(line));
+    return { lines: [line.nameJa, near], lead: name && `${name} · `, code: line.code, number: line.nameJa[0] };
   }
 
-  private street(ja: string, en: string, far: string[] = []): void {
+  /** Writes the line under the name. `far` are further ways the platform's trains go. */
+  private street(large: string, small: string, far: string[] = []): void {
     element('street').hidden = false;
-    const key = [ja, en, ...far].join('|');
+    const key = [large, small, ...far].join('|');
     // the walk may have written the line since: it is known by what stands there
-    if (key === this.platform && element('street-ja').textContent === ja) return;
+    if (key === this.platform && element('street-name').textContent === large) return;
     this.platform = key;
-    element('street-ja').textContent = ja;
-    element('street-en').replaceChildren(en, ...far.map((rest) => make('span', { className: 'far' }, ` & ${rest}`)));
+    element('street-name').textContent = large;
+    element('street-about').replaceChildren(small, ...far.map((rest) => make('span', { className: 'far' }, ` & ${rest}`)));
   }
 
   /** The number of a station on the line of a track that stops there. */
@@ -98,12 +114,12 @@ export class RidePlate {
       if (stations[i] === place.station) stop.setAttribute('aria-current', 'true');
       else stop.removeAttribute('aria-current');
     });
-    const { name, nameJa } = this.data.stations[place.station];
-    const [ja, en] = CALL[place.state];
-    say(element('next-ja'), `${ja} ${nameJa}`);
-    say(element('next-en'), `${en}${name}`);
-    const left = place.side < 0;
-    say(element('side-ja'), left ? '← お出口は左側' : 'お出口は右側 →');
-    say(element('side-en'), `Doors open on the ${left ? 'left' : 'right'}`);
+    const [name, own] = signed(nameOf(this.data.stations[place.station]));
+    say(element('next-call'), t(CALL[place.state]));
+    say(element('next-name'), name);
+    say(element('next-about'), own);
+    const left: Words = ['← お出口は左側', '← Doors open on the left', '← 左側開門'];
+    const right: Words = ['お出口は右側 →', 'Doors open on the right →', '右側開門 →'];
+    say(element('side'), t(place.side < 0 ? left : right));
   }
 }

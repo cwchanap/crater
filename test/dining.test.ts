@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { Dining } from '../src/dining';
 import { RAMEN, type Meal } from '../src/meals';
-import type { Words } from '../src/notices';
+import type { Words } from '../src/language';
 import type { MoveIntent, Player } from '../src/player';
 import { StoreRooms } from '../src/storeRooms';
 import type { StoreKind, StoreSpot, StoresData } from '../src/world';

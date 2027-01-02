@@ -403,7 +403,7 @@ docs/games.md). The gallery is `gallery` (drawn by `paper`), with `catalogue`, `
 - Night is the default mood; day is a toggle. Night: lit windows, shopfront glow at street level, neon signs, glow map, bloom.
 - A crowd of instanced pedestrians on the walk lines, as dense as `busy` says: packed on Takeshita Street and at the
   Scramble Crossing, a few people in the back streets.
-- HUD: district code and area number, area and street name (Japanese + English), round minimap with heading (landmarks
+- HUD: district code and area number, area and street name (Japanese, with its reading in the language of the player), round minimap with heading (landmarks
   out of its reach show at its rim up to 1 km away), fast travel from a Places panel,
   controls hint, attribution. In Shinjuku, Shibuya, Chiyoda, Minato, Koto, Taito and Chuo, mapped sights, parks and shopping streets
   take precedence over census neighborhoods. Outside the mapped outlines the nearest local sight or entrance

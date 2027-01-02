@@ -3,14 +3,14 @@
  * here. One pays once, on taking a bike, and may leave it anywhere; taking another sends the first one home.
  */
 import { forwardFromYaw, mulberry32 } from './math';
-import { yen, type Words } from './notices';
+import type { Words } from './language';
+import { yen } from './notices';
 import type { Shop } from './shop';
 import { toLocal, toWorld } from './storeRooms';
 import type { BikeStation } from './world';
 
 export interface Service {
-  ja: string;
-  en: string;
+  names: Words;
   /** Of its bikes and signs, and of what is written on those. */
   colour: string;
   ink: string;
@@ -19,8 +19,8 @@ export interface Service {
 }
 
 export const SERVICES: Record<BikeStation['service'], Service> = {
-  docomo: { ja: 'ドコモ・バイクシェア', en: 'Docomo Bike Share', colour: '#d3202b', ink: '#ffffff', fare: 165 },
-  hello: { ja: 'ハローサイクリング', en: 'HELLO CYCLING', colour: '#f4c400', ink: '#1a1c22', fare: 160 },
+  docomo: { names: ['ドコモ・バイクシェア', 'Docomo Bike Share', 'DOCOMO共享單車'], colour: '#d3202b', ink: '#ffffff', fare: 165 },
+  hello: { names: ['ハローサイクリング', 'HELLO CYCLING', 'HELLO CYCLING'], colour: '#f4c400', ink: '#1a1c22', fare: 160 },
 };
 
 /** m between two bikes at a station, how deep they stand and what its sign takes, as in tools/bikes.py. */
@@ -172,11 +172,11 @@ export class Rental {
   get prompt(): Words | null {
     const { offer } = this;
     if (!offer) return null;
-    if (offer.act === 'leave') return ['自転車を降りる', 'Get off the bike'];
-    if (offer.act === 'ride') return ['自転車に乗る', 'Ride your bike'];
-    if (offer.act === 'return') return ['自転車を返却する', 'Return the bike'];
-    const { fare } = SERVICES[this.stations[offer.station].service];
-    return [`自転車を借りる ${yen(fare)}`, `Rent a bike for ${yen(fare)}`];
+    if (offer.act === 'leave') return ['自転車を降りる', 'Get off the bike', '下車'];
+    if (offer.act === 'ride') return ['自転車に乗る', 'Ride your bike', '騎上自行車'];
+    if (offer.act === 'return') return ['自転車を返却する', 'Return the bike', '歸還自行車'];
+    const fare = yen(SERVICES[this.stations[offer.station].service].fare);
+    return [`自転車を借りる ${fare}`, `Rent a bike for ${fare}`, `租借自行車 ${fare}`];
   }
 
   /** Does what is on offer. False if there is nothing. */
@@ -203,11 +203,12 @@ export class Rental {
 
   private rent(station: number): void {
     const { service } = this.stations[station];
-    const { fare } = SERVICES[service];
+    const { fare, names } = SERVICES[service];
     if (!this.shop.spend(fare)) {
       this.tell([
-        'お金が足りません。コンビニで働くか、ATMでおろせます。',
+        `1回${yen(fare)}です。コンビニで働くか、お給料をATMで引き出せます。`,
         `A ride is ${yen(fare)}. Work a shift in a store, or take your wages out at its cash machine.`,
+        `騎一次要${yen(fare)}。可以到便利商店打工，或在店內提款機領取薪水。`,
       ]);
       return;
     }
@@ -216,9 +217,12 @@ export class Rental {
     if (dock !== null) this.docks[station][dock] = false;
     this.bike = { service, home: station, x: this.at.x, z: this.at.z, yaw: this.at.yaw, ridden: true };
     this.leaving = station;
+    const [ja, en, zh] = names;
+    const left = yen(this.shop.purse);
     this.tell([
-      `${yen(fare)} 支払いました`,
-      `Paid ${yen(fare)}, ${yen(this.shop.purse)} left. Return it at any ${SERVICES[service].en} station.`,
+      `${yen(fare)}支払いました（残り${left}）。${ja}のポートに返却できます`,
+      `Paid ${yen(fare)}, ${left} left. Return it at any ${en} station.`,
+      `已支付${yen(fare)}，剩餘${left}。可在任一${zh}租借站還車`,
     ]);
   }
 
@@ -228,7 +232,8 @@ export class Rental {
     this.fill(station);
     // the station it was the last bike of gets another, so that wherever one can be rented there is one to see
     if (!this.docks[home].includes(true)) this.fill(home, this.stations[home].x, this.stations[home].z);
-    this.tell(['返却しました。ありがとうございました。', `Returned at ${this.stations[station].name}.`]);
+    const { name } = this.stations[station];
+    this.tell([`${name}に返却しました`, `Returned at ${name}.`, `已在${name}還車`]);
   }
 
   /** Puts a bike in the free place of a station nearest to (x, z). A full one has it taken away. */

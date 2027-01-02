@@ -67,12 +67,16 @@ export class Tickets {
 
 export const doubleTickets: MiniGame = {
   id: 'tickets',
-  names: ['倍々きっぷ', 'Double Tickets'],
+  names: ['倍々きっぷ', 'Double Tickets', '倍增車票'],
   colour: '#0f6b6a',
   cover: ticketsCover,
-  how: 'Swipe to slide all the tickets. Two of the same join into one of twice the number. Work your way up to 2048, and on from there.',
-  keys: 'Arrows or W A S D to slide',
-  record: { label: 'Best score', show: (best) => best.toLocaleString('en-US') },
+  how: [
+    'スワイプすると、きっぷが全部すべります。同じ数字が2枚合わさると、倍の数字の1枚に。まずは2048、そしてその先を目指しましょう。',
+    'Swipe to slide all the tickets. Two of the same join into one of twice the number. Work your way up to 2048, and on from there.',
+    '滑動可以移動所有車票。兩張相同數字的車票會合成一張加倍的車票。先挑戰2048，再繼續往上。',
+  ],
+  keys: ['矢印キーかW A S Dですべらせる。', 'Arrows or W A S D to slide.', '方向鍵或W A S D滑動。'],
+  record: { label: ['最高得点', 'Best score', '最高分'], show: (best) => best.toLocaleString('en-US') },
   play(stage) {
     const tickets = new Tickets(Math.random);
     const nodes = new Map<number, HTMLElement>();
@@ -106,7 +110,10 @@ export const doubleTickets: MiniGame = {
         }
         node.style.transform = spot(at);
       });
-      stage.stats(['Score', tickets.score.toLocaleString('en-US')], ['Highest', String(tickets.highest)]);
+      stage.stats(
+        [['得点', 'Score', '分數'], tickets.score.toLocaleString('en-US')],
+        [['最高のきっぷ', 'Highest', '最大車票'], String(tickets.highest)],
+      );
     };
     const slide = (way: Way): void => {
       if (over) return;
@@ -118,14 +125,18 @@ export const doubleTickets: MiniGame = {
       show(slid.under, slid.made);
       if (!reached && tickets.highest >= GOAL) {
         reached = true;
-        stage.tell(['2048達成！', 'You made 2048! Go on']);
+        stage.tell(['2048達成！', 'You made 2048! Go on', '達成2048！繼續吧']);
       }
       if (!tickets.stuck) return;
       over = true;
       stage.over({
         won: reached,
-        words: ['もう動けません', 'No more moves'],
-        line: `Your highest ticket was ${tickets.highest}.`,
+        words: ['もう動けません', 'No more moves', '無法再移動'],
+        line: [
+          `最高のきっぷは${tickets.highest}でした。`,
+          `Your highest ticket was ${tickets.highest}.`,
+          `你最大的車票是${tickets.highest}。`,
+        ],
       });
     };
     onSwipe(stage.field, 28, slide, true);

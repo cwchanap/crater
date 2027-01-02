@@ -95,6 +95,9 @@ through and the restaurants and dishes you have tried. See [the gallery](docs/ga
 The game saves by itself in the browser: the title offers to continue, or to start over. See
 [what is kept](docs/progress.md).
 
+It is in English, Japanese and Traditional Chinese: pick one on the title or in the **Settings**. See [how to add a
+text](docs/languages.md).
+
 Sound starts with **Start walking**. Open **Settings** (Esc or the gear) and toggle **Sound** to mute or
 restore it. The browser remembers the choice and pauses playback in a hidden tab.
 
@@ -431,7 +434,8 @@ stop.
 - `docs/` how the parts fit: `design.md`, the station (`station.md`), the walk-in stores
   (`stores.md`), the rental bikes (`bikes.md`), the railways (`railway.md`), the apartments to rent
   (`apartments.md`), the shopping malls (`malls.md`), the player's phone (`phone.md`), the games on it (`games.md`), the
-  gallery of what the player has been to (`gallery.md`) and what is kept until the next visit (`progress.md`).
+  gallery of what the player has been to (`gallery.md`), what is kept until the next visit (`progress.md`) and the
+  languages (`languages.md`).
 - `tools/` the data and Blender pipeline.
 - `test/` unit tests.
 - `e2e/` end-to-end tests and the generated world they fall back on.

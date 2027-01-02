@@ -41,7 +41,7 @@ const bike = (more: Partial<RentedBike>): RentedBike => ({ service: 'docomo', ho
 
 const phoneOf = (rental: Rental, of = map): Phone => {
   const app = new BikesApp(rental, of, bounds, { player: () => ({ ...at, facing: 0 }), goTo, goToBike });
-  const on = { opening: () => {}, closed: () => {}, time: () => 'day' as const, place: () => ['新宿', 'Shinjuku'] as const };
+  const on = { opening: () => {}, closed: () => {}, time: () => 'day' as const, place: () => ['新宿', 'Shinjuku', '新宿'] as const };
   return new Phone([app], new BagApp({ bag: new Map() }), { purse: 5000 }, on);
 };
 const open = (): void => {
@@ -190,7 +190,7 @@ describe('the bikes app', () => {
       '駅前Docomo Bike Share · takes yours too400 m',
       '北口Docomo Bike Share · 2 free2.5 km',
     ]);
-    expect(own()).toBe('乗車中Return it at any Docomo Bike Share station');
+    expect(own()).toBe('You are ridingReturn it at any Docomo Bike Share station');
     expect(screen().querySelector('.do')!.textContent).toContain('Hand your bike in here');
   });
 
@@ -213,12 +213,12 @@ describe('the bikes app', () => {
     const before = maps();
     at = { x: 0, z: -2 };
     phone.update();
-    expect([own(), maps()]).toEqual(['あなたの自転車Left in the street, 32 m戻るGo to it', before]);
+    expect([own(), maps()]).toEqual(['Your bikeLeft in the street, 32 mGo to it', before]);
     at = { x: 0, z: -400 };
     phone.update();
     phone.update();
     expect(rows().map((row) => row.slice(0, 2) + row.split(/bikes?/)[1])).toEqual(['公園412 m', '役所600 m', '駅前0 m', '北口2.1 km']);
-    expect([own(), maps()]).toEqual(['あなたの自転車Left in the street, 430 m戻るGo to it', before + 1]);
+    expect([own(), maps()]).toEqual(['Your bikeLeft in the street, 430 mGo to it', before + 1]);
     // the chosen one still has its distance after the list is made again
     button('駅前').click();
     expect(rows()[2]).toContain('0 m');
@@ -227,7 +227,7 @@ describe('the bikes app', () => {
   it('leads back to a bike left in the street', () => {
     rental.bike = bike({ service: 'hello', x: 30, z: 40, ridden: false });
     open();
-    expect(own()).toBe('あなたの自転車Left in the street, 50 m戻るGo to it');
+    expect(own()).toBe('Your bikeLeft in the street, 50 mGo to it');
     // as a ring on the map
     expect(canvases.of(canvas()).of('arc').at(-1)!.args[2]).toBe(7);
     expect(rows()).toHaveLength(4);

@@ -56,7 +56,7 @@
 
 .lease dt span {
   margin-right: 6px;
-  font-family: var(--ja);
+  font-family: var(--text);
   color: var(--ink);
 }
 

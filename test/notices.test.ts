@@ -15,8 +15,8 @@ beforeEach(() => {
 afterEach(() => void vi.useRealTimers());
 
 it('says what E does here, and does it when pressed', () => {
-  notices.offer(['乗る', 'Ride']);
-  expect([element('use').hidden, element('use-ja').textContent, element('use-en').textContent]).toEqual([false, '乗る', 'Ride']);
+  notices.offer(['乗る', 'Ride', '搭乘']);
+  expect([element('use').hidden, element('use-words').textContent]).toEqual([false, 'Ride']);
   element('use').dispatchEvent(new PointerEvent('pointerdown', { button: 0 }));
   expect(use).toHaveBeenCalledOnce();
   notices.offer(null);
@@ -26,11 +26,11 @@ it('says what E does here, and does it when pressed', () => {
 it('tells what happened for a while, the last thing the longest', () => {
   vi.useFakeTimers();
   const shown = (): boolean => element('toast').classList.contains('shown');
-  notices.tell(['一', 'One']);
+  notices.tell(['一', 'One', '一']);
   vi.advanceTimersByTime(3000);
-  notices.tell(['二', 'Two']);
+  notices.tell(['二', 'Two', '二']);
   vi.advanceTimersByTime(3000);
-  expect([shown(), element('toast').textContent]).toEqual([true, '二Two']);
+  expect([shown(), element('toast').textContent]).toEqual([true, 'Two']);
   vi.advanceTimersByTime(1000);
   expect(shown()).toBe(false);
 });
@@ -38,7 +38,7 @@ it('tells what happened for a while, the last thing the longest', () => {
 it('knows whether it is telling something', () => {
   vi.useFakeTimers();
   expect(notices.telling).toBe(false);
-  notices.tell(['一', 'One']);
+  notices.tell(['一', 'One', '一']);
   expect(notices.telling).toBe(true);
   vi.advanceTimersByTime(4000);
   expect(notices.telling).toBe(false);

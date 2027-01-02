@@ -6,26 +6,30 @@ import { GAMES } from '../src/games/games';
 import type { MiniGame, Play, Stage } from '../src/games/miniGame';
 import { Records } from '../src/games/records';
 import { GamesApp } from '../src/gamesApp';
+import type { Words } from '../src/language';
 import { Phone } from '../src/phone';
 import { Shop } from '../src/shop';
 import { pageBody } from './canvas.fixture';
+
+const BEST: Words = ['最高', 'Best', '最佳'];
+const POINTS: Words = ['得点', 'Points', '分數'];
 
 /** A game that does nothing by itself: the test plays it by its stage. */
 const fake = (id: string, more: Partial<MiniGame> = {}) => {
   const started: { stage: Stage; choice: number; frame: ReturnType<typeof vi.fn<(ms: number) => void>> }[] = [];
   const game: MiniGame = {
     id,
-    names: [`${id}日本`, id],
+    names: [`${id}日本`, id, `${id}中文`],
     colour: '#123456',
     cover: 'cover.webp',
-    how: `How ${id} goes.`,
-    keys: 'Some keys',
-    record: { label: 'Best', show: (best) => `<${best}>` },
+    how: ['', `How ${id} goes.`, ''],
+    keys: ['', 'Some keys.', ''],
+    record: { label: BEST, show: (best) => `<${best}>` },
     play(stage, choice): Play {
       const frame = vi.fn<(ms: number) => void>();
       started.push({ stage, choice, frame });
       stage.controls.append(Object.assign(document.createElement('button'), { textContent: 'Act' }));
-      stage.stats(['Points', '0']);
+      stage.stats([POINTS, '0']);
       return { frame, key: (code) => code === 'KeyW' || code === 'Space' };
     },
     ...more,
@@ -56,7 +60,12 @@ const takeOut = (...games: MiniGame[]): void => {
   const shop = new Shop(storage);
   const bag = new BagApp(shop);
   const app = new GamesApp(sound, games, new Records(storage));
-  phone = new Phone([app, bag], bag, shop, { opening: vi.fn(), closed: vi.fn(), time: () => 'day', place: () => ['新宿', 'Shinjuku'] });
+  phone = new Phone([app, bag], bag, shop, {
+    opening: vi.fn(),
+    closed: vi.fn(),
+    time: () => 'day',
+    place: () => ['新宿', 'Shinjuku', '新宿'],
+  });
   phone.takeOut();
   press('Games');
 };
@@ -91,9 +100,9 @@ describe('the Games app', () => {
   it('lists the games, tells how one is played, and starts it with the keyboard in it', () => {
     const { game, started } = fake('One');
     takeOut(game, fake('Two').game);
-    expect(text()).toBe('ゲームGamesOne日本OneNot played yetTwo日本TwoNot played yet');
+    expect(text()).toBe('GamesOneNot played yetTwoNot played yet');
     press('One');
-    expect(text()).toBe('One日本OneHow One goes.Some keys.あそぶPlay');
+    expect(text()).toBe('OneHow One goes.Some keys.Play');
     press('All games');
     press('One');
     expect(started).toHaveLength(0);
@@ -114,20 +123,20 @@ describe('the Games app', () => {
     const figures = screen().querySelector('dl')!;
     expect(figures.textContent).toBe('Points0');
     const [before] = figures.children;
-    stage.stats(['Points', '0']);
+    stage.stats([POINTS, '0']);
     expect(figures.children[0]).toBe(before);
-    stage.stats(['Points', '7'], ['Left', '2']);
+    stage.stats([POINTS, '7'], [['残り', 'Left', '剩餘'], '2']);
     expect(figures.textContent).toBe('Points7Left2');
-    stage.tell(['すごい', 'Great']);
+    stage.tell(['すごい', 'Great', '厲害']);
     const told = screen().querySelector('.told')!;
-    expect([told.textContent, told.classList.contains('shown')]).toEqual(['すごいGreat', true]);
+    expect([told.textContent, told.classList.contains('shown')]).toEqual(['Great', true]);
     phone.update(1);
     expect(told.classList.contains('shown')).toBe(true);
     phone.update(1);
     expect(told.classList.contains('shown')).toBe(false);
     // not over the card at the end
-    stage.tell(['すごい', 'Great']);
-    stage.over({ won: true, words: ['終', 'Over'], line: 'Done.' });
+    stage.tell(['すごい', 'Great', '厲害']);
+    stage.over({ won: true, words: ['終', 'Over', '完'], line: ['', 'Done.', ''] });
     expect(told.classList.contains('shown')).toBe(false);
   });
 
@@ -159,8 +168,8 @@ describe('the Games app', () => {
     phone.update(1);
     phone.takeOut();
     press('Games');
-    expect(text()).toContain('一時停止中PausedThe game waited for you.');
-    expect(document.activeElement!.textContent).toBe('つづけるGo on');
+    expect(text()).toContain('PausedThe game waited for you.');
+    expect(document.activeElement!.textContent).toBe('Go on');
     // the game's own buttons are out of the keyboard's reach
     const act = buttons().find((b) => b.textContent === 'Act')!;
     expect(act.closest('[inert]')).not.toBeNull();
@@ -193,7 +202,7 @@ describe('the Games app', () => {
     phone.close();
     phone.takeOut();
     press('Games');
-    expect(text()).toContain('ゲームGames');
+    expect(text()).toMatch(/^Games/);
   });
 
   it('keeps the best result, and says so', () => {
@@ -204,11 +213,11 @@ describe('the Games app', () => {
     const end = (...scores: number[]): void => {
       const { stage } = started.at(-1)!;
       for (const score of scores) stage.score(score);
-      stage.over({ won: false, words: ['終', 'Over'], line: 'Done.' });
+      stage.over({ won: false, words: ['終', 'Over', '完'], line: ['', 'Done.', ''] });
     };
     end(20, 40, 40);
     expect(sound).toHaveBeenLastCalledWith('best', 0);
-    expect(text()).toContain('終OverDone. That is your best yet.');
+    expect(text()).toContain('OverDone. That is your best yet.');
     expect(key('KeyW').defaultPrevented).toBe(false);
     expect(screen().querySelectorAll('[inert] .field, .controls[inert]')).toHaveLength(2);
     // what still moves on the board goes on under the card, but a key hit for the game does not press the card
@@ -217,7 +226,7 @@ describe('the Games app', () => {
     expect(started[0].frame).toHaveBeenCalledOnce();
     expect(document.activeElement!.className).toBe('app play');
     phone.update(1);
-    expect(document.activeElement!.textContent).toBe('もう一度Play again');
+    expect(document.activeElement!.textContent).toBe('Play again');
     // whoever has gone to a button by then stays there
     press('Play again');
     end();
@@ -256,7 +265,7 @@ describe('the Games app', () => {
 
   it('goes on from level to level, as far as they are unlocked', () => {
     const { game, started } = fake('Levels', {
-      next: ['次', 'Next one'],
+      next: ['次', 'Next one', '下一個'],
       choices: (best) => [0, 1, 2].map((i) => ({ label: String(i + 1), locked: i > (best(i) ?? 0) })),
     });
     takeOut(game);
@@ -270,16 +279,16 @@ describe('the Games app', () => {
     levels()[0].click();
     const won = (score: number): void => {
       started.at(-1)!.stage.score(score);
-      started.at(-1)!.stage.over({ won: true, words: ['勝', 'Won'], line: 'Well.' });
+      started.at(-1)!.stage.over({ won: true, words: ['勝', 'Won', '贏'], line: ['', 'Well.', ''] });
     };
     won(1);
-    expect(text()).toContain('WonWell.ほか');
+    expect(text()).toContain('WonWell.All games');
     press('Next one');
     expect(started.at(-1)!.choice).toBe(1);
     won(2);
     press('Next one');
     won(3);
-    expect(text()).toContain('もう一度Play again');
+    expect(text()).toContain('Play again');
     press('All games');
     press('Levels');
     expect(levels().map((b) => b.disabled)).toEqual([false, false, false]);
@@ -287,7 +296,7 @@ describe('the Games app', () => {
 
   it('has a best for each choice where they are of a kind, the lowest of them in the list', () => {
     const { game, started } = fake('Timed', {
-      record: { label: 'Best', show: String, lower: true, each: true },
+      record: { label: BEST, show: String, lower: true, each: true },
       choices: (best) => ['Easy', 'Hard'].map((label, i) => ({ label, small: `${best(i) ?? 'none'}` })),
     });
     takeOut(game);
@@ -296,7 +305,7 @@ describe('the Games app', () => {
     press('Hard');
     const over = (score: number): void => {
       started.at(-1)!.stage.score(score);
-      started.at(-1)!.stage.over({ won: true, words: ['勝', 'Won'], line: 'Well.' });
+      started.at(-1)!.stage.over({ won: true, words: ['勝', 'Won', '贏'], line: ['', 'Well.', ''] });
     };
     over(90);
     press('Play again');
@@ -336,7 +345,7 @@ describe('the Games app', () => {
     takeOut(...GAMES);
     for (const { names, how, keys, cover } of GAMES) {
       press(names[1]);
-      expect(text()).toContain(`${names[0]}${names[1]}${how}${keys}.`);
+      expect(text()).toContain(`${names[1]}${how[1]}${keys[1]}`);
       expect(screen().querySelector('.cover img')?.getAttribute('src')).toBe(cover);
       press('All games');
     }

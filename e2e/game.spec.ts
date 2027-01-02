@@ -92,6 +92,10 @@ const stats = (page: Page): Promise<Stats> => page.evaluate(() => window.__crate
 const step = (page: Page, seconds: number): Promise<void> => page.evaluate((s) => window.__crater.step(s), seconds);
 const settled = (page: Page): Promise<void> => page.evaluate(() => window.__crater.settled());
 
+/** What is called out aboard a train, and the station with it. */
+const called = async (page: Page): Promise<string> =>
+  (await Promise.all(['#next-call', '#next-about'].map((part) => page.locator(part).textContent()))).join(' ');
+
 /** What the open places panel lists. */
 const PLACES = '#place-list button';
 
@@ -588,10 +592,10 @@ test('opens the map with its list hidden, which has the district the player is i
   await expect(page.locator('#place-list')).toBeVisible();
   await expect(page.locator('#district option')).toHaveCount(districts.length + SECTIONS.length);
   await expectDistrict(start);
-  await expect(chosen).toContainText('現在地');
+  await expect(chosen).toContainText('Here');
   await page.locator('#district').selectOption({ index: next });
   await expectDistrict(next);
-  await expect(chosen).not.toContainText('現在地');
+  await expect(chosen).not.toContainText('Here');
 
   await items.first().focus();
   await page.keyboard.press('Enter');
@@ -603,7 +607,7 @@ test('opens the map with its list hidden, which has the district the player is i
 
   await page.keyboard.press('KeyM');
   await expectDistrict(next);
-  await expect(chosen).toContainText('現在地');
+  await expect(chosen).toContainText('Here');
   await page.keyboard.press('Escape');
   await expect(page.locator('#places')).toBeHidden();
   await expect(page.locator('#settings')).toBeHidden();
@@ -633,7 +637,7 @@ test('shows one kind of thing on the map at a time, with the trains by their lin
   const line = lines.last();
   await line.click();
   await expect(line).toHaveAttribute('aria-pressed', 'true');
-  const last = await page.locator('#place-list .en').last().textContent();
+  const last = await page.locator('#place-list .about').last().textContent();
   expect(await written()).toContain(last);
   await line.click();
   await expect(line).toHaveAttribute('aria-pressed', 'false');
@@ -694,6 +698,43 @@ test('opens the settings on Esc and on their button, holds the walk meanwhile, a
   await expect(settings).toBeHidden();
 });
 
+test('is read in the language picked on the title or in the settings, on the next visit too', async ({ page }) => {
+  await page.goto('./');
+  const start = page.locator('#start');
+  const language = (name: string, where = '#title'): Locator => page.locator(where).getByRole('button', { name });
+  await expect(start).toHaveText('Start walking');
+  await language('繁體中文').click();
+  await expect(start).toHaveText('出發散步');
+  await expect(page.locator('html')).toHaveAttribute('lang', 'zh-Hant');
+  await start.click();
+  await page.evaluate(() => window.__crater.stop());
+
+  // a place has its name as it is written there, and what it is called in Chinese under it
+  await page.keyboard.press('KeyM');
+  await openList(page);
+  const [place] = await page.locator(PLACES).all();
+  await expect(page.locator('#side-title')).toHaveText('景點');
+  await expect(place.locator('.name')).toHaveAttribute('lang', 'ja');
+  await page.keyboard.press('Escape');
+  await step(page, 0.1);
+
+  // what is on the screen already changes with it
+  await page.keyboard.press('Escape');
+  await language('日本語', '#settings').click();
+  await expect(language('日本語', '#settings')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('#settings-title')).toHaveText('設定');
+  await expect(page.locator('#btn-places .tip')).toHaveText('行き先');
+  await page.keyboard.press('Escape');
+  await step(page, 0.1);
+  await expect(page.locator('#area-about')).toHaveText('');
+  await page.keyboard.press('KeyM');
+  await expect(page.locator('#side-title')).toHaveText('名所');
+  await page.reload();
+  await expect(start).toContainText('つづける');
+  await language('English').click();
+  await expect(start).toContainText('Continue at ');
+});
+
 test('travels between Shinjuku and Shibuya and names the square, station gates and shopping street separately', async ({ page }) => {
   test.skip(FIXTURE, 'the western guide belongs to the full city');
   const { landmarks } = readWorld<WorldData>('world.json');
@@ -716,7 +757,7 @@ test('travels between Shinjuku and Shibuya and names the square, station gates a
     const { player, place } = await stats(page);
     expect(place).toBe('street');
     expect(Math.hypot(player.x - mark.spawn[0], player.z - mark.spawn[1])).toBeLessThan(0.5);
-    await expect(page.locator('#area-ja')).toHaveText(area);
+    await expect(page.locator('#area-name')).toHaveText(area);
   }
 });
 
@@ -1101,7 +1142,7 @@ test('works a shift in a store: fills a shelf, serves a customer, and is paid', 
   for (const item of await job.locator('.scan .take').all()) await item.click();
   const said = await job.locator('.say b').textContent();
   for (const item of await job.locator('.counter .take').all()) {
-    if (said!.includes((await item.locator('b').textContent())!)) await item.click();
+    if (said!.includes((await item.locator('small').first().textContent())!.toLowerCase())) await item.click();
   }
   await expect(go).toBeEnabled();
   await go.click();
@@ -1424,7 +1465,7 @@ test('walks into a mall from the street, rides its escalator and its lift, buys 
   await settled(page);
   expect((await stats(page)).mall).toBeNull();
   expect((await ahead((s) => s.mall !== null)).mall).toMatchObject({ id: 'flags', floor: '1F' });
-  await expect(page.locator('#area-ja')).toHaveText('フラッグス');
+  await expect(page.locator('#area-name')).toHaveText('フラッグス');
 
   // up the escalator, which carries on by itself
   const street = streetFloor(mall);
@@ -1451,7 +1492,7 @@ test('walks into a mall from the street, rides its escalator and its lift, buys 
   await settled(page);
   expect((await stats(page)).mall).toMatchObject({ floor: '10F' });
   await expect(guide).toBeHidden();
-  await expect(page.locator('#area-ja')).toHaveText('フラッグス');
+  await expect(page.locator('#area-name')).toHaveText('フラッグス');
 
   // something from the shelf, paid at the till
   const top = ground.at(on('10F'));
@@ -1648,7 +1689,7 @@ test('takes a photo of each sight on the first visit and keeps it in the gallery
   await other.click();
   await page.getByRole('button', { name: 'Go there' }).click();
   await expect(page.locator('#gallery')).toBeHidden();
-  await expect(page.locator('#travel-en')).toHaveText(name);
+  await expect(page.locator('#travel-about')).toHaveText(name);
   await settled(page);
   await step(page, 1);
   await expect(page.locator('#toast')).toContainText(`Photo taken: ${name}`);
@@ -2055,15 +2096,16 @@ test('boards a train, rides it to the end of the line, and pays on the way out',
   await page.evaluate(() => window.__crater.ride(0, 0, 4));
   expect(await stats(page)).toMatchObject({ place: 'north', purse: 5000 });
   await expect(page.locator('#area-number')).toHaveText('17');
-  await expect(page.locator('#street-ja')).toHaveText('1番線');
+  await expect(page.locator('#street-name')).toHaveText('1番線');
 
   await walk(['KeyW'], (s) => s.place === 'train');
   // on past the door: whoever stops in front of it is put back on the platform when it shuts
   await page.keyboard.down('KeyW');
   await step(page, 0.3);
   await page.keyboard.up('KeyW');
-  await expect(page.locator('#next-ja')).toHaveText('ただいま 試験上');
-  await expect(page.locator('#side-en')).toHaveText('Doors open on the left');
+  expect(await called(page)).toBe('Now at Test Upper');
+  await expect(page.locator('#next-name')).toHaveText('試験上');
+  await expect(page.locator('#side')).toHaveText('← Doors open on the left');
   await page.evaluate(() => window.__crater.renderOnce());
   const inside = await stats(page);
   expect(inside.trainsDrawn[0]).toBeGreaterThan(0);
@@ -2085,9 +2127,9 @@ test('boards a train, rides it to the end of the line, and pays on the way out',
   const before = await homes.allTextContents();
 
   // the doors shut, the train goes, and comes to the next station
-  const calls = ['次は 試験下', 'まもなく 試験下', 'ただいま 試験下'];
+  const calls = ['Next Test Lower', 'Arriving at Test Lower', 'Now at Test Lower'];
   for (const call of calls) {
-    for (let i = 0; i < 80 && (await page.locator('#next-ja').textContent()) !== call; i++) {
+    for (let i = 0; i < 80 && (await called(page)) !== call; i++) {
       await step(page, 1);
       const now = await stats(page);
       expect(now.place).toBe('train');
@@ -2095,7 +2137,7 @@ test('boards a train, rides it to the end of the line, and pays on the way out',
       expect(now.player.y).toBeCloseTo(inside.player.y, 1);
       expect(now.camera[1]).toBeLessThan(now.player.y + 2.3);
     }
-    await expect(page.locator('#next-ja')).toHaveText(call);
+    expect(await called(page)).toBe(call);
   }
   const after = await homes.allTextContents();
   expect(after).not.toEqual(before);
@@ -2202,7 +2244,7 @@ test('has every game whole on the phone, however low the window', async ({ page 
   const phone = page.locator('#phone');
   await page.keyboard.press('KeyP');
   await phone.getByRole('button', { name: 'Games' }).click();
-  const games = await phone.locator('.game small').allTextContents();
+  const games = await phone.locator('.game i + span').allTextContents();
   expect(games).toHaveLength(6);
   const sizes = [
     [1280, 760],
@@ -2233,13 +2275,13 @@ test('has every game whole on the phone, however low the window', async ({ page 
       const told = dialog.querySelector<HTMLElement>('.told')!;
       told.style.transition = 'none';
       told.classList.add('shown');
-      told.innerHTML = '<span lang="ja">高輪ゲートウェイに到着</span><small>Now at Takanawa Gateway</small>';
-      const notice = told.getBoundingClientRect();
-      const words = [...told.children].map((line) => {
+      const words = ['高輪ゲートウェイに到着', 'Now at Takanawa Gateway'].map((line) => {
+        told.textContent = line;
         const range = document.createRange();
-        range.selectNodeContents(line);
+        range.selectNodeContents(told);
         return range.getBoundingClientRect().width;
       });
+      const notice = told.getBoundingClientRect();
       if (Math.max(...words) > notice.width - 8) return ['its own words'];
       return [...dialog.querySelectorAll('.match, .order, .tickets, .field canvas:not(.sky), .controls button, .play dd')].flatMap(
         (part) => {
@@ -2680,7 +2722,7 @@ test.describe('on a touch screen', () => {
     await expect(page.locator('#ride')).toBeVisible();
     await everywhere();
     await step(page, 25);
-    await expect(page.locator('#next-ja')).not.toContainText('ただいま');
+    await expect(page.locator('#next-call')).not.toContainText('Now');
     await everywhere();
   });
 
@@ -2769,7 +2811,7 @@ test('travels from the Chiyoda shrines to Ameyoko and Ueno Park with the right b
       await expect(page.locator('#place-list .divider')).toContainText('From walk start');
       const walk = central.repairs.find((route) => route.id === 'ueno')!;
       const sideTrips = central.landmarks.filter((m) => m.district === 'ueno' && !walk.stops.some((stop) => stop.id === m.id));
-      const names = await page.locator('#place-list .divider ~ li .en').allTextContents();
+      const names = await page.locator('#place-list .divider ~ li .about').allTextContents();
       expect(names).toEqual(expect.arrayContaining(sideTrips.map((m) => m.name)));
     }
     await page
@@ -2782,8 +2824,8 @@ test('travels from the Chiyoda shrines to Ameyoko and Ueno Park with the right b
     expect(place).toBe('street');
     expect(Math.hypot(player.x - x, player.z - z), id).toBeLessThan(0.1);
     expect(Math.cos(player.yaw - yaw), id).toBeCloseTo(1);
-    await expect(page.locator('#area-ja')).toHaveText(badge);
-    if (id === 'ameyoko') await expect(page.locator('#street-ja')).toHaveText('アメ横通り');
+    await expect(page.locator('#area-name')).toHaveText(badge);
+    if (id === 'ameyoko') await expect(page.locator('#street-name')).toHaveText('アメ横通り');
   }
 });
 
@@ -2828,16 +2870,16 @@ test('keeps Daimyo-koji and Marunouchi on the badge when walking from the Ginza 
   await page.evaluate(() => window.__crater.setPose(5648, 1485, -0.267));
   await settled(page);
   await expect(page.locator('#area-code')).toHaveText('GZ');
-  await expect(page.locator('#street-ja')).toHaveText('大名小路');
+  await expect(page.locator('#street-name')).toHaveText('大名小路');
   await page.keyboard.down('KeyW');
   await step(page, 17);
   await page.keyboard.up('KeyW');
   await settled(page);
   expect((await stats(page)).player.z).toBeLessThan(1440);
   await expect(page.locator('#area-code')).toHaveText('TY');
-  await expect(page.locator('#area-ja')).toHaveText('丸の内三丁目');
+  await expect(page.locator('#area-name')).toHaveText('丸の内三丁目');
   await expect(page.locator('#street')).toBeVisible();
-  await expect(page.locator('#street-en')).toHaveText('Daimyo-koji');
+  await expect(page.locator('#street-about')).toHaveText('Daimyo-koji');
 });
 
 test('walks in Tokyo Station and travels back to the western map', async ({ page }) => {
@@ -2982,7 +3024,7 @@ test('visits all eleven Yamanote gates of the east and rides between Ueno and Sh
     await choose(page, tab);
     // Tokyo and Kanda have gates of the Chuo Line too
     const called = ['Tokyo', 'Kanda'].includes(name) ? `${name} · Yamanote Line` : name;
-    await pick(page, (await page.locator(`${PLACES} .en`).allTextContents()).indexOf(called));
+    await pick(page, (await page.locator(`${PLACES} .about`).allTextContents()).indexOf(called));
     await expect(page.locator('#plate')).toContainText(name);
     expect((await stats(page)).place).toBe('street');
     // Where a walk starts or ends, one looks along the yellow line first: turn to the gates.
@@ -3010,8 +3052,8 @@ test('visits all eleven Yamanote gates of the east and rides between Ueno and Sh
     await expect(page.locator('#ride-line small')).toHaveText(order);
     for (const name of order.slice(1)) {
       await step(page, 60);
-      for (let i = 0; i < 12 && (await page.locator('#next-en').textContent()) !== 'Now at ' + name; i++) await step(page, 5);
-      await expect(page.locator('#next-en')).toHaveText('Now at ' + name);
+      for (let i = 0; i < 12 && (await called(page)) !== 'Now at ' + name; i++) await step(page, 5);
+      expect(await called(page)).toBe('Now at ' + name);
       await settled(page);
     }
     await step(page, 19);
@@ -3040,7 +3082,7 @@ test('has streets and sights in every part of Minato, and a way up to the Rainbo
     const { landmarks } = readWorld<Pick<WorldData, 'landmarks'>>(`minato/${section}.json`, 'data');
     // the last of its sights, not where the walk through it begins
     const [sight] = landmarks.filter((l) => !l.id.startsWith('jy')).slice(-1);
-    await pick(page, (await page.locator(`${PLACES} .en`).allTextContents()).indexOf(sight.name));
+    await pick(page, (await page.locator(`${PLACES} .about`).allTextContents()).indexOf(sight.name));
     const { player, tiles, signCount, place } = await stats(page);
     expect(Math.hypot(player.x - sight.spawn[0], player.z - sight.spawn[1]), name).toBeLessThan(3);
     expect(tiles.filter((tile) => tile.startsWith(`${section}_`)).length, name).toBeGreaterThan(0);
@@ -3090,7 +3132,7 @@ test('goes in at the Keikyu gates, down to the airport’s platforms, and rides 
   for (const [name, tab, height] of stations) {
     await page.keyboard.press('KeyM');
     await choose(page, tab);
-    const places = await page.locator(`${PLACES} .en`).allTextContents();
+    const places = await page.locator(`${PLACES} .about`).allTextContents();
     await pick(page, places.indexOf(name));
     expect((await stats(page)).place).toBe('street');
     // The station's own tab faces the gates, even where a walk starts at Shinagawa.
@@ -3112,8 +3154,8 @@ test('goes in at the Keikyu gates, down to the airport’s platforms, and rides 
     await settled(page);
     expect((await stats(page)).place).toBe('train');
     await expect(page.locator('#ride-line small')).toHaveCount(3);
-    for (let i = 0; i < 180 && (await page.locator('#next-en').textContent()) !== 'Now at ' + end; i++) await step(page, 5);
-    await expect(page.locator('#next-en')).toHaveText('Now at ' + end);
+    for (let i = 0; i < 180 && (await called(page)) !== 'Now at ' + end; i++) await step(page, 5);
+    expect(await called(page)).toBe('Now at ' + end);
     await settled(page);
     await step(page, 19);
     expect((await stats(page)).place).toMatch(/^keikyu_r/);
@@ -3133,7 +3175,7 @@ test('goes in at the Chuo Line’s gates and rides the orange and the yellow tra
   for (const [name, tab, part, id] of stations) {
     await page.keyboard.press('KeyM');
     await choose(page, tab);
-    const places = await page.locator(`${PLACES} .en`).allTextContents();
+    const places = await page.locator(`${PLACES} .about`).allTextContents();
     await pick(page, places.indexOf(name));
     expect((await stats(page)).place).toBe('street');
     const { landmarks } = readWorld<Pick<WorldData, 'landmarks'>>(`${part}.json`, 'data/chuo');
@@ -3160,8 +3202,8 @@ test('goes in at the Chuo Line’s gates and rides the orange and the yellow tra
     await settled(page);
     expect((await stats(page)).place).toBe('train');
     await expect(page.locator('#ride-line small')).toHaveCount(stops);
-    for (let i = 0; i < 90 && (await page.locator('#next-en').textContent()) !== 'Now at ' + end; i++) await step(page, 5);
-    await expect(page.locator('#next-en')).toHaveText('Now at ' + end);
+    for (let i = 0; i < 90 && (await called(page)) !== 'Now at ' + end; i++) await step(page, 5);
+    expect(await called(page)).toBe('Now at ' + end);
     await settled(page);
     await step(page, 19);
     expect((await stats(page)).place).not.toBe('train');
@@ -3209,7 +3251,7 @@ for (const { line, train, folder, stations, ends, count } of [
     for (const [name, tab, id] of stations) {
       await page.keyboard.press('KeyM');
       await choose(page, tab);
-      const places = await page.locator(`${PLACES} .en`).allTextContents();
+      const places = await page.locator(`${PLACES} .about`).allTextContents();
       await pick(page, places.indexOf(landmarks.find((l) => l.id === id)!.name));
       expect((await stats(page)).place).toBe('street');
       await page.keyboard.down('ShiftLeft');
@@ -3231,11 +3273,11 @@ for (const { line, train, folder, stations, ends, count } of [
       await settled(page);
       expect((await stats(page)).place).toBe('train');
       await expect(page.locator('#ride-line small')).toHaveCount(count);
-      for (let i = 0; i < 90 && (await page.locator('#next-en').textContent()) !== 'Now at ' + end; i++) {
+      for (let i = 0; i < 90 && (await called(page)) !== 'Now at ' + end; i++) {
         await step(page, 5);
         expect(await numbersOverlap(page)).toBe(false);
       }
-      await expect(page.locator('#next-en')).toHaveText('Now at ' + end);
+      expect(await called(page)).toBe('Now at ' + end);
       await settled(page);
       await step(page, 19);
       expect((await stats(page)).place).toMatch(/^[mg]\d\d_/);

@@ -6,7 +6,8 @@ import type { PerspectiveCamera } from 'three';
 import type { Shelf } from './goods';
 import type { JobPanel } from './jobPanel';
 import { STORE_JOB, type Hours, type WorkRecord } from './jobs';
-import { yen, type Notices, type Words } from './notices';
+import type { Words } from './language';
+import { yen, type Notices } from './notices';
 import type { Sale } from './sale';
 import { Shift } from './shift';
 import type { Mark } from './shiftHud';
@@ -23,7 +24,8 @@ const LOOKS_UPRIGHT = { x: -0.07, y: 0.62, z: 0.76 };
 const OVER_SHELF = 1.75;
 const OVER_HEAD = 1.95;
 
-const lower = (shelf: Shelf): string => shelf.en.toLowerCase();
+/** The shelf's names, the English as it is within a sentence. */
+const within = ({ names: [ja, en, zh] }: Shelf): Words => [ja, en.toLowerCase(), zh];
 
 export class Work {
   shift: Shift | null = null;
@@ -64,11 +66,13 @@ export class Work {
   get prompt(): Words | null {
     const { duty, spot } = this;
     if (this.panel.open || this.behind || !spot) return null;
-    if (!duty) return spot.kind === 'staff' ? ['アルバイトをする', 'Work a shift here'] : null;
+    if (!duty) return spot.kind === 'staff' ? ['アルバイトをする', 'Work a shift here', '在這裡打工'] : null;
     const { short, crate, atTill } = duty;
-    if (spot.kind === 'till') return atTill && ['レジに入る', 'Serve the customer'];
-    if (spot.kind === 'staff') return short && !crate ? ['品物を運ぶ', `Take the crate for the ${lower(short)}`] : null;
-    return crate && short?.id === spot.id ? [`${short.ja}を並べる`, `Fill the shelf: ${lower(short)}`] : null;
+    if (spot.kind === 'till') return atTill && ['レジに入る', 'Serve the customer', '為客人結帳'];
+    if (!short) return null;
+    const [ja, en, zh] = within(short);
+    if (spot.kind === 'staff') return crate ? null : [`${ja}の箱を運ぶ`, `Take the crate for the ${en}`, `搬運${zh}的箱子`];
+    return crate && short.id === spot.id ? [`${ja}を並べる`, `Fill the shelf: ${en}`, `把${zh}上架`] : null;
   }
 
   /** Does it. False if there is nothing to do here. */
@@ -119,10 +123,11 @@ export class Work {
     const spot = (id: string): StoreSpot => this.room.spots.find((s) => s.id === id)!;
     const marks: Mark[] = [];
     if (duty.short) {
-      if (duty.crate) marks.push(over(['品切れ', `Fill the ${lower(duty.short)}`], spot(duty.short.id), OVER_SHELF));
-      else marks.push(over(['補充', `Crate: ${lower(duty.short)}`], spot('staff'), OVER_SHELF));
+      const [ja, en, zh] = within(duty.short);
+      if (duty.crate) marks.push(over([`${ja}を並べる`, `Fill the ${en}`, `補上${zh}`], spot(duty.short.id), OVER_SHELF));
+      else marks.push(over([`箱：${ja}`, `Crate: ${en}`, `箱子：${zh}`], spot('staff'), OVER_SHELF));
     }
-    if (duty.atTill) marks.push(over(['お客様', 'Waiting at the till'], duty.atTill, OVER_HEAD, true));
+    if (duty.atTill) marks.push(over(['お客様がお待ちです', 'Waiting at the till', '客人在收銀台等候'], duty.atTill, OVER_HEAD, true));
     return marks;
   }
 
@@ -144,7 +149,14 @@ export class Work {
     this.shift = new Shift(STORE_JOB, hours);
     this.duty = new StoreDuty(
       this.room,
-      (shelf) => this.on.tell(['お客様が帰りました', `A customer left: nothing on the shelf for ${lower(shelf)}.`]),
+      (shelf) => {
+        const [ja, en, zh] = within(shelf);
+        this.on.tell([
+          `お客様が帰りました：${ja}が品切れです`,
+          `A customer left: nothing on the shelf for ${en}.`,
+          `客人離開了：${zh}缺貨`,
+        ]);
+      },
       this.random,
       () => this.on.sound('doorbell'),
     );
@@ -171,8 +183,14 @@ export class Work {
     this.behind = false;
     this.shop.earn(shift!.pay);
     this.record.add(shift!.pay);
-    if (left) this.on.tell(['お疲れさまでした', `Shift over: ${yen(shift!.pay)} paid into your bank account.`]);
-    else this.panel.slip(shift!, this.shop.bank);
+    const pay = yen(shift!.pay);
+    if (left) {
+      this.on.tell([
+        `お疲れさまでした。${pay}が銀行口座に入りました`,
+        `Shift over: ${pay} paid into your bank account.`,
+        `下班了：${pay}已匯入銀行帳戶`,
+      ]);
+    } else this.panel.slip(shift!, this.shop.bank);
     this.on.ended(shift!.over);
   }
 }

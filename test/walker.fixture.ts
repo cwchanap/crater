@@ -1,4 +1,5 @@
 /** Someone who walks and rides the line frame by frame, as main.ts has it, for the tests on the built city. */
+import type { Words } from '../src/language';
 import { BoxGeometry, Group, Mesh, MeshStandardMaterial, Texture } from 'three';
 import type { Bounds } from '../src/collision';
 import type { Places } from '../src/places';
@@ -25,7 +26,7 @@ export function walker(rail: RailwayData, places: Places, base: number, bounds: 
   const player = new Player(character(), createSharedUniforms(new Texture(), bounds));
   const paid: number[] = [];
   const told: string[] = [];
-  const says = { pay: (yen: number) => paid.push(yen) > 0, tell: ([, en]: [string, string]) => void told.push(en) };
+  const says = { pay: (yen: number) => paid.push(yen) > 0, tell: ([, en]: Words) => void told.push(en) };
   const railway = new Railway(rail, places, base, player, says);
   let elapsed = 0;
   let heading = 0;

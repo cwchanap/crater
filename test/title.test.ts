@@ -20,7 +20,7 @@ describe('the line on the title sign', () => {
     districts.push(...Object.values(guides).map(({ district: { code, nameJa, name } }) => [code, nameJa, name]));
     const stops = read('index.html')
       .replaceAll('&amp;', '&')
-      .matchAll(/<b>([^<]*)<\/b>\s*<span lang="ja">([^<]*)<\/span>\s*<small>([^<]*)<\/small>/g);
+      .matchAll(/<b>([^<]*)<\/b>\s*<span lang="ja">([^<]*)<\/span>\s*<small data-text="\|([^|]*)\|/g);
     expect([...stops].map((stop) => stop.slice(1))).toEqual(districts);
   });
 

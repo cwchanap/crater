@@ -3,13 +3,12 @@ import { sheetDialog } from './dialog';
 import { element, make } from './dom';
 import { TRADES } from './goods';
 import { picture } from './goodsList';
-import { oclock, WORKPLACE, type Hours, type Job } from './jobs';
-import { say, yen, type Words } from './notices';
+import { anHour, oclock, WORKPLACE, type Hours, type Job } from './jobs';
+import { named, t, type Words } from './language';
+import { say, yen } from './notices';
 import { CASH, type Sale } from './sale';
 import type { Shift } from './shift';
 import { GOODS } from './shop';
-
-const ja = (text: string, tag: 'span' | 'b' = 'span') => make(tag, { lang: 'ja' }, text);
 
 /** A note or a coin. */
 const money = (value: number): HTMLElement =>
@@ -23,7 +22,7 @@ const piles = (tray: readonly number[]): HTMLElement[] =>
   });
 
 /** What a customer says. */
-const speech = ([japanese, english]: Words): HTMLElement => make('p', { className: 'say' }, ja(japanese, 'b'), english);
+const speech = (words: Words): HTMLElement => make('p', { className: 'say' }, make('b', {}, t(words)));
 
 const hoursOf = ({ from, length }: Hours): string => `${oclock(from)}–${oclock(from + length)}`;
 
@@ -66,12 +65,7 @@ export class JobPanel {
     let begun = false;
     const pay = make('p', {});
     const choices = job.hours.map((hours) => {
-      const choice = make(
-        'button',
-        { type: 'button' },
-        ja(`${hours.names[0]} ${hoursOf(hours)}`, 'b'),
-        `${hours.names[1]} · ${yen(hours.wage)} an hour`,
-      );
+      const choice = make('button', { type: 'button' }, make('b', {}, `${t(hours.names)} ${hoursOf(hours)}`), t(anHour(hours.wage)));
       choice.addEventListener('click', () => choose(hours));
       return choice;
     });
@@ -80,28 +74,60 @@ export class JobPanel {
       choices.forEach((choice, i) => choice.setAttribute('aria-pressed', String(job.hours[i] === hours)));
       pay.replaceChildren(
         yen(hours.length * hours.wage),
-        make('small', {}, `and ${yen(job.bonus)} for each customer served without a long wait`),
+        make(
+          'small',
+          {},
+          t([
+            `待たせずに接客すると1人につき${yen(job.bonus)}`,
+            `and ${yen(job.bonus)} for each customer served without a long wait`,
+            `每位沒有久等的客人另加${yen(job.bonus)}`,
+          ]),
+        ),
       );
     };
     choose(chosen);
-    const term = ([japanese, english]: Words, value: HTMLElement) => make('div', {}, make('span', {}, ja(japanese, 'b'), english), value);
-    const work = make('p', {}, ...job.work.flatMap(([what, how]) => [what, make('small', {}, how)]));
+    const term = (words: Words, value: HTMLElement) => make('div', {}, make('span', {}, t(words)), value);
+    const work = make('p', {}, ...job.work.flatMap(([what, how]) => [t(what), make('small', {}, t(how))]));
     this.present(
-      ['アルバイト', 'Part-time job'],
+      ['アルバイト', 'Part-time job', '打工'],
       [
         make('div', { className: 'hours' }, ...choices),
         make(
           'div',
           { className: 'terms' },
-          term(['しごと', 'Work'], work),
-          term(['時間', 'Length'], make('p', {}, `${chosen.length} hours`, make('small', {}, 'About 3 minutes of play'))),
-          term(['給料', 'Pay'], pay),
-          term(['早退', 'Leaving early'], make('p', {}, 'Fine', make('small', {}, 'Walk out, and you are paid for the hours you worked'))),
+          term(['しごと', 'Work', '工作'], work),
+          term(
+            ['時間', 'Length', '時數'],
+            make(
+              'p',
+              {},
+              t([`${chosen.length}時間`, `${chosen.length} hours`, `${chosen.length}小時`]),
+              make('small', {}, t(['実際には約3分', 'About 3 minutes of play', '實際約3分鐘'])),
+            ),
+          ),
+          term(['給料', 'Pay', '薪水'], pay),
+          term(
+            ['早退', 'Leaving early', '早退'],
+            make(
+              'p',
+              {},
+              t(['できます', 'Fine', '可以']),
+              make(
+                'small',
+                {},
+                t([
+                  '店を出れば、働いた分が支払われます',
+                  'Walk out, and you are paid for the hours you worked',
+                  '走出店門即可，照實際時數給薪',
+                ]),
+              ),
+            ),
+          ),
         ),
       ],
     );
-    this.note.textContent = 'Paid into your bank account';
-    this.button(['始める', 'Start the shift'], () => {
+    this.note.textContent = t(['お給料は銀行口座に入ります', 'Paid into your bank account', '薪水匯入銀行帳戶']);
+    this.button(['始める', 'Start the shift', '開始上班'], () => {
       begun = true;
       this.close();
     });
@@ -122,7 +148,7 @@ export class JobPanel {
     const tiles: { id: string; item: HTMLLIElement; press: HTMLButtonElement }[] = [];
     const tile = (id: string): HTMLLIElement => {
       const good = GOODS.get(id)!;
-      const tag = make('span', { className: 'tag' }, ja(good.ja, 'b'), make('small', {}, good.en), make('i', {}, yen(good.price)));
+      const tag = make('span', { className: 'tag' }, ...named(good.names, 'b'), make('i', {}, yen(good.price)));
       const press = make('button', { type: 'button', className: 'take' }, picture(good), tag);
       const item = make('li', {}, press, make('span', { className: 'tick', ariaHidden: 'true' }, '✓'));
       press.addEventListener('click', () => {
@@ -137,21 +163,23 @@ export class JobPanel {
     const total = make('strong');
     const hot = TRADES[WORKPLACE].shelves.find((shelf) => shelf.id === 'counter')!;
     const asked = sale.hot && GOODS.get(sale.hot)!;
-    const title = ([japanese, english]: Words, hint: string) => make('h3', {}, ja(japanese), english, make('em', {}, hint));
+    const title = (words: Words, hint: Words) => make('h3', {}, t(words), make('em', {}, t(hint)));
     this.present(
-      ['レジ', 'Till'],
+      ['レジ', 'Till', '收銀台'],
       [
         speech(
-          asked ? [`${asked.ja}もお願いします。`, `And ${asked.en.toLowerCase()}, please.`] : ['お願いします。', 'Just these, please.'],
+          asked
+            ? [`${asked.names[0]}もお願いします。`, `And ${asked.names[1].toLowerCase()}, please.`, `還要${asked.names[2]}，麻煩您。`]
+            : ['お願いします。', 'Just these, please.', '麻煩結帳。'],
         ),
-        title(['商品', 'On the counter'], 'tap each to scan'),
+        title(['商品', 'On the counter', '商品'], ['タップして読み取り', 'tap each to scan', '逐一點按掃描']),
         make('ul', { className: 'goods scan' }, ...sale.goods.map(tile)),
-        title([hot.ja, hot.en], 'if they ask'),
+        title(hot.names, ['頼まれたら', 'if they ask', '客人要求時']),
         make('ul', { className: 'goods counter' }, ...hot.goods.map(({ id }) => tile(id))),
       ],
     );
     this.note.replaceChildren(status, total);
-    this.button(['お会計', 'Take payment'], () => {
+    this.button(['お会計', 'Take payment', '收款'], () => {
       if (!sale.charge()) {
         this.on.sound('drawer');
         return this.change(sale);
@@ -167,7 +195,16 @@ export class JobPanel {
       }
       say(total, yen(sale.total));
       const { missing, extra } = sale;
-      say(status, extra ? 'They did not ask for all of that' : missing ? `${missing} still to go` : 'That is all they wanted');
+      say(
+        status,
+        t(
+          extra
+            ? ['頼まれていない品があります', 'They did not ask for all of that', '有客人沒要的商品']
+            : missing
+              ? [`あと${missing}点`, `${missing} still to go`, `還有${missing}件`]
+              : ['これで全部です', 'That is all they wanted', '全部掃描完畢'],
+        ),
+      );
       this.go.disabled = !sale.ready;
     };
     draw();
@@ -176,8 +213,8 @@ export class JobPanel {
 
   private change(sale: Sale): void {
     const paid = sale.paid!;
-    const line = ([japanese, english]: Words, amount: number, className = '') =>
-      make('div', { className }, make('span', {}, ja(japanese), ` ${english}`), make('span', {}, yen(amount)));
+    const line = (words: Words, amount: number, className = '') =>
+      make('div', { className }, make('span', {}, t(words)), make('span', {}, yen(amount)));
     const tray = make('button', { type: 'button', className: 'tray' });
     tray.addEventListener('click', () => {
       if (!sale.tray.length) return;
@@ -195,32 +232,45 @@ export class JobPanel {
       return press;
     });
     this.present(
-      ['おつり', 'Change'],
+      ['おつり', 'Change', '找零'],
       [
-        speech([`${paid.toLocaleString('en-US')}円でお願いします。`, `Out of ${yen(paid)}, please.`]),
+        speech([`${paid.toLocaleString('en-US')}円でお願いします。`, `Out of ${yen(paid)}, please.`, `付您${yen(paid)}。`]),
         make(
           'div',
           { className: 'sums' },
-          line(['合計', 'Total'], sale.total),
-          line(['お預かり', 'Received'], paid),
-          line(['おつり', 'Change'], sale.due, 'total'),
+          line(['合計', 'Total', '合計'], sale.total),
+          line(['お預かり', 'Received', '收您'], paid),
+          line(['おつり', 'Change', '找零'], sale.due, 'total'),
         ),
         tray,
         make('div', { className: 'drawer' }, ...drawer),
       ],
     );
     const sum = make('strong');
-    this.note.replaceChildren('On the tray', sum);
-    this.button(['渡す', 'Hand it over'], () => {
+    this.note.replaceChildren(t(['トレイ', 'On the tray', '托盤上']), sum);
+    this.button(['渡す', 'Hand it over', '交給客人'], () => {
       this.on.sound('pay');
       this.close();
     });
     const draw = (): void => {
       if (sale.tray.length) tray.replaceChildren(...piles(sale.tray));
-      else tray.textContent = 'What you take from the drawer goes on this tray.';
-      tray.setAttribute('aria-label', sale.tray.length ? `Tray with ${yen(sale.given)}. Put it all back.` : 'Tray, empty');
+      else
+        tray.textContent = t([
+          '引き出しから取ったお金は、このトレイに載ります。',
+          'What you take from the drawer goes on this tray.',
+          '從抽屜取出的錢會放在這個托盤上。',
+        ]);
+      const given = yen(sale.given);
+      tray.setAttribute(
+        'aria-label',
+        t(
+          sale.tray.length
+            ? [`トレイに${given}。全部戻す`, `Tray with ${given}. Put it all back.`, `托盤上有${given}，全部放回`]
+            : ['トレイは空です', 'Tray, empty', '托盤是空的'],
+        ),
+      );
       const over = sale.given > sale.due;
-      say(sum, over ? `${yen(sale.given)}, too much` : yen(sale.given));
+      say(sum, over ? t([`${given} 多すぎます`, `${given}, too much`, `${given} 太多了`]) : given);
       sum.classList.toggle('over', over);
       this.go.disabled = !sale.settled;
     };
@@ -229,35 +279,54 @@ export class JobPanel {
   }
 
   /** What the shift came to, now that it is at the bank with the rest. */
-  slip({ worked, hours, wages, allowance, pay, job, served, prompt }: Shift, bank: number): void {
-    const row = ([japanese, english]: Words, amount: number) => make('div', {}, make('span', {}, ja(japanese, 'b'), english), yen(amount));
+  slip({ worked, hours, wages, allowance, pay, served, prompt }: Shift, bank: number): void {
+    const row = (words: Words, amount: number) => make('div', {}, make('span', {}, t(words)), yen(amount));
     this.present(
-      ['給与明細', 'Pay slip'],
+      ['給与明細', 'Pay slip', '薪資明細'],
       [
-        make('p', { className: 'big' }, make('small', {}, 'Paid into your bank account'), yen(pay)),
+        make(
+          'p',
+          { className: 'big' },
+          make('small', {}, t(['銀行口座に入金', 'Paid into your bank account', '已匯入銀行帳戶'])),
+          yen(pay),
+        ),
         make(
           'div',
           { className: 'terms slip' },
-          row([`基本給 ${worked}時間 × ${yen(hours.wage)}`, `${worked} hours at ${yen(hours.wage)}`], wages),
-          row([`接客手当 ${prompt}人 × ${yen(job.bonus)}`, `${prompt} of ${served} customers without a long wait`], allowance),
-          row(['口座残高', 'In your bank account'], bank),
+          row(
+            [
+              `基本給 ${worked}時間 × ${yen(hours.wage)}`,
+              `${worked} hours at ${yen(hours.wage)}`,
+              `基本薪資 ${worked}小時 × ${yen(hours.wage)}`,
+            ],
+            wages,
+          ),
+          row(
+            [
+              `待たせずに接客 ${served}人中${prompt}人`,
+              `${prompt} of ${served} customers without a long wait`,
+              `${served}位客人中有${prompt}位沒有久等`,
+            ],
+            allowance,
+          ),
+          row(['口座残高', 'In your bank account', '帳戶餘額'], bank),
         ),
       ],
     );
-    this.note.replaceChildren(ja('お疲れさまでした。'), ' Good work today.');
-    this.button(['おわる', 'Back to the shop'], () => this.close());
+    this.note.textContent = t(['お疲れさまでした。', 'Good work today.', '辛苦了。']);
+    this.button(['お店に戻る', 'Back to the shop', '回到店裡'], () => this.close());
     this.after = () => {};
     this.show(this.go);
   }
 
-  private button([japanese, english]: Words, act: () => void): void {
-    this.go.replaceChildren(ja(japanese), make('small', {}, english));
+  private button(words: Words, act: () => void): void {
+    this.go.textContent = t(words);
     this.go.disabled = false;
     this.act = act;
   }
 
-  private present([japanese, english]: Words, content: HTMLElement[]): void {
-    element('job-title').replaceChildren(ja(japanese), english);
+  private present(title: Words, content: HTMLElement[]): void {
+    element('job-title').textContent = t(title);
     this.body.replaceChildren(...content);
   }
 
