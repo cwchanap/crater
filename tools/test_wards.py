@@ -9,6 +9,7 @@ from PIL import Image
 import ward_sources
 from area import AREAS, ROOT
 from central import ENGLISH
+from districts import west_wards
 from districts.wards import WALKS
 from maps import image_size
 from monuments_west_wards import CHIMNEYS, TRAM_STOPS
@@ -59,6 +60,9 @@ class WardWalks(unittest.TestCase):
                 route = district["route"]
                 self.assertEqual(route["name"], title)
                 self.assertEqual([s["id"] for s in route["stops"]], [p[0] for p in places[:count]])
+                # the other languages take both ends of the title from the stops
+                for end, stop in zip(title.split(" → "), (places[0], places[count - 1]), strict=True) if key in west_wards.WALKS else ():
+                    self.assertLessEqual(set(end.split()), set(stop[1].split()))
                 self.assertEqual([(m["id"], m["name"], m["nameJa"], (m["x"], m["z"]), m["height"])
                                   for m in guide["landmarks"]], [(k, en, ja, pin, h) for k, en, ja, pin, _, h in places])
                 self.assertEqual([s["name"] for s in guide["streets"] if not s.get("nameEn") and s["name"] not in ENGLISH], [])

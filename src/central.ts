@@ -34,6 +34,8 @@ export function applyCentralGuide(
     district.route = { ...route, points, ...update };
   }
   for (const mark of landmarks) {
+    // the small city of the tests has not all districts
+    if (!city.districts.some((d) => d.id === mark.district)) continue;
     const entry = { ...mark, spawn: [...mark.spawn] as Landmark['spawn'] };
     const i = city.landmarks.findIndex((m) => m.id === mark.id);
     if (i < 0) city.landmarks.push(entry);

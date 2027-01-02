@@ -136,6 +136,11 @@ const everyLandmark = (): WorldData['landmarks'] => [
   ].flatMap(({ landmarks }) => landmarks),
   ...mallLandmarks(MALLS),
 ];
+/** Those and the ones of the walks around them, in no order of the lists. */
+const everySight = (): WorldData['landmarks'] => [
+  ...everyLandmark(),
+  ...SECTIONS.flatMap((name) => readWorld<WorldData>(`${name}.json`, 'data').landmarks),
+];
 const landmarksOf = (district: string): WorldData['landmarks'] => everyLandmark().filter((l) => l.district === district);
 
 /** Shows the district of a landmark in the list of the open places panel, and returns its button there. */
@@ -1983,6 +1988,9 @@ test('has room for every place on the line, on the title and on the board of a j
       [390, 844],
       [375, 667],
       [320, 568],
+      [520, 301],
+      [390, 360],
+      [320, 360],
     ]) {
       await page.setViewportSize({ width, height });
       const { badges, sign } = await page.locator(id).evaluate((line) => {
@@ -2009,10 +2017,16 @@ test('has room for every place on the line, on the title and on the board of a j
   await page.setViewportSize({ width: 568, height: 320 });
   await expect(page.locator('#start')).toBeInViewport({ ratio: 1 });
   await page.locator('#start').click();
-  await page.evaluate(() => {
-    window.__crater.stop();
-    document.querySelector<HTMLElement>('#travel')!.hidden = false;
-  });
+  const longest = (key: 'name' | 'nameJa'): string => everySight().reduce((a, b) => (b[key].length > a[key].length ? b : a))[key];
+  await page.evaluate(
+    ([name, about]) => {
+      window.__crater.stop();
+      document.querySelector('#travel-name')!.textContent = name;
+      document.querySelector('#travel-about')!.textContent = about;
+      document.querySelector<HTMLElement>('#travel')!.hidden = false;
+    },
+    [longest('nameJa'), longest('name')],
+  );
   await checkLine('#travel-line');
 });
 
@@ -2642,8 +2656,7 @@ test.describe('on a touch screen', () => {
   });
 
   test('has the whole name on every postcard, and of every district above them, upright and sideways', async ({ page }) => {
-    const sections = SECTIONS.flatMap((name) => readWorld<WorldData>(`${name}.json`, 'data').landmarks);
-    const sights = Object.fromEntries([...everyLandmark(), ...sections].map(({ id }) => [id, { date: '2027-01-02', time: 'day' }]));
+    const sights = Object.fromEntries(everySight().map(({ id }) => [id, { date: '2027-01-02', time: 'day' }]));
     await page.addInitScript((kept) => localStorage.setItem('crater.gallery', kept), JSON.stringify({ sights }));
     await page.goto('./');
     await page.locator('#start').tap();
@@ -2655,7 +2668,7 @@ test.describe('on a touch screen', () => {
       [667, 375],
     ]) {
       await page.setViewportSize({ width, height });
-      const spilt = await page.evaluate(() => {
+      const { spilt, cards } = await page.evaluate(() => {
         /** Whether the letters of `text` are all in `box`. */
         const fits = (text: Element, box: DOMRect): boolean => {
           const letters = document.createRange();
@@ -2665,17 +2678,21 @@ test.describe('on a touch screen', () => {
         };
         const title = document.querySelector('#gallery .turn')!;
         const spilt: string[] = [];
+        let cards = 0;
         const first = title.textContent;
         do {
+          cards += document.querySelectorAll('#gallery .postcard').length;
           if (![...title.children].every((part) => fits(part, title.getBoundingClientRect()))) spilt.push(title.textContent);
           for (const blank of document.querySelectorAll('#gallery .postcard.blank')) spilt.push(`not seen: ${blank.textContent}`);
           for (const name of document.querySelectorAll('#gallery .postcard:not(.blank) p span'))
             if (!fits(name, name.closest('.postcard')!.getBoundingClientRect())) spilt.push(name.textContent);
           document.querySelector<HTMLElement>('#gallery-next')!.click();
         } while (title.textContent !== first && spilt.length < 20);
-        return spilt;
+        return { spilt, cards };
       });
       expect.soft(spilt, `${width}x${height}`).toEqual([]);
+      // every sight that is counted is on a page
+      await expect.soft(page.locator('#gallery-tabs button').first().locator('b')).toHaveText(`${cards}/${cards}`);
     }
   });
 
