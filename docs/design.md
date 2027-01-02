@@ -65,14 +65,17 @@ has the same colour as the sea at the shore.
 
 `tools/wards.py` uses the same mapped builder for the walks between lines and out to Tokyo Bay. `tools/ward_tiles.py`
 sets out their ground in rectangles, leaving the existing sections in place. The small extensions to Aoyama, Azabu,
-Shirokane and Shinagawa share their parents' guides and images. The 20 other walks have their own districts in the Landmarks list.
+Shirokane and Shinagawa share their parents' guides and images. The 43 other walks have their own districts in the Landmarks list.
 `tools/ward_sources.py` converts pinned OpenStreetMap and PLATEAU tiles to the street and building records used by
 the builder. The walks and their side trips are in `tools/districts/wards.py`. The first places in each list are the
-numbered stops in walking order. The count separates them from the side trips.
+numbered stops in walking order. The count separates them from the side trips. `west_wards.py` beside it has the walks of
+Shinjuku, Shibuya, Shinagawa and Toshima, and their models are in `tools/monuments_west_wards.py` and
+`tools/landmarks_west_wards.py`. What the models of all wards share is in `tools/monuments_kit.py`. The walks of these four
+wards have the tracks and platforms of their lines as scenery. No train stops there yet.
 
-Chiyoda, Minato, Koto, Taito and Chuo span several trips. After the rail entrances are in place, `src/central.ts` adds destinations
+The nine wards span several trips. After the rail entrances are in place, `src/central.ts` adds destinations
 and adjusts the numbered walks using `data/central/guide.json`. The map and Places use the same amended route.
-`tools/central.py` checks the five wards' land against the union of the actual tiles, including the western city.
+`tools/central.py` checks the nine wards' land against the union of the actual tiles, including the western city.
 It cuts address and bridge labels at section boundaries so that crossing a seam changes the district code.
 `BRIDGES` in `tools/ward_tiles.py` puts the label and the crossing on the same line. Where the survey leaves water
 between sidewalks and traffic lanes, the deck width lets `tools/streets.py` fill those gaps on both sides of a join.
@@ -134,7 +137,7 @@ in reality: a solid canopy, with single trees along its paths and edges.
 | Source | Used for | Licence |
 |---|---|---|
 | PLATEAU 2023 (MLIT), via Pacific Spatial Solutions' "flateau" GeoPackages | building footprints, measured height, storeys, usage | CC BY 4.0 / PLATEAU site policy |
-| PLATEAU 2020 (MLIT), via indigo-lab and fukuda-A-HU | Shinjuku-dori buildings, the twenty ward walks, buildings across the bay and additional building heights | CC BY 4.0 |
+| PLATEAU 2020 (MLIT), via indigo-lab and fukuda-A-HU | Shinjuku-dori buildings, the ward walks, buildings across the bay and additional building heights | CC BY 4.0 |
 | PLATEAU 2025 (MLIT), via Hikage | Tokyo Station building footprints, heights and roof faces | Public Data License 1.0 / CC BY 4.0 |
 | OpenStreetMap, via Overture Maps 2026-12-16 | roads, rail, landmark building parts, trees, lamps, crossings, vending machines, signals, parks | ODbL |
 | OpenStreetMap, via Shogo Hirasawa's Tokyo vector tiles | streets, rail, water, land cover and signs on the new walks and extensions | ODbL / CC BY 4.0 |

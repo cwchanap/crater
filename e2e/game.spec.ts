@@ -128,12 +128,13 @@ async function pick(page: Page, index: number): Promise<void> {
 /** The number of the district with this id, north to south, as the places panel has them. */
 const numberOf = (id: string): number => readWorld<WorldData>('world.json').districts.findIndex((d) => d.id === id);
 
-/** The malls are the game's own, and come last. */
+/** Those of the wards' guide come after the lines. The malls are the game's own, and come last. */
 const landmarksOf = (district: string): WorldData['landmarks'] =>
   [
-    ...[readWorld<WorldData>('world.json'), ...LINES.map((line) => readWorld<WorldData>(`${line}.json`, 'data'))].flatMap(
-      ({ landmarks }) => landmarks,
-    ),
+    ...[
+      readWorld<WorldData>('world.json'),
+      ...[...LINES, 'central/guide'].map((guide) => readWorld<WorldData>(`${guide}.json`, 'data')),
+    ].flatMap(({ landmarks }) => landmarks),
     ...mallLandmarks(MALLS),
   ].filter((l) => l.district === district);
 

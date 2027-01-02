@@ -1,6 +1,7 @@
 """Recognisable roof lines on the walks between the lines and down to the harbour."""
 import numpy as np
 
+import landmarks_west_wards
 from drawing import Frame, Roof
 from masonry import dome, hull, lathe, skin
 from meshes import linear
@@ -573,4 +574,4 @@ def finish(mesh, spec):
 BUILDERS = {model.__name__: model for model in
             (entrance, castle_gate, timber_gate, shinmon, stele, showakan, science, budokan, honkan, kabukiza, honganji, sports_hall,
              big_sight, miraikan,
-             marina, meiji_maru, soya, tropical, wind, track, suitengu, lock_gate, hachiman, triton_bridge, kachidoki, gate_bridge, finish)}
+             marina, meiji_maru, soya, tropical, wind, track, suitengu, lock_gate, hachiman, triton_bridge, kachidoki, gate_bridge, finish)} | landmarks_west_wards.BUILDERS

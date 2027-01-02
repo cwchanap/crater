@@ -14,13 +14,16 @@ import landmarks_asakusa
 import landmarks_nihombashi
 import landmarks_toranomon
 import landmarks_wards
+import landmarks_west_wards
 import mapped
 import monuments_aoyama as aoyama
 import monuments_asakusa as asakusa
 import monuments_nihombashi as nihombashi
 import monuments_sensoji as sensoji
 import monuments_toranomon as toranomon
+import monuments_ueno
 import monuments_wards as wards
+import monuments_west_wards as west
 from districts.wards import WALKS
 from handmade import Monument, Site, make_way, mostly_on, rectangle
 from meshes import Mesh
@@ -63,9 +66,14 @@ def sights() -> list:
 
 def ward_buildings():
     # Stand in for the surveyed roofs used by the sports halls, ship and bridge.
-    site = city(*(house(at) for at in ((8481, 5179), (10364, 4298), (10701, 4705), (8105, 5952), (8119, 2512), (7161, 3572))))
+    roofs = [house(at) for at in ((8481, 5179), (10364, 4298), (10701, 4705), (8105, 5952), (8119, 2512), (7161, 3572))]
+    # And for those behind the new doors of Toshima, Shinjuku, Shibuya and Shinagawa.
+    doors = [house(place[3], (5.0, 5.0)) for *_, places in west.WALKS.values() for place in places if place[0] in west.ENTRANCES]
+    site = city(*roofs, *doors)
+    street = {"geom": shapely.LineString([(1500, 8297), (1600, 8323)]), "names": {"primary": "戸越銀座通り"}, "class": "residential"}
     for name in WALKS:
-        with patch.object(wards, "NAME", name):
+        with patch.object(wards, "NAME", name), patch.object(west, "overture", return_value=[street]), \
+                patch.object(monuments_ueno, "overture", return_value=[street]):
             models = wards.models(site)
         for sight in models:
             # Bridges have walkable decks and the ship uses the surveyed hull.
@@ -114,7 +122,9 @@ class Sights(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.drawn = [draw(*plan) for plan in sights()]
-        cls.buildings = cls.drawn + [draw(*plan) for plan in ward_buildings()]
+        wards = [draw(*plan) for plan in ward_buildings()]
+        cls.buildings = cls.drawn + wards
+        cls.drawn = cls.drawn + [drawn for drawn in wards if drawn[0].model in landmarks_west_wards.BUILDERS]
 
     @staticmethod
     def walls(mesh: Mesh, low: float, high: float) -> list:

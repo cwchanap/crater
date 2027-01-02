@@ -27,6 +27,9 @@ BESIDE = {
     "jimbocho": ["data/yotsuya/avenue.json", "data/tokyo/tile.json"],
     "tsukiji": ["data/tokyo/tile.json"],
     "aoyama_edge": ["public/world/collision.json"],
+    **dict.fromkeys(("takadanobaba", "kitashinjuku", "hatagaya", "uehara", "daikanyama", "ebisu"), ["public/world/collision.json"]),
+    "akebonobashi": ["public/world/collision.json", "data/yotsuya/avenue.json"],
+    "ushigome": ["data/yotsuya/avenue.json"],
 }
 
 

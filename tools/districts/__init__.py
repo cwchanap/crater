@@ -5,7 +5,7 @@ What only one place has (Shinjuku's gate, shrine and station) is imported from i
 
 Adding a district takes: its file here and its line in DISTRICTS (the boxes together cover the bounds in area.py);
 `monuments_<name>.py` and `landmarks_<name>.py`, found by their names, if it has models made by hand; its row in
-AT_LEAST of check_world.py; and its stop in index.html. The five-ward walks share wards.py and get their tiles from ward_tiles.py.
+AT_LEAST of check_world.py; and its stop in index.html. The ward walks share wards.py and west_wards.py and get their tiles from ward_tiles.py.
 """
 import importlib
 import importlib.util

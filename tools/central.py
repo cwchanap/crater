@@ -1,4 +1,4 @@
-"""The five wards shared by the central, eastern and waterfront walks. Run with python tools/central.py."""
+"""The nine wards that the walks cover whole: their labels, and places that several walks share. Run with python tools/central.py."""
 import json
 import re
 from collections import defaultdict
@@ -75,6 +75,42 @@ NAMES = {
     "海の森": "Umi-no-Mori", "海辺": "Umibe", "深川": "Fukagawa", "清澄": "Kiyosumi", "潮見": "Shiomi", "牡丹": "Botan",
     "猿江": "Sarue", "白河": "Shirakawa", "石島": "Ishijima", "福住": "Fukuzumi", "若洲": "Wakasu", "豊洲": "Toyosu",
     "越中島": "Etchujima", "辰巳": "Tatsumi", "門前仲町": "Monzen-nakacho", "青海": "Aomi", "高橋": "Takabashi",
+    "上落合": "Kami-Ochiai", "下宮比町": "Shimomiyabicho", "下落合": "Shimo-Ochiai", "中井": "Nakai", "中町": "Nakacho",
+    "中落合": "Naka-Ochiai", "中里町": "Nakazatocho", "二十騎町": "Nijukkicho", "住吉町": "Sumiyoshicho", "余丁町": "Yochomachi",
+    "信濃町": "Shinanomachi", "内藤町": "Naitomachi", "北山伏町": "Kita-Yamabushicho", "北新宿": "Kita-Shinjuku", "北町": "Kitacho",
+    "南元町": "Minami-Motomachi", "南山伏町": "Minami-Yamabushicho", "南榎町": "Minami-Enokicho", "南町": "Minamicho", "原町": "Haramachi",
+    "喜久井町": "Kikuicho", "四谷": "Yotsuya", "四谷三栄町": "Yotsuya-Saneicho", "四谷坂町": "Yotsuya-Sakamachi",
+    "四谷本塩町": "Yotsuya-Honshiocho", "大久保": "Okubo", "大京町": "Daikyocho", "天神町": "Tenjincho", "富久町": "Tomihisacho",
+    "山吹町": "Yamabukicho", "岩戸町": "Iwatocho", "左門町": "Samoncho", "市谷仲之町": "Ichigaya-Nakanocho",
+    "市谷八幡町": "Ichigaya-Hachimancho", "市谷加賀町": "Ichigaya-Kagacho", "市谷台町": "Ichigaya-Daimachi",
+    "市谷山伏町": "Ichigaya-Yamabushicho", "市谷左内町": "Ichigaya-Sanaicho", "市谷本村町": "Ichigaya-Honmuracho",
+    "市谷柳町": "Ichigaya-Yanagicho", "市谷田町": "Ichigaya-Tamachi", "市谷甲良町": "Ichigaya-Koracho", "市谷砂土原町": "Ichigaya-Sadoharacho",
+    "市谷船河原町": "Ichigaya-Funagawaramachi", "市谷薬王寺町": "Ichigaya-Yakuojimachi", "市谷長延寺町": "Ichigaya-Choenjimachi",
+    "市谷鷹匠町": "Ichigaya-Takajomachi", "弁天町": "Bentencho", "愛住町": "Aizumicho", "戸塚町": "Totsukamachi", "戸山": "Toyama",
+    "払方町": "Haraikatamachi", "揚場町": "Agebacho", "改代町": "Kaitaicho", "新宿": "Shinjuku", "新小川町": "Shin-Ogawamachi",
+    "早稲田南町": "Waseda-Minamicho", "早稲田町": "Wasedamachi", "早稲田鶴巻町": "Waseda-Tsurumakicho", "東五軒町": "Higashi-Gokencho",
+    "東榎町": "Higashi-Enokicho", "榎町": "Enokicho", "横寺町": "Yokoteramachi", "歌舞伎町": "Kabukicho", "水道町": "Suidocho",
+    "河田町": "Kawadacho", "津久戸町": "Tsukudocho", "片町": "Katamachi", "白銀町": "Shiroganecho", "百人町": "Hyakunincho",
+    "矢来町": "Yaraicho", "神楽坂": "Kagurazaka", "神楽河岸": "Kaguragashi", "筑土八幡町": "Tsukudo-Hachimancho", "箪笥町": "Tansumachi",
+    "築地町": "Tsukijimachi", "納戸町": "Nandomachi", "細工町": "Saikumachi", "舟町": "Funamachi", "若宮町": "Wakamiyacho",
+    "若松町": "Wakamatsucho", "若葉": "Wakaba", "荒木町": "Arakicho", "袋町": "Fukuromachi", "西五軒町": "Nishi-Gokencho",
+    "西新宿": "Nishi-Shinjuku", "西早稲田": "Nishi-Waseda", "西落合": "Nishi-Ochiai", "赤城下町": "Akagi-Shitamachi",
+    "赤城元町": "Akagi-Motomachi", "霞ヶ丘町": "Kasumigaokamachi", "須賀町": "Sugacho", "馬場下町": "Babashitacho", "高田馬場": "Takadanobaba",
+    "上大崎": "Kami-Osaki", "中延": "Nakanobu", "二葉": "Futaba", "八潮": "Yashio", "勝島": "Katsushima", "北品川": "Kita-Shinagawa",
+    "南品川": "Minami-Shinagawa", "南大井": "Minami-Oi", "大井": "Oi", "大崎": "Osaki", "小山": "Koyama", "小山台": "Koyamadai",
+    "平塚": "Hiratsuka", "広町": "Hiromachi", "戸越": "Togoshi", "旗の台": "Hatanodai", "東中延": "Higashi-Nakanobu",
+    "東五反田": "Higashi-Gotanda", "東八潮": "Higashi-Yashio", "東品川": "Higashi-Shinagawa", "東大井": "Higashi-Oi", "荏原": "Ebara",
+    "西中延": "Nishi-Nakanobu", "西五反田": "Nishi-Gotanda", "西品川": "Nishi-Shinagawa", "西大井": "Nishi-Oi", "豊町": "Yutakacho",
+    "上原": "Uehara", "代々木": "Yoyogi", "代々木神園町": "Yoyogi-Kamizonocho", "代官山町": "Daikanyamacho", "元代々木町": "Moto-Yoyogicho",
+    "円山町": "Maruyamacho", "初台": "Hatsudai", "千駄ケ谷": "Sendagaya", "南平台町": "Nampeidaicho", "大山町": "Oyamacho",
+    "宇田川町": "Udagawacho", "富ケ谷": "Tomigaya", "幡ケ谷": "Hatagaya", "広尾": "Hiroo", "恵比寿": "Ebisu", "恵比寿南": "Ebisu-Minami",
+    "恵比寿西": "Ebisu-Nishi", "本町": "Honmachi", "東": "Higashi", "松涛": "Shoto", "桜丘町": "Sakuragaokacho", "渋谷": "Shibuya",
+    "猿楽町": "Sarugakucho", "神南": "Jinnan", "神宮前": "Jingumae", "神山町": "Kamiyamacho", "神泉町": "Shinsencho", "笹塚": "Sasazuka",
+    "西原": "Nishihara", "道玄坂": "Dogenzaka", "鉢山町": "Hachiyamacho", "鴬谷町": "Uguisudanicho",
+    "上池袋": "Kami-Ikebukuro", "北大塚": "Kita-Otsuka", "千川": "Senkawa", "千早": "Chihaya", "南大塚": "Minami-Otsuka",
+    "南池袋": "Minami-Ikebukuro", "南長崎": "Minami-Nagasaki", "巣鴨": "Sugamo", "東池袋": "Higashi-Ikebukuro", "池袋": "Ikebukuro",
+    "池袋本町": "Ikebukuro-Honcho", "目白": "Mejiro", "西巣鴨": "Nishi-Sugamo", "西池袋": "Nishi-Ikebukuro", "要町": "Kanamecho",
+    "長崎": "Nagasaki", "雑司が谷": "Zoshigaya", "駒込": "Komagome", "高松": "Takamatsu", "高田": "Takada",
 }
 
 # Labels for roads and lanes missing an English name, or with different names on adjoining sections.
@@ -181,6 +217,58 @@ ENGLISH = {
     "馬喰町横山町西通り": "Bakurocho-Yokoyamacho Nishi-dori", "馬車通り": "Basha-dori", "馬道通り": "Umamichi Street",
     "駿河台道灌道": "Surugadai Dokan-michi", "高校東通り": "Koko Higashi-dori", "鮫洲大山線": "Samezu-Oyama Road",
     "鳥越明神通り": "Torigoe Myojin-dori", "黒門横丁": "Kuromon Yokocho", "龍土町美術館通り": "Ryudocho Museum Street",
+    "あけぼのばし通り": "Akebonobashi-dori", "あさみ坂": "Asami-zaka", "いなり坂": "Inari-zaka", "お岩通り": "Oiwa-dori",
+    "かつしま山道": "Katsushima Hill Path", "かむろ坂通り": "Kamurozaka-dori", "くすの木通り": "Kusunoki-dori", "さいとう坂": "Saito-zaka",
+    "さいわい通り": "Saiwai-dori", "みずき通り": "Mizuki-dori", "みたけ通り": "Mitake-dori", "アザレア通り": "Azalea Street",
+    "イケメン通り": "Ikemen-dori", "エビス通り": "Ebisu-dori", "オペラ通り": "Opera Street", "サンシャイン60通り": "Sunshine 60 Street",
+    "サンシャイン中央通り": "Sunshine Chuo-dori", "サンシャイン通り": "Sunshine Street", "シアターグリーン通り": "Theater Green Street",
+    "ジャーマン通り": "German Street", "ゼームス坂通り": "James-zaka Street", "トキワ通り": "Tokiwa-dori", "ドレメ通り": "Doreme-dori",
+    "ネギ山坂": "Negiyama-zaka", "ビール坂": "Beer-zaka", "メトロポリタン通り": "Metropolitan Street", "ロマンス通り": "Romance-dori",
+    "三ツ木通り": "Mitsugi-dori", "三間通り": "Sangen-dori", "上原仲通り": "Uehara Naka-dori", "上原水道通り": "Uehara Suido-dori",
+    "上落中通り": "Kamiochi Naka-dori", "上落合会館通り": "Kami-Ochiai Kaikan-dori", "上高田中通り": "Kami-Takada Naka-dori",
+    "下板橋通り": "Shimo-Itabashi-dori", "下瀬坂通り": "Shimosezaka-dori", "中丸通り": "Nakamaru-dori", "中井通り": "Nakai-dori",
+    "中井駅前通り": "Nakai Ekimae-dori", "中原街道": "Nakahara Kaido", "中山道": "Nakasendo", "中延スキップロード": "Nakanobu Skip Road",
+    "中根坂": "Nakane-zaka", "中野通り": "Nakano-dori", "久左衛門坂": "Kyuzaemon-zaka", "五の坂通り": "Gonosaka-dori",
+    "五中つつじ通り": "Gochu Tsutsuji-dori", "井の頭通り": "Inokashira-dori", "井ノ頭通り": "Inokashira-dori", "代官坂": "Daikan-zaka",
+    "代官山坂": "Daikanyama-zaka", "伊達坂": "Date-zaka", "余丁町通り": "Yochomachi-dori", "元競馬場通り": "Moto-Keibajo-dori",
+    "光学通り": "Kogaku-dori", "児玉坂通り": "Kodamazaka-dori", "八の坂通り": "Hachinosaka-dori", "六の坂通り": "Rokunosaka-dori",
+    "六号通り": "Rokugo-dori", "内記坂": "Naiki-zaka", "円融寺通り": "Enyuji-dori", "劇場通り": "Gekijo-dori", "千川通り": "Senkawa-dori",
+    "合羽坂": "Kappa-zaka", "品川埠頭線": "Shinagawa-Futo Road", "哲学堂通り": "Tetsugakudo-dori", "四間通り": "Yonken-dori",
+    "地蔵通り": "Jizo-dori", "夏目坂通り": "Natsumezaka-dori", "夕やけ坂": "Yuyake-zaka", "外苑東通り": "Gaien Higashi-dori",
+    "大久保通り": "Okubo-dori", "大原通り": "Ohara-dori", "大塚三業通り": "Otsuka Sangyo-dori", "天狗坂": "Tengu-zaka",
+    "女子医大通り": "Joshi Idai-dori", "安藤坂": "Ando-zaka", "宝橋通り": "Takarabashi-dori", "宝竜寺坂": "Horyuji-zaka",
+    "小滝橋通り": "Otakibashi-dori", "小町通り": "Komachi-dori", "小石川西巣鴨線": "Koishikawa-Nishi-Sugamo Road", "小関通り": "Ozeki-dori",
+    "山手通り": "Yamate-dori", "峰原通り": "Minehara-dori", "川越街道": "Kawagoe Kaido", "巣鴨桜並木通り": "Sugamo Sakura Namiki-dori",
+    "市部兵衛坂": "Ichibubei-zaka", "平和小路": "Heiwa-koji", "平和通り": "Heiwa-dori", "広尾散歩通り": "Hiroo Sanpo-dori",
+    "庚申塚通り": "Koshinzuka-dori", "延山通り": "Enzan-dori", "恵比寿一番街": "Ebisu Ichibangai", "恵比寿銀座通り": "Ebisu Ginza-dori",
+    "戸三小通り": "Tosansho-dori", "戸越銀座通り": "Togoshi Ginza Street", "折戸通り": "Orito-dori", "文化センター通り": "Bunka Center-dori",
+    "文化通り": "Bunka-dori", "新坂": "Shin-zaka", "新宿コズミック通り": "Shinjuku Cosmic Street", "新富士坂": "Shin-Fuji-zaka",
+    "新橋グルメ通り": "Shimbashi Gourmet Street", "新橋通り": "Shimbashi-dori", "新浜川山道": "Shin-Hamakawa Hill Path",
+    "新目白通り": "Shin-Mejiro-dori", "新茶屋坂": "Shin-Chaya-zaka", "新青梅街道": "Shin-Ome Kaido", "方南通り": "Honan-dori",
+    "日本橋芝浦大森線": "Nihombashi-Shibaura-Omori Road", "旧中原街道": "Old Nakahara Kaido", "旧中山道": "Old Nakasendo",
+    "旧山手通り": "Kyu-Yamate-dori", "旧海岸通り": "Kyu-Kaigan-dori", "早大通り": "Sodai-dori", "旭通り": "Asahi-dori", "朝日通り": "Asahi-dori",
+    "東京丸子横浜線": "Tokyo-Maruko-Yokohama Road", "東京医大通り": "Tokyo Idai-dori", "東品川下丸子線": "Higashi-Shinagawa-Shimomaruko Road",
+    "東海大学通り": "Tokai Daigaku-dori", "東通り": "Azuma-dori", "柳通り": "Yanagi-dori", "栄和通り": "Eiwa-dori", "栄通り": "Sakae-dori",
+    "桐ヶ谷通り": "Kirigaya-dori", "桜ヶ池通り": "Sakuragaike-dori", "桜新道": "Sakura-shindo", "梯子坂": "Hashigo-zaka",
+    "水野原通り": "Mizunohara-dori", "江戸川橋通り": "Edogawabashi-dori", "江戸橋通り": "Edobashi-dori", "江戸見坂": "Edomi-zaka",
+    "江戸見坂通り": "Edomizaka-dori", "池上通り": "Ikegami-dori", "池袋谷原線": "Ikebukuro-Yahara Road", "津の守坂通り": "Tsunokamizaka-dori",
+    "淀橋渋谷本町線": "Yodobashi-Shibuya-Honmachi Road", "湾岸通り": "Wangan-dori", "滝王子通り": "Takioji-dori",
+    "漱石山房通り": "Soseki Sanbo-dori", "牛込中央通り": "Ushigome Chuo-dori", "牛込小石川線": "Ushigome-Koishikawa Road",
+    "玉川通り": "Tamagawa-dori", "環七通り": "Kannana-dori", "甲州街道": "Koshu Kaido", "番神通り": "Banjin-dori", "百反通り": "Hyakutan-dori",
+    "目黒三田通り": "Meguro Mita-dori", "目黒通り": "Meguro-dori", "相生坂": "Aioi-zaka", "石古坂": "Ishiko-zaka",
+    "神楽坂通り": "Kagurazaka Street", "神楽坂高円寺線": "Kagurazaka-Koenji Road", "秋葉原雑司ヶ谷線": "Akihabara-Zoshigaya Road",
+    "空蝉橋通り": "Utsusemibashi-dori", "立教通り": "Rikkyo-dori", "箱根山通り": "Hakoneyama-dori", "聖母坂通り": "Seibozaka-dori",
+    "航空研通り": "Kokuken-dori", "花房山通り": "Hanabusayama-dori", "茶沢通り": "Chazawa-dori", "荏原文化センター通り": "Ebara Bunka Center-dori",
+    "蛛道": "Kumo-michi", "衆楽坂": "Shuraku-zaka", "行人坂": "Gyonin-zaka", "補助172号線暫定歩道": "Route 172 Temporary Footpath",
+    "西一番街中央通り": "Nishi-Ichibangai Chuo-dori", "西一番街通り": "Nishi-Ichibangai-dori", "西原通り": "Nishihara-dori",
+    "西大井本通り": "Nishi-Oi Hon-dori", "西池袋通り": "Nishi-Ikebukuro-dori", "見晴坂": "Miharashi-zaka", "見番横丁": "Kenban Yokocho",
+    "観音通り": "Kannon-dori", "諏訪通り": "Suwa-dori", "谷端川緑道": "Yabatagawa Greenway", "逢坂": "Osaka Slope", "鎌倉通り": "Kamakura-dori",
+    "開運坂": "Kaiun-zaka", "音羽池袋線": "Otowa-Ikebukuro Road", "飯田橋石神井新座線": "Iidabashi-Shakujii-Niiza Road", "馬車道": "Bashamichi",
+    "駒場通り": "Komaba-dori", "駒沢通り": "Komazawa-dori", "駒込さつき通り": "Komagome Satsuki-dori", "鰻坂": "Unagi-zaka",
+    "あやめ橋通り": "Ayamebashi-dori", "元本郷通り": "Moto-Hongo-dori", "北通り": "Kita-dori", "十二社通り": "Junisha-dori",
+    "小淀東通り": "Koyodo Higashi-dori", "本一東通り": "Hon-ichi Higashi-dori", "桃園川緑道": "Momozonogawa Greenway",
+    "相生通り": "Aioi-dori", "税務署通り": "Zeimusho-dori", "若の芽通り": "Wakanome-dori", "豊水橋通り": "Hosuibashi-dori",
+    "青梅街道": "Ome Kaido",
 }
 # These names match ground-level lengths of street in the built tiles, including the jewellery streets by Okachimachi.
 EXTRA = {
@@ -261,6 +349,20 @@ SIGHTS = [
     ("Sea Forest Waterway", "海の森水上競技場", 10576, 9023, 116), ("Wakasu Park", "若洲公園", 12028, 7817, 128),
 ]
 
+# The same for the sights of the western walks, which stand in their guides already: the radius of each label.
+RADII = {
+    "geijutsu_gekijo": 50, "globe_ring": 45, "rikkyo": 95, "myonichikan": 38, "mejiro_garden": 42, "naka_ikebukuro": 36,
+    "sunshine60": 110, "minami_ikebukuro": 52, "ikesun": 75, "zoshigaya_cemetery": 170, "kishimojin": 50, "gakushuin": 190,
+    "taisho": 90, "somei_cemetery": 130, "koganji": 40, "tokiwaso": 45, "otomeyama": 75, "yakuoin": 45, "toyama_park": 110,
+    "suwa": 45, "kansenen": 60, "okuma": 55, "enpaku": 45, "ana_hachimangu": 45, "hakoneyama": 90, "akagi": 40, "defense": 190,
+    "nishimuki": 45, "kita_shinjuku_park": 60, "yodobashi_market": 75, "opera_city": 75, "new_national_theatre": 75, "oyama_park": 85,
+    "tokyo_camii": 32, "tokai": 90, "t_site": 50, "asakura_house": 42, "saigoyama": 48, "daikanyama_address": 60,
+    "garden_place": 170, "topmuseum": 55, "higashi_shinagawa": 70, "shibuya_hikawa": 50, "ikedayama": 42, "seisen": 80, "gate_city": 85, "thinkpark": 65,
+    "shinagawa_central_park": 75, "togoshi_park": 65, "bunko_forest": 62, "togoshi_hachiman": 40, "hebikubo": 32, "rinshi": 170,
+    "hoshi": 80, "hataoka": 42, "shell_mounds": 55, "ito_tomb": 36, "oi_racecourse": 110, "kumin_park": 170, "terrada": 100,
+    "yashio_park": 90, "oi_hockey": 95, "nagisa": 120, "freight": 150, "minatogaoka": 90,
+}
+
 # Extra destinations follow the numbered walk and the railway entrances on each tab.
 PLACES = [
     ("avenue", "national_theatre", "National Theatre", "国立劇場", (3871, 940), (3991.5, 870.4), 28),
@@ -327,6 +429,19 @@ PLACES = [
     ("ueno", "muromachi", "COREDO Muromachi Terrace", "コレド室町テラス", (6511, 253), (6638.8, 206.5), 141),
     ("ueno", "science_nature", "National Museum of Nature and Science", "国立科学博物館", (6881, -2915), (6845.2, -2883.8), 23),
     ("ueno", "ueno_zoo", "Ueno Zoo", "上野動物園", (6297, -2982), (6309.7, -2961.6), 9),
+    # The oldest parts of Shinjuku, Shibuya and Shinagawa, beyond the sights of their own guides.
+    ("shinjuku", "sompo_museum", "Sompo Museum of Art", "SOMPO美術館", (-358, -286), (-352.4, -253.9), 36),
+    ("shinjuku", "kinokuniya", "Kinokuniya Shinjuku", "紀伊國屋書店 新宿本店", (211, -220), (201.9, -199.8), 33),
+    ("harajuku", "ota_museum", "Ota Memorial Museum of Art", "太田記念美術館", (398, 2284), (400.8, 2308.7), 11),
+    ("harajuku", "laforet", "Laforet Harajuku", "ラフォーレ原宿", (444, 2315), (452.6, 2361.6), 39),
+    ("harajuku", "harakado", "Tokyu Plaza Harajuku “Harakado”", "東急プラザ原宿「ハラカド」", (381, 2404), (435.3, 2407.8), 45),
+    ("harajuku", "omotesando_hills", "Omotesando Hills", "表参道ヒルズ", (742, 2520), (720, 2560), 27),
+    ("harajuku", "meiji_museum", "Meiji Jingu Museum", "明治神宮ミュージアム", (151, 1967), (115.8, 1987.3), 9),
+    ("shibuya", "cerulean", "Cerulean Tower", "セルリアンタワー", (-106, 3736), (-150.1, 3775.7), 184),
+    ("shibuya", "shoto_museum", "Shoto Museum of Art", "松濤美術館", (-787, 3474), (-804.6, 3495.6), 15),
+    ("shibuya", "nabeshima", "Nabeshima Shoto Park", "鍋島松濤公園", (-810, 3370), (-804.5, 3362.3), 6),
+    ("shibuya", "nhk", "NHK Broadcasting Center", "NHK放送センター", (-252, 2721), (-185, 2799.4), 40),
+    ("tokaido", "seiseki", "Seiseki Park", "聖蹟公園", (3955, 7886), (3951, 7897), 6),
 ]
 # Corrected pins, positions and heights. Preserve the name, id and walk number of each existing stop.
 VIEWS = {
@@ -444,8 +559,8 @@ def bounds(section):
 
 
 def names(ja):
-    # The small-area data uses the shorter names for the two towns that restored the Kanda prefix.
-    if ja.startswith(("三崎町", "猿楽町")):
+    # The small-area data uses the shorter names for the two towns that restored the Kanda prefix. Shibuya's Sarugakucho has no chome.
+    if re.match("(三崎町|猿楽町).丁目", ja):
         ja = "神田" + ja
     if m := re.fullmatch(r"(.+)([一二三四五六七八九])丁目", ja):
         return f"{NAMES[m[1]]} {'一二三四五六七八九'.index(m[2]) + 1}-chome", ja
@@ -460,7 +575,8 @@ def wards(coverage):
         plots = [(name, shape) for name, shape, water in census(code) if not water]
         ground = sh.union_all([shape for _, shape in plots])
         missing = ground.difference(city)
-        if not missing.is_empty:
+        # The survey's own outlines are a few centimetres off at some corners.
+        if missing.area > 1:
             raise ValueError(f"{code} has {missing.area:.1f} m² outside the map near {missing.representative_point()}")
         print(f"{code} covers all {len(plots)} census areas ({ground.area / 1e6:.3f} km²)")
         for name, shape in plots:
@@ -504,6 +620,8 @@ def sights(tiles):
             named[stop["name"] + " Station", stop["nameJa"] + "駅"].append(sh.Point(m["x"], m["z"]).buffer(24, quad_segs=5))
     for t in tiles:
         for m in t["landmarks"]:
+            if m["id"] in RADII:
+                named[m["name"], m["nameJa"]].append(sh.Point(m["x"], m["z"]).buffer(RADII[m["id"]], quad_segs=5))
             if m["name"].endswith(" Station"):
                 approach = sh.LineString([(m["x"], m["z"]), m["spawn"][:2]])
                 named[m["name"], m["nameJa"]].append(approach.buffer(16, quad_segs=5))
@@ -529,7 +647,8 @@ def areas(tiles, blocks, region):
     for en, ja, width, _, points in BRIDGES:
         spans[en, ja].append(sh.LineString(points).buffer(width, quad_segs=4))
     bridges = [(en, ja, sh.union_all(parts)) for (en, ja), parts in spans.items()]
-    local = [(en, ja, g.intersection(region)) for en, ja, g in sights(tiles)]
+    # Sights and stations at the edge keep their names on the side of the next ward.
+    local = list(sights(tiles))
     addresses = [(*names(ja), p) for ja, p in sorted(blocks.items()) if p.intersects(region)]
     for en, ja, geom in bridges + local + addresses:
         for box in sections:
@@ -557,7 +676,7 @@ def main():
         "repairs": list(route_repairs(tiles)),
         "english": ENGLISH,
         "streets": list(streets(tiles, region)),
-        "credit": "Chiyoda, Chuo, Minato, Taito and Koto labels adapted from the 2020 Census, e-Stat Japan, via Geolonia (CC BY 4.0). Building heights include MLIT Project PLATEAU, Tokyo 2020 (CC BY 4.0).",
+        "credit": "Labels of the nine wards adapted from the 2020 Census, e-Stat Japan, via Geolonia (CC BY 4.0). Building heights include MLIT Project PLATEAU, Tokyo 2020 (CC BY 4.0).",
     })
 
 

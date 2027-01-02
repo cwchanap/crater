@@ -64,14 +64,13 @@ def ameyoko_arch(mesh: Mesh, spec: dict) -> None:
         turned = lambda pts, t: [(s, y, side * t) for s, y in (pts if side > 0 else pts[::-1])]
         f.face(turned(rim, 0.2), RED, gain=0.35)
         f.face(turned(board, 0.26), (250, 246, 232), gain=0.4)
-        # the lower board with the name in letters
-        f.face(turned([(-half * 0.62, 5.25), (half * 0.62, 5.25), (half * 0.62, 6.2), (-half * 0.62, 6.2)], 0.24),
-               (40, 64, 150))
         for s in np.linspace(-reach + 0.35, reach - 0.35, 11):
             f.box(s - 0.08, s + 0.08, 6.17, 6.33, *sorted((side * 0.2, side * 0.32)), WARM, gain=1.3)
+    # the lower board with the name in letters
+    f.box(-half * 0.62, half * 0.62, 5.25, 6.2, -0.24, 0.24, (40, 64, 150))
     f.box(-half, half, 6.05, 6.2, -0.15, 0.15, STEEL)
-    for (s0, y0), (s1, y1) in zip(rim[2:], rim[3:]):
-        f.face([(s0, y0, 0.2), (s0, y0, -0.2), (s1, y1, -0.2), (s1, y1, 0.2)][::-1], RED, matte=True)
+    for (s0, y0), (s1, y1) in zip(rim, rim[1:] + rim[:1]):
+        f.face([(s0, y0, 0.2), (s0, y0, -0.2), (s1, y1, -0.2), (s1, y1, 0.2)], RED, matte=True)
 
 
 def saigo(mesh: Mesh, spec: dict) -> None:

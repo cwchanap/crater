@@ -11,6 +11,7 @@ from area import AREAS, ROOT
 from central import ENGLISH
 from districts.wards import WALKS
 from maps import image_size
+from monuments_west_wards import CHIMNEYS, TRAM_STOPS
 from ward_tiles import BANDS, EDGES
 
 
@@ -61,6 +62,11 @@ class WardWalks(unittest.TestCase):
                 self.assertEqual([(m["id"], m["name"], m["nameJa"], (m["x"], m["z"]), m["height"])
                                   for m in guide["landmarks"]], [(k, en, ja, pin, h) for k, en, ja, pin, _, h in places])
                 self.assertEqual([s["name"] for s in guide["streets"] if not s.get("nameEn") and s["name"] not in ENGLISH], [])
+
+    def test_stacks_and_tram_stops_stand_on_the_tiles_of_their_walk(self):
+        for key, at in [*((k, c[0]) for k, all_ in CHIMNEYS.items() for c in all_), *((k, s[1]) for k, all_ in TRAM_STOPS.items() for s in all_)]:
+            with self.subTest(walk=key, at=at):
+                self.assertTrue(any(sh.box(*box).buffer(-3).contains(sh.Point(at)) for box in AREAS[key].strip.values()))
 
     def test_walks_and_minato_extensions_have_tiles_and_matching_maps(self):
         for key in [*BANDS, *EDGES]:

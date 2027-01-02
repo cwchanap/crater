@@ -10,8 +10,10 @@ const south: Visitor = { x: 0, z: 0, sheet: null, yaw: 0, pitch: -0.06 };
 
 describe('a sight', () => {
   it('is any landmark that is no entrance of a station', () => {
-    const ids = ['tower', 'jy05', 'm09', 'hachiko_gate', 'east_exit', 'tokyo_station', 'hachiko'];
-    expect(ids.filter((id) => isSight({ id }))).toEqual(['tower', 'tokyo_station', 'hachiko']);
+    const ids = ['tower', 'jy05', 'm09', 'hachiko_gate', 'east_exit', 'hachiko'];
+    expect(ids.filter((id) => isSight({ id, nameJa: '' }))).toEqual(['tower', 'hachiko']);
+    const names = ['東京駅 丸の内口', '大塚駅', '早稲田停留場', '旧中川・川の駅'];
+    expect(names.filter((nameJa) => isSight({ id: '', nameJa }))).toEqual(['東京駅 丸の内口', '旧中川・川の駅']);
   });
 
   it('is where one looks on arriving, which may be further off than its pin', () => {

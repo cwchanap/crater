@@ -26,7 +26,9 @@ kept, so it starts empty.
   address of the restaurant. `photos.ts` keeps the photos in IndexedDB, as 200 of them would not fit there. Without storage both
   last as long as the page.
 - `catalogue.ts` lists all there is to collect, from `world.json`, the malls and `railway.json`: what is added to
-  the city is in the gallery too. A new landmark that stands for an entrance needs the number of its station as id, or a place in `ENTRANCES` of `sightseeing.ts`.
+  the city is in the gallery too. A landmark whose Japanese name
+  ends in 駅 or 停留場 is left out by itself. One for another entrance of a station needs the station's number as id, or a place in
+  `ENTRANCES` of `sightseeing.ts`.
 - `sightseeing.ts` decides when a landmark has been seen and how its photo is framed. `photoCamera.ts` draws one more frame with a
   camera of its own and copies the middle of the canvas, as a JPEG of 480 by 320 (20 to 50 KB).
 - `gallery.ts` is the screen and `paper.ts` the printing. Designs are picked by a hash of the landmark's id, the station's name or

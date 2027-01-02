@@ -1,12 +1,14 @@
-"""The walks between the lines, east to the Arakawa and out to the islands of Tokyo Bay.
+"""The walks between the lines, east to the Arakawa and out to the islands of Tokyo Bay. Those in the west are in west_wards.py.
 
 Each walk lists its code, names, sign, number of stops on the yellow line, then its places in walking order
 and lastly the side trips. A place has the same fields as LANDMARKS in the railway districts.
 """
 from area import BOUNDS as BOX, NAME as ID
+from districts import west_wards
 
 # Carry the road deck up to the footpath along Tokyo Gate Bridge.
 PATH_WIDTHS = {"東京ゲートブリッジ": 13.0}
+NARROW_STREETS = west_wards.NARROW_STREETS
 
 WALKS = {
     "kudan": ("KD", "Kudan", "九段", "Yasukuni → Kitanomaru", 5, [
@@ -188,12 +190,13 @@ WALKS = {
         ("chubo", "Chubo Bridge", "中防大橋", (8880, 10350), (8813, 10260), 7),
     ]),
 }
+WALKS |= west_wards.WALKS
 
 CODE, NAME, NAME_JA, TITLE, COUNT, LANDMARKS = WALKS.get(ID, ("", ID, ID, "", 0, []))
 # The lock itself is on the Edogawa bank just beyond Koto's census blocks.
 AREAS = [("Arakawa Lock Gate", "荒川ロックゲート", 13282, 772, 65)] if ID == "ojima" else []
 HALLS = [BOX]
-PLACE_WORDS = "千代田区|台東区|中央区|江東区|港区|東京"
+PLACE_WORDS = "千代田区|台東区|中央区|江東区|港区|豊島区|新宿区|渋谷区|品川区|東京"
 NOT_SIGNS = ("月極|駐車場|駐輪|支店|営業所|採用|ゲート|Gate|事務所|クリニック|歯科",)
 SIGNS = 900
 FROM = []
@@ -220,4 +223,6 @@ NAMED_HALLS = {
                 ((11843, -1245), "亀戸水神宮", "shrine", (11861, -1242))],
     "monzennakacho": [((8970, 2016), "富岡八幡宮", "vermilion", (8950, 2054)),
                       ((8841, 1886), "深川不動堂", "copper", (8822, 1928))],
+    **west_wards.NAMED_HALLS,
 }.get(ID, [])
+PLATEAU_CLAMP = west_wards.PLATEAU_CLAMP.get(ID, [])

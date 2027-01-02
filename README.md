@@ -250,6 +250,25 @@ includes building footprints and canals. The streets, architecture and waterfron
 build them. To see the Rainbow Bridge from the water, choose **Odaiba → Daiba Battery No. 6 (island)**. This
 island is a game viewpoint. Use Places to leave it. The **Odaiba** district also covers DiverCity in Aomi, Koto.
 
+## Toshima, Shinjuku, Shibuya and Shinagawa
+
+Another 23 walks fill the rest of these four wards, 59.2 km in all with 126 route stops and 59 side trips.
+The older streets of Shinjuku, Harajuku, Shibuya and the Old Tokaido have 12 more places to visit.
+
+| Ward | Where to start in Places | Previous coverage | Area added | Census areas covered |
+|---|---|---:|---:|---:|
+| Toshima | **IK** Ikebukuro for the theatre and Jiyu Gakuen Myonichikan, **IE** Sunshine City, **ZS** Zoshigaya for Kishimojin | 0% | 12.969 km² | 83 / 83 |
+| Shinjuku | **WA** Waseda for Okuma Auditorium, **UG** Ushigome for Akagi Shrine, **TB** Takadanobaba for the parks | 28.35% | 13.075 km² | 154 / 154 |
+| Shibuya | **UH** Uehara for Tokyo Camii, **DK** Daikanyama for T-Site, **EB** Ebisu for Garden Place | 52.78% | 7.126 km² | 80 / 80 |
+| Shinagawa | **TG** Togoshi for the shopping street, **KO** Musashi-Koyama for the arcade, **YS** Yashio for the harbour parks | 14.29% | 19.179 km² | 130 / 130 |
+
+In Toshima, **NS** Nagasaki leads to the Tokiwaso manga museum, **SU** Sugamo to Koganji and its shopping street, and **OS**
+Otsuka along the tram. The rest of Shinjuku is in **OA** Ochiai, **KT** Kita-Shinjuku and **AB** Akebonobashi, and that of Shibuya in **HG**
+Hatagaya. In Shinagawa, **MG** Meguro, **SA** Osaki and **OI** Oimachi follow the railway south, and **TZ** Tennozu the canals.
+
+The tracks, platforms and trams on these walks are scenery. Trains still stop only at the stations in the railway list.
+Measured like the five wards above, the tiles now cover all 161.50 km² of the nine wards, in 1,046 census areas.
+
 ## Minato City
 
 These nine walks through Minato and its neighbours total 24 km.
@@ -347,8 +366,8 @@ Shinagawa. Both Aoyama builds read `public/world/collision.json` to avoid placin
 Fetch it with `dvc pull public.dvc` if it is missing. Run each edge build once after its parent,
 for example `CRATER_AREA=azabu_edge python tools/wards.py`.
 
-`data/central/` connects the five wards across the walks. After rebuilding the individual sections,
-`central.py` checks the 599 non-water census areas against the tiles, clips the address labels at joins, and
+`data/central/` connects the nine wards across the walks. After rebuilding the individual sections,
+`central.py` checks the 1,046 non-water census areas against the tiles, clips the address labels at joins, and
 updates the walk distances and arrival views. It also builds `overview.png` from the finished minimaps, including
 the two sections beyond Shinagawa. The first run caches census data in `data/work/census/`.
 If a walk has moved, check its anchors in `route_repairs` against the new path.
@@ -484,7 +503,7 @@ stop.
   ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)). The source includes GSI Tiles
   (Geospatial Information Authority of Japan). The game uses a flat ground plane.
 - Western building footprints and heights come from PLATEAU 2023, MLIT Japan (CC BY 4.0), via Pacific Spatial Solutions.
-  Additional buildings in Shinjuku, Shibuya and the five central and eastern wards use OpenStreetMap footprints via
+  Additional buildings in the nine wards use OpenStreetMap footprints via
   Overture Maps and heights from the map or the PLATEAU tiles below.
 - The new ward walks and bay use [MLIT Project PLATEAU 2020 building tiles](https://github.com/indigo-lab/plateau-tokyo23ku-building-mvt-2020/tree/977530a04d3c0b0d8c8acc92928bc58c037da976)
   via indigo-lab ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)). We joined the roof outlines and adapted
