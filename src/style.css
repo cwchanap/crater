@@ -1453,6 +1453,18 @@ body.touch #plate:has(#ride:not([hidden])) ~ #purse {
   }
 }
 
+/* Leave room for both names even when the route description wraps to several lines. */
+@media (max-height: 340px) {
+  #route-note,
+  #place-list .divider,
+  #place-list button {
+    line-height: 1.2;
+  }
+  #place-list .ja {
+    font-size: 14px;
+  }
+}
+
 /* Keep a whole focused stop visible below the sticky heading on short screens. */
 @media (max-height: 340px), (max-width: 640px) and (max-height: 600px) and (orientation: portrait) {
   #route-note,
