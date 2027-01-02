@@ -47,8 +47,8 @@ export class BikesApp implements PhoneApp {
   readonly names = ['自転車', 'Bikes'] as const;
   readonly icon = 'bike';
   readonly colour = '#2467c9';
-  /** Draws the map that was opened last. */
-  private redraw = (): void => {};
+  private redraw?: () => void;
+  private readonly resize = new ResizeObserver(() => this.redraw?.());
 
   /** `goTo` leads to a station, and `goToBike` to the bike the player left in the street. */
   constructor(
@@ -61,7 +61,7 @@ export class BikesApp implements PhoneApp {
       goToBike(bike: RentedBike): void;
     },
   ) {
-    map.onLoad(() => this.redraw());
+    map.onLoad(() => this.redraw?.());
   }
 
   open(phone: Phone): void {
@@ -111,7 +111,13 @@ export class BikesApp implements PhoneApp {
     });
     this.redraw = draw;
     // it has a size from here on, and another when the window changes
-    new ResizeObserver(draw).observe(canvas);
+    this.resize.observe(canvas);
+  }
+
+  hide(): void {
+    this.resize.disconnect();
+    this.redraw = undefined;
+    this.map.hide('bikes');
   }
 
   private away({ x, z }: { x: number; z: number }): number {

@@ -107,18 +107,33 @@ def buildings(window=None, minimum=0):
         window = bounds_box()
     parts = defaultdict(list)
     heights = {}
+    roof_areas = {}
     for x, y, data in vectors(16, {"bldg"}, window):
-        for feature in data["bldg"]:
+        for i, feature in enumerate(data.get("bldg", ())):
             props = feature["properties"]
-            if (props.get("measuredHeight") or 0) < minimum:
+            height = props.get("measuredHeight") or 0
+            if height < minimum:
                 continue
-            key = props.get("建物ID") or f"roof-{feature['id']}"
             p = sh.geometry.shape(feature["geometry"])
             if not TILE.covers(p):
                 p = sh.make_valid(p).intersection(TILE)
-            if p.area > 0:
-                parts[key].append(metres(p, x, y, 16))
-                heights[key] = props.get("measuredHeight", 0) or 0
+            if p.area <= 0:
+                continue
+            piece = metres(p, x, y, 16)
+            key = props.get("建物ID")
+            if not key:
+                # Tile-local IDs can repeat. PLATEAU also clips a roof across tiles, keeping its
+                # original area on both halves. Join only matching halves that share an edge.
+                key = f"roof-{x}-{y}-{i}"
+                area = props.get("buildingRoofEdgeArea")
+                if area and feature.get("id"):
+                    roof = f"roof-{feature['id']}"
+                    if roof not in parts or (roof_areas.get(roof) == area and heights[roof] == height
+                                             and any(piece.intersection(other).length > 0 for other in parts[roof])):
+                        key = roof
+                        roof_areas[key] = area
+            parts[key].append(piece)
+            heights[key] = height
     result = []
     sh.prepare(window)
     for key, pieces in sorted(parts.items()):

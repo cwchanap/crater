@@ -292,6 +292,19 @@ describe('a mall', () => {
 });
 
 describe('the minimap', () => {
+  it('releases the street map when a station or mall floor replaces it', () => {
+    sized();
+    const hide = vi.spyOn(map, 'hide');
+    hud.update(0, pose(0, 0));
+    expect(hide).not.toHaveBeenCalled();
+    hud.update(1, pose(0, 0, { below: 1 }));
+    expect(hide).toHaveBeenCalledWith('minimap');
+    hide.mockClear();
+    hud.update(2, pose(0, 0));
+    hud.update(3, pose(0, 0, { mall: { ground: new MallGround(MALLS[1]), shop: null } }));
+    expect(hide).toHaveBeenCalledWith('minimap');
+  });
+
   /** The dots of the landmarks, not the one the N stands on. */
   const dots = (canvas: HTMLCanvasElement) =>
     canvases

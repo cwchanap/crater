@@ -1,14 +1,49 @@
 """The ward walks can be checked from a checkout, without fetching map data or running Blender."""
 import json
 import unittest
+from unittest.mock import patch
 
+import shapely as sh
 from PIL import Image
 
+import ward_sources
 from area import AREAS, ROOT
 from central import ENGLISH
 from districts.wards import WALKS
 from maps import image_size
 from ward_tiles import BANDS, EDGES
+
+
+class WardBuildings(unittest.TestCase):
+    def roofs(self, *tiles):
+        window = ward_sources.metres(sh.box(0, 0, 4096 * len(tiles), 4096), 58210, 25797, 16)
+        data = [(58210 + i, 25797, tile) for i, tile in enumerate(tiles)]
+        with patch.object(ward_sources, "vectors", return_value=data):
+            return ward_sources.buildings(window)
+
+    def test_local_feature_ids_do_not_mix_buildings_or_heights(self):
+        def tile(height):
+            return {"bldg": [{"id": 7, "properties": {"measuredHeight": height},
+                              "geometry": sh.geometry.mapping(sh.box(50, 50, 100, 100))}]}
+
+        buildings = self.roofs(tile(15), tile(40))
+        self.assertEqual(sorted(b["height"] for b in buildings), [15, 40])
+        self.assertEqual(len({b["id"] for b in buildings}), 2)
+
+    def test_missing_layer_and_anonymous_features(self):
+        tile = {"bldg": [{"properties": {}, "geometry": sh.geometry.mapping(sh.box(x, 0, x + 5, 5))}
+                         for x in (10, 30)]}
+        buildings = self.roofs({}, tile)
+        self.assertEqual(len({b["id"] for b in buildings}), 2)
+
+    def test_matching_roof_metadata_only_joins_pieces_sharing_an_edge(self):
+        def tile(x):
+            return {"bldg": [{"id": 7, "properties": {"buildingRoofEdgeArea": 850},
+                              "geometry": sh.geometry.mapping(sh.box(x, 0, x + 50, 50))}]}
+
+        buildings = self.roofs(tile(4046), tile(0), tile(100))
+        self.assertEqual(len(buildings), 2)
+        self.assertTrue(all(b["geom"].geom_type == "Polygon" for b in buildings))
 
 
 class WardWalks(unittest.TestCase):

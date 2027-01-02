@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CityMap } from '../src/cityMap';
+import { BagApp } from '../src/bagApp';
 import { BikesApp } from '../src/bikesApp';
 import { element } from '../src/dom';
 import { Phone } from '../src/phone';
@@ -41,7 +42,7 @@ const bike = (more: Partial<RentedBike>): RentedBike => ({ service: 'docomo', ho
 const phoneOf = (rental: Rental, of = map): Phone => {
   const app = new BikesApp(rental, of, bounds, { player: () => ({ ...at, facing: 0 }), goTo, goToBike });
   const on = { opening: () => {}, closed: () => {}, time: () => 'day' as const, place: () => ['新宿', 'Shinjuku'] as const };
-  return new Phone([app], app, { purse: 5000 }, on);
+  return new Phone([app], new BagApp({ bag: new Map() }), { purse: 5000 }, on);
 };
 const open = (): void => {
   phone.takeOut();
@@ -67,6 +68,7 @@ beforeEach(() => {
       observe(): void {
         this.report();
       }
+      disconnect = vi.fn();
     },
   );
   at = { x: 0, z: 0 };
@@ -125,6 +127,21 @@ describe('the bikes app', () => {
     const painted = (): number => canvases.of(canvas()).of('drawImage').length;
     expect(painted()).toBe(0);
     await vi.waitFor(() => expect(painted()).toBe(1));
+  });
+
+  it.each(['home', 'bag', 'close'])('releases the map when leaving Bikes via %s without a resize', async (way) => {
+    const close = vi.fn();
+    const load = vi.fn(async () => ({ ...picture, close }));
+    phone = phoneOf(rental, new CityMap([{ bounds, tiles: [bounds], picture: load }]));
+    open();
+    await Promise.resolve();
+    expect(canvases.of(canvas()).of('drawImage')).toHaveLength(1);
+    if (way === 'home') element('phone-bar').click();
+    else if (way === 'bag') element('phone').dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyB' }));
+    else phone.close();
+    expect(close).toHaveBeenCalledOnce();
+    open();
+    expect(load).toHaveBeenCalledTimes(2);
   });
 
   it('takes a press on pins over each other for the one on top, and a press beside them for the nearest', () => {
