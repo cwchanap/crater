@@ -519,7 +519,7 @@ body:has(#shift:not([hidden])) #map-key {
   #job .goods .tag {
     margin: 0;
     min-height: 0;
-    padding: 2px 6px;
+    padding: 2px 4px;
   }
 
   #job .goods .tag :is(b, small) {
@@ -527,8 +527,9 @@ body:has(#shift:not([hidden])) #map-key {
     color: inherit;
     font-weight: 700;
     font-size: 11px;
-    white-space: nowrap;
-    overflow: hidden;
+    line-height: 1.1;
+    word-break: keep-all;
+    overflow-wrap: anywhere;
   }
 
   /* one of the two: what the customer calls it, on two lines if it is long */
@@ -536,9 +537,8 @@ body:has(#shift:not([hidden])) #map-key {
     display: none;
   }
 
-  #job .goods .tag small {
-    line-height: 1.1;
-    white-space: normal;
+  #job .goods .tag b {
+    font-size: min(11px, 3.1vw);
   }
 
   #job .goods .tag i {
